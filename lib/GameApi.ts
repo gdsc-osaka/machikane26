@@ -1,0 +1,58 @@
+// ============================================================
+// ポート：スタッフ画面から外の世界への唯一の出口
+//
+// 画面はこの interface しか知らない。裏がモックなのか本物の
+// Game Server なのかを画面側は意識しない。（アーキテクチャ設計 03）
+// ============================================================
+
+import {
+  GameSession,
+  TeamId,
+  TeamStage,
+  Difficulty,
+  EventType,
+  Team,
+  FloorHoleId,
+  FilterColor,
+} from "@/domain/types";
+
+export interface GameApi {
+  /** セッション状態を丸ごと取得する。差分は扱わない（設計 02） */
+  getSnapshot(): Promise<GameSession>;
+
+  /** 状態が変わったら呼ばれる。戻り値で購読を解除する */
+  subscribe(listener: () => void): () => void;
+
+  // ---- 通常運用 ----
+  startAnalysis(): Promise<void>;
+  triggerRampage(): Promise<void>;
+  transmitStopSignal(): Promise<void>;
+  setDifficulty(teamId: TeamId, difficulty: Difficulty): Promise<void>;
+
+  // ---- 復旧操作（スタッフのみ。source: "staff-override" として記録される） ----
+  forceStage(teamId: TeamId, stage: TeamStage): Promise<void>;
+  sendArEventOnBehalf(
+    teamId: TeamId,
+    type: Extract<EventType, "STAR_PATTERN_OBSERVED" | "FINAL_SIGNAL_DECODED">
+  ): Promise<void>;
+  updateSettings(
+    teamId: TeamId,
+    patch: Partial<Pick<Team, "wavelength" | "sync" | "filter">>
+  ): Promise<void>;
+  resendHardwareEvent(type: EventType, teamId: TeamId | null): Promise<void>;
+  resetTeam(teamId: TeamId): Promise<void>;
+  resetSession(): Promise<void>;
+
+  // ---- 小謎（Phase 1-2）の復旧 ----
+  /** 観測結果をスタッフが代理登録・訂正する。同じ観測孔は上書きになる */
+  submitObservation(input: {
+    holeId: FloorHoleId;
+    color: string;
+    pattern: string;
+    filter: FilterColor;
+  }): Promise<void>;
+  /** 誤登録を取り消す */
+  clearObservation(holeId: FloorHoleId): Promise<void>;
+  /** AR側のフィルター認識が通らない場合に、現在のフィルターを直接設定する */
+  setFilter(teamId: TeamId, filter: FilterColor): Promise<void>;
+}

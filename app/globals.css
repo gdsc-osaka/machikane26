@@ -12,6 +12,20 @@
   --font-mono: var(--font-geist-mono);
 }
 
+/* スタッフ画面の計器盤カラー（旧 tailwind.config.ts から移設）。
+   bg-base-panel / text-signal-cyan のようなクラス名はそのまま使える。 */
+@theme {
+  --color-base-bg: #0b1013;
+  --color-base-panel: #131a1f;
+  --color-base-panel2: #1a232a;
+  --color-base-line: #26333b;
+  --color-signal-cyan: #4fd1c5;
+  --color-signal-amber: #f0a93b;
+  --color-signal-red: #e5575a;
+  --color-signal-green: #3fce8e;
+  --color-signal-dim: #5b6b74;
+}
+
 @media (prefers-color-scheme: dark) {
   :root {
     --background: #0a0a0a;
