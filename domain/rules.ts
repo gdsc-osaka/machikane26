@@ -15,6 +15,8 @@ import {
   TeamId,
   FloorHoleId,
   Observation,
+  ObservationPointConfig,
+  TeamPuzzleConfig,
   FLOOR_HOLE_IDS,
 } from "./types";
 
@@ -72,4 +74,49 @@ export function teamObservationProgress(
     s.global.sharedObservations.some((o) => o.holeId === h)
   ).length;
   return { done, total: holes.length };
+}
+
+// ---------- 正解データの参照 ----------
+
+/** 観測孔の正解（小謎）。1チームにつき2孔ぶん存在する */
+export function pointConfig(
+  s: GameSession,
+  holeId: FloorHoleId
+): ObservationPointConfig | null {
+  return s.puzzle.points.find((p) => p.holeId === holeId) ?? null;
+}
+
+/** チームが担当する2孔の正解 */
+export function teamPointConfigs(s: GameSession, teamId: TeamId): ObservationPointConfig[] {
+  return s.puzzle.points.filter((p) => teamOfHole(p.holeId) === teamId);
+}
+
+/** チームの謎設定（中謎の正解・大謎の正解） */
+export function teamPuzzle(s: GameSession, teamId: TeamId): TeamPuzzleConfig | null {
+  return s.puzzle.teams.find((t) => t.teamId === teamId) ?? null;
+}
+
+/**
+ * 登録済みの観測が正解と一致しているか。
+ *
+ * スタッフが代理入力するとき、打ち間違いにその場で気づけるようにする。
+ * 正解が未設定の孔は判定不能として null を返す。
+ */
+export function observationMatchesAnswer(
+  s: GameSession,
+  observation: Observation
+): boolean | null {
+  const config = pointConfig(s, observation.holeId);
+  if (!config) return null;
+  return (
+    observation.color === config.materialColor && observation.pattern === config.pattern
+  );
+}
+
+/**
+ * 大謎で求められる正解の組数。
+ * 難易度によって2組になることがあるので、画面側は固定1組を前提にしない。
+ */
+export function finalAnswerCount(s: GameSession, teamId: TeamId): number {
+  return teamPuzzle(s, teamId)?.finalAnswers.length ?? 0;
 }

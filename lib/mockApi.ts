@@ -30,6 +30,7 @@ import {
   EventType,
   Observation,
   FloorHoleId,
+  PuzzleConfig,
   TEAM_IDS,
   FLOOR_HOLE_IDS,
 } from "@/domain/types";
@@ -99,6 +100,67 @@ function mkInitialObservations(): Observation[] {
   }));
 }
 
+/**
+ * 謎の正解データ。
+ *
+ * 本番ではサーバー側の設定ファイル（DB相当）から読む。ここに置いてあるのは
+ * 謎が確定するまでの暫定値で、確定したら中身を差し替えるだけでよい。
+ *
+ * 観測孔の正解は孔に対して固定で、1チームにつき2孔ぶん存在する。
+ * 大謎の正解は難易度によって組数が変わる（HARDのチームDは2組）。
+ */
+const puzzle: PuzzleConfig = {
+  points: [
+    { holeId: "A-1", materialColor: "BLUE", correctFilter: "BLUE", pattern: "♡" },
+    { holeId: "A-2", materialColor: "RED", correctFilter: "RED", pattern: "△" },
+    { holeId: "B-1", materialColor: "GREEN", correctFilter: "GREEN", pattern: "○" },
+    { holeId: "B-2", materialColor: "BLUE", correctFilter: "BLUE", pattern: "○" },
+    { holeId: "C-1", materialColor: "BLUE", correctFilter: "BLUE", pattern: "☆" },
+    { holeId: "C-2", materialColor: "RED", correctFilter: "RED", pattern: "♡" },
+    { holeId: "D-1", materialColor: "GREEN", correctFilter: "GREEN", pattern: "△" },
+    { holeId: "D-2", materialColor: "RED", correctFilter: "RED", pattern: "☆" },
+  ],
+  teams: [
+    {
+      teamId: "A",
+      reobservationPointId: "A-1",
+      // 波長・同期タイミングの4択は未確定のため空にしてある
+      correctWavelength: null,
+      correctSync: null,
+      finalAnswers: [{ sectionId: "C", filter: "RED" }],
+      posterId: "poster-A",
+    },
+    {
+      teamId: "B",
+      reobservationPointId: "B-2",
+      correctWavelength: null,
+      correctSync: null,
+      finalAnswers: [{ sectionId: "A", filter: "BLUE" }],
+      posterId: "poster-B",
+    },
+    {
+      teamId: "C",
+      reobservationPointId: "C-1",
+      correctWavelength: null,
+      correctSync: null,
+      finalAnswers: [{ sectionId: "D", filter: "GREEN" }],
+      posterId: "poster-C",
+    },
+    {
+      teamId: "D",
+      reobservationPointId: "D-2",
+      correctWavelength: null,
+      correctSync: null,
+      // HARD は2組を求める
+      finalAnswers: [
+        { sectionId: "B", filter: "RED" },
+        { sectionId: "D", filter: "BLUE" },
+      ],
+      posterId: "poster-D",
+    },
+  ],
+};
+
 let connections: ConnectionStatus[] = [
   ...TEAM_IDS.map((t) => ({ clientType: "dummy-site" as const, teamId: t, connected: true, lastSeen: nowIso() })),
   ...TEAM_IDS.map((t) => ({ clientType: "ar" as const, teamId: t, connected: t !== "D", lastSeen: nowIso() })),
@@ -149,6 +211,7 @@ function snapshot(): GameSession {
     teams: TEAM_IDS.map((id) => teams[id]),
     events: [...events].reverse().slice(0, 50),
     connections,
+    puzzle,
   };
 }
 

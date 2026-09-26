@@ -21,7 +21,7 @@ export default function StaffPage() {
           <h2 className="mb-3 text-sm font-medium text-signal-dim">チーム進行状況</h2>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {session.teams.map((t) => (
-              <TeamCard key={t.teamId} team={t} />
+              <TeamCard key={t.teamId} team={t} session={session} />
             ))}
           </div>
         </section>

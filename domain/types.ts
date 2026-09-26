@@ -111,6 +111,59 @@ export interface Observation {
   observedAt: string; // ISO timestamp
 }
 
+// ============================================================
+// 正解データ
+//
+// 謎の答えはセッションをまたいで変わらないので、GameSession とは別に
+// 設定として持つ。スタッフ画面はこれを参照して、詰まったチームへの
+// ヒント出しや代理入力の正誤判断を行う。
+// ============================================================
+
+/**
+ * 観測孔ごとの正解（小謎）。
+ *
+ * 孔に対して固定。チームは2孔ずつ担当するので、1チームにつき2件が対応する。
+ */
+export interface ObservationPointConfig {
+  holeId: FloorHoleId;
+  /** AR初回観測で見える未知物質の色 */
+  materialColor: string;
+  /** 表面模様を出すために必要なフィルター */
+  correctFilter: FilterColor;
+  /** 正しいフィルターで再観測したときに現れる模様 */
+  pattern: string;
+}
+
+/**
+ * 大謎の正解1組（Sector と Filter の組み合わせ）。
+ *
+ * EASY / NORMAL は1組だが、難易度によっては2組を求める場合がある。
+ */
+export interface FinalPuzzleAnswer {
+  sectionId: string;
+  filter: FilterColor;
+}
+
+/** チームごとの謎の設定 */
+export interface TeamPuzzleConfig {
+  teamId: TeamId;
+  /** 中謎で再観測させる地点。担当2孔のうちどちらかを指す */
+  reobservationPointId: FloorHoleId;
+  /** 中謎の正解。4択の具体値が未確定のため暫定で null を許す */
+  correctWavelength: number | null;
+  correctSync: number | null;
+  /** 大謎の正解。難易度によって1組または2組 */
+  finalAnswers: FinalPuzzleAnswer[];
+  /** そのチームが見る宇宙観測ポスター */
+  posterId: string;
+}
+
+/** 謎の正解一式 */
+export interface PuzzleConfig {
+  points: ObservationPointConfig[];
+  teams: TeamPuzzleConfig[];
+}
+
 /** クライアントの接続状態（監視系画面用） */
 export type ClientType = "dummy-site" | "ar" | "esp32" | "windows-pc" | "staff";
 
@@ -146,4 +199,6 @@ export interface GameSession {
   teams: Team[];
   events: GameEvent[];
   connections: ConnectionStatus[];
+  /** 正解データ。スタッフのヒント出しと代理入力の正誤判断に使う */
+  puzzle: PuzzleConfig;
 }

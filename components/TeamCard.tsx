@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { Team, TeamStage, Difficulty, FilterColor } from "@/domain/types";
 import { STAGE_LABEL, STAGE_TONE } from "@/lib/labels";
+import { teamPuzzle, teamPointConfigs } from "@/domain/rules";
+import { GameSession } from "@/domain/types";
 import { Badge } from "./Badge";
 import { api } from "@/lib/api";
 
@@ -19,8 +21,11 @@ const STAGE_OPTIONS: TeamStage[] = [
 
 const DIFFICULTY_OPTIONS: Difficulty[] = ["EASY", "NORMAL", "HARD"];
 
-export function TeamCard({ team }: { team: Team }) {
+export function TeamCard({ team, session }: { team: Team; session: GameSession }) {
   const [recoveryOpen, setRecoveryOpen] = useState(false);
+  const [answersOpen, setAnswersOpen] = useState(false);
+  const puzzle = teamPuzzle(session, team.teamId);
+  const points = teamPointConfigs(session, team.teamId);
   const [forceStageValue, setForceStageValue] = useState<TeamStage>(team.stage);
 
   return (
@@ -77,6 +82,71 @@ export function TeamCard({ team }: { team: Team }) {
               <option value="GREEN">GREEN</option>
             </select>
           </div>
+        </div>
+
+        {/* 正解データ（折りたたみ）。ヒント出しと代理入力の判断に使う */}
+        <div className="rounded border border-base-line">
+          <button
+            onClick={() => setAnswersOpen((v) => !v)}
+            className="flex w-full items-center justify-between px-3 py-2 text-xs text-signal-cyan"
+          >
+            <span>このチームの正解</span>
+            <span>{answersOpen ? "閉じる ▲" : "開く ▼"}</span>
+          </button>
+
+          {answersOpen && (
+            <div className="space-y-3 border-t border-base-line px-3 py-3 text-xs">
+              <div>
+                <div className="mb-1 text-signal-dim">小謎（担当2孔）</div>
+                <div className="space-y-1 font-mono">
+                  {points.map((p) => (
+                    <div key={p.holeId} className="flex gap-3">
+                      <span className="w-10 text-white">{p.holeId}</span>
+                      <span className="text-white">{p.materialColor}</span>
+                      <span className="text-white">{p.pattern}</span>
+                      <span className="text-signal-dim">
+                        filter {p.correctFilter ?? "—"}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {puzzle && (
+                <>
+                  <div>
+                    <div className="mb-1 text-signal-dim">中謎</div>
+                    <div className="font-mono text-white">
+                      再観測 {puzzle.reobservationPointId}
+                      <span className="ml-3 text-signal-dim">
+                        波長 {puzzle.correctWavelength ?? "未確定"} / sync{" "}
+                        {puzzle.correctSync ?? "未確定"}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="mb-1 text-signal-dim">
+                      大謎（{puzzle.finalAnswers.length}組
+                      {puzzle.finalAnswers.length > 1 ? " ・難易度により複数" : ""}）
+                    </div>
+                    <div className="space-y-1 font-mono">
+                      {puzzle.finalAnswers.map((a, i) => (
+                        <div key={i} className="flex gap-3 text-white">
+                          <span className="w-10 text-signal-dim">{i + 1}</span>
+                          <span>Sector {a.sectionId}</span>
+                          <span className="text-signal-dim">
+                            filter {a.filter ?? "—"}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="mt-1 text-signal-dim">poster {puzzle.posterId}</div>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
         </div>
 
         {/* エラーリカバリー系（折りたたみ） */}

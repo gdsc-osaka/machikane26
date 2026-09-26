@@ -7,6 +7,8 @@ import {
   observationProgress,
   teamObservationProgress,
   teamOfHole,
+  pointConfig,
+  observationMatchesAnswer,
 } from "@/domain/rules";
 import { Badge } from "./Badge";
 import { api } from "@/lib/api";
@@ -64,6 +66,8 @@ export function ObservationPanel({ session }: { session: GameSession }) {
       <div className="divide-y divide-base-line">
         {rows.map(({ holeId, observation }) => {
           const isEditing = editing === holeId;
+          const answer = pointConfig(session, holeId);
+          const matches = observation ? observationMatchesAnswer(session, observation) : null;
           return (
             <div key={holeId} className="px-4 py-2.5">
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
@@ -81,9 +85,19 @@ export function ObservationPanel({ session }: { session: GameSession }) {
                     <span className="font-mono text-signal-dim">
                       filter {observation.filter ?? "—"}
                     </span>
+                    {matches === false && (
+                      <span className="text-signal-red">正解と不一致</span>
+                    )}
                   </>
                 ) : (
                   <span className="text-signal-amber">未登録</span>
+                )}
+
+                {answer && (
+                  <span className="font-mono text-signal-dim">
+                    正解 {answer.materialColor} {answer.pattern} / filter{" "}
+                    {answer.correctFilter ?? "—"}
+                  </span>
                 )}
 
                 <div className="ml-auto flex gap-2">
@@ -162,7 +176,7 @@ export function ObservationPanel({ session }: { session: GameSession }) {
       </div>
 
       <p className="border-t border-base-line px-4 py-2.5 text-xs text-signal-dim">
-        全8地点が揃うと Analysis を実行できる。AR認識が通らないチームは、ここから代理で登録する。
+        各チーム2孔ずつ、全8地点が揃うと Analysis を実行できる。AR認識が通らないチームは、ここから代理で登録する。正解は孔ごとに固定。
       </p>
     </section>
   );
