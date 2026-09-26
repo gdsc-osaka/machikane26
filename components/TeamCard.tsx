@@ -3,7 +3,13 @@
 import { useState } from "react";
 import { Team, TeamStage, Difficulty, FilterColor } from "@/domain/types";
 import { STAGE_LABEL, STAGE_TONE } from "@/lib/labels";
-import { teamPuzzle, teamPointConfigs } from "@/domain/rules";
+import {
+  teamPuzzle,
+  teamPointConfigs,
+  observationByHole,
+  observationMatchesAnswer,
+  teamOfHole,
+} from "@/domain/rules";
 import { GameSession } from "@/domain/types";
 import { Badge } from "./Badge";
 import { api } from "@/lib/api";
@@ -26,6 +32,10 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
   const [answersOpen, setAnswersOpen] = useState(false);
   const puzzle = teamPuzzle(session, team.teamId);
   const points = teamPointConfigs(session, team.teamId);
+  // 小謎は1チーム2孔。どちらの孔の話かが分かるよう、孔ごとに出す。
+  const holes = observationByHole(session).filter(
+    (r) => teamOfHole(r.holeId) === team.teamId
+  );
   const [forceStageValue, setForceStageValue] = useState<TeamStage>(team.stage);
 
   return (
@@ -58,6 +68,44 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
           </div>
         </div>
 
+        {/* 参加前のチームだけ。通常は参加者WebがQRを読んだ時点で自動で進む。
+            ここにあるのは、QRが読めない・端末が壊れたときの復旧手段。 */}
+        {team.stage === "waiting" && (
+          <button
+            onClick={() => api.joinTeam(team.teamId)}
+            className="w-full rounded border border-signal-cyan/40 bg-signal-cyan/10 px-2 py-1.5 text-xs text-signal-cyan transition hover:bg-signal-cyan/20"
+          >
+            参加開始（QRが読めない場合の代理操作）
+          </button>
+        )}
+
+        {/* 小謎：担当する2孔それぞれの登録状況 */}
+        <div className="rounded border border-base-line bg-base-panel2 p-2">
+          <div className="mb-1 text-xs text-signal-dim">観測孔（小謎）</div>
+          <div className="grid grid-cols-2 gap-2 font-mono text-xs">
+            {holes.map(({ holeId, observation }) => {
+              const mismatch =
+                observation && observationMatchesAnswer(session, observation) === false;
+              return (
+                <div key={holeId} className="flex flex-wrap items-baseline gap-x-2">
+                  <span className="text-white">{holeId}</span>
+                  {observation ? (
+                    <>
+                      <span className="text-white">{observation.color}</span>
+                      <span className="text-sm leading-none text-white">
+                        {observation.pattern}
+                      </span>
+                      {mismatch && <span className="text-signal-red">不一致</span>}
+                    </>
+                  ) : (
+                    <span className="text-signal-amber">未登録</span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
         {/* wavelength / sync / filter */}
         <div className="grid grid-cols-3 gap-2 rounded border border-base-line bg-base-panel2 p-2 font-mono text-xs">
           <div>
@@ -69,11 +117,11 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
             <div className="text-white">{team.sync ?? "—"}</div>
           </div>
           <div>
-            <div className="text-signal-dim">filter</div>
+            <div className="text-signal-dim">filter（AR現在値）</div>
             <select
               value={team.filter ?? ""}
               onChange={(e) => api.setFilter(team.teamId, (e.target.value || null) as FilterColor)}
-              title="AR側のフィルター認識が通らない場合に直接설定する"
+              title="小謎・大謎で使う現在のフィルター。AR側の認識が通らない場合に直接設定する"
               className="w-full rounded border border-base-line bg-base-panel px-1 py-0.5 font-mono text-xs text-white"
             >
               <option value="">—</option>

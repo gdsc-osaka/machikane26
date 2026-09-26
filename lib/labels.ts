@@ -35,6 +35,7 @@ export const PHASE_TONE: Record<GlobalPhase, "dim" | "cyan" | "amber" | "red" | 
 };
 
 export const EVENT_TONE: Record<EventType, "dim" | "cyan" | "amber" | "red" | "green"> = {
+  TEAM_JOINED: "cyan",
   READY: "dim",
   FILTER_CHANGED: "cyan",
   ANALYSIS_STARTED: "cyan",

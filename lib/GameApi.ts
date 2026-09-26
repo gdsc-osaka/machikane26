@@ -24,6 +24,14 @@ export interface GameApi {
   subscribe(listener: () => void): () => void;
 
   // ---- 通常運用 ----
+  /**
+   * チームが参加した。参加者Webがページを開いた時点で呼ばれる想定。
+   *
+   * QRコードは作業スペースに固定で貼るため teamId しか持てない。
+   * どのセッションかはサーバーが現在のものを当てるので、引数は teamId だけでよい。
+   * 同じチームで何度呼ばれても2回目以降は何も起きない。
+   */
+  joinTeam(teamId: TeamId): Promise<void>;
   startAnalysis(): Promise<void>;
   triggerRampage(): Promise<void>;
   transmitStopSignal(): Promise<void>;

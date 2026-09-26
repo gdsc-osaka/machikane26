@@ -240,6 +240,20 @@ export async function setDifficulty(teamId: TeamId, difficulty: Difficulty): Pro
 }
 
 /**
+ * POST /join 相当（フローPhase 0）。
+ *
+ * 参加者がQRを読んでページを開いたときに呼ばれる。スタッフ画面からも
+ * 呼べるようにしてあるのは、QRが読めない・端末が壊れたときの復旧用。
+ * 参加者Webができても、この関数の中身は変わらず呼ぶ人が増えるだけ。
+ */
+export async function joinTeam(teamId: TeamId): Promise<void> {
+  if (teams[teamId].stage !== "waiting") return; // 2回目以降は何もしない
+  teams[teamId] = { ...teams[teamId], stage: "observing", updatedAt: nowIso() };
+  events.push(mkEvent("TEAM_JOINED", teamId, {}));
+  emitChange();
+}
+
+/**
  * POST /staff/analysis 相当（フローPhase 3）。
  * 全8地点の観測データが揃ってはじめて実行できる。
  * 実行すると観測中のチームへ解析結果を表示する。
@@ -446,6 +460,7 @@ export async function setFilter(teamId: TeamId, filter: FilterColor): Promise<vo
 export const mockGameApi: GameApi = {
   getSnapshot: async () => snapshot(),
   subscribe,
+  joinTeam,
   startAnalysis,
   triggerRampage,
   transmitStopSignal,

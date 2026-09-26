@@ -79,6 +79,7 @@ export interface GameEvent {
 }
 
 export type EventType =
+  | "TEAM_JOINED"
   | "READY"
   | "FILTER_CHANGED"
   | "ANALYSIS_STARTED"
