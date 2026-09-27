@@ -278,6 +278,13 @@ export async function triggerRampage(): Promise<void> {
     throw new Error("暴走を発火できる状態ではありません");
   }
   globalState = { ...globalState, phase: "rampage" };
+  // 解析結果を見終えたチームがそのまま中謎へ入る。
+  // まだ参加していないチームや、既に先へ進んでいるチームは巻き込まない。
+  TEAM_IDS.forEach((id) => {
+    if (teams[id].stage === "analysis_revealed") {
+      teams[id] = { ...teams[id], stage: "recovering", updatedAt: nowIso() };
+    }
+  });
   events.push(mkEvent("UNKNOWN_SIGNAL_RECEIVED", null, {}));
   emitChange();
 }
