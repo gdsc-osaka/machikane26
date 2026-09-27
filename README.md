@@ -1,36 +1,44 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# machikane26
 
-## Getting Started
+街兼祭向けゲームシステムのモノレポです。参加者・スタッフ向けWeb、ゲームサーバー、ARクライアント、ハードウェアクライアント、通信仕様を同じリポジトリで管理します。
 
-First, run the development server:
+## 構成
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+```text
+apps/
+  web/          Next.js App RouterによるWebフロントエンド
+  game-server/  Cloudflare Workers / Durable Objectsによるゲームサーバー（予定）
+  ar-ios/       Swift / ARKitクライアント（予定）
+  ar-android/   Kotlin / ARCoreフォールバック（予定）
+  hardware/     Node.js系ハードウェア制御クライアント（予定）
+packages/
+  protocol/     言語非依存の通信仕様の正本
+  ts-contracts/ protocolをTypeScriptから利用する型・schema（予定）
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+現在、実装があるworkspaceは `apps/web` のみです。未実装領域には、不要な雛形を生成せず責務と着手時の方針だけを記載しています。
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## 開発
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Node.jsとnpmを用意し、リポジトリルートで実行します。
 
-## Learn More
+```bash
+npm install
+npm run dev:web
+```
 
-To learn more about Next.js, take a look at the following resources:
+検証コマンド:
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```bash
+npm run lint
+npm run typecheck
+npm run build
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## 設計方針
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- Web / AR / Hardwareは、原則としてWebSocketでgame-serverと通信します。
+- 通信メッセージの言語非依存な正本は `packages/protocol` に置きます。
+- TypeScript向けの派生型・Zod schemaは `packages/ts-contracts` に置きます。
+- game-serverでは、ゲームロジックと外部通信を混ぜないDDD-liteを採用します。
+- 実際の責務が生まれる前に細かなレイヤーや抽象化を増やしません。
