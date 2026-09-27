@@ -9,6 +9,7 @@ import {
   observationByHole,
   observationMatchesAnswer,
   teamOfHole,
+  teamOutcome,
 } from "@/domain/rules";
 import { GameSession } from "@/domain/types";
 import { Badge } from "./Badge";
@@ -36,6 +37,7 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
   const holes = observationByHole(session).filter(
     (r) => teamOfHole(r.holeId) === team.teamId
   );
+  const outcome = teamOutcome(session, team);
   const [forceStageValue, setForceStageValue] = useState<TeamStage>(team.stage);
 
   return (
@@ -46,7 +48,17 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
           <span className="font-mono text-lg font-semibold text-white">{team.teamId}</span>
           <span className="text-sm text-signal-dim">{team.teamName}</span>
         </div>
-        <Badge tone={STAGE_TONE[team.stage]}>{STAGE_LABEL[team.stage]}</Badge>
+        {outcome === "unfinished" ? (
+          // 終了したが未クリア。どこまで進んだかは併記して残す。
+          <div className="flex items-baseline gap-2">
+            <span className="font-mono text-xs text-signal-dim">
+              {STAGE_LABEL[team.stage]}
+            </span>
+            <Badge tone="dim">未クリア（終了）</Badge>
+          </div>
+        ) : (
+          <Badge tone={STAGE_TONE[team.stage]}>{STAGE_LABEL[team.stage]}</Badge>
+        )}
       </div>
 
       <div className="space-y-3 px-4 py-3">

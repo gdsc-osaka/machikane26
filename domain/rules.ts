@@ -14,6 +14,7 @@ import {
   GameSession,
   TeamId,
   FloorHoleId,
+  Team,
   Observation,
   ObservationPointConfig,
   TeamPuzzleConfig,
@@ -119,4 +120,21 @@ export function observationMatchesAnswer(
  */
 export function finalAnswerCount(s: GameSession, teamId: TeamId): number {
   return teamPuzzle(s, teamId)?.finalAnswers.length ?? 0;
+}
+
+// ---------- ゲーム終了後の扱い ----------
+
+/**
+ * 終了時、未クリアのチームをどう見せるか。
+ *
+ * 終了演出は全チーム共通で、全体フェーズ stopped によって駆動される
+ * （2026-09-27 決定）。そのためチームごとに終了用の stage は持たせず、
+ * 全体フェーズから導出する。stage はどこまで進んだかの記録として残す。
+ */
+export type TeamOutcome = "playing" | "cleared" | "unfinished";
+
+export function teamOutcome(s: GameSession, team: Team): TeamOutcome {
+  if (team.stage === "cleared") return "cleared";
+  if (s.global.phase === "stopped") return "unfinished";
+  return "playing";
 }
