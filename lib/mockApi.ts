@@ -242,7 +242,7 @@ export async function setDifficulty(teamId: TeamId, difficulty: Difficulty): Pro
 /**
  * POST /join 相当（フローPhase 0）。
  *
- * 参加者がQRを読んでページを開いたときに呼ばれる。スタッフ画面からも
+ * 参加者がQRを読んでページが開かれた時点で呼ばれる。スタッフ画面からも
  * 呼べるようにしてあるのは、QRが読めない・端末が壊れたときの復旧用。
  * 参加者Webができても、この関数の中身は変わらず呼ぶ人が増えるだけ。
  */
