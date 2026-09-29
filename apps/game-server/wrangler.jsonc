@@ -1,0 +1,14 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "machikane26-game-server",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-09-29",
+
+  // ゲームの状態はここに置く。1セッションにつき1インスタンス。
+  "durable_objects": {
+    "bindings": [{ "name": "GAME_SESSION", "class_name": "GameSession" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GameSession"] }]
+
+  // 正解データを D1 から読むようになったら、ここに d1_databases を足す
+}
