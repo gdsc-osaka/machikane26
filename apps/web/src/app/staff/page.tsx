@@ -1,11 +1,11 @@
 "use client";
 
-import { useGameState } from "@/lib/useGameState";
-import { PhaseBar } from "@/components/PhaseBar";
-import { TeamCard } from "@/components/TeamCard";
-import { ConnectionPanel } from "@/components/ConnectionPanel";
-import { EventLogPanel } from "@/components/EventLogPanel";
-import { ObservationPanel } from "@/components/ObservationPanel";
+import { useGameState } from "@/features/staff/hooks/useGameState";
+import { PhaseBar } from "@/features/staff/components/PhaseBar";
+import { TeamCard } from "@/features/staff/components/TeamCard";
+import { ConnectionPanel } from "@/features/staff/components/ConnectionPanel";
+import { EventLogPanel } from "@/features/staff/components/EventLogPanel";
+import { ObservationPanel } from "@/features/staff/components/ObservationPanel";
 
 export default function StaffPage() {
   const { session } = useGameState();

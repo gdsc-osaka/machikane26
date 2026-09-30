@@ -1,5 +1,5 @@
-import { GameEvent } from "@/domain/types";
-import { Badge } from "./Badge";
+import { GameEvent } from "@machikane/core";
+import { Badge } from "@/components/ui/Badge";
 import { EVENT_TONE, formatTime } from "@/lib/labels";
 
 export function EventLogPanel({ events }: { events: GameEvent[] }) {

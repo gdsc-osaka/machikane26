@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
-import { api } from "./api";
-import { GameSession } from "@/domain/types";
+import { api } from "@/lib/api";
+import { GameSession } from "@machikane/core";
 
 /**
  * スタッフ画面全体で使う状態。

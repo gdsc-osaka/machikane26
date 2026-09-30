@@ -1,15 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { GameSession } from "@/domain/types";
+import { GameSession } from "@machikane/core";
 import {
   canStartAnalysis,
   canTransmitStopSignal,
   canTriggerRampage,
   observationProgress,
-} from "@/domain/rules";
+} from "@machikane/core";
 import { PHASE_LABEL, PHASE_TONE, STAGE_LABEL } from "@/lib/labels";
-import { Badge } from "./Badge";
+import { Badge } from "@/components/ui/Badge";
 import { api } from "@/lib/api";
 
 export function PhaseBar({ session }: { session: GameSession }) {

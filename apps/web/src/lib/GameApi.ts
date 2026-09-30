@@ -14,7 +14,7 @@ import {
   Team,
   FloorHoleId,
   FilterColor,
-} from "@/domain/types";
+} from "@machikane/core";
 
 export interface GameApi {
   /** セッション状態を丸ごと取得する。差分は扱わない（設計 02） */

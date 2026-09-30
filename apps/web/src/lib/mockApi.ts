@@ -16,7 +16,7 @@ import {
   canTransmitStopSignal,
   canTriggerRampage,
   readyTeamIds,
-} from "@/domain/rules";
+} from "@machikane/core";
 import {
   GameSession,
   Team,
@@ -33,7 +33,7 @@ import {
   PuzzleConfig,
   TEAM_IDS,
   FLOOR_HOLE_IDS,
-} from "@/domain/types";
+} from "@machikane/core";
 
 function nowIso() {
   return new Date().toISOString();

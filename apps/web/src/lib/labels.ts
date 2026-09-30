@@ -1,4 +1,4 @@
-import { TeamStage, GlobalPhase, EventType } from "@/domain/types";
+import { TeamStage, GlobalPhase, EventType } from "@machikane/core";
 
 export const STAGE_LABEL: Record<TeamStage, string> = {
   waiting: "参加前",

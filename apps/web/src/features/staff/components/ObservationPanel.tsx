@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { GameSession, FloorHoleId, FilterColor, TEAM_IDS } from "@/domain/types";
+import { GameSession, FloorHoleId, FilterColor, TEAM_IDS } from "@machikane/core";
 import {
   observationByHole,
   observationProgress,
@@ -9,8 +9,8 @@ import {
   teamOfHole,
   pointConfig,
   observationMatchesAnswer,
-} from "@/domain/rules";
-import { Badge } from "./Badge";
+} from "@machikane/core";
+import { Badge } from "@/components/ui/Badge";
 import { api } from "@/lib/api";
 
 // 謎の確定前の暫定候補。確定したらここを差し替える。

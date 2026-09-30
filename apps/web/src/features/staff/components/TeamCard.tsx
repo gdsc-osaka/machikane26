@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Team, TeamStage, Difficulty, FilterColor } from "@/domain/types";
+import { Team, TeamStage, Difficulty, FilterColor } from "@machikane/core";
 import { STAGE_LABEL, STAGE_TONE } from "@/lib/labels";
 import {
   teamPuzzle,
@@ -10,9 +10,9 @@ import {
   observationMatchesAnswer,
   teamOfHole,
   teamOutcome,
-} from "@/domain/rules";
-import { GameSession } from "@/domain/types";
-import { Badge } from "./Badge";
+} from "@machikane/core";
+import { GameSession } from "@machikane/core";
+import { Badge } from "@/components/ui/Badge";
 import { api } from "@/lib/api";
 
 const STAGE_OPTIONS: TeamStage[] = [

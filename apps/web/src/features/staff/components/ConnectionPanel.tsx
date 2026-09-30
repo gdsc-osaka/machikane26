@@ -1,5 +1,5 @@
-import { ConnectionStatus, ClientType } from "@/domain/types";
-import { Badge } from "./Badge";
+import { ConnectionStatus, ClientType } from "@machikane/core";
+import { Badge } from "@/components/ui/Badge";
 import { formatTime } from "@/lib/labels";
 
 const CLIENT_LABEL: Record<ClientType, string> = {
