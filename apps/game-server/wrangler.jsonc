@@ -26,7 +26,14 @@
 	"observability": {
 		"enabled": true
 	},
-	"upload_source_maps": true
+	"upload_source_maps": true,
+	"d1_databases": [
+		{
+			"binding": "game_server_db",
+			"database_name": "game-server-db",
+			"database_id": "5d5845a7-88e9-4dff-bb9a-03f0847a586a"
+		}
+	]
 	/**
 	 * Smart Placement
 	 * https://developers.cloudflare.com/workers/configuration/smart-placement/#smart-placement
