@@ -2,8 +2,10 @@
 {
     internal class Program
     {
-        static void Main(string[] args)
+        private const string spoSoundPath = "star-pattern-observed.wav";
+        static async Task Main()
         {
+            await SoundManager.Play(spoSoundPath);
             Console.WriteLine("Hello, World!");
         }
     }

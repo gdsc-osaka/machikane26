@@ -8,23 +8,7 @@ namespace Machikane26Sound
 {
     internal class SoundManager
     {
-        static private readonly string spoSoundPath = "star-pattern-observed.wav";
-        static public async Task PlayUnknownSignalReceived()
-        {
-
-        }
-
-        static public async Task PlayStarPatternObserved()
-        {
-
-        }
-
-        static public async Task PlayFinalTransmission()
-        {
-
-        }
-
-        static public async Task PlaySound(string soundPath)
+        static public async Task Play(string soundPath)
         {
             var deviceEnumerator = new MMDeviceEnumerator();
             var defaultDevice = deviceEnumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
