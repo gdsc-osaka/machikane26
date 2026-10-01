@@ -10,7 +10,7 @@ apps/
   game-server/  Cloudflare Workers / Durable Objectsによるゲームサーバー（予定）
   ar-ios/       Swift / ARKitクライアント（予定）
   ar-android/   Kotlin / ARCoreフォールバック（予定）
-  hardware/     Node.js系ハードウェア制御クライアント（予定）
+  hardware/     C# / C++ によるハードウェア制御クライアント
 packages/
   protocol/     言語非依存の通信仕様の正本
   ts-contracts/ protocolをTypeScriptから利用する型・schema（予定）

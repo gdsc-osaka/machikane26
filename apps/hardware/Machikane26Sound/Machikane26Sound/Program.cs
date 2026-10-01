@@ -3,9 +3,14 @@
     internal class Program
     {
         private const string spoSoundPath = "star-pattern-observed.wav";
+        private const string usrSoundPath = "unknown-signal-received.wav";
+        private const string ftSignalSoundPath = "final-transmission.wav";
+        private const string ftSuccessSoundPath = "star-pattern-observed.wav";
+
         static async Task Main()
         {
-            await SoundManager.Play(spoSoundPath);
+            SoundManager.AdjustSystemVolume();
+            await SoundManager.Play(ftSignalSoundPath);
             Console.WriteLine("Hello, World!");
         }
     }
