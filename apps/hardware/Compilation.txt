@@ -1,0 +1,18 @@
+1. Visual Studio の環境構築
+
+ Visual Studio 2026
+  Download URL: https://visualstudio.microsoft.com/ja/thank-you-downloading-visual-studio/?sku=Community&channel=Stable&version=VS18&source=VSLandingPage&cid=2500&passive=false
+  上記のリンクを開いたら Visual Studio Installer がダウンロードされるので、それを開いて以下のコンポーネントをインストールしてください:
+   * .NET デスクトップ開発
+
+2. 3rd party のダウンロード
+ 本アプリでは 3rd party として NAudio を用いているので、こちらを以下のコマンドでダウンロードしてください。
+ 2.1. cd machikane26\apps\hardware\Machikane26Sound
+ 2.2. dotnet add package NAudio
+ 2.3. dotnet add package NAudio.Wasapi
+
+3. コンパイル・デバッグ
+ 以下の手順によって本アプリをコンパイル・デバッグできます。
+ 3.1. "machikane26\apps\hardware\Machikane26Sound\Machikane26Sound.slnx"を Visual Studio で開く
+ 3.2. F5 キーを押す
+ NOTES: アプリは"machikane26\apps\hardware\Machikane26Sound\Machikane26Sound\bin\Debug\net10.0\"に出力されます。
