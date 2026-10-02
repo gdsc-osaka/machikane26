@@ -16,3 +16,5 @@ src/
 ```
 
 `domain` からD1やWebSocketを直接操作しないことを基本とします。`handlers`、`mappers`、`repositories` は、責務や実装量が増えて必要になってから追加します。
+
+永続化の正本、D1 / Durable Object Storageの役割、table・制約・indexは [docs/database-design.md](./docs/database-design.md) を参照してください。
