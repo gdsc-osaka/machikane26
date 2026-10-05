@@ -1,0 +1,693 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://machikane26.example/protocol/v0.1/connection.schema.json",
+  "title": "machikane26 connection messages v0.1",
+  "description": "connection機能のWebSocket message定義。",
+  "type": "object",
+  "required": [
+    "protocolVersion",
+    "type",
+    "sessionId",
+    "teamId",
+    "timestamp",
+    "payload"
+  ],
+  "properties": {
+    "protocolVersion": {
+      "const": "0.1"
+    },
+    "type": {
+      "$ref": "#/$defs/messageType"
+    },
+    "requestId": {
+      "$ref": "./common.schema.json#/$defs/requestId"
+    },
+    "sessionId": {
+      "oneOf": [
+        {
+          "$ref": "./common.schema.json#/$defs/id"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "teamId": {
+      "oneOf": [
+        {
+          "$ref": "./common.schema.json#/$defs/teamId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "timestamp": {
+      "$ref": "./common.schema.json#/$defs/timestamp"
+    },
+    "stateVersion": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "payload": {
+      "type": "object"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "enum": [
+              "CLIENT_HELLO",
+              "STATE_SYNC_REQUESTED"
+            ]
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "required": [
+          "requestId"
+        ],
+        "not": {
+          "required": [
+            "stateVersion"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "enum": [
+              "STATE_SYNC"
+            ]
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "required": [
+          "stateVersion"
+        ],
+        "not": {
+          "required": [
+            "requestId"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "CLIENT_HELLO"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "sessionId": {
+            "type": "null"
+          },
+          "teamId": {
+            "type": "null"
+          },
+          "payload": {
+            "$ref": "#/$defs/clientHelloPayload"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "CLIENT_HELLO_RESULT"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "required": [
+          "requestId"
+        ],
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/clientHelloResultPayload"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "ERROR"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/errorPayload"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "STATE_SYNC_REQUESTED"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "./common.schema.json#/$defs/emptyPayload"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "STATE_SYNC"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/stateSyncPayload"
+          }
+        }
+      }
+    }
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "messageType": {
+      "type": "string",
+      "enum": [
+        "CLIENT_HELLO",
+        "CLIENT_HELLO_RESULT",
+        "ERROR",
+        "STATE_SYNC_REQUESTED",
+        "STATE_SYNC"
+      ]
+    },
+    "clientHelloPayload": {
+      "type": "object",
+      "required": [
+        "role",
+        "clientId",
+        "clientVersion",
+        "deviceToken"
+      ],
+      "properties": {
+        "role": {
+          "$ref": "./common.schema.json#/$defs/deviceRole"
+        },
+        "clientId": {
+          "$ref": "./common.schema.json#/$defs/id"
+        },
+        "clientVersion": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "deviceToken": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "clientHelloResultPayload": {
+      "type": "object",
+      "required": [
+        "accepted",
+        "role",
+        "clientId",
+        "assignedSessionId",
+        "assignedTeamId"
+      ],
+      "properties": {
+        "accepted": {
+          "const": true
+        },
+        "role": {
+          "$ref": "./common.schema.json#/$defs/deviceRole"
+        },
+        "clientId": {
+          "$ref": "./common.schema.json#/$defs/id"
+        },
+        "assignedSessionId": {
+          "oneOf": [
+            {
+              "$ref": "./common.schema.json#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "assignedTeamId": {
+          "oneOf": [
+            {
+              "$ref": "./common.schema.json#/$defs/teamId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "errorPayload": {
+      "type": "object",
+      "required": [
+        "code",
+        "message",
+        "retryable"
+      ],
+      "properties": {
+        "code": {
+          "type": "string",
+          "enum": [
+            "INVALID_JSON",
+            "INVALID_MESSAGE",
+            "UNSUPPORTED_VERSION",
+            "UNKNOWN_TYPE",
+            "UNAUTHENTICATED",
+            "FORBIDDEN",
+            "SESSION_NOT_FOUND",
+            "TEAM_NOT_FOUND",
+            "INVALID_STATE",
+            "CONFLICT",
+            "INTERNAL_ERROR"
+          ]
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1
+        },
+        "retryable": {
+          "type": "boolean"
+        },
+        "details": {
+          "type": "object",
+          "properties": {
+            "field": {
+              "type": "string",
+              "minLength": 1
+            },
+            "retryAfterMs": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "stateSyncPayload": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/participantStateSyncPayload"
+        },
+        {
+          "$ref": "#/$defs/staffStateSyncPayload"
+        },
+        {
+          "$ref": "#/$defs/assignedArStateSyncPayload"
+        },
+        {
+          "$ref": "#/$defs/unassignedArStateSyncPayload"
+        },
+        {
+          "$ref": "#/$defs/hardwareStateSyncPayload"
+        }
+      ]
+    },
+    "participantStateSyncPayload": {
+      "type": "object",
+      "required": [
+        "role",
+        "sessionStatus",
+        "phase",
+        "teamId",
+        "wavelength",
+        "sync",
+        "interferenceCleared",
+        "finalPuzzleUnlocked",
+        "finalPuzzleStep",
+        "finalPuzzleProgressPercent",
+        "ready",
+        "stopWaveEffectStarted",
+        "stopWaveEffectStartedAt",
+        "stopWaveEffectEndsAt",
+        "gameClearedAt",
+        "result",
+        "afterStoryAvailableUntil"
+      ],
+      "properties": {
+        "role": {
+          "const": "PARTICIPANT_WEB"
+        },
+        "sessionStatus": {
+          "$ref": "./common.schema.json#/$defs/sessionStatus"
+        },
+        "phase": {
+          "$ref": "./common.schema.json#/$defs/phase"
+        },
+        "teamId": {
+          "$ref": "./common.schema.json#/$defs/teamId"
+        },
+        "wavelength": {
+          "$ref": "./common.schema.json#/$defs/measurementValue"
+        },
+        "sync": {
+          "$ref": "./common.schema.json#/$defs/measurementValue"
+        },
+        "interferenceCleared": {
+          "type": "boolean"
+        },
+        "finalPuzzleUnlocked": {
+          "type": "boolean"
+        },
+        "finalPuzzleStep": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3
+        },
+        "finalPuzzleProgressPercent": {
+          "type": "integer",
+          "enum": [
+            0,
+            35,
+            65,
+            100
+          ]
+        },
+        "ready": {
+          "type": "boolean"
+        },
+        "stopWaveEffectStarted": {
+          "type": "boolean"
+        },
+        "stopWaveEffectStartedAt": {
+          "$ref": "./common.schema.json#/$defs/nullableTimestamp"
+        },
+        "stopWaveEffectEndsAt": {
+          "$ref": "./common.schema.json#/$defs/nullableTimestamp"
+        },
+        "gameClearedAt": {
+          "$ref": "./common.schema.json#/$defs/nullableTimestamp"
+        },
+        "result": {
+          "$ref": "./common.schema.json#/$defs/teamResult"
+        },
+        "afterStoryAvailableUntil": {
+          "$ref": "./common.schema.json#/$defs/timestamp"
+        }
+      },
+      "additionalProperties": false
+    },
+    "staffStateSyncPayload": {
+      "type": "object",
+      "required": [
+        "role",
+        "sessionStatus",
+        "phase",
+        "teams",
+        "stopWaveEffectStarted",
+        "stopWaveEffectStartedAt",
+        "stopWaveEffectEndsAt",
+        "gameClearedAt"
+      ],
+      "properties": {
+        "role": {
+          "const": "STAFF_WEB"
+        },
+        "sessionStatus": {
+          "$ref": "./common.schema.json#/$defs/sessionStatus"
+        },
+        "phase": {
+          "$ref": "./common.schema.json#/$defs/phase"
+        },
+        "teams": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/staffTeamState"
+          },
+          "minItems": 0,
+          "maxItems": 4
+        },
+        "stopWaveEffectStarted": {
+          "type": "boolean"
+        },
+        "stopWaveEffectStartedAt": {
+          "$ref": "./common.schema.json#/$defs/nullableTimestamp"
+        },
+        "stopWaveEffectEndsAt": {
+          "$ref": "./common.schema.json#/$defs/nullableTimestamp"
+        },
+        "gameClearedAt": {
+          "$ref": "./common.schema.json#/$defs/nullableTimestamp"
+        }
+      },
+      "additionalProperties": false
+    },
+    "assignedArStateSyncPayload": {
+      "type": "object",
+      "required": [
+        "role",
+        "assigned",
+        "phase",
+        "interferenceCleared",
+        "finalPuzzleUnlocked",
+        "finalPuzzleStep",
+        "finalPuzzleProgressPercent",
+        "coordinatesRevealed",
+        "revealedCoordinates",
+        "stopWaveEffectStarted",
+        "stopWaveEffectStartedAt",
+        "stopWaveEffectEndsAt",
+        "gameClearedAt"
+      ],
+      "properties": {
+        "role": {
+          "const": "AR"
+        },
+        "assigned": {
+          "const": true
+        },
+        "phase": {
+          "$ref": "./common.schema.json#/$defs/phase"
+        },
+        "interferenceCleared": {
+          "type": "boolean"
+        },
+        "finalPuzzleUnlocked": {
+          "type": "boolean"
+        },
+        "finalPuzzleStep": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3
+        },
+        "finalPuzzleProgressPercent": {
+          "type": "integer",
+          "enum": [
+            0,
+            35,
+            65,
+            100
+          ]
+        },
+        "coordinatesRevealed": {
+          "type": "boolean"
+        },
+        "revealedCoordinates": {
+          "$ref": "./common.schema.json#/$defs/nullableCoordinates"
+        },
+        "stopWaveEffectStarted": {
+          "type": "boolean"
+        },
+        "stopWaveEffectStartedAt": {
+          "$ref": "./common.schema.json#/$defs/nullableTimestamp"
+        },
+        "stopWaveEffectEndsAt": {
+          "$ref": "./common.schema.json#/$defs/nullableTimestamp"
+        },
+        "gameClearedAt": {
+          "$ref": "./common.schema.json#/$defs/nullableTimestamp"
+        }
+      },
+      "additionalProperties": false
+    },
+    "unassignedArStateSyncPayload": {
+      "type": "object",
+      "required": [
+        "role",
+        "assigned",
+        "phase",
+        "interferenceCleared",
+        "finalPuzzleUnlocked",
+        "finalPuzzleStep",
+        "finalPuzzleProgressPercent",
+        "coordinatesRevealed",
+        "revealedCoordinates",
+        "stopWaveEffectStarted",
+        "stopWaveEffectStartedAt",
+        "stopWaveEffectEndsAt",
+        "gameClearedAt"
+      ],
+      "properties": {
+        "role": {
+          "const": "AR"
+        },
+        "assigned": {
+          "const": false
+        },
+        "phase": {
+          "type": "null"
+        },
+        "interferenceCleared": {
+          "type": "null"
+        },
+        "finalPuzzleUnlocked": {
+          "type": "null"
+        },
+        "finalPuzzleStep": {
+          "type": "null"
+        },
+        "finalPuzzleProgressPercent": {
+          "type": "null"
+        },
+        "coordinatesRevealed": {
+          "type": "null"
+        },
+        "revealedCoordinates": {
+          "type": "null"
+        },
+        "stopWaveEffectStarted": {
+          "type": "null"
+        },
+        "stopWaveEffectStartedAt": {
+          "type": "null"
+        },
+        "stopWaveEffectEndsAt": {
+          "type": "null"
+        },
+        "gameClearedAt": {
+          "type": "null"
+        }
+      },
+      "additionalProperties": false
+    },
+    "hardwareStateSyncPayload": {
+      "type": "object",
+      "required": [
+        "role",
+        "activeEffects"
+      ],
+      "properties": {
+        "role": {
+          "const": "HARDWARE"
+        },
+        "activeEffects": {
+          "description": "継続中の演出だけを含む。具体的なeffect schemaは未決。",
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "staffTeamState": {
+      "type": "object",
+      "required": [
+        "teamId",
+        "wavelength",
+        "sync",
+        "interferenceCleared",
+        "finalPuzzleUnlocked",
+        "finalPuzzleStep",
+        "finalPuzzleProgressPercent",
+        "coordinatesRevealed",
+        "ready",
+        "result"
+      ],
+      "properties": {
+        "teamId": {
+          "$ref": "./common.schema.json#/$defs/teamId"
+        },
+        "wavelength": {
+          "$ref": "./common.schema.json#/$defs/measurementValue"
+        },
+        "sync": {
+          "$ref": "./common.schema.json#/$defs/measurementValue"
+        },
+        "interferenceCleared": {
+          "type": "boolean"
+        },
+        "finalPuzzleUnlocked": {
+          "type": "boolean"
+        },
+        "finalPuzzleStep": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3
+        },
+        "finalPuzzleProgressPercent": {
+          "type": "integer",
+          "enum": [
+            0,
+            35,
+            65,
+            100
+          ]
+        },
+        "coordinatesRevealed": {
+          "type": "boolean"
+        },
+        "ready": {
+          "type": "boolean"
+        },
+        "result": {
+          "$ref": "./common.schema.json#/$defs/teamResult"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

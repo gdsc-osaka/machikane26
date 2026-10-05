@@ -1,0 +1,123 @@
+# WebSocket通信プロトコル設計
+
+Status: Draft  
+Version: 0.1  
+対象: Participant Web / Staff Web / AR iOS / AR Android / Hardware / Game Server
+
+## 1. この文書の目的
+
+本書には、すべての班が共有する通信上の境界、認証、接続、再接続、権限だけを記載します。個別messageのJSON形式やゲーム進行は重複して記載しません。
+
+読む目的ごとの参照先:
+
+- ゲーム全体の進行: [game-flow.md](./game-flow.md)
+- 確定済みmessageの送信タイミングとJSON例: [message-catalog.md](./message-catalog.md)
+- まだ判断が必要な項目: [open-decisions.md](./open-decisions.md)
+- fieldの型と必須条件: [JSON Schema](../schemas/README.md)
+- D1 / Durable Object Storageの詳細: [game-server DB設計](../../../apps/game-server/docs/database-design.md)
+
+## 2. システムの境界
+
+リアルタイム通信は生WebSocket + UTF-8 JSONを使用します。ログイン、QR join codeの交換など、WebSocket接続前に完了すべき処理はHTTPを使用します。
+
+ゲーム状態と進行判定の正本はGame Serverです。各クライアントは次の責務だけを持ちます。
+
+| client | 主な責務 |
+|---|---|
+| Participant Web | 参加者入力、現在状態の表示、画面演出 |
+| Staff Web | session進行、端末割り当て、運営操作 |
+| AR | filter認識、角度計測、AR表示 |
+| Hardware | Serverから指示された音・光などの演出 |
+| Game Server | 認証、正誤判定、状態遷移、配信、永続化 |
+
+ARやWebがローカルで表示を変える場合も、ゲーム進行を変える操作はServerの確定結果を受信してから行います。
+
+## 3. identityと認証
+
+Serverは、クライアントがmessageへ書いたrole・sessionId・teamIdだけを信用しません。Cookieまたは端末credentialから確定したidentityと、messageの内容が一致することを検証します。
+
+| client | 認証方法 | session・teamの確定方法 |
+|---|---|---|
+| Participant Web | QRから発行する参加者セッションCookie | join codeに紐づく値をServerが確定 |
+| Staff Web | Staffログイン後のセッションCookie | Staffが操作対象sessionを選択 |
+| AR | Staff画面で発行するdevice credential | Staff画面で現在のsession・teamを割り当て |
+| Hardware | Staff画面で発行するdevice credential | session・teamへ割り当てない |
+
+### 3.1 Staff Web
+
+- 全Staffで共通のcredentialをオフライン配布する。
+- credentialのpassword hashはCloudflare Secretへ保存し、D1へ保存しない。
+- ログインしたブラウザごとにStaffセッションを発行する。
+- Staffセッションの有効期限はログインから10時間とする。
+- Secure / HttpOnly / SameSite Cookieを使用し、独自のaccess token / refresh token方式は作らない。
+- 通常の失効操作はログアウトとする。
+
+### 3.2 Participant Web
+
+- アカウントログインは行わず、session・team固有のQR join codeを使用する。
+- join codeは発行直後から利用でき、未使用でも25分後に失効する。
+- join codeをHTTPで参加者セッションへ交換し、使用済みにする。
+- 1つのsession・teamにつき有効な参加者セッションは1つとする。
+- 同じCookieから新しいWebSocketが接続した場合は古い接続を閉じ、新しい接続を採用する。
+- Cookieを失った場合は、Staffが古い参加者セッションを失効させて再発行する。
+- 別ブラウザやシークレットモードは別端末として扱う。
+- session終了後も、2026年12月31日末までは後日談を閲覧できる。
+
+### 3.3 AR / Hardware
+
+- WebSocket接続・再接続直後に `CLIENT_HELLO` で端末identityを確認する。
+- ARの登録、team割り当て、端末交換はStaff画面から行う。
+- ARのsession・team割り当てを変更するだけなら、接続中の端末が `CLIENT_HELLO` を送り直す必要はない。
+- Hardwareはsession非依存の共通演出端末として扱う。
+
+## 4. 接続と再接続
+
+WebクライアントはHTTPでCookieを取得してからWebSocketへ接続します。WebSocket接続時にServerはCookieとOriginを検証し、roleに応じた `STATE_SYNC` を返します。Webクライアントは `CLIENT_HELLO` を送りません。
+
+AR / Hardwareは接続後に `CLIENT_HELLO` を送り、認証成功後にroleに応じた `STATE_SYNC` を受け取ります。認証完了前にゲーム操作を送ることはできません。
+
+切断後は再接続し、現在状態を `STATE_SYNC` で復元します。取り逃したeventをクライアント側で推測して再生しません。
+
+- Participant Web / Staff WebはCookieを再検証する。
+- AR / Hardwareは `CLIENT_HELLO` からやり直す。
+- クライアントは `STATE_SYNC` を受信するまで表示上の進行を確定しない。
+- 古い状態通知で画面を巻き戻さず、状態の欠落が疑われる場合は再同期する。
+- 警告音など過去の一度限りの演出は、再接続だけを理由に自動再実行しない。
+
+role別のsnapshot内容は [message-catalog.md](./message-catalog.md) を参照してください。
+
+## 5. 権限と配信
+
+Serverはroleごとに送信可能なmessage typeを制限します。認証済みでも、別role・別team・別sessionの操作は許可しません。
+
+配信範囲はmessageごとに [message-catalog.md](./message-catalog.md) で定義します。
+
+| scope | 意味 |
+|---|---|
+| direct | requestの送信元だけへ返す |
+| team | 対象teamの許可されたclientへ送る |
+| session | 対象sessionの許可されたroleへ送る |
+
+正解設定はServerだけが参照します。Participant Web向けの状態同期や通常ログへ正解情報を含めません。大謎の座標は、表示可能な状態になった後、現在そのteamへ割り当てられているARにだけ返します。
+
+## 6. 状態管理と永続化
+
+1つのゲームsessionを1つのDurable Objectが担当し、進行中の状態変更とWebSocket接続を直列に扱います。
+
+- Durable Object Storage: GameSession、TeamState、処理済みrequestなどのリアルタイム状態
+- D1: session設定、問題設定、認証、端末管理、Observation履歴、監査ログ
+- ARアプリ: 全team・全sessionで共通する星座表示素材
+
+同じ進行状態をDO StorageとD1の両方で正本にしません。テーブル、制約、保持期間は [game-server DB設計](../../../apps/game-server/docs/database-design.md) だけを正本とします。
+
+## 7. Originとログ
+
+本番では本番WebのOriginだけを許可し、localhostを許可しません。開発環境では明示したlocalhostのOriginだけを許可します。実際のドメインとOrigin値はデプロイ設定時に確定します。
+
+credential、Cookie、device token、join code、正解設定を通常ログへ出しません。raw messageを記録する場合も秘密情報をマスクし、クライアントへ内部stack traceを返しません。
+
+## 8. 仕様を変更するとき
+
+確定済みmessageを変更する場合は、[message-catalog.md](./message-catalog.md) と対応するJSON Schemaを同じ変更で更新します。検討中の項目は [open-decisions.md](./open-decisions.md) で合意してから確定資料へ移します。
+
+各言語の型はJSON Schemaから生成または同期し、TypeScript・Swift・Kotlinの手書き型を通信仕様の正本にしません。
