@@ -20,17 +20,17 @@ Version: 0.1
 
 リアルタイム通信は生WebSocket + UTF-8 JSONを使用します。ログイン、QR join codeの交換など、WebSocket接続前に完了すべき処理はHTTPを使用します。
 
-ゲーム状態と進行判定の正本はGame Serverです。各クライアントは次の責務だけを持ちます。
+sessionの進行、大謎の解放・完了受理・座標公開、中謎と座標入力の判定の正本はGame Serverです。大謎の途中Stepとfilter・角度の正誤判定はARが担当します。各クライアントの責務は次のとおりです。
 
 | client | 主な責務 |
 |---|---|
 | Participant Web | 参加者入力、現在状態の表示、画面演出 |
 | Staff Web | session進行、端末割り当て、運営操作 |
-| AR | filter認識、角度計測、AR表示 |
+| AR | filter認識、角度計測、大謎の途中判定・進行、AR表示 |
 | Hardware | Serverから指示された音・光などの演出 |
 | Game Server | 認証、正誤判定、状態遷移、配信、永続化 |
 
-ARやWebがローカルで表示を変える場合も、ゲーム進行を変える操作はServerの確定結果を受信してから行います。
+ARは大謎の途中Stepをローカルで確定します。大謎の完了受理・座標公開とsessionの進行は、Serverの確定結果に従います。
 
 ## 3. identityと認証
 
@@ -76,13 +76,15 @@ WebクライアントはHTTPでCookieを取得してからWebSocketへ接続し�
 
 AR / Hardwareは接続後に `CLIENT_HELLO` を送り、認証成功後にroleに応じた `STATE_SYNC` を受け取ります。認証完了前にゲーム操作を送ることはできません。
 
-切断後は再接続し、現在状態を `STATE_SYNC` で復元します。取り逃したeventをクライアント側で推測して再生しません。
+切断後は再接続し、Serverが管理する現在状態を `STATE_SYNC` で復元します。取り逃したeventをクライアント側で推測して再生しません。ARの未完了の途中Stepは通信再接続ではメモリ内の値を維持し、アプリ終了・再起動ではStep 0へ戻します。Serverが受理済みの大謎完了は `STATE_SYNC` から復元します。
 
 - Participant Web / Staff WebはCookieを再検証する。
 - AR / Hardwareは `CLIENT_HELLO` からやり直す。
 - クライアントは `STATE_SYNC` を受信するまで表示上の進行を確定しない。
 - 古い状態通知で画面を巻き戻さず、状態の欠落が疑われる場合は再同期する。
 - 警告音など過去の一度限りの演出は、再接続だけを理由に自動再実行しない。
+
+Staffの大謎強制遷移は、対象teamに割り当てられた接続中のARへ送る一度限りの指示です。過去の指示を `STATE_SYNC` で再適用しません。ARは `overrideRequestId` で同じ指示の重複を判別し、適用済みなら現在の進捗を維持します。適用済みIDはアプリのメモリ内でsession・teamごとに保持します。
 
 role別のsnapshot内容は [message-catalog.md](./message-catalog.md) を参照してください。
 

@@ -481,7 +481,6 @@
         "phase",
         "interferenceCleared",
         "finalPuzzleUnlocked",
-        "finalPuzzleStepOverride",
         "coordinatesRevealed",
         "revealedCoordinates",
         "stopWaveEffectStarted",
@@ -504,18 +503,6 @@
         },
         "finalPuzzleUnlocked": {
           "type": "boolean"
-        },
-        "finalPuzzleStepOverride": {
-          "oneOf": [
-            {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 3
-            },
-            {
-              "type": "null"
-            }
-          ]
         },
         "coordinatesRevealed": {
           "type": "boolean"
@@ -546,7 +533,6 @@
         "phase",
         "interferenceCleared",
         "finalPuzzleUnlocked",
-        "finalPuzzleStepOverride",
         "coordinatesRevealed",
         "revealedCoordinates",
         "stopWaveEffectStarted",
@@ -568,9 +554,6 @@
           "type": "null"
         },
         "finalPuzzleUnlocked": {
-          "type": "null"
-        },
-        "finalPuzzleStepOverride": {
           "type": "null"
         },
         "coordinatesRevealed": {
@@ -622,7 +605,6 @@
         "sync",
         "interferenceCleared",
         "finalPuzzleUnlocked",
-        "finalPuzzleStepOverride",
         "coordinatesRevealed",
         "ready",
         "result"
@@ -642,18 +624,6 @@
         },
         "finalPuzzleUnlocked": {
           "type": "boolean"
-        },
-        "finalPuzzleStepOverride": {
-          "oneOf": [
-            {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 3
-            },
-            {
-              "type": "null"
-            }
-          ]
         },
         "coordinatesRevealed": {
           "type": "boolean"
