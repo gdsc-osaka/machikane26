@@ -222,6 +222,7 @@
       "additionalProperties": false
     },
     "finalPuzzleStepOverridePayload": {
+      "description": "targetStepは完了済みStep数。1＝35%、2＝65%、3＝100%。接続中の対象ARへ一度だけ適用する。",
       "type": "object",
       "required": ["teamId", "targetStep"],
       "properties": {
@@ -241,11 +242,13 @@
       "additionalProperties": false
     },
     "finalPuzzleStepSetPayload": {
+      "description": "stepは完了済みStep数。overrideRequestIdは元Staff requestのIDで、ARは同じ指示を一度だけ適用する。",
       "oneOf": [
         {
           "type": "object",
-          "required": ["step", "coordinates"],
+          "required": ["overrideRequestId", "step", "coordinates"],
           "properties": {
+            "overrideRequestId": { "$ref": "./common.schema.json#/$defs/requestId" },
             "step": { "type": "integer", "minimum": 1, "maximum": 2 },
             "coordinates": { "type": "null" }
           },
@@ -253,8 +256,9 @@
         },
         {
           "type": "object",
-          "required": ["step", "coordinates"],
+          "required": ["overrideRequestId", "step", "coordinates"],
           "properties": {
+            "overrideRequestId": { "$ref": "./common.schema.json#/$defs/requestId" },
             "step": { "const": 3 },
             "coordinates": { "$ref": "./common.schema.json#/$defs/coordinates" }
           },

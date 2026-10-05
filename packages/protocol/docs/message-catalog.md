@@ -145,7 +145,6 @@ Staff Web向け:
         "sync": null,
         "interferenceCleared": false,
         "finalPuzzleUnlocked": false,
-        "finalPuzzleStepOverride": null,
         "coordinatesRevealed": false,
         "ready": false,
         "result": null
@@ -170,7 +169,6 @@ Staff Web向け:
     "phase": "INTERFERENCE",
     "interferenceCleared": true,
     "finalPuzzleUnlocked": true,
-    "finalPuzzleStepOverride": null,
     "coordinatesRevealed": false,
     "revealedCoordinates": null,
     "stopWaveEffectStarted": false,
@@ -181,7 +179,7 @@ Staff Web向け:
 }
 ```
 
-ARは `coordinatesRevealed: true` なら完了状態を復元します。未完了で `finalPuzzleStepOverride` に値がある場合だけ、そのStepをローカル状態より優先します。`null`ならAR端末内に保存した通常進行のStepを使用します。
+ARは `coordinatesRevealed: true` なら完了状態と座標を復元します。未完了の場合、通信再接続ではメモリ内の途中Stepを維持し、アプリ終了・再起動ではStep 0からやり直します。過去のStaff強制指示はsnapshotに含めず、途中進行へ再適用しません。
 
 未割り当てAR向け:
 
@@ -194,7 +192,6 @@ ARは `coordinatesRevealed: true` なら完了状態を復元します。未完�
     "phase": null,
     "interferenceCleared": null,
     "finalPuzzleUnlocked": null,
-    "finalPuzzleStepOverride": null,
     "coordinatesRevealed": null,
     "revealedCoordinates": null,
     "stopWaveEffectStarted": null,
@@ -405,7 +402,9 @@ Server → 送信元AR:
 
 ### 5.3 FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED / RESULT
 
-ARの表示が不具合などで進まない場合に、Staffが対象teamのARを指定Stepへ強制遷移させるために送ります。`targetStep`は「1つ進める回数」ではなく遷移先の絶対値なので、同じ指示を再送しても余分に進みません。
+アプリ再起動などで途中進行を失ったteamについて、Staffが対象teamの接続中のARへ進捗を戻すために送ります。`targetStep`は完了済みStep数で、1は35%、2は65%、3は100%完了・座標表示です。Step 1指定後はStep 2の謎から再開します。
+
+対象ARが未接続ならServerは `INVALID_STATE` を返し、Staffは接続後に新しいrequestIdで再操作します。同じrequestIdの再送には保存済みresultだけを返し、強制指示をもう一度配信しません。resultの `ok: true` はServer側の受理結果であり、ARの表示完了を保証しません。Staffは表示を確認して、必要なら再接続後に再操作します。
 
 Staff Web → Server:
 
@@ -434,12 +433,15 @@ Server → 送信元Staff Web:
 
 ### 5.4 FINAL_PUZZLE_STEP_SET
 
-Staffの強制遷移を保存した後、Serverから対象teamへ割り当てられたARへ送ります。`step: 3`の場合だけ、ARで表示する座標も含めます。ARの再接続時は`STATE_SYNC`でも保存済みの強制Stepを確認できます。
+Staffのrequest処理を永続化した後、Serverから対象teamへ割り当てられた接続中のARへ一度送ります。`overrideRequestId` は元のStaff requestの `requestId` です。ARは同じIDの指示を一度だけ適用し、適用済みIDをsession・teamごとにメモリ内へ保持します。その後に通常進行で進めたStepを、同じ指示の重複受信で巻き戻しません。
+
+`step`は完了済みStep数です。`step: 3`の場合だけ、ARで表示する座標も含めます。ServerはStep 3の受理時にParticipant WebとStaff Webへ `FINAL_PUZZLE_COMPLETION_CONFIRMED` も送ります。過去の強制指示は再接続時の `STATE_SYNC` で再配信しません。
 
 ```json
 {
   "type": "FINAL_PUZZLE_STEP_SET",
   "payload": {
+    "overrideRequestId": "123e4567-e89b-42d3-a456-426614174004",
     "step": 3,
     "coordinates": {
       "ra": 12,

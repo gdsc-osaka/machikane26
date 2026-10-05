@@ -106,19 +106,17 @@ session内の各teamの実行時状態。
 | `sync` | TEXT | NULL可。型確定後見直す |
 | `interference_cleared` | INTEGER | Boolean / default 0 |
 | `final_puzzle_unlocked` | INTEGER | Boolean / default 0 |
-| `final_puzzle_step_override` | INTEGER | NULL可 / StaffがARへ強制指定した1〜3のStep |
 | `coordinates_revealed` | INTEGER | Boolean / default 0 |
 | `ready` | INTEGER | Boolean / default 0 |
 | `result` | TEXT | `CLEARED` / `NOT_CLEARED` / NULL |
 | `updated_at` | TEXT | NOT NULL |
 
-通常進行の大謎3 StepはAR内で管理し、DO Storageへ保存しない。`final_puzzle_step_override` はStaffが強制遷移を指示した場合だけ保存し、AR再接続時にも同じ絶対Stepを返す。正解のRA・DECはTeamStateへ保存しない。`coordinates_revealed` がtrueの場合にARへ再送できる座標は、D1のTeamPuzzleConfigから取得する。
+通常進行の大謎3 StepはARのメモリ内で管理し、DO Storageへ保存しない。Staffの強制遷移も現在状態として保存せず、処理済みrequestと監査ログに記録する。過去の指定StepをAR再接続時に返さない。正解のRA・DECはTeamStateへ保存しない。`coordinates_revealed` がtrueの場合にARへ再送できる座標は、D1のTeamPuzzleConfigから取得する。
 
 `team_id` は `A`〜`D` に限定する。
 
 ```sql
 CHECK (team_id IN ('A', 'B', 'C', 'D'))
-CHECK (final_puzzle_step_override IS NULL OR final_puzzle_step_override BETWEEN 1 AND 3)
 ```
 
 ### 3.3 processed_requests
@@ -389,11 +387,17 @@ Observationそのものはゲーム入力データなので、D1へのINSERT成�
 通常の3 StepはAR内で正誤判定・進行し、各スキャンをServerへ送信しない。ARはStep 3の演出準備ができた時点で `FINAL_PUZZLE_COMPLETED` を1回送る。
 
 1. ServerはDO Storageの `final_puzzle_unlocked` を確認する。
-2. `coordinates_revealed`をtrueにして `final_puzzle_step_override` をnullへ戻し、stateVersion、processed requestと同じDO Storage transactionで更新する。同じrequestIdの再送では二重更新しない。
+2. `coordinates_revealed`をtrueにし、stateVersion、processed requestと同じDO Storage transactionで更新する。同じrequestIdの再送では二重更新しない。
 3. 永続化成功後、`team_puzzle_configs` から取得した座標を `FINAL_PUZZLE_COMPLETED_RESULT` で送信元ARへ返す。
 4. 該当teamのParticipant WebとStaff Webへ `FINAL_PUZZLE_COMPLETION_CONFIRMED` を送る。
 
-Staffが `FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED` を送った場合は、指定された1〜3の絶対値を `final_puzzle_step_override` へ保存する。永続化成功後に `FINAL_PUZZLE_STEP_SET` を対象ARへ送り、AR再接続時の `STATE_SYNC` にも保存済みの値を含める。同じ指示が再送されてもStepを加算しない。Step 3を指定した場合は、同じtransactionで `coordinates_revealed` もtrueにし、ARへ座標を送る。`coordinates_revealed` がすでにtrueなら完了状態を巻き戻す強制遷移は許可しない。
+Staffが `FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED` を送った場合は、対象teamに割り当てられたARが認証済み・接続中であることを確認する。未接続なら `INVALID_STATE` を返し、座標公開などのゲーム状態を変更しない。接続後にStaffが新しいrequestIdで再操作する。
+
+指定値は完了済みStep数で、1 / 2 / 3は35% / 65% / 100%を意味する。処理済みrequestを永続化した後に、元requestIdを `overrideRequestId` として付けた `FINAL_PUZZLE_STEP_SET` を対象ARへ一度送る。強制指示をTeamStateや `STATE_SYNC` へ保存しない。同じrequestIdの再送は保存済みresultだけを返し、ARへの指示を再送しない。
+
+Step 3を指定した場合は、同じtransactionで `coordinates_revealed` もtrueにする。永続化成功後にARへ座標を送り、Participant WebとStaff Webへ `FINAL_PUZZLE_COMPLETION_CONFIRMED` を送る。`coordinates_revealed` がすでにtrueなら完了状態を巻き戻す強制遷移は許可しない。
+
+Staff向けresultはServerが指示を送る処理を受理した結果であり、ARの表示完了を保証しない。接続確認後の切断で指示を取り逃した場合は、再接続後にStaffが表示を確認して再操作する。Step 3の完了をServerが受理済みなら、ARは再接続時の `STATE_SYNC` から完了状態と座標を復元する。
 
 大謎3 Stepのfilter・角度の正解設定、通常の途中Step、全team・全session共通の星座演出データはARアプリ側に置き、D1・DO Storageには保存しない。
 
