@@ -92,21 +92,23 @@ Serverはroleごとに送信可能なmessage typeを制限します。認証済�
 
 配信範囲はmessageごとに [message-catalog.md](./message-catalog.md) で定義します。
 
+ゲーム進行messageは必ず対象sessionを持ち、Envelopeの `sessionId` を非nullとします。未割り当てAR・Hardwareや認証前の通信を扱う接続系messageだけは `null` を許可します。`teamId`はteam単位とsession全体のmessageがあるため、message typeごとに制約します。
+
 | scope | 意味 |
 |---|---|
 | direct | requestの送信元だけへ返す |
 | team | 対象teamの許可されたclientへ送る |
 | session | 対象sessionの許可されたroleへ送る |
 
-正解設定はServerだけが参照します。Participant Web向けの状態同期や通常ログへ正解情報を含めません。大謎の座標は、表示可能な状態になった後、現在そのteamへ割り当てられているARにだけ返します。
+中謎と座標入力の正解設定はServerだけが参照し、Participant Web向けの状態同期や通常ログへ含めません。大謎3 Stepのfilter・角度の正解設定と途中進行はAR内だけで使用します。大謎の座標は、表示可能な状態になった後、現在そのteamへ割り当てられているARにだけ返します。
 
 ## 6. 状態管理と永続化
 
 1つのゲームsessionを1つのDurable Objectが担当し、進行中の状態変更とWebSocket接続を直列に扱います。
 
 - Durable Object Storage: GameSession、TeamState、処理済みrequestなどのリアルタイム状態
-- D1: session設定、問題設定、認証、端末管理、Observation履歴、監査ログ
-- ARアプリ: 全team・全sessionで共通する星座表示素材
+- D1: session設定、中謎・座標入力の正解設定、認証、端末管理、Observation履歴、監査ログ
+- ARアプリ: 大謎3 Stepのfilter・角度の正解設定、通常の途中Step、全team・全sessionで共通する星座表示素材
 
 同じ進行状態をDO StorageとD1の両方で正本にしません。テーブル、制約、保持期間は [game-server DB設計](../../../apps/game-server/docs/database-design.md) だけを正本とします。
 

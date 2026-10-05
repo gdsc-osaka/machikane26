@@ -20,15 +20,12 @@ JSON例では共通Envelopeを省略しています。実際の送信時は通�
 ```json
 {
   "protocolVersion": "0.1",
-  "type": "FINAL_PUZZLE_SCAN_SUBMITTED",
+  "type": "FINAL_PUZZLE_COMPLETED",
   "requestId": "123e4567-e89b-42d3-a456-426614174003",
   "sessionId": "session-001",
   "teamId": "A",
   "timestamp": "2026-10-05T10:00:00.000Z",
-  "payload": {
-    "filterId": "FILTER_RED",
-    "angleDegrees": 118.5
-  }
+  "payload": {}
 }
 ```
 
@@ -120,8 +117,7 @@ Participant Web向け:
     "sync": null,
     "interferenceCleared": false,
     "finalPuzzleUnlocked": false,
-    "finalPuzzleStep": 0,
-    "finalPuzzleProgressPercent": 0,
+    "coordinatesRevealed": false,
     "ready": false,
     "stopWaveEffectStarted": false,
     "stopWaveEffectStartedAt": null,
@@ -149,8 +145,7 @@ Staff Web向け:
         "sync": null,
         "interferenceCleared": false,
         "finalPuzzleUnlocked": false,
-        "finalPuzzleStep": 0,
-        "finalPuzzleProgressPercent": 0,
+        "finalPuzzleStepOverride": null,
         "coordinatesRevealed": false,
         "ready": false,
         "result": null
@@ -175,8 +170,7 @@ Staff Web向け:
     "phase": "INTERFERENCE",
     "interferenceCleared": true,
     "finalPuzzleUnlocked": true,
-    "finalPuzzleStep": 2,
-    "finalPuzzleProgressPercent": 65,
+    "finalPuzzleStepOverride": null,
     "coordinatesRevealed": false,
     "revealedCoordinates": null,
     "stopWaveEffectStarted": false,
@@ -186,6 +180,8 @@ Staff Web向け:
   }
 }
 ```
+
+ARは `coordinatesRevealed: true` なら完了状態を復元します。未完了で `finalPuzzleStepOverride` に値がある場合だけ、そのStepをローカル状態より優先します。`null`ならAR端末内に保存した通常進行のStepを使用します。
 
 未割り当てAR向け:
 
@@ -198,8 +194,7 @@ Staff Web向け:
     "phase": null,
     "interferenceCleared": null,
     "finalPuzzleUnlocked": null,
-    "finalPuzzleStep": null,
-    "finalPuzzleProgressPercent": null,
+    "finalPuzzleStepOverride": null,
     "coordinatesRevealed": null,
     "revealedCoordinates": null,
     "stopWaveEffectStarted": null,
@@ -365,64 +360,28 @@ Server → 送信元AR:
 
 ## 5. 大謎
 
-### 5.1 FINAL_PUZZLE_SCAN_SUBMITTED / RESULT
+### 5.1 FINAL_PUZZLE_COMPLETED / RESULT
 
-参加者がARでfilterと角度を合わせてスキャンボタンを押したときに送ります。
+AR内で3 Stepすべてに成功し、妨害線をすべて消したときに1回だけ送ります。各Stepのfilter・角度と途中経過はAR内だけで判定・管理し、Serverへ送りません。
 
 AR → Server:
 
 ```json
 {
-  "type": "FINAL_PUZZLE_SCAN_SUBMITTED",
-  "payload": {
-    "filterId": "FILTER_RED",
-    "angleDegrees": 118.5
-  }
+  "type": "FINAL_PUZZLE_COMPLETED",
+  "payload": {}
 }
 ```
 
-不正解時のServer → AR:
+Serverは該当teamの大謎完了と座標表示可能状態を保存し、ARへ表示する座標を返します。
+
+Server → 送信元AR:
 
 ```json
 {
-  "type": "FINAL_PUZZLE_SCAN_SUBMITTED_RESULT",
+  "type": "FINAL_PUZZLE_COMPLETED_RESULT",
   "payload": {
-    "correct": false,
-    "currentStep": 1,
-    "progressPercent": 35,
-    "completed": false,
-    "coordinates": null
-  }
-}
-```
-
-Step 1またはStep 2正解時のServer → AR:
-
-```json
-{
-  "type": "FINAL_PUZZLE_SCAN_SUBMITTED_RESULT",
-  "payload": {
-    "correct": true,
-    "completedStep": 2,
-    "currentStep": 2,
-    "progressPercent": 65,
-    "completed": false,
-    "coordinates": null
-  }
-}
-```
-
-Step 3正解時のServer → AR:
-
-```json
-{
-  "type": "FINAL_PUZZLE_SCAN_SUBMITTED_RESULT",
-  "payload": {
-    "correct": true,
-    "completedStep": 3,
-    "currentStep": 3,
-    "progressPercent": 100,
-    "completed": true,
+    "accepted": true,
     "coordinates": {
       "ra": 12,
       "dec": 35
@@ -431,24 +390,66 @@ Step 3正解時のServer → AR:
 }
 ```
 
-### 5.2 FINAL_PUZZLE_PROGRESS_UPDATED
+### 5.2 FINAL_PUZZLE_COMPLETION_CONFIRMED
 
-各Step正解後、同じteamのParticipant Webと対象sessionのStaff Webへ送ります。
+大謎完了をServerが保存した後、該当teamのParticipant Webと対象sessionのStaff Webへ送ります。途中のStep 1・2では送りません。
 
 ```json
 {
-  "type": "FINAL_PUZZLE_PROGRESS_UPDATED",
+  "type": "FINAL_PUZZLE_COMPLETION_CONFIRMED",
   "payload": {
-    "step": 2,
-    "progressPercent": 65,
-    "completed": false
+    "coordinatesRevealed": true
   }
 }
 ```
 
-Stepと進捗率の組み合わせは、Step 1が35%、Step 2が65%、Step 3が100%です。
+### 5.3 FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED / RESULT
 
-### 5.3 COORDINATES_SUBMITTED / RESULT
+ARの表示が不具合などで進まない場合に、Staffが対象teamのARを指定Stepへ強制遷移させるために送ります。`targetStep`は「1つ進める回数」ではなく遷移先の絶対値なので、同じ指示を再送しても余分に進みません。
+
+Staff Web → Server:
+
+```json
+{
+  "type": "FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED",
+  "payload": {
+    "teamId": "A",
+    "targetStep": 2
+  }
+}
+```
+
+Server → 送信元Staff Web:
+
+```json
+{
+  "type": "FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED_RESULT",
+  "payload": {
+    "ok": true,
+    "teamId": "A",
+    "targetStep": 2
+  }
+}
+```
+
+### 5.4 FINAL_PUZZLE_STEP_SET
+
+Staffの強制遷移を保存した後、Serverから対象teamへ割り当てられたARへ送ります。`step: 3`の場合だけ、ARで表示する座標も含めます。ARの再接続時は`STATE_SYNC`でも保存済みの強制Stepを確認できます。
+
+```json
+{
+  "type": "FINAL_PUZZLE_STEP_SET",
+  "payload": {
+    "step": 3,
+    "coordinates": {
+      "ra": 12,
+      "dec": 35
+    }
+  }
+}
+```
+
+### 5.5 COORDINATES_SUBMITTED / RESULT
 
 ARへ表示された座標を参加者がParticipant Webへ入力したときに送ります。
 
@@ -479,7 +480,7 @@ Server → 送信元Participant Web:
 
 不正解の場合は `correct` を `false` にします。
 
-### 5.4 TEAM_READY
+### 5.6 TEAM_READY
 
 座標が正解してteamのready状態を確定した後、該当teamのParticipant Webと対象sessionのStaff Webへ送ります。
 

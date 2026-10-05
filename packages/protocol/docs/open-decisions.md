@@ -40,21 +40,14 @@ Status: Open
 
 現在の推奨は、両方正解後に更新をロックし、追加更新を `INVALID_STATE` とすることです。
 
-### 2.4 大謎の具体値
-
-- 使用する `filterId` の一覧
-- Observationで使用するfilter名と大謎のfilterIdを共通化するか
-
-大謎は順番固定3 Step、角度許容差±5度で確定しています。
-
-### 2.5 停止波・ゲーム結果
+### 2.4 停止波・ゲーム結果
 
 - 停止波演出を何秒間行うか
 - `GAME_CLEARED` 時に各teamの `result` をどう確定するか
 
 開始時刻・終了時刻をServerが保存し、終了時刻に `GAME_CLEARED` とする流れは確定しています。
 
-### 2.6 session切り替え
+### 2.5 session切り替え
 
 - 次sessionをStaffが明示するか、Serverが自動選択するか
 - AR割り当てを切り替えrequestに含めるか、Staff画面で事前設定するか

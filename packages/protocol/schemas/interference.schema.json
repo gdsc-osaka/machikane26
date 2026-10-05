@@ -23,14 +23,7 @@
       "$ref": "./common.schema.json#/$defs/requestId"
     },
     "sessionId": {
-      "oneOf": [
-        {
-          "$ref": "./common.schema.json#/$defs/id"
-        },
-        {
-          "type": "null"
-        }
-      ]
+      "$ref": "./common.schema.json#/$defs/id"
     },
     "teamId": {
       "oneOf": [

@@ -90,18 +90,15 @@ wavelength・syncの具体的な型と範囲は未決です。
 
 ## 7. 大謎
 
-大謎はteamごとに順番固定の3 Stepです。
+大謎はteamごとに順番固定の3 Stepです。各Stepのfilter・角度の正誤判定、途中Step、妨害線を消す演出はAR内で完結させます。通常進行では各StepをServerへ送りません。
 
 1. 参加者がAR上でfilterと角度を合わせてスキャンする。
-2. ARが `FINAL_PUZZLE_SCAN_SUBMITTED` をServerへ送る。
-3. Serverが現在Stepの正解設定と比較する。
-4. filterが一致し、円周上の角度差が±5度以内なら正解とする。
-5. ARは正解resultを受け取ってから妨害線を1本消す。
-6. Serverが `FINAL_PUZZLE_PROGRESS_UPDATED` をParticipant WebとStaff Webへ送る。
+2. ARが現在Stepの正解と比較し、正解なら妨害線を1段階消す。
+3. 3 Stepすべてに成功したら、ARが `FINAL_PUZZLE_COMPLETED` をServerへ1回送る。
+4. Serverが大謎完了と座標表示可能状態を保存し、正解座標をARへ返す。
+5. ARが共通の星座演出と座標を表示する。座標はParticipant Webへ直接送らない。
 
-進捗率はStep 0 / 1 / 2 / 3に対して0% / 35% / 65% / 100%です。
-
-Step 3成功時、Serverは正解座標をARへ返します。ARはすべての妨害線を消し、共通の星座演出と座標を表示します。座標はParticipant Webへ直接送りません。
+ARは通常進行の現在Stepを端末内に保存し、再起動時に復元します。不具合時はStaff Webから遷移先を指定し、Serverが `FINAL_PUZZLE_STEP_SET` を対象ARへ送ります。これは絶対値指定のため、再送されても余分にStepを進めません。Step 3への強制遷移では、Serverも大謎完了と座標表示可能状態を確定します。
 
 参加者がARに表示されたRA・DECをParticipant Webへ入力し、`COORDINATES_SUBMITTED` で送ります。Serverが正解と判定するとteamをreadyにし、`TEAM_READY` をParticipant WebとStaff Webへ送ります。
 

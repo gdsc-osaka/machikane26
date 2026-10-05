@@ -2,56 +2,23 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://machikane26.example/protocol/v0.1/final-puzzle.schema.json",
   "title": "machikane26 final-puzzle messages v0.1",
-  "description": "final-puzzle機能のWebSocket message定義。",
+  "description": "final-puzzle機能のWebSocket message定義。通常の3 StepはAR内で管理し、Serverとは完了・Staff強制遷移・座標入力を通信する。",
   "type": "object",
-  "required": [
-    "protocolVersion",
-    "type",
-    "sessionId",
-    "teamId",
-    "timestamp",
-    "payload"
-  ],
+  "required": ["protocolVersion", "type", "sessionId", "teamId", "timestamp", "payload"],
   "properties": {
-    "protocolVersion": {
-      "const": "0.1"
-    },
-    "type": {
-      "$ref": "#/$defs/messageType"
-    },
-    "requestId": {
-      "$ref": "./common.schema.json#/$defs/requestId"
-    },
-    "sessionId": {
-      "oneOf": [
-        {
-          "$ref": "./common.schema.json#/$defs/id"
-        },
-        {
-          "type": "null"
-        }
-      ]
-    },
+    "protocolVersion": { "const": "0.1" },
+    "type": { "$ref": "#/$defs/messageType" },
+    "requestId": { "$ref": "./common.schema.json#/$defs/requestId" },
+    "sessionId": { "$ref": "./common.schema.json#/$defs/id" },
     "teamId": {
       "oneOf": [
-        {
-          "$ref": "./common.schema.json#/$defs/teamId"
-        },
-        {
-          "type": "null"
-        }
+        { "$ref": "./common.schema.json#/$defs/teamId" },
+        { "type": "null" }
       ]
     },
-    "timestamp": {
-      "$ref": "./common.schema.json#/$defs/timestamp"
-    },
-    "stateVersion": {
-      "type": "integer",
-      "minimum": 0
-    },
-    "payload": {
-      "type": "object"
-    }
+    "timestamp": { "$ref": "./common.schema.json#/$defs/timestamp" },
+    "stateVersion": { "type": "integer", "minimum": 0 },
+    "payload": { "type": "object" }
   },
   "allOf": [
     {
@@ -59,24 +26,17 @@
         "properties": {
           "type": {
             "enum": [
-              "FINAL_PUZZLE_SCAN_SUBMITTED",
+              "FINAL_PUZZLE_COMPLETED",
+              "FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED",
               "COORDINATES_SUBMITTED"
             ]
           }
         },
-        "required": [
-          "type"
-        ]
+        "required": ["type"]
       },
       "then": {
-        "required": [
-          "requestId"
-        ],
-        "not": {
-          "required": [
-            "stateVersion"
-          ]
-        }
+        "required": ["requestId"],
+        "not": { "required": ["stateVersion"] }
       }
     },
     {
@@ -84,20 +44,16 @@
         "properties": {
           "type": {
             "enum": [
-              "FINAL_PUZZLE_SCAN_SUBMITTED_RESULT",
+              "FINAL_PUZZLE_COMPLETED_RESULT",
+              "FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED_RESULT",
               "COORDINATES_SUBMITTED_RESULT"
             ]
           }
         },
-        "required": [
-          "type"
-        ]
+        "required": ["type"]
       },
       "then": {
-        "required": [
-          "requestId",
-          "stateVersion"
-        ]
+        "required": ["requestId", "stateVersion"]
       }
     },
     {
@@ -105,155 +61,124 @@
         "properties": {
           "type": {
             "enum": [
-              "FINAL_PUZZLE_PROGRESS_UPDATED",
+              "FINAL_PUZZLE_COMPLETION_CONFIRMED",
+              "FINAL_PUZZLE_STEP_SET",
               "TEAM_READY"
             ]
           }
         },
-        "required": [
-          "type"
-        ]
+        "required": ["type"]
       },
       "then": {
-        "required": [
-          "stateVersion"
-        ],
-        "not": {
-          "required": [
-            "requestId"
-          ]
+        "required": ["stateVersion"],
+        "not": { "required": ["requestId"] }
+      }
+    },
+    {
+      "if": {
+        "properties": { "type": { "const": "FINAL_PUZZLE_COMPLETED" } },
+        "required": ["type"]
+      },
+      "then": {
+        "properties": {
+          "teamId": { "$ref": "./common.schema.json#/$defs/teamId" },
+          "payload": { "$ref": "#/$defs/emptyPayload" }
         }
       }
     },
     {
       "if": {
-        "properties": {
-          "type": {
-            "const": "FINAL_PUZZLE_SCAN_SUBMITTED"
-          }
-        },
-        "required": [
-          "type"
-        ]
+        "properties": { "type": { "const": "FINAL_PUZZLE_COMPLETED_RESULT" } },
+        "required": ["type"]
       },
       "then": {
         "properties": {
-          "teamId": {
-            "$ref": "./common.schema.json#/$defs/teamId"
-          },
-          "payload": {
-            "$ref": "#/$defs/finalPuzzleScanSubmittedPayload"
-          }
+          "teamId": { "$ref": "./common.schema.json#/$defs/teamId" },
+          "payload": { "$ref": "#/$defs/finalPuzzleCompletedResultPayload" }
         }
       }
     },
     {
       "if": {
-        "properties": {
-          "type": {
-            "const": "FINAL_PUZZLE_SCAN_SUBMITTED_RESULT"
-          }
-        },
-        "required": [
-          "type"
-        ]
+        "properties": { "type": { "const": "FINAL_PUZZLE_COMPLETION_CONFIRMED" } },
+        "required": ["type"]
       },
       "then": {
         "properties": {
-          "teamId": {
-            "$ref": "./common.schema.json#/$defs/teamId"
-          },
-          "payload": {
-            "$ref": "#/$defs/finalPuzzleScanResultPayload"
-          }
+          "teamId": { "$ref": "./common.schema.json#/$defs/teamId" },
+          "payload": { "$ref": "#/$defs/finalPuzzleCompletionConfirmedPayload" }
         }
       }
     },
     {
       "if": {
-        "properties": {
-          "type": {
-            "const": "FINAL_PUZZLE_PROGRESS_UPDATED"
-          }
-        },
-        "required": [
-          "type"
-        ]
+        "properties": { "type": { "const": "FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED" } },
+        "required": ["type"]
       },
       "then": {
         "properties": {
-          "teamId": {
-            "$ref": "./common.schema.json#/$defs/teamId"
-          },
-          "payload": {
-            "$ref": "#/$defs/finalPuzzleProgressPayload"
-          }
+          "teamId": { "type": "null" },
+          "payload": { "$ref": "#/$defs/finalPuzzleStepOverridePayload" }
         }
       }
     },
     {
       "if": {
-        "properties": {
-          "type": {
-            "const": "COORDINATES_SUBMITTED"
-          }
-        },
-        "required": [
-          "type"
-        ]
+        "properties": { "type": { "const": "FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED_RESULT" } },
+        "required": ["type"]
       },
       "then": {
         "properties": {
-          "teamId": {
-            "$ref": "./common.schema.json#/$defs/teamId"
-          },
-          "payload": {
-            "$ref": "#/$defs/coordinatesSubmittedPayload"
-          }
+          "teamId": { "type": "null" },
+          "payload": { "$ref": "#/$defs/finalPuzzleStepOverrideResultPayload" }
         }
       }
     },
     {
       "if": {
-        "properties": {
-          "type": {
-            "const": "COORDINATES_SUBMITTED_RESULT"
-          }
-        },
-        "required": [
-          "type"
-        ]
+        "properties": { "type": { "const": "FINAL_PUZZLE_STEP_SET" } },
+        "required": ["type"]
       },
       "then": {
         "properties": {
-          "teamId": {
-            "$ref": "./common.schema.json#/$defs/teamId"
-          },
-          "payload": {
-            "$ref": "#/$defs/correctResultPayload"
-          }
+          "teamId": { "$ref": "./common.schema.json#/$defs/teamId" },
+          "payload": { "$ref": "#/$defs/finalPuzzleStepSetPayload" }
         }
       }
     },
     {
       "if": {
-        "properties": {
-          "type": {
-            "const": "TEAM_READY"
-          }
-        },
-        "required": [
-          "type"
-        ]
+        "properties": { "type": { "const": "COORDINATES_SUBMITTED" } },
+        "required": ["type"]
       },
       "then": {
         "properties": {
-          "teamId": {
-            "$ref": "./common.schema.json#/$defs/teamId"
-          },
-          "payload": {
-            "$ref": "#/$defs/teamReadyPayload"
-          }
+          "teamId": { "$ref": "./common.schema.json#/$defs/teamId" },
+          "payload": { "$ref": "#/$defs/coordinatesSubmittedPayload" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "type": { "const": "COORDINATES_SUBMITTED_RESULT" } },
+        "required": ["type"]
+      },
+      "then": {
+        "properties": {
+          "teamId": { "$ref": "./common.schema.json#/$defs/teamId" },
+          "payload": { "$ref": "#/$defs/correctResultPayload" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "type": { "const": "TEAM_READY" } },
+        "required": ["type"]
+      },
+      "then": {
+        "properties": {
+          "teamId": { "$ref": "./common.schema.json#/$defs/teamId" },
+          "payload": { "$ref": "#/$defs/teamReadyPayload" }
         }
       }
     }
@@ -263,104 +188,75 @@
     "messageType": {
       "type": "string",
       "enum": [
-        "FINAL_PUZZLE_SCAN_SUBMITTED",
-        "FINAL_PUZZLE_SCAN_SUBMITTED_RESULT",
-        "FINAL_PUZZLE_PROGRESS_UPDATED",
+        "FINAL_PUZZLE_COMPLETED",
+        "FINAL_PUZZLE_COMPLETED_RESULT",
+        "FINAL_PUZZLE_COMPLETION_CONFIRMED",
+        "FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED",
+        "FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED_RESULT",
+        "FINAL_PUZZLE_STEP_SET",
         "COORDINATES_SUBMITTED",
         "COORDINATES_SUBMITTED_RESULT",
         "TEAM_READY"
       ]
     },
-    "finalPuzzleScanSubmittedPayload": {
+    "emptyPayload": {
       "type": "object",
-      "required": [
-        "filterId",
-        "angleDegrees"
-      ],
+      "properties": {},
+      "additionalProperties": false
+    },
+    "finalPuzzleCompletedResultPayload": {
+      "type": "object",
+      "required": ["accepted", "coordinates"],
       "properties": {
-        "filterId": {
-          "$ref": "./common.schema.json#/$defs/id"
-        },
-        "angleDegrees": {
-          "type": "number",
-          "minimum": 0,
-          "exclusiveMaximum": 360
-        }
+        "accepted": { "const": true },
+        "coordinates": { "$ref": "./common.schema.json#/$defs/coordinates" }
       },
       "additionalProperties": false
     },
-    "finalPuzzleScanResultPayload": {
-      "oneOf": [
-        {
-          "$ref": "#/$defs/finalPuzzleScanIncorrectPayload"
-        },
-        {
-          "$ref": "#/$defs/finalPuzzleScanIntermediatePayload"
-        },
-        {
-          "$ref": "#/$defs/finalPuzzleScanCompletedPayload"
-        }
-      ]
+    "finalPuzzleCompletionConfirmedPayload": {
+      "type": "object",
+      "required": ["coordinatesRevealed"],
+      "properties": {
+        "coordinatesRevealed": { "const": true }
+      },
+      "additionalProperties": false
     },
-    "finalPuzzleProgressPayload": {
+    "finalPuzzleStepOverridePayload": {
+      "type": "object",
+      "required": ["teamId", "targetStep"],
+      "properties": {
+        "teamId": { "$ref": "./common.schema.json#/$defs/teamId" },
+        "targetStep": { "type": "integer", "minimum": 1, "maximum": 3 }
+      },
+      "additionalProperties": false
+    },
+    "finalPuzzleStepOverrideResultPayload": {
+      "type": "object",
+      "required": ["ok", "teamId", "targetStep"],
+      "properties": {
+        "ok": { "const": true },
+        "teamId": { "$ref": "./common.schema.json#/$defs/teamId" },
+        "targetStep": { "type": "integer", "minimum": 1, "maximum": 3 }
+      },
+      "additionalProperties": false
+    },
+    "finalPuzzleStepSetPayload": {
       "oneOf": [
         {
           "type": "object",
-          "required": [
-            "step",
-            "progressPercent",
-            "completed"
-          ],
+          "required": ["step", "coordinates"],
           "properties": {
-            "step": {
-              "const": 1
-            },
-            "progressPercent": {
-              "const": 35
-            },
-            "completed": {
-              "const": false
-            }
+            "step": { "type": "integer", "minimum": 1, "maximum": 2 },
+            "coordinates": { "type": "null" }
           },
           "additionalProperties": false
         },
         {
           "type": "object",
-          "required": [
-            "step",
-            "progressPercent",
-            "completed"
-          ],
+          "required": ["step", "coordinates"],
           "properties": {
-            "step": {
-              "const": 2
-            },
-            "progressPercent": {
-              "const": 65
-            },
-            "completed": {
-              "const": false
-            }
-          },
-          "additionalProperties": false
-        },
-        {
-          "type": "object",
-          "required": [
-            "step",
-            "progressPercent",
-            "completed"
-          ],
-          "properties": {
-            "step": {
-              "const": 3
-            },
-            "progressPercent": {
-              "const": 100
-            },
-            "completed": {
-              "const": true
-            }
+            "step": { "const": 3 },
+            "coordinates": { "$ref": "./common.schema.json#/$defs/coordinates" }
           },
           "additionalProperties": false
         }
@@ -368,148 +264,25 @@
     },
     "coordinatesSubmittedPayload": {
       "type": "object",
-      "required": [
-        "coordinates"
-      ],
+      "required": ["coordinates"],
       "properties": {
-        "coordinates": {
-          "$ref": "./common.schema.json#/$defs/coordinates"
-        }
+        "coordinates": { "$ref": "./common.schema.json#/$defs/coordinates" }
       },
       "additionalProperties": false
     },
     "correctResultPayload": {
       "type": "object",
-      "required": [
-        "correct"
-      ],
+      "required": ["correct"],
       "properties": {
-        "correct": {
-          "type": "boolean"
-        }
+        "correct": { "type": "boolean" }
       },
       "additionalProperties": false
     },
     "teamReadyPayload": {
       "type": "object",
-      "required": [
-        "ready"
-      ],
+      "required": ["ready"],
       "properties": {
-        "ready": {
-          "const": true
-        }
-      },
-      "additionalProperties": false
-    },
-    "finalPuzzleScanIncorrectPayload": {
-      "type": "object",
-      "required": [
-        "correct",
-        "currentStep",
-        "progressPercent",
-        "completed",
-        "coordinates"
-      ],
-      "properties": {
-        "correct": {
-          "const": false
-        },
-        "currentStep": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 2
-        },
-        "progressPercent": {
-          "type": "integer",
-          "enum": [
-            0,
-            35,
-            65
-          ]
-        },
-        "completed": {
-          "const": false
-        },
-        "coordinates": {
-          "type": "null"
-        }
-      },
-      "additionalProperties": false
-    },
-    "finalPuzzleScanIntermediatePayload": {
-      "type": "object",
-      "required": [
-        "correct",
-        "completedStep",
-        "currentStep",
-        "progressPercent",
-        "completed",
-        "coordinates"
-      ],
-      "properties": {
-        "correct": {
-          "const": true
-        },
-        "completedStep": {
-          "type": "integer",
-          "enum": [
-            1,
-            2
-          ]
-        },
-        "currentStep": {
-          "type": "integer",
-          "enum": [
-            1,
-            2
-          ]
-        },
-        "progressPercent": {
-          "type": "integer",
-          "enum": [
-            35,
-            65
-          ]
-        },
-        "completed": {
-          "const": false
-        },
-        "coordinates": {
-          "type": "null"
-        }
-      },
-      "additionalProperties": false
-    },
-    "finalPuzzleScanCompletedPayload": {
-      "type": "object",
-      "required": [
-        "correct",
-        "completedStep",
-        "currentStep",
-        "progressPercent",
-        "completed",
-        "coordinates"
-      ],
-      "properties": {
-        "correct": {
-          "const": true
-        },
-        "completedStep": {
-          "const": 3
-        },
-        "currentStep": {
-          "const": 3
-        },
-        "progressPercent": {
-          "const": 100
-        },
-        "completed": {
-          "const": true
-        },
-        "coordinates": {
-          "$ref": "./common.schema.json#/$defs/coordinates"
-        }
+        "ready": { "const": true }
       },
       "additionalProperties": false
     }

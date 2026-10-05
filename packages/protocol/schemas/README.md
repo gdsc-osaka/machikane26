@@ -10,8 +10,9 @@ WebSocketメッセージ等の言語非依存なJSON Schemaを置きます。
 - 受け取る側は、受信したJSONを [`websocket-message.schema.json`](./websocket-message.schema.json) で検証してから使う。
 - field名、型、必須・任意、`null`の可否、enum、数値範囲について班ごとに別の形式を作らない。
 - 仕様を変更するときは、各班の実装を先に個別変更せず、このSchemaと関連ドキュメントを先に更新する。
+- Observation・Interference・Final Puzzle・Final Transmissionのゲーム進行messageでは、`sessionId`に非nullのIDを必須とする。未割り当てARやHardwareを扱うConnection系messageだけは、message typeに応じて`null`を許可する。
 
-たとえばARが大謎をスキャンしたときは、`FINAL_PUZZLE_SCAN_SUBMITTED`として [`final-puzzle.schema.json`](./final-puzzle.schema.json) に定義された形式でServerへ送ります。Serverも同じファイルにある `FINAL_PUZZLE_SCAN_SUBMITTED_RESULT` の形式で結果を返します。
+たとえばARが大謎の3 Stepを完了したときは、`FINAL_PUZZLE_COMPLETED`として [`final-puzzle.schema.json`](./final-puzzle.schema.json) に定義された形式でServerへ送ります。Serverも同じファイルにある `FINAL_PUZZLE_COMPLETED_RESULT` の形式で座標を返します。途中のスキャンはAR内で完結するため、このSchemaでは扱いません。
 
 Schemaが決めるのは、実際に通信へ流すJSONの形です。確定済み信号の「いつ送るか」「誰へ配信するか」「受信後に何が起きるか」は [`../docs/message-catalog.md`](../docs/message-catalog.md)、ゲーム全体の流れは [`../docs/game-flow.md`](../docs/game-flow.md)、追加判断が必要な項目は [`../docs/open-decisions.md`](../docs/open-decisions.md)、通信の横断ルールは [`../docs/protocol-design.md`](../docs/protocol-design.md) を参照してください。
 
@@ -26,8 +27,8 @@ Schemaが決めるのは、実際に通信へ流すJSONの形です。確定済�
 | `INTERFERENCE_CLEARED` | [`interference.schema.json`](./interference.schema.json) |
 | `INTERFERENCE_REMOVAL_PRESENTED`、そのRESULT | [`interference.schema.json`](./interference.schema.json) |
 | `FINAL_PUZZLE_UNLOCKED` | [`interference.schema.json`](./interference.schema.json) |
-| `FINAL_PUZZLE_SCAN_SUBMITTED`、そのRESULT | [`final-puzzle.schema.json`](./final-puzzle.schema.json) |
-| `FINAL_PUZZLE_PROGRESS_UPDATED` | [`final-puzzle.schema.json`](./final-puzzle.schema.json) |
+| `FINAL_PUZZLE_COMPLETED`、そのRESULT・完了通知 | [`final-puzzle.schema.json`](./final-puzzle.schema.json) |
+| `FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED`、そのRESULT・ARへのStep指定 | [`final-puzzle.schema.json`](./final-puzzle.schema.json) |
 | `COORDINATES_SUBMITTED`、そのRESULT、`TEAM_READY` | [`final-puzzle.schema.json`](./final-puzzle.schema.json) |
 | `FINAL_TRANSMISSION_REQUESTED`、そのRESULT・停止波ボタン画面への遷移通知 | [`final-transmission.schema.json`](./final-transmission.schema.json) |
 | `STOP_WAVE_EFFECT_REQUESTED`、そのRESULT・開始通知 | [`final-transmission.schema.json`](./final-transmission.schema.json) |
@@ -58,7 +59,7 @@ SchemaはAR・Web・Serverなどの通信相手の組み合わせではなく、
 - `CLIENT_HELLO`、`STATE_SYNC`、共通 `ERROR`
 - Observationの送信・共有
 - 中謎終了から大謎解放まで
-- filter＋角度による3Stepの大謎
+- AR内で進行する3 Step大謎の完了通知とStaff強制遷移
 - 座標入力とTEAM_READY
 - Staffによる停止波全体演出、GAME_CLEARED
 
