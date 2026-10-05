@@ -1,0 +1,138 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://machikane26.example/protocol/v0.1/common.schema.json",
+  "title": "machikane26 Common WebSocket Types v0.1",
+  "description": "全messageから参照するID、日時、enum、空payloadなどの共通定義。",
+  "$defs": {
+    "requestId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9_-]+$"
+    },
+    "teamId": {
+      "type": "string",
+      "enum": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ]
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "phase": {
+      "type": "string",
+      "enum": [
+        "OBSERVATION",
+        "ANALYSIS",
+        "INTERFERENCE",
+        "FINAL_TRANSMISSION",
+        "FINISHED"
+      ]
+    },
+    "sessionStatus": {
+      "type": "string",
+      "enum": [
+        "WAITING",
+        "ACTIVE",
+        "FINISHED"
+      ]
+    },
+    "teamResult": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "CLEARED",
+            "NOT_CLEARED"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "clientRole": {
+      "type": "string",
+      "enum": [
+        "PARTICIPANT_WEB",
+        "STAFF_WEB",
+        "AR",
+        "HARDWARE"
+      ]
+    },
+    "deviceRole": {
+      "type": "string",
+      "enum": [
+        "AR",
+        "HARDWARE"
+      ]
+    },
+    "measurementValue": {
+      "description": "wavelength・syncの具体型確定までの暫定型。",
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "coordinates": {
+      "type": "object",
+      "required": [
+        "ra",
+        "dec"
+      ],
+      "properties": {
+        "ra": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 23
+        },
+        "dec": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 90
+        }
+      },
+      "additionalProperties": false
+    },
+    "nullableCoordinates": {
+      "oneOf": [
+        {
+          "$ref": "./common.schema.json#/$defs/coordinates"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "nullableTimestamp": {
+      "oneOf": [
+        {
+          "$ref": "./common.schema.json#/$defs/timestamp"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "emptyPayload": {
+      "type": "object",
+      "maxProperties": 0,
+      "additionalProperties": false
+    }
+  }
+}

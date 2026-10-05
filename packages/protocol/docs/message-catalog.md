@@ -1,0 +1,597 @@
+# WebSocketメッセージカタログ
+
+Status: Working Draft  
+Protocol Version: 0.1  
+対象: Participant Web / Staff Web / AR / Hardware / Game Server
+
+## 1. この文書の使い方
+
+各班が機能を実装するときに最初に確認する、WebSocket信号のクイックリファレンスです。
+
+各項目には次だけを記載します。
+
+- いつ送るか
+- 誰から誰へ送るか
+- `type` と `payload`
+- 対応するresultまたは後続event
+
+JSON例では共通Envelopeを省略しています。実際の送信時は通信共通処理が `protocolVersion`、`requestId`、`sessionId`、`teamId`、`timestamp`、必要なServer messageの `stateVersion` を付与します。
+
+```json
+{
+  "protocolVersion": "0.1",
+  "type": "FINAL_PUZZLE_COMPLETED",
+  "requestId": "123e4567-e89b-42d3-a456-426614174003",
+  "sessionId": "session-001",
+  "teamId": "A",
+  "timestamp": "2026-10-05T10:00:00.000Z",
+  "payload": {}
+}
+```
+
+field名、型、必須条件、enum、数値範囲の機械的な正本は [`../schemas/websocket-message.schema.json`](../schemas/websocket-message.schema.json) です。カタログとSchemaに差異がある場合は推測で実装せず、両方を同じ変更で修正します。ゲーム全体は [game-flow.md](./game-flow.md)、通信の横断ルールは [protocol-design.md](./protocol-design.md)、追加判断が必要な項目は [open-decisions.md](./open-decisions.md) を参照してください。
+
+## 2. 接続・共通処理
+
+### 2.1 CLIENT_HELLO / CLIENT_HELLO_RESULT
+
+ARまたはHardwareがWebSocket接続・再接続直後の最初に送ります。Participant WebとStaff WebはCookieで認証するため送りません。
+
+AR / Hardware → Server:
+
+```json
+{
+  "type": "CLIENT_HELLO",
+  "payload": {
+    "role": "AR",
+    "clientId": "ipad-ar-01",
+    "clientVersion": "0.1.0",
+    "deviceToken": "<token>"
+  }
+}
+```
+
+Server → 送信元端末:
+
+```json
+{
+  "type": "CLIENT_HELLO_RESULT",
+  "payload": {
+    "accepted": true,
+    "role": "AR",
+    "clientId": "ipad-ar-01",
+    "assignedSessionId": "session-001",
+    "assignedTeamId": "A"
+  }
+}
+```
+
+Hardwareと未割り当てARでは `assignedSessionId` と `assignedTeamId` を `null` にします。
+
+### 2.2 ERROR
+
+requestを処理できなかった場合にServerから送信元へ返します。元requestを特定できる場合は、共通Envelopeの `requestId` に同じ値を入れます。
+
+```json
+{
+  "type": "ERROR",
+  "payload": {
+    "code": "INVALID_STATE",
+    "message": "このphaseでは実行できません",
+    "retryable": false,
+    "details": {
+      "field": "phase"
+    }
+  }
+}
+```
+
+`details`は任意です。現在使用する詳細fieldは `field` と `retryAfterMs` だけです。
+
+### 2.3 STATE_SYNC_REQUESTED / STATE_SYNC
+
+接続直後、再接続後、または現在状態を取り直したいときにClientから送ります。
+
+Client → Server:
+
+```json
+{
+  "type": "STATE_SYNC_REQUESTED",
+  "payload": {}
+}
+```
+
+Serverはroleに応じた完全snapshotを `STATE_SYNC` で返します。
+
+Participant Web向け:
+
+```json
+{
+  "type": "STATE_SYNC",
+  "payload": {
+    "role": "PARTICIPANT_WEB",
+    "sessionStatus": "ACTIVE",
+    "phase": "INTERFERENCE",
+    "teamId": "A",
+    "wavelength": null,
+    "sync": null,
+    "interferenceCleared": false,
+    "finalPuzzleUnlocked": false,
+    "coordinatesRevealed": false,
+    "ready": false,
+    "stopWaveEffectStarted": false,
+    "stopWaveEffectStartedAt": null,
+    "stopWaveEffectEndsAt": null,
+    "gameClearedAt": null,
+    "result": null,
+    "afterStoryAvailableUntil": "2027-01-01T00:00:00+09:00"
+  }
+}
+```
+
+Staff Web向け:
+
+```json
+{
+  "type": "STATE_SYNC",
+  "payload": {
+    "role": "STAFF_WEB",
+    "sessionStatus": "ACTIVE",
+    "phase": "INTERFERENCE",
+    "teams": [
+      {
+        "teamId": "A",
+        "wavelength": null,
+        "sync": null,
+        "interferenceCleared": false,
+        "finalPuzzleUnlocked": false,
+        "coordinatesRevealed": false,
+        "ready": false,
+        "result": null
+      }
+    ],
+    "stopWaveEffectStarted": false,
+    "stopWaveEffectStartedAt": null,
+    "stopWaveEffectEndsAt": null,
+    "gameClearedAt": null
+  }
+}
+```
+
+割り当て済みAR向け:
+
+```json
+{
+  "type": "STATE_SYNC",
+  "payload": {
+    "role": "AR",
+    "assigned": true,
+    "phase": "INTERFERENCE",
+    "interferenceCleared": true,
+    "finalPuzzleUnlocked": true,
+    "coordinatesRevealed": false,
+    "revealedCoordinates": null,
+    "stopWaveEffectStarted": false,
+    "stopWaveEffectStartedAt": null,
+    "stopWaveEffectEndsAt": null,
+    "gameClearedAt": null
+  }
+}
+```
+
+ARは `coordinatesRevealed: true` なら完了状態と座標を復元します。未完了の場合、通信再接続ではメモリ内の途中Stepを維持し、アプリ終了・再起動ではStep 0からやり直します。過去のStaff強制指示はsnapshotに含めず、途中進行へ再適用しません。
+
+未割り当てAR向け:
+
+```json
+{
+  "type": "STATE_SYNC",
+  "payload": {
+    "role": "AR",
+    "assigned": false,
+    "phase": null,
+    "interferenceCleared": null,
+    "finalPuzzleUnlocked": null,
+    "coordinatesRevealed": null,
+    "revealedCoordinates": null,
+    "stopWaveEffectStarted": null,
+    "stopWaveEffectStartedAt": null,
+    "stopWaveEffectEndsAt": null,
+    "gameClearedAt": null
+  }
+}
+```
+
+Hardware向け:
+
+```json
+{
+  "type": "STATE_SYNC",
+  "payload": {
+    "role": "HARDWARE",
+    "activeEffects": []
+  }
+}
+```
+
+## 3. 観測
+
+### 3.1 OBSERVATION_SUBMITTED / OBSERVATION_SUBMITTED_RESULT
+
+参加者が観測結果を確定したときに送ります。
+
+Participant Web → Server:
+
+```json
+{
+  "type": "OBSERVATION_SUBMITTED",
+  "payload": {
+    "pointId": "A-1",
+    "color": "RED",
+    "pattern": "STRIPED"
+  }
+}
+```
+
+Server → 送信元Participant Web:
+
+```json
+{
+  "type": "OBSERVATION_SUBMITTED_RESULT",
+  "payload": {
+    "ok": true,
+    "observationId": "observation-001",
+    "submittedAt": "2026-09-14T07:55:00.000Z"
+  }
+}
+```
+
+### 3.2 OBSERVATION_RECORDED
+
+Observation保存後、送信元を含む同じsessionの全Participant Webへ送ります。
+
+```json
+{
+  "type": "OBSERVATION_RECORDED",
+  "payload": {
+    "observationId": "observation-001",
+    "teamId": "A",
+    "pointId": "A-1",
+    "color": "RED",
+    "pattern": "STRIPED",
+    "submittedAt": "2026-09-14T07:55:00.000Z"
+  }
+}
+```
+
+## 4. 中謎終了・大謎解放
+
+### 4.1 INTERFERENCE_START_REQUESTED / RESULT / STARTED
+
+Analysis終了後、Staffが未知信号開始ボタンを押したときに送ります。
+
+Staff Web → Server:
+
+```json
+{
+  "type": "INTERFERENCE_START_REQUESTED",
+  "payload": {}
+}
+```
+
+Serverはphaseを `INTERFERENCE` に変更してから、送信元Staff Webへ結果を返します。
+
+```json
+{
+  "type": "INTERFERENCE_START_REQUESTED_RESULT",
+  "payload": {
+    "ok": true,
+    "phase": "INTERFERENCE"
+  }
+}
+```
+
+Server → 同じsessionのParticipant Web / Staff Web / 割り当て済みAR、およびHardware:
+
+```json
+{
+  "type": "INTERFERENCE_STARTED",
+  "payload": {
+    "phase": "INTERFERENCE"
+  }
+}
+```
+
+Participant Webは警告画面へ遷移し、ARはノイズ表示を開始し、Hardwareは警告音などの固定演出を開始します。現在はHardware専用effect messageへ変換せず、全roleが同じeventを受け取ってroleごとの動作を行います。
+
+### 4.2 INTERFERENCE_CLEARED
+
+Serverがwavelengthとsyncの両方を正解と判定したとき、該当teamのARへ送ります。ARはノイズ除去演出を開始します。
+
+```json
+{
+  "type": "INTERFERENCE_CLEARED",
+  "payload": {
+    "cleared": true
+  }
+}
+```
+
+### 4.3 INTERFERENCE_REMOVAL_PRESENTED / RESULT
+
+ARがノイズ除去後の表示を完了したときに送ります。
+
+AR → Server:
+
+```json
+{
+  "type": "INTERFERENCE_REMOVAL_PRESENTED",
+  "payload": {}
+}
+```
+
+Server → 送信元AR:
+
+```json
+{
+  "type": "INTERFERENCE_REMOVAL_PRESENTED_RESULT",
+  "payload": {
+    "ok": true,
+    "finalPuzzleUnlocked": true
+  }
+}
+```
+
+### 4.4 FINAL_PUZZLE_UNLOCKED
+
+ノイズ除去表示完了をServerが受理した後、該当teamのParticipant Webへ送ります。Participant Webは大謎画面へ遷移します。
+
+```json
+{
+  "type": "FINAL_PUZZLE_UNLOCKED",
+  "payload": {
+    "unlocked": true
+  }
+}
+```
+
+## 5. 大謎
+
+### 5.1 FINAL_PUZZLE_COMPLETED / RESULT
+
+AR内で3 Stepすべてに成功し、妨害線をすべて消したときに1回だけ送ります。各Stepのfilter・角度と途中経過はAR内だけで判定・管理し、Serverへ送りません。
+
+AR → Server:
+
+```json
+{
+  "type": "FINAL_PUZZLE_COMPLETED",
+  "payload": {}
+}
+```
+
+Serverは該当teamの大謎完了と座標表示可能状態を保存し、ARへ表示する座標を返します。
+
+Server → 送信元AR:
+
+```json
+{
+  "type": "FINAL_PUZZLE_COMPLETED_RESULT",
+  "payload": {
+    "accepted": true,
+    "coordinates": {
+      "ra": 12,
+      "dec": 35
+    }
+  }
+}
+```
+
+### 5.2 FINAL_PUZZLE_COMPLETION_CONFIRMED
+
+大謎完了をServerが保存した後、該当teamのParticipant Webと対象sessionのStaff Webへ送ります。途中のStep 1・2では送りません。
+
+```json
+{
+  "type": "FINAL_PUZZLE_COMPLETION_CONFIRMED",
+  "payload": {
+    "coordinatesRevealed": true
+  }
+}
+```
+
+### 5.3 FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED / RESULT
+
+アプリ再起動などで途中進行を失ったteamについて、Staffが対象teamの接続中のARへ進捗を戻すために送ります。`targetStep`は完了済みStep数で、1は35%、2は65%、3は100%完了・座標表示です。Step 1指定後はStep 2の謎から再開します。
+
+対象ARが未接続ならServerは `INVALID_STATE` を返し、Staffは接続後に新しいrequestIdで再操作します。同じrequestIdの再送には保存済みresultだけを返し、強制指示をもう一度配信しません。resultの `ok: true` はServer側の受理結果であり、ARの表示完了を保証しません。Staffは表示を確認して、必要なら再接続後に再操作します。
+
+Staff Web → Server:
+
+```json
+{
+  "type": "FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED",
+  "payload": {
+    "teamId": "A",
+    "targetStep": 2
+  }
+}
+```
+
+Server → 送信元Staff Web:
+
+```json
+{
+  "type": "FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED_RESULT",
+  "payload": {
+    "ok": true,
+    "teamId": "A",
+    "targetStep": 2
+  }
+}
+```
+
+### 5.4 FINAL_PUZZLE_STEP_SET
+
+Staffのrequest処理を永続化した後、Serverから対象teamへ割り当てられた接続中のARへ一度送ります。`overrideRequestId` は元のStaff requestの `requestId` です。ARは同じIDの指示を一度だけ適用し、適用済みIDをsession・teamごとにメモリ内へ保持します。その後に通常進行で進めたStepを、同じ指示の重複受信で巻き戻しません。
+
+`step`は完了済みStep数です。`step: 3`の場合だけ、ARで表示する座標も含めます。ServerはStep 3の受理時にParticipant WebとStaff Webへ `FINAL_PUZZLE_COMPLETION_CONFIRMED` も送ります。過去の強制指示は再接続時の `STATE_SYNC` で再配信しません。
+
+```json
+{
+  "type": "FINAL_PUZZLE_STEP_SET",
+  "payload": {
+    "overrideRequestId": "123e4567-e89b-42d3-a456-426614174004",
+    "step": 3,
+    "coordinates": {
+      "ra": 12,
+      "dec": 35
+    }
+  }
+}
+```
+
+### 5.5 COORDINATES_SUBMITTED / RESULT
+
+ARへ表示された座標を参加者がParticipant Webへ入力したときに送ります。
+
+Participant Web → Server:
+
+```json
+{
+  "type": "COORDINATES_SUBMITTED",
+  "payload": {
+    "coordinates": {
+      "ra": 12,
+      "dec": 35
+    }
+  }
+}
+```
+
+Server → 送信元Participant Web:
+
+```json
+{
+  "type": "COORDINATES_SUBMITTED_RESULT",
+  "payload": {
+    "correct": true
+  }
+}
+```
+
+不正解の場合は `correct` を `false` にします。
+
+### 5.6 TEAM_READY
+
+座標が正解してteamのready状態を確定した後、該当teamのParticipant Webと対象sessionのStaff Webへ送ります。
+
+```json
+{
+  "type": "TEAM_READY",
+  "payload": {
+    "ready": true
+  }
+}
+```
+
+## 6. 最終送信・ゲームクリア
+
+### 6.1 FINAL_TRANSMISSION_REQUESTED / RESULT / STARTED
+
+Staffが全Participant Webを「停止波を送信」ボタンの表示画面へ遷移させるときに送ります。この操作ではAR・Hardwareの全体演出をまだ開始しません。全teamのreadyは画面遷移の必須条件にしません。
+
+Staff Web → Server:
+
+```json
+{
+  "type": "FINAL_TRANSMISSION_REQUESTED",
+  "payload": {}
+}
+```
+
+Server → 送信元Staff Web:
+
+```json
+{
+  "type": "FINAL_TRANSMISSION_REQUESTED_RESULT",
+  "payload": {
+    "ok": true,
+    "phase": "FINAL_TRANSMISSION"
+  }
+}
+```
+
+Server → 全Participant Web / Staff Web:
+
+```json
+{
+  "type": "FINAL_TRANSMISSION_STARTED",
+  "payload": {
+    "phase": "FINAL_TRANSMISSION"
+  }
+}
+```
+
+`FINAL_TRANSMISSION_STARTED`を受け取ったParticipant Webは停止波送信ボタンを表示します。参加者が押したときの反応はWeb内だけの演出とし、ServerやStaff Webへmessageを送りません。Staffは参加者がボタンを押す時間を取った後、別の `STOP_WAVE_EFFECT_REQUESTED` で全体演出を開始します。
+
+### 6.2 STOP_WAVE_EFFECT_REQUESTED / RESULT / STARTED
+
+Staffが運営上よいタイミングで全体演出を開始するときに送ります。参加者ボタンの押下状態は開始条件にしません。
+
+Staff Web → Server:
+
+```json
+{
+  "type": "STOP_WAVE_EFFECT_REQUESTED",
+  "payload": {}
+}
+```
+
+Server → 送信元Staff Web:
+
+```json
+{
+  "type": "STOP_WAVE_EFFECT_REQUESTED_RESULT",
+  "payload": {
+    "ok": true,
+    "started": true,
+    "startedAt": "2026-10-05T10:00:00.000Z",
+    "endsAt": "2026-10-05T10:00:15.000Z"
+  }
+}
+```
+
+Server → 全Participant Web / Staff Web / 対象sessionの全AR / Hardware:
+
+```json
+{
+  "type": "STOP_WAVE_EFFECT_STARTED",
+  "payload": {
+    "started": true,
+    "startedAt": "2026-10-05T10:00:00.000Z",
+    "endsAt": "2026-10-05T10:00:15.000Z"
+  }
+}
+```
+
+各クライアントは `startedAt` と `endsAt` を基準に演出を同期します。
+
+### 6.3 GAME_CLEARED
+
+停止波演出の `endsAt` に到達し、Serverがゲームクリアを確定したときに全Participant WebとStaff Webへ送ります。
+
+```json
+{
+  "type": "GAME_CLEARED",
+  "payload": {
+    "clearedAt": "2026-10-05T10:00:15.000Z"
+  }
+}
+```
+
+Participant Webはクリア画面へ遷移します。`GAME_CLEARED`と、参加者入れ替えを表す`SESSION_FINISHED`は別の状態です。
+
+## 7. 未確定のため本カタログへ未収録の信号
+
+未収録の信号は [open-decisions.md](./open-decisions.md) で管理します。名前・payload・配信先を確定してから、本カタログとJSON Schemaへ同時に追加します。

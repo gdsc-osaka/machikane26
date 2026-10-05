@@ -73,13 +73,27 @@ INTEGER NOT NULL DEFAULT 0 CHECK (value IN (0, 1))
 | `singleton_id` | INTEGER | PK、常に1 |
 | `session_id` | TEXT | UNIQUE / NOT NULL |
 | `status` | TEXT | `WAITING` / `ACTIVE` / `FINISHED` |
-| `phase` | TEXT | NOT NULL。enum確定後CHECK追加 |
+| `phase` | TEXT | NOT NULL。`OBSERVATION` / `ANALYSIS` / `INTERFERENCE` / `FINAL_TRANSMISSION` / `FINISHED` |
 | `state_version` | INTEGER | NOT NULL / 0以上 |
+| `stop_wave_effect_started` | INTEGER | Boolean / default 0 |
+| `stop_wave_effect_started_at` | TEXT | NULL可。Server時刻 |
+| `stop_wave_effect_ends_at` | TEXT | NULL可。Server時刻 |
+| `game_cleared_at` | TEXT | NULL可。Server時刻 |
 | `started_at` | TEXT | NULL可 |
 | `finished_at` | TEXT | NULL可 |
 | `updated_at` | TEXT | NOT NULL |
 
 `state_version` は状態更新と同じtransactionで増やす。WebSocket送信は永続化成功後に行う。
+
+```sql
+CHECK (phase IN (
+  'OBSERVATION',
+  'ANALYSIS',
+  'INTERFERENCE',
+  'FINAL_TRANSMISSION',
+  'FINISHED'
+))
+```
 
 ### 3.2 team_states
 
@@ -88,20 +102,16 @@ session内の各teamの実行時状態。
 | column | type | constraint / meaning |
 |---|---|---|
 | `team_id` | TEXT | PK / NOT NULL |
-| `difficulty` | TEXT | NULL可。SessionTeamから初期化 |
-| `stage` | TEXT | NULL可。enum確定後CHECK追加 |
 | `wavelength` | TEXT | NULL可。型確定後見直す |
 | `sync` | TEXT | NULL可。型確定後見直す |
-| `current_filter` | TEXT | NULL可 |
 | `interference_cleared` | INTEGER | Boolean / default 0 |
-| `star_pattern_observed` | INTEGER | Boolean / default 0 |
 | `final_puzzle_unlocked` | INTEGER | Boolean / default 0 |
 | `coordinates_revealed` | INTEGER | Boolean / default 0 |
 | `ready` | INTEGER | Boolean / default 0 |
 | `result` | TEXT | `CLEARED` / `NOT_CLEARED` / NULL |
 | `updated_at` | TEXT | NOT NULL |
 
-正解のRA・DECはTeamStateへ保存しない。`coordinates_revealed` がtrueの場合にARへ再送できる座標は、D1のTeamPuzzleConfigから取得する。
+通常進行の大謎3 StepはARのメモリ内で管理し、DO Storageへ保存しない。Staffの強制遷移も現在状態として保存せず、処理済みrequestと監査ログに記録する。過去の指定StepをAR再接続時に返さない。正解のRA・DECはTeamStateへ保存しない。`coordinates_revealed` がtrueの場合にARへ再送できる座標は、D1のTeamPuzzleConfigから取得する。
 
 `team_id` は `A`〜`D` に限定する。
 
@@ -152,7 +162,6 @@ sessionとA〜Dのteamの静的な対応表。進行状態ではない。現在�
 |---|---|---|
 | `session_id` | TEXT | PK / FK / NOT NULL |
 | `team_id` | TEXT | PK / FK / NOT NULL |
-| `difficulty` | TEXT | NULL可 |
 | `created_at` | TEXT | NOT NULL |
 
 - PK: `(session_id, team_id)`
@@ -182,15 +191,10 @@ Serverだけが参照するsession・teamごとの正解設定。
 |---|---|---|
 | `session_id` | TEXT | PK / FK / NOT NULL |
 | `team_id` | TEXT | PK / FK / NOT NULL |
-| `reobservation_point_id` | TEXT | FK / NOT NULL |
 | `correct_wavelength` | TEXT | NOT NULL |
 | `correct_sync` | TEXT | NOT NULL |
-| `star_pattern_id` | TEXT | NOT NULL |
-| `correct_filter` | TEXT | NOT NULL |
-| `correct_section` | TEXT | NOT NULL |
 | `correct_ra` | INTEGER | NOT NULL / 0〜23 |
 | `correct_dec` | INTEGER | NOT NULL / 0〜90 |
-| `poster_id` | TEXT | NOT NULL |
 
 制約:
 
@@ -200,7 +204,6 @@ CHECK (correct_dec BETWEEN 0 AND 90)
 ```
 
 - FK: `(session_id, team_id) -> session_teams(session_id, team_id)`
-- FK: `reobservation_point_id -> observation_point_configs.point_id`
 - 正解設定を通常ログ、client message、Participant向けSTATE_SYNCへ含めない。
 
 ### 4.5 observations
@@ -252,7 +255,7 @@ ON observations(session_id, team_id, point_id, submitted_at DESC);
 保存するもの:
 
 - 処理を完了したrequestの要約。拒否・不正解・no-opも含む。
-- `INTERFERENCE_CLEARED`、`FINAL_PUZZLE_UNLOCKED`、`TEAM_READY`など重要な確定event。
+- `INTERFERENCE_STARTED`、`INTERFERENCE_CLEARED`、`FINAL_PUZZLE_UNLOCKED`、`FINAL_PUZZLE_COMPLETION_CONFIRMED`、`FINAL_PUZZLE_STEP_SET`、`TEAM_READY`、`STOP_WAVE_EFFECT_STARTED`、`GAME_CLEARED`など重要な確定event。
 
 保存しないもの:
 
@@ -358,7 +361,6 @@ session_teams 1 ── N participant_join_codes
 session_teams 1 ── N participant_accesses
 game_sessions 1 ── N game_events
 observation_point_configs 1 ── N observations
-observation_point_configs 1 ── N team_puzzle_configs
 ```
 
 Durable Object StorageのTeamStateは、D1のSessionTeamと同じteam集合からsession開始時に初期化する。ただし、実行中の進行状態はDO側だけを正本とする。
@@ -380,7 +382,38 @@ GameEventは監査ログなので、D1へのログ書き込み失敗だけを理
 
 Observationそのものはゲーム入力データなので、D1へのINSERT成功をrequest成功の条件とする。同じrequestIdの再送はUNIQUE制約とServer側の重複排除により二重追加しない。
 
-### 6.3 session終了
+### 6.3 大謎完了とStaff強制遷移
+
+通常の3 StepはAR内で正誤判定・進行し、各スキャンをServerへ送信しない。ARはStep 3の演出準備ができた時点で `FINAL_PUZZLE_COMPLETED` を1回送る。
+
+1. ServerはDO Storageの `final_puzzle_unlocked` を確認する。
+2. `coordinates_revealed`をtrueにし、stateVersion、processed requestと同じDO Storage transactionで更新する。同じrequestIdの再送では二重更新しない。
+3. 永続化成功後、`team_puzzle_configs` から取得した座標を `FINAL_PUZZLE_COMPLETED_RESULT` で送信元ARへ返す。
+4. 該当teamのParticipant WebとStaff Webへ `FINAL_PUZZLE_COMPLETION_CONFIRMED` を送る。
+
+Staffが `FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED` を送った場合は、対象teamに割り当てられたARが認証済み・接続中であることを確認する。未接続なら `INVALID_STATE` を返し、座標公開などのゲーム状態を変更しない。接続後にStaffが新しいrequestIdで再操作する。
+
+指定値は完了済みStep数で、1 / 2 / 3は35% / 65% / 100%を意味する。処理済みrequestを永続化した後に、元requestIdを `overrideRequestId` として付けた `FINAL_PUZZLE_STEP_SET` を対象ARへ一度送る。強制指示をTeamStateや `STATE_SYNC` へ保存しない。同じrequestIdの再送は保存済みresultだけを返し、ARへの指示を再送しない。
+
+Step 3を指定した場合は、同じtransactionで `coordinates_revealed` もtrueにする。永続化成功後にARへ座標を送り、Participant WebとStaff Webへ `FINAL_PUZZLE_COMPLETION_CONFIRMED` を送る。`coordinates_revealed` がすでにtrueなら完了状態を巻き戻す強制遷移は許可しない。
+
+Staff向けresultはServerが指示を送る処理を受理した結果であり、ARの表示完了を保証しない。接続確認後の切断で指示を取り逃した場合は、再接続後にStaffが表示を確認して再操作する。Step 3の完了をServerが受理済みなら、ARは再接続時の `STATE_SYNC` から完了状態と座標を復元する。
+
+大謎3 Stepのfilter・角度の正解設定、通常の途中Step、全team・全session共通の星座演出データはARアプリ側に置き、D1・DO Storageには保存しない。
+
+### 6.4 最終送信
+
+- `FINAL_TRANSMISSION_REQUESTED` ではDOのphaseだけを `FINAL_TRANSMISSION` へ変更し、Participant Webを停止波ボタン表示画面へ遷移させる。AR・Hardwareの全体演出はまだ開始しない。
+- Participant Webの停止波ボタン押下はWeb内だけの演出とし、Server・DO Storage・D1へ送信または保存しない。
+- `STOP_WAVE_EFFECT_REQUESTED` ではParticipant Webの押下状態を条件にせず、session全体の `stop_wave_effect_started`、`stop_wave_effect_started_at`、`stop_wave_effect_ends_at` を同時に保存する。
+- `stop_wave_effect_started` の保存後、保存済みの `stop_wave_effect_ends_at` を時刻にしてDurable Object Alarmを予約する。DOが休止してもAlarmからクリア確定処理を再開できるようにする。
+- Alarm予約が失敗・中断しても復旧できるよう、`stop_wave_effect_started == true` かつ `game_cleared_at == null` の状態を検出した場合は、単純なno-opにしない。
+- 保存済みの `stop_wave_effect_ends_at` が未来なら同じ時刻でAlarmを再予約し、すでに過ぎていればその場でクリア確定処理を実行する。再予約時も `stop_wave_effect_started_at` と `stop_wave_effect_ends_at` は変更しない。
+- 同じrequestの再送時やDOが次に処理を受けたときにも、この復旧確認を行う。ただし `STOP_WAVE_EFFECT_STARTED` の再送や、AR・Hardwareの開始演出の再実行は行わない。
+- WebSocket eventはDO Storageへの永続化成功後に送る。
+- Alarmでは保存済みの終了時刻と `game_cleared_at` を再確認し、未確定の場合だけ `game_cleared_at` を保存して `GAME_CLEARED` を送る。各Webから完了通知は集めず、Alarmが複数回実行されても二重確定しない。
+
+### 6.5 session終了
 
 - DOのGameSessionStateを `FINISHED` にする。
 - 未確定teamの `result` を必要に応じて `NOT_CLEARED` にする。
@@ -390,7 +423,7 @@ Observationそのものはゲーム入力データなので、D1へのINSERT成�
 ## 7. migrationとseed
 
 - D1のschema変更は番号付きmigration SQLで管理する。
-- SessionTeam、ObservationPointConfigなどの初期値は再実行可能なseedにする。
+- SessionTeam、ObservationPointConfig、TeamPuzzleConfigなどの初期値は再実行可能なseedにする。
 - 問題の正解設定を本番ログへ出さない。
 - productionとdevelopmentで別のD1 databaseとCloudflare Secretを使用する。
 - Durable Object SQLite schemaの初期化はD1 migrationと分けて管理する。
@@ -399,9 +432,11 @@ Observationそのものはゲーム入力データなので、D1へのINSERT成�
 
 以下はprotocol確定後に型とCHECK制約へ反映する。
 
-- `phase`、`stage`、`difficulty`、`filter`、`wavelength`、`sync`、`color`、`pattern`のenum
-- session/team/point/poster等のID形式と最大長
+- `wavelength`、`sync`、`color`、`pattern`のenum
+- session/team/point等のID形式と最大長
+- 停止波演出の具体的な長さ。`stop_wave_effect_ends_at` は開始時にこの値から計算する
+- `GAME_CLEARED`時に各teamの `result` をどう確定するか
 - processed requestとGameEventの削除・保持期間
 - Staff Sessionを一括revokeする具体的な運用コマンド
 
-これらが未確定でもtable分割、主キー、外部キー、RA・DEC、認証情報の保存方針は実装準備を進められる。
+これらが未確定でもtable分割、主キー、外部キー、RA・DEC、認証情報、DO StorageとD1の責務分担は実装準備を進められる。ただし、本書は設計のたたき台であり、番号付きmigration SQLとseedはまだ作成していない。

@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://machikane26.example/protocol/v0.1/websocket-message.schema.json",
+  "title": "machikane26 WebSocket Message v0.1 Draft",
+  "description": "全WebSocket messageの入口。機能別Schemaのいずれか1つに一致することを検証する。",
+  "oneOf": [
+    {
+      "$ref": "./connection.schema.json"
+    },
+    {
+      "$ref": "./observation.schema.json"
+    },
+    {
+      "$ref": "./interference.schema.json"
+    },
+    {
+      "$ref": "./final-puzzle.schema.json"
+    },
+    {
+      "$ref": "./final-transmission.schema.json"
+    }
+  ]
+}

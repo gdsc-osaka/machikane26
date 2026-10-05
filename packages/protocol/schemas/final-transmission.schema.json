@@ -1,0 +1,357 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://machikane26.example/protocol/v0.1/final-transmission.schema.json",
+  "title": "machikane26 final-transmission messages v0.1",
+  "description": "final-transmission機能のWebSocket message定義。",
+  "type": "object",
+  "required": [
+    "protocolVersion",
+    "type",
+    "sessionId",
+    "teamId",
+    "timestamp",
+    "payload"
+  ],
+  "properties": {
+    "protocolVersion": {
+      "const": "0.1"
+    },
+    "type": {
+      "$ref": "#/$defs/messageType"
+    },
+    "requestId": {
+      "$ref": "./common.schema.json#/$defs/requestId"
+    },
+    "sessionId": {
+      "$ref": "./common.schema.json#/$defs/id"
+    },
+    "teamId": {
+      "oneOf": [
+        {
+          "$ref": "./common.schema.json#/$defs/teamId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "timestamp": {
+      "$ref": "./common.schema.json#/$defs/timestamp"
+    },
+    "stateVersion": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "payload": {
+      "type": "object"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "enum": [
+              "FINAL_TRANSMISSION_REQUESTED",
+              "STOP_WAVE_EFFECT_REQUESTED"
+            ]
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "required": [
+          "requestId"
+        ],
+        "not": {
+          "required": [
+            "stateVersion"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "enum": [
+              "FINAL_TRANSMISSION_REQUESTED_RESULT",
+              "STOP_WAVE_EFFECT_REQUESTED_RESULT"
+            ]
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "required": [
+          "requestId",
+          "stateVersion"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "enum": [
+              "FINAL_TRANSMISSION_STARTED",
+              "STOP_WAVE_EFFECT_STARTED",
+              "GAME_CLEARED"
+            ]
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "required": [
+          "stateVersion"
+        ],
+        "not": {
+          "required": [
+            "requestId"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "enum": [
+              "FINAL_TRANSMISSION_REQUESTED",
+              "STOP_WAVE_EFFECT_REQUESTED"
+            ]
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "teamId": {
+            "type": "null"
+          },
+          "payload": {
+            "$ref": "./common.schema.json#/$defs/emptyPayload"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "FINAL_TRANSMISSION_REQUESTED_RESULT"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "teamId": {
+            "type": "null"
+          },
+          "payload": {
+            "$ref": "#/$defs/finalTransmissionResultPayload"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "FINAL_TRANSMISSION_STARTED"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "teamId": {
+            "type": "null"
+          },
+          "payload": {
+            "$ref": "#/$defs/finalTransmissionStartedPayload"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "STOP_WAVE_EFFECT_REQUESTED_RESULT"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "teamId": {
+            "type": "null"
+          },
+          "payload": {
+            "$ref": "#/$defs/stopWaveEffectResultPayload"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "STOP_WAVE_EFFECT_STARTED"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "teamId": {
+            "type": "null"
+          },
+          "payload": {
+            "$ref": "#/$defs/stopWaveEffectPayload"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "GAME_CLEARED"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "teamId": {
+            "type": "null"
+          },
+          "payload": {
+            "$ref": "#/$defs/gameClearedPayload"
+          }
+        }
+      }
+    }
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "messageType": {
+      "type": "string",
+      "enum": [
+        "FINAL_TRANSMISSION_REQUESTED",
+        "FINAL_TRANSMISSION_REQUESTED_RESULT",
+        "FINAL_TRANSMISSION_STARTED",
+        "STOP_WAVE_EFFECT_REQUESTED",
+        "STOP_WAVE_EFFECT_REQUESTED_RESULT",
+        "STOP_WAVE_EFFECT_STARTED",
+        "GAME_CLEARED"
+      ]
+    },
+    "finalTransmissionResultPayload": {
+      "type": "object",
+      "required": [
+        "ok",
+        "phase"
+      ],
+      "properties": {
+        "ok": {
+          "const": true
+        },
+        "phase": {
+          "const": "FINAL_TRANSMISSION"
+        }
+      },
+      "additionalProperties": false
+    },
+    "finalTransmissionStartedPayload": {
+      "type": "object",
+      "required": [
+        "phase"
+      ],
+      "properties": {
+        "phase": {
+          "const": "FINAL_TRANSMISSION"
+        }
+      },
+      "additionalProperties": false
+    },
+    "stopWaveEffectPayload": {
+      "type": "object",
+      "required": [
+        "started",
+        "startedAt",
+        "endsAt"
+      ],
+      "properties": {
+        "started": {
+          "const": true
+        },
+        "startedAt": {
+          "$ref": "./common.schema.json#/$defs/timestamp"
+        },
+        "endsAt": {
+          "$ref": "./common.schema.json#/$defs/timestamp"
+        }
+      },
+      "additionalProperties": false
+    },
+    "stopWaveEffectResultPayload": {
+      "type": "object",
+      "required": [
+        "ok",
+        "started",
+        "startedAt",
+        "endsAt"
+      ],
+      "properties": {
+        "ok": {
+          "const": true
+        },
+        "started": {
+          "const": true
+        },
+        "startedAt": {
+          "$ref": "./common.schema.json#/$defs/timestamp"
+        },
+        "endsAt": {
+          "$ref": "./common.schema.json#/$defs/timestamp"
+        }
+      },
+      "additionalProperties": false
+    },
+    "gameClearedPayload": {
+      "type": "object",
+      "required": [
+        "clearedAt"
+      ],
+      "properties": {
+        "clearedAt": {
+          "$ref": "./common.schema.json#/$defs/timestamp"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}
