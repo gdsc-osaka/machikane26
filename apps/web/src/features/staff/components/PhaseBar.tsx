@@ -2,34 +2,28 @@
 
 import { useState } from "react";
 import { GameSession } from "@machikane/core";
-import {
-  canStartAnalysis,
-  canTransmitStopSignal,
-  canTriggerRampage,
-  observationProgress,
-} from "@machikane/core";
-import { PHASE_LABEL, PHASE_TONE, STAGE_LABEL } from "@/lib/labels";
+import { observationProgress, readyTeamIds } from "@machikane/core";
+import { PHASE_LABEL, PHASE_TONE } from "@/lib/labels";
 import { Badge } from "@/components/ui/Badge";
 import { api } from "@/lib/api";
 
+/**
+ * 進行確認用のヘッダー。
+ *
+ * 手動の演出（Analysis・暴走・停止信号）は別端末の /staff/cue が持つので、
+ * ここには置かない。残っているのは状況の表示と、全体をやり直すリセットだけ。
+ */
 export function PhaseBar({ session }: { session: GameSession }) {
   const [confirmReset, setConfirmReset] = useState(false);
-  const [confirmTransmit, setConfirmTransmit] = useState(false);
 
   const globalState = session.global;
-  const teams = session.teams;
-
-  // 有効・無効の判定はすべて domain/rules に委ねる。
-  // サーバーが受理判定に使うのと同じ関数なので、両者がずれない。
   const { done: observedCount, total: observationTotal } = observationProgress(session);
   const observationComplete = observedCount >= observationTotal;
-  const analysisAvailable = canStartAnalysis(session);
-  const canTransmit = canTransmitStopSignal(session);
-  const rampageAvailable = canTriggerRampage(session);
 
-  const readyTeams = teams.filter((t) => t.stage === "ready");
-  const clearedTeams = teams.filter((t) => t.stage === "cleared");
-  const pendingTeams = teams.filter((t) => t.stage !== "ready" && t.stage !== "cleared");
+  // クリア済みも READY を通過しているので、停止信号を出せる側として数える
+  const finishedCount =
+    readyTeamIds(session).length + session.teams.filter((t) => t.stage === "cleared").length;
+  const allFinished = finishedCount >= session.teams.length;
 
   return (
     <header className="sticky top-0 z-10 border-b border-base-line bg-base-bg/95 backdrop-blur">
@@ -45,85 +39,23 @@ export function PhaseBar({ session }: { session: GameSession }) {
           <span className="text-xs text-signal-dim">全体フェーズ</span>
           <Badge tone={PHASE_TONE[globalState.phase]}>{PHASE_LABEL[globalState.phase]}</Badge>
 
-          {/* Phase 3：Analysis */}
-          <div className="flex items-center gap-2 rounded border border-base-line bg-base-panel2 px-2 py-1">
-            <span className="font-mono text-xs text-signal-dim">
-              観測データ{" "}
-              <span className={observationComplete ? "text-signal-green" : "text-signal-amber"}>
-                {observedCount} / {observationTotal}
-              </span>
+          {/* 演出端末が Analysis を出せる条件なので、進行側でも見えるようにしておく */}
+          <span className="rounded border border-base-line bg-base-panel2 px-2 py-1 font-mono text-xs text-signal-dim">
+            観測データ{" "}
+            <span className={observationComplete ? "text-signal-green" : "text-signal-amber"}>
+              {observedCount} / {observationTotal}
             </span>
-            <button
-              onClick={() => api.startAnalysis()}
-              disabled={!analysisAvailable}
-              title={
-                globalState.analysisStarted
-                  ? "Analysisは実行済みです"
-                  : !observationComplete
-                    ? "全8地点の観測データが揃うと実行できます"
-                    : "解析結果を参加者画面へ表示します"
-              }
-              className="rounded border border-signal-cyan/40 bg-signal-cyan/10 px-3 py-1 text-xs font-medium text-signal-cyan transition hover:bg-signal-cyan/20 disabled:cursor-not-allowed disabled:opacity-30"
-            >
-              {globalState.analysisStarted ? "Analysis 実行済" : "Analysis 実行"}
-            </button>
-          </div>
+          </span>
 
-          <button
-            onClick={() => api.triggerRampage()}
-            disabled={!rampageAvailable}
-            className="rounded border border-signal-red/40 bg-signal-red/10 px-3 py-1.5 text-xs font-medium text-signal-red transition hover:bg-signal-red/20 disabled:cursor-not-allowed disabled:opacity-30"
-          >
-            暴走を手動発火
-          </button>
+          {/* 停止信号を出せる条件。押すのは演出端末だが、待ち状況は進行側でも要る */}
+          <span className="rounded border border-base-line bg-base-panel2 px-2 py-1 font-mono text-xs text-signal-dim">
+            READY{" "}
+            <span className={allFinished ? "text-signal-green" : "text-signal-amber"}>
+              {finishedCount} / {session.teams.length}
+            </span>
+          </span>
 
-          {/* Phase 11-12：最終送信 */}
-          {!confirmTransmit ? (
-            <button
-              onClick={() => setConfirmTransmit(true)}
-              disabled={!canTransmit}
-              title={
-                globalState.phase === "stopped"
-                  ? "送信済みです"
-                  : readyTeams.length === 0
-                    ? "READYのチームが1つ以上必要です"
-                    : "停止信号を送信してゲームを終了します"
-              }
-              className="rounded border border-signal-green/40 bg-signal-green/10 px-3 py-1.5 text-xs font-semibold text-signal-green transition hover:bg-signal-green/20 disabled:cursor-not-allowed disabled:opacity-30"
-            >
-              TRANSMIT STOP SIGNAL
-              <span className="ml-2 font-mono font-normal">
-                READY {readyTeams.length + clearedTeams.length} / {teams.length}
-              </span>
-            </button>
-          ) : (
-            <div className="flex items-center gap-2 rounded border border-signal-green/40 bg-signal-green/10 px-2 py-1">
-              <span className="text-xs text-signal-green">
-                {readyTeams.length}チームに停止信号を送信します。
-                {pendingTeams.length > 0 && (
-                  <span className="text-signal-amber">
-                    {" "}
-                    未READY: {pendingTeams.map((t) => `${t.teamId}(${STAGE_LABEL[t.stage]})`).join(" ")}
-                  </span>
-                )}
-              </span>
-              <button
-                onClick={() => {
-                  api.transmitStopSignal();
-                  setConfirmTransmit(false);
-                }}
-                className="rounded bg-signal-green px-2 py-0.5 text-xs font-semibold text-base-bg"
-              >
-                送信
-              </button>
-              <button
-                onClick={() => setConfirmTransmit(false)}
-                className="text-xs text-signal-dim hover:text-white"
-              >
-                取消
-              </button>
-            </div>
-          )}
+          {globalState.analysisStarted && <Badge tone="dim">Analysis 実行済</Badge>}
 
           {!confirmReset ? (
             <button
@@ -146,7 +78,7 @@ export function PhaseBar({ session }: { session: GameSession }) {
               </button>
               <button
                 onClick={() => setConfirmReset(false)}
-                className="text-xs text-signal-dim hover:text-white"
+                className="text-xs text-signal-dim transition hover:text-white"
               >
                 取消
               </button>

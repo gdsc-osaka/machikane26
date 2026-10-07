@@ -1,4 +1,4 @@
-import { TeamStage, GlobalPhase, EventType } from "@machikane/core";
+import { TeamStage, GlobalPhase, EventType, ClientType, ObservationAngle } from "@machikane/core";
 
 export const STAGE_LABEL: Record<TeamStage, string> = {
   waiting: "参加前",
@@ -21,6 +21,29 @@ export const STAGE_TONE: Record<TeamStage, "dim" | "cyan" | "amber" | "red" | "g
   ready: "green",
   cleared: "green",
 };
+
+/**
+ * 接続中のクライアントの表示名。
+ *
+ * 型の側は protocol で決まった識別子をそのまま使う。画面に出す名前だけを
+ * ここで与える。dummy-site は参加者が QR から開く Web のこと。
+ */
+export const CLIENT_LABEL: Record<ClientType, string> = {
+  "dummy-site": "参加者端末",
+  ar: "AR端末",
+  esp32: "ESP32(LED)",
+  "windows-pc": "Windows PC(Speaker)",
+  staff: "スタッフ管理サイト",
+};
+
+/** 小謎で観測する角度の表示名 */
+export const ANGLE_LABEL: Record<ObservationAngle, string> = {
+  SHALLOW: "浅い角度",
+  DIAGONAL: "斜め",
+  OVERHEAD: "真上",
+};
+
+export const ANGLE_OPTIONS: ObservationAngle[] = ["SHALLOW", "DIAGONAL", "OVERHEAD"];
 
 export const PHASE_LABEL: Record<GlobalPhase, string> = {
   exploring: "探索",

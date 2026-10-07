@@ -21,7 +21,7 @@ import {
   FLOOR_HOLE_IDS,
 } from "./types";
 
-/** Analysis を実行してよいか（全8地点の観測が揃い、未実行で、探索フェーズ中） */
+/** Analysis を実行してよいか（全4地点の観測が揃い、未実行で、探索フェーズ中） */
 export function canStartAnalysis(s: GameSession): boolean {
   return (
     s.global.sharedObservations.length >= FLOOR_HOLE_IDS.length &&
@@ -50,12 +50,17 @@ export function observationProgress(s: GameSession): { done: number; total: numb
   return { done: s.global.sharedObservations.length, total: FLOOR_HOLE_IDS.length };
 }
 
-/** 観測孔IDからチームIDを取り出す（命名規則 "A-1" に依存） */
+/**
+ * 観測孔IDからチームIDを取り出す。
+ *
+ * 1チーム1孔になったので今は同じ値だが、孔に別のラベルが付く可能性が残るため
+ * 関数のまま置いている。呼び出し側はこの対応付けを自前で書かない。
+ */
 export function teamOfHole(holeId: FloorHoleId): TeamId {
-  return holeId.slice(0, 1) as TeamId;
+  return holeId;
 }
 
-/** 8地点それぞれの登録状況。未登録は null */
+/** 4地点それぞれの登録状況。未登録は null */
 export function observationByHole(
   s: GameSession
 ): Array<{ holeId: FloorHoleId; observation: Observation | null }> {
@@ -79,7 +84,7 @@ export function teamObservationProgress(
 
 // ---------- 正解データの参照 ----------
 
-/** 観測孔の正解（小謎）。1チームにつき2孔ぶん存在する */
+/** 観測孔の正解（小謎）。1チームにつき1孔ぶん存在する */
 export function pointConfig(
   s: GameSession,
   holeId: FloorHoleId
@@ -87,7 +92,7 @@ export function pointConfig(
   return s.puzzle.points.find((p) => p.holeId === holeId) ?? null;
 }
 
-/** チームが担当する2孔の正解 */
+/** チームが担当する孔の正解 */
 export function teamPointConfigs(s: GameSession, teamId: TeamId): ObservationPointConfig[] {
   return s.puzzle.points.filter((p) => teamOfHole(p.holeId) === teamId);
 }
@@ -109,9 +114,7 @@ export function observationMatchesAnswer(
 ): boolean | null {
   const config = pointConfig(s, observation.holeId);
   if (!config) return null;
-  return (
-    observation.color === config.materialColor && observation.pattern === config.pattern
-  );
+  return observation.filter === config.correctFilter && observation.angle === config.correctAngle;
 }
 
 /**

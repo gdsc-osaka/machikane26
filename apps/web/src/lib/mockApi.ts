@@ -29,6 +29,7 @@ import {
   FilterColor,
   EventType,
   Observation,
+  ObservationAngle,
   FloorHoleId,
   PuzzleConfig,
   TEAM_IDS,
@@ -73,29 +74,25 @@ function mkTeam(id: TeamId, name: string, difficulty: Difficulty, stage: TeamSta
 }
 
 /**
- * Phase 2「観測データ集約」の暫定データ。8地点中6地点ぶん。
+ * Phase 2「観測データ集約」の暫定データ。4地点中3地点ぶん。
  * 本来は参加者Webからの登録（Phase 1.6）で積まれるもので、
  * その経路はGame Server側の実装待ち。ここはAnalysisの実行条件
- * （全8件揃うこと）を画面上で確認できるようにするための仮置き。
+ * （全4件揃うこと）を画面上で確認できるようにするための仮置き。
  */
 function mkInitialObservations(): Observation[] {
-  const seed: Array<[string, string, string, number, number, FilterColor]> = [
-    ["A-1", "BLUE", "♡", 470, 1, "BLUE"],
-    ["A-2", "RED", "△", 620, 2, "RED"],
-    ["B-1", "GREEN", "○", 530, 1, "GREEN"],
-    ["C-1", "BLUE", "☆", 470, 3, "BLUE"],
-    ["C-2", "RED", "♡", 620, 4, "RED"],
-    ["D-1", "GREEN", "△", 530, 2, "GREEN"],
+  const seed: Array<[string, number, number, FilterColor, ObservationAngle]> = [
+    ["A", 470, 1, "BLUE", "SHALLOW"],
+    ["B", 530, 1, "PURPLE", "OVERHEAD"],
+    ["C", 470, 3, "BLUE", "DIAGONAL"],
   ];
-  return seed.map(([holeId, color, pattern, wavelength, sync, filter]) => ({
+  return seed.map(([holeId, wavelength, sync, filter, angle]) => ({
     observationId: uid(),
     teamId: holeId.slice(0, 1) as TeamId,
     holeId: holeId as Observation["holeId"],
-    color,
-    pattern,
     wavelength,
     sync,
     filter,
+    angle,
     observedAt: nowIso(),
   }));
 }
@@ -106,24 +103,19 @@ function mkInitialObservations(): Observation[] {
  * 本番ではサーバー側の設定ファイル（DB相当）から読む。ここに置いてあるのは
  * 謎が確定するまでの暫定値で、確定したら中身を差し替えるだけでよい。
  *
- * 観測孔の正解は孔に対して固定で、1チームにつき2孔ぶん存在する。
+ * 観測孔の正解は孔に対して固定で、1チームにつき1孔ぶん存在する。
  * 大謎の正解は難易度によって組数が変わる（HARDのチームDは2組）。
  */
 const puzzle: PuzzleConfig = {
   points: [
-    { holeId: "A-1", materialColor: "BLUE", correctFilter: "BLUE", pattern: "♡" },
-    { holeId: "A-2", materialColor: "RED", correctFilter: "RED", pattern: "△" },
-    { holeId: "B-1", materialColor: "GREEN", correctFilter: "GREEN", pattern: "○" },
-    { holeId: "B-2", materialColor: "BLUE", correctFilter: "BLUE", pattern: "○" },
-    { holeId: "C-1", materialColor: "BLUE", correctFilter: "BLUE", pattern: "☆" },
-    { holeId: "C-2", materialColor: "RED", correctFilter: "RED", pattern: "♡" },
-    { holeId: "D-1", materialColor: "GREEN", correctFilter: "GREEN", pattern: "△" },
-    { holeId: "D-2", materialColor: "RED", correctFilter: "RED", pattern: "☆" },
+    { holeId: "A", correctFilter: "BLUE", correctAngle: "SHALLOW" },
+    { holeId: "B", correctFilter: "PURPLE", correctAngle: "OVERHEAD" },
+    { holeId: "C", correctFilter: "BLUE", correctAngle: "DIAGONAL" },
+    { holeId: "D", correctFilter: "RED", correctAngle: "OVERHEAD" },
   ],
   teams: [
     {
       teamId: "A",
-      reobservationPointId: "A-1",
       // 波長・同期タイミングの4択は未確定のため空にしてある
       correctWavelength: null,
       correctSync: null,
@@ -132,7 +124,6 @@ const puzzle: PuzzleConfig = {
     },
     {
       teamId: "B",
-      reobservationPointId: "B-2",
       correctWavelength: null,
       correctSync: null,
       finalAnswers: [{ sectionId: "A", filter: "BLUE" }],
@@ -140,15 +131,13 @@ const puzzle: PuzzleConfig = {
     },
     {
       teamId: "C",
-      reobservationPointId: "C-1",
       correctWavelength: null,
       correctSync: null,
-      finalAnswers: [{ sectionId: "D", filter: "GREEN" }],
+      finalAnswers: [{ sectionId: "D", filter: "PURPLE" }],
       posterId: "poster-C",
     },
     {
       teamId: "D",
-      reobservationPointId: "D-2",
       correctWavelength: null,
       correctSync: null,
       // HARD は2組を求める
@@ -171,7 +160,7 @@ let connections: ConnectionStatus[] = [
 
 let events: GameEvent[] = [
   mkEvent("READY", "A", { client: "dummy-site" }),
-  mkEvent("STAR_PATTERN_OBSERVED", "C", { holeId: "C-1" }),
+  mkEvent("STAR_PATTERN_OBSERVED", "C", { holeId: "C" }),
 ];
 
 function mkEvent(type: EventType, teamId: TeamId | null, payload: Record<string, unknown>): GameEvent {
@@ -255,7 +244,7 @@ export async function joinTeam(teamId: TeamId): Promise<void> {
 
 /**
  * POST /staff/analysis 相当（フローPhase 3）。
- * 全8地点の観測データが揃ってはじめて実行できる。
+ * 全4地点の観測データが揃ってはじめて実行できる。
  * 実行すると観測中のチームへ解析結果を表示する。
  */
 export async function startAnalysis(): Promise<void> {
@@ -396,7 +385,7 @@ export async function resendHardwareEvent(type: EventType, teamId: TeamId | null
 }
 
 /** FilterColorの選択肢（UI用） */
-export const FILTER_COLORS: FilterColor[] = ["BLUE", "RED", "GREEN", null];
+export const FILTER_COLORS: FilterColor[] = ["BLUE", "RED", "PURPLE", null];
 
 // ---------- 小謎（Phase 1-2）の復旧操作 ----------
 
@@ -409,9 +398,8 @@ export const FILTER_COLORS: FilterColor[] = ["BLUE", "RED", "GREEN", null];
  */
 export async function submitObservation(input: {
   holeId: FloorHoleId;
-  color: string;
-  pattern: string;
   filter: FilterColor;
+  angle: ObservationAngle | null;
 }): Promise<void> {
   const teamId = input.holeId.slice(0, 1) as TeamId;
   const rest = globalState.sharedObservations.filter((o) => o.holeId !== input.holeId);
@@ -419,20 +407,19 @@ export async function submitObservation(input: {
     observationId: uid(),
     teamId,
     holeId: input.holeId,
-    color: input.color,
-    pattern: input.pattern,
     // 小謎の時点では波長・同期タイミングはまだ登場しない
     wavelength: null,
     sync: null,
     filter: input.filter,
+    angle: input.angle,
     observedAt: nowIso(),
   };
   globalState = { ...globalState, sharedObservations: [...rest, observation] };
   events.push(
     mkEvent("OBSERVATION_SUBMITTED", teamId, {
       holeId: input.holeId,
-      color: input.color,
-      pattern: input.pattern,
+      filter: input.filter,
+      angle: input.angle,
       source: "staff-override",
     })
   );

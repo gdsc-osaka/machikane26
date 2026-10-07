@@ -1,28 +1,30 @@
 "use client";
 
 import { useState } from "react";
-import { GameSession, FloorHoleId, FilterColor, TEAM_IDS } from "@machikane/core";
+import {
+  GameSession,
+  FloorHoleId,
+  FilterColor,
+  ObservationAngle,
+  TEAM_IDS,
+} from "@machikane/core";
 import {
   observationByHole,
   observationProgress,
   teamObservationProgress,
-  teamOfHole,
   pointConfig,
   observationMatchesAnswer,
 } from "@machikane/core";
+import { ANGLE_LABEL, ANGLE_OPTIONS } from "@/lib/labels";
 import { Badge } from "@/components/ui/Badge";
 import { api } from "@/lib/api";
 
-// 謎の確定前の暫定候補。確定したらここを差し替える。
-const COLORS = ["BLUE", "RED", "GREEN"];
-const PATTERNS = ["♡", "△", "○", "☆"];
-const FILTERS: FilterColor[] = ["BLUE", "RED", "GREEN", null];
+const FILTERS: FilterColor[] = ["BLUE", "RED", "PURPLE", null];
 
 export function ObservationPanel({ session }: { session: GameSession }) {
   const [editing, setEditing] = useState<FloorHoleId | null>(null);
-  const [color, setColor] = useState(COLORS[0]);
-  const [pattern, setPattern] = useState(PATTERNS[0]);
-  const [filter, setFilter] = useState<FilterColor>(COLORS[0] as FilterColor);
+  const [filter, setFilter] = useState<FilterColor>("BLUE");
+  const [angle, setAngle] = useState<ObservationAngle | null>("SHALLOW");
 
   const rows = observationByHole(session);
   const { done, total } = observationProgress(session);
@@ -30,14 +32,15 @@ export function ObservationPanel({ session }: { session: GameSession }) {
 
   function openEditor(holeId: FloorHoleId) {
     const current = rows.find((r) => r.holeId === holeId)?.observation;
-    setColor(current?.color ?? COLORS[0]);
-    setPattern(current?.pattern ?? PATTERNS[0]);
-    setFilter(current?.filter ?? (COLORS[0] as FilterColor));
+    const answer = pointConfig(session, holeId);
+    // 代理登録はほぼ正解を入れる作業なので、未登録なら正解を初期値にする
+    setFilter(current?.filter ?? answer?.correctFilter ?? "BLUE");
+    setAngle(current?.angle ?? answer?.correctAngle ?? "SHALLOW");
     setEditing(holeId);
   }
 
   async function save(holeId: FloorHoleId) {
-    await api.submitObservation({ holeId, color, pattern, filter });
+    await api.submitObservation({ holeId, filter, angle });
     setEditing(null);
   }
 
@@ -71,19 +74,17 @@ export function ObservationPanel({ session }: { session: GameSession }) {
           return (
             <div key={holeId} className="px-4 py-2.5">
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
-                <span className="w-10 font-mono font-semibold text-white">{holeId}</span>
-                <span className="w-8 font-mono text-signal-dim">
-                  {teamOfHole(holeId)}
+                <span className="w-16 font-mono font-semibold text-white">
+                  {holeId} 班の孔
                 </span>
 
                 {observation ? (
                   <>
-                    <span className="font-mono text-white">{observation.color}</span>
-                    <span className="font-mono text-lg leading-none text-white">
-                      {observation.pattern}
-                    </span>
-                    <span className="font-mono text-signal-dim">
+                    <span className="font-mono text-white">
                       filter {observation.filter ?? "—"}
+                    </span>
+                    <span className="text-white">
+                      {observation.angle ? ANGLE_LABEL[observation.angle] : "—"}
                     </span>
                     {matches === false && (
                       <span className="text-signal-red">正解と不一致</span>
@@ -95,8 +96,8 @@ export function ObservationPanel({ session }: { session: GameSession }) {
 
                 {answer && (
                   <span className="font-mono text-signal-dim">
-                    正解 {answer.materialColor} {answer.pattern} / filter{" "}
-                    {answer.correctFilter ?? "—"}
+                    正解 filter {answer.correctFilter ?? "—"} /{" "}
+                    {answer.correctAngle ? ANGLE_LABEL[answer.correctAngle] : "—"}
                   </span>
                 )}
 
@@ -121,34 +122,6 @@ export function ObservationPanel({ session }: { session: GameSession }) {
               {isEditing && (
                 <div className="mt-2 flex flex-wrap items-end gap-2 rounded border border-base-line bg-base-panel2 p-2">
                   <label className="flex flex-col gap-1 text-xs text-signal-dim">
-                    色
-                    <select
-                      value={color}
-                      onChange={(e) => setColor(e.target.value)}
-                      className="rounded border border-base-line bg-base-panel px-2 py-1 text-xs text-white"
-                    >
-                      {COLORS.map((c) => (
-                        <option key={c} value={c}>
-                          {c}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="flex flex-col gap-1 text-xs text-signal-dim">
-                    模様
-                    <select
-                      value={pattern}
-                      onChange={(e) => setPattern(e.target.value)}
-                      className="rounded border border-base-line bg-base-panel px-2 py-1 text-xs text-white"
-                    >
-                      {PATTERNS.map((p) => (
-                        <option key={p} value={p}>
-                          {p}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="flex flex-col gap-1 text-xs text-signal-dim">
                     使用フィルター
                     <select
                       value={filter ?? ""}
@@ -158,6 +131,23 @@ export function ObservationPanel({ session }: { session: GameSession }) {
                       {FILTERS.map((f) => (
                         <option key={f ?? "none"} value={f ?? ""}>
                           {f ?? "なし"}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="flex flex-col gap-1 text-xs text-signal-dim">
+                    観測角度
+                    <select
+                      value={angle ?? ""}
+                      onChange={(e) =>
+                        setAngle((e.target.value || null) as ObservationAngle | null)
+                      }
+                      className="rounded border border-base-line bg-base-panel px-2 py-1 text-xs text-white"
+                    >
+                      <option value="">—</option>
+                      {ANGLE_OPTIONS.map((a) => (
+                        <option key={a} value={a}>
+                          {ANGLE_LABEL[a]}
                         </option>
                       ))}
                     </select>
@@ -176,7 +166,7 @@ export function ObservationPanel({ session }: { session: GameSession }) {
       </div>
 
       <p className="border-t border-base-line px-4 py-2.5 text-xs text-signal-dim">
-        各チーム2孔ずつ、全8地点が揃うと Analysis を実行できる。AR認識が通らないチームは、ここから代理で登録する。正解は孔ごとに固定。
+        各チーム1孔、全4地点が揃うと Analysis を実行できる。AR認識が通らないチームは、ここから代理で登録する。正解は孔ごとに固定。
       </p>
     </section>
   );

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Team, TeamStage, Difficulty, FilterColor } from "@machikane/core";
-import { STAGE_LABEL, STAGE_TONE } from "@/lib/labels";
+import { ANGLE_LABEL, STAGE_LABEL, STAGE_TONE } from "@/lib/labels";
 import {
   teamPuzzle,
   teamPointConfigs,
@@ -33,12 +33,15 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
   const [answersOpen, setAnswersOpen] = useState(false);
   const puzzle = teamPuzzle(session, team.teamId);
   const points = teamPointConfigs(session, team.teamId);
-  // 小謎は1チーム2孔。どちらの孔の話かが分かるよう、孔ごとに出す。
+  // 小謎は1チーム1孔（2026-10-06 変更）。
   const holes = observationByHole(session).filter(
     (r) => teamOfHole(r.holeId) === team.teamId
   );
   const outcome = teamOutcome(session, team);
   const [forceStageValue, setForceStageValue] = useState<TeamStage>(team.stage);
+  // 表示は進行管理側と同じ桁数に揃える。生の浮動小数点をそのまま出すと読めない
+  const [wavelengthInput, setWavelengthInput] = useState(team.wavelength?.toFixed(1) ?? "");
+  const [syncInput, setSyncInput] = useState(team.sync?.toString() ?? "");
 
   return (
     <div className="rounded-lg border border-base-line bg-base-panel">
@@ -91,10 +94,10 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
           </button>
         )}
 
-        {/* 小謎：担当する2孔それぞれの登録状況 */}
+        {/* 小謎：担当する孔の登録状況 */}
         <div className="rounded border border-base-line bg-base-panel2 p-2">
           <div className="mb-1 text-xs text-signal-dim">観測孔（小謎）</div>
-          <div className="grid grid-cols-2 gap-2 font-mono text-xs">
+          <div className="font-mono text-xs">
             {holes.map(({ holeId, observation }) => {
               const mismatch =
                 observation && observationMatchesAnswer(session, observation) === false;
@@ -103,9 +106,9 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
                   <span className="text-white">{holeId}</span>
                   {observation ? (
                     <>
-                      <span className="text-white">{observation.color}</span>
-                      <span className="text-sm leading-none text-white">
-                        {observation.pattern}
+                      <span className="text-white">{observation.filter ?? "—"}</span>
+                      <span className="text-white">
+                        {observation.angle ? ANGLE_LABEL[observation.angle] : "—"}
                       </span>
                       {mismatch && <span className="text-signal-red">不一致</span>}
                     </>
@@ -139,7 +142,7 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
               <option value="">—</option>
               <option value="BLUE">BLUE</option>
               <option value="RED">RED</option>
-              <option value="GREEN">GREEN</option>
+              <option value="PURPLE">PURPLE</option>
             </select>
           </div>
         </div>
@@ -157,15 +160,14 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
           {answersOpen && (
             <div className="space-y-3 border-t border-base-line px-3 py-3 text-xs">
               <div>
-                <div className="mb-1 text-signal-dim">小謎（担当2孔）</div>
+                <div className="mb-1 text-signal-dim">小謎（担当孔）</div>
                 <div className="space-y-1 font-mono">
                   {points.map((p) => (
                     <div key={p.holeId} className="flex gap-3">
                       <span className="w-10 text-white">{p.holeId}</span>
-                      <span className="text-white">{p.materialColor}</span>
-                      <span className="text-white">{p.pattern}</span>
                       <span className="text-signal-dim">
-                        filter {p.correctFilter ?? "—"}
+                        filter {p.correctFilter ?? "—"} /{" "}
+                        {p.correctAngle ? ANGLE_LABEL[p.correctAngle] : "—"}
                       </span>
                     </div>
                   ))}
@@ -176,12 +178,9 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
                 <>
                   <div>
                     <div className="mb-1 text-signal-dim">中謎</div>
-                    <div className="font-mono text-white">
-                      再観測 {puzzle.reobservationPointId}
-                      <span className="ml-3 text-signal-dim">
-                        波長 {puzzle.correctWavelength ?? "未確定"} / sync{" "}
-                        {puzzle.correctSync ?? "未確定"}
-                      </span>
+                    <div className="font-mono text-signal-dim">
+                      波長 {puzzle.correctWavelength ?? "未確定"} / sync{" "}
+                      {puzzle.correctSync ?? "未確定"}
                     </div>
                   </div>
 
@@ -238,6 +237,46 @@ AR判定を代理送信（大謎クリアでREADYまで進み、最終送信の�
                     className="flex-1 rounded border border-signal-green/40 bg-signal-green/10 px-2 py-1.5 text-xs text-signal-green hover:bg-signal-green/20"
                   >
                     大謎クリア扱いにする
+                  </button>
+                </div>
+              </div>
+
+              {/* AR端末へ同期される値の手当て */}
+              <div>
+                <div className="mb-1 text-xs text-signal-dim">
+                  AR端末へ同期される値（反映されていない疑いがある時だけ触る）
+                </div>
+                <div className="flex items-end gap-2">
+                  <label className="flex flex-1 flex-col gap-1 text-xs text-signal-dim">
+                    wavelength
+                    <input
+                      value={wavelengthInput}
+                      onChange={(e) => setWavelengthInput(e.target.value)}
+                      inputMode="decimal"
+                      placeholder={team.wavelength?.toFixed(1) ?? "—"}
+                      className="rounded border border-base-line bg-base-panel2 px-2 py-1 font-mono text-xs text-white"
+                    />
+                  </label>
+                  <label className="flex flex-1 flex-col gap-1 text-xs text-signal-dim">
+                    sync
+                    <input
+                      value={syncInput}
+                      onChange={(e) => setSyncInput(e.target.value)}
+                      inputMode="numeric"
+                      placeholder={team.sync?.toString() ?? "—"}
+                      className="rounded border border-base-line bg-base-panel2 px-2 py-1 font-mono text-xs text-white"
+                    />
+                  </label>
+                  <button
+                    onClick={() =>
+                      api.updateSettings(team.teamId, {
+                        wavelength: wavelengthInput === "" ? null : Number(wavelengthInput),
+                        sync: syncInput === "" ? null : Number(syncInput),
+                      })
+                    }
+                    className="rounded border border-base-line bg-base-panel2 px-3 py-1.5 text-xs text-white transition hover:border-signal-amber"
+                  >
+                    上書き
                   </button>
                 </div>
               </div>

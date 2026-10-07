@@ -38,10 +38,31 @@ export type TeamStage =
 export type GlobalPhase = "exploring" | "rampage" | "stopped";
 
 /** フィルターカードの色（AR班の資料に準拠） */
-export type FilterColor = "BLUE" | "RED" | "GREEN" | null;
+/**
+ * AR端末で使うフィルター。
+ *
+ * PURPLE は BLUE と RED を重ねた複合フィルターで、大謎の3段階目で使う。
+ * null はフィルターを掛けていない状態。
+ */
+export type FilterColor = "BLUE" | "RED" | "PURPLE" | null;
 
 /** 床観測孔ID。命名規則はAR班と共有の固定リスト（config参照） */
-export type FloorHoleId = `${TeamId}-1` | `${TeamId}-2`;
+/**
+ * 小謎で観測するときの角度。
+ *
+ * 2026-10-06 追加。小謎はフィルターと角度の2つを合わせて初めて星の並びが
+ * 浮かび上がる。大謎でも同じ「フィルター＋角度」の組み合わせを3段階使うため、
+ * ここで覚えたルールが最後まで効く。
+ */
+export type ObservationAngle = "SHALLOW" | "DIAGONAL" | "OVERHEAD";
+
+/**
+ * 床の観測孔。
+ *
+ * 2026-10-06 に1チーム1孔へ変更。孔とチームが1対1になったので、孔はチームIDで
+ * そのまま指せる。孔に別の物理ラベル（床の番号など）が付くなら、ここを変える。
+ */
+export type FloorHoleId = TeamId;
 
 export interface Team {
   teamId: TeamId;
@@ -100,8 +121,6 @@ export interface Observation {
   observationId: string;
   teamId: TeamId;
   holeId: FloorHoleId;
-  color: string;
-  pattern: string;
   /**
    * 小謎（Phase 1）の登録時点では波長・同期タイミングはまだ登場しないため null。
    * 中謎以降に記録された観測では値が入る。
@@ -109,6 +128,8 @@ export interface Observation {
   wavelength: number | null;
   sync: number | null;
   filter: FilterColor;
+  /** 観測した角度。未設定は null */
+  angle: ObservationAngle | null;
   observedAt: string; // ISO timestamp
 }
 
@@ -123,16 +144,18 @@ export interface Observation {
 /**
  * 観測孔ごとの正解（小謎）。
  *
- * 孔に対して固定。チームは2孔ずつ担当するので、1チームにつき2件が対応する。
+ * 孔に対して固定。1チーム1孔なので、1チームにつき1件が対応する。
  */
 export interface ObservationPointConfig {
   holeId: FloorHoleId;
-  /** AR初回観測で見える未知物質の色 */
-  materialColor: string;
-  /** 表面模様を出すために必要なフィルター */
+  /**
+   * 星の並びを浮かび上がらせる正しいフィルターと角度。
+   *
+   * 2026-10-05 の作り直しで模様は全孔共通の星の並び（ケンタウルス座）になり、
+   * 孔ごとに違うのはこの2つだけになった。両方合って初めて正解。
+   */
   correctFilter: FilterColor;
-  /** 正しいフィルターで再観測したときに現れる模様 */
-  pattern: string;
+  correctAngle: ObservationAngle | null;
 }
 
 /**
@@ -148,8 +171,6 @@ export interface FinalPuzzleAnswer {
 /** チームごとの謎の設定 */
 export interface TeamPuzzleConfig {
   teamId: TeamId;
-  /** 中謎で再観測させる地点。担当2孔のうちどちらかを指す */
-  reobservationPointId: FloorHoleId;
   /** 中謎の正解。4択の具体値が未確定のため暫定で null を許す */
   correctWavelength: number | null;
   correctSync: number | null;
@@ -176,16 +197,7 @@ export interface ConnectionStatus {
 }
 
 /** 床観測孔ID一覧（AR班と共有する固定の命名規則） */
-export const FLOOR_HOLE_IDS: FloorHoleId[] = [
-  "A-1",
-  "A-2",
-  "B-1",
-  "B-2",
-  "C-1",
-  "C-2",
-  "D-1",
-  "D-2",
-];
+export const FLOOR_HOLE_IDS: FloorHoleId[] = ["A", "B", "C", "D"];
 
 export const TEAM_IDS: TeamId[] = ["A", "B", "C", "D"];
 

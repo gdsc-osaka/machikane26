@@ -14,6 +14,7 @@ import {
   Team,
   FloorHoleId,
   FilterColor,
+  ObservationAngle,
 } from "@machikane/core";
 
 export interface GameApi {
@@ -29,7 +30,7 @@ export interface GameApi {
    *
    * 参加者WebがQRから開かれた「その瞬間」に呼ぶ。開始ボタンなどは挟まない
    * （2026-09-27 決定）。案内より先にQRを読まれると説明中に観測中へ変わるが、
-   * Analysis は8地点揃うまで実行できないため実害はない。
+   * Analysis は4地点揃うまで実行できないため実害はない。
    *
    * QRコードは作業スペースに固定で貼るため teamId しか持てない。
    * どのセッションかはサーバーが現在のものを当てるので、引数は teamId だけでよい。
@@ -60,9 +61,8 @@ export interface GameApi {
   /** 観測結果をスタッフが代理登録・訂正する。同じ観測孔は上書きになる */
   submitObservation(input: {
     holeId: FloorHoleId;
-    color: string;
-    pattern: string;
     filter: FilterColor;
+    angle: ObservationAngle | null;
   }): Promise<void>;
   /** 誤登録を取り消す */
   clearObservation(holeId: FloorHoleId): Promise<void>;
