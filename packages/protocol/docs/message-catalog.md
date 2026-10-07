@@ -264,7 +264,7 @@ Observation保存後、送信元を含む同じsessionの全Participant Webへ�
 }
 ```
 
-## 4. 中謎終了・大謎解放
+## 4. 中謎
 
 ### 4.1 INTERFERENCE_START_REQUESTED / RESULT / STARTED
 
@@ -338,6 +338,20 @@ Server → 送信元AR:
   "payload": {
     "ok": true,
     "finalPuzzleUnlocked": true
+  }
+}
+```
+
+Server → Hardware:
+
+中謎のノイズ除去表示をServerが受理した直後、対象teamの完了を通知します。Hardwareは `effectType` に応じた演出を開始します。これは一度限りのeventで、再接続時の `STATE_SYNC` では再送しません。
+
+```json
+{
+  "type": "INTERFERENCE_COMPLETED",
+  "payload": {
+    "completed": true,
+    "effectType": "DIM_LIGHT"
   }
 }
 ```

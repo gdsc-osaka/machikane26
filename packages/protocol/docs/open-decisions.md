@@ -57,8 +57,8 @@ Status: Open
 
 ## 3. Hardware
 
-- effect typeの一覧
-- effectごとのparameters
+- 追加するeffect typeの一覧
+- `DIM_LIGHT` 以外のeffectごとのparameters
 - 完了通知が必要な演出
 - Hardware再起動後にeffectIdを保持する期間
 - session非依存Hardwareへ送るEnvelopeのsessionId

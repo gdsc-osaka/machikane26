@@ -100,6 +100,7 @@
             "enum": [
               "INTERFERENCE_STARTED",
               "INTERFERENCE_CLEARED",
+              "INTERFERENCE_COMPLETED",
               "FINAL_PUZZLE_UNLOCKED"
             ]
           }
@@ -272,6 +273,28 @@
           }
         }
       }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "INTERFERENCE_COMPLETED"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "teamId": {
+            "$ref": "./common.schema.json#/$defs/teamId"
+          },
+          "payload": {
+            "$ref": "#/$defs/interferenceCompletedPayload"
+          }
+        }
+      }
     }
   ],
   "additionalProperties": false,
@@ -285,6 +308,7 @@
         "INTERFERENCE_CLEARED",
         "INTERFERENCE_REMOVAL_PRESENTED",
         "INTERFERENCE_REMOVAL_PRESENTED_RESULT",
+        "INTERFERENCE_COMPLETED",
         "FINAL_PUZZLE_UNLOCKED"
       ]
     },
@@ -352,6 +376,22 @@
       "properties": {
         "unlocked": {
           "const": true
+        }
+      },
+      "additionalProperties": false
+    },
+    "interferenceCompletedPayload": {
+      "type": "object",
+      "required": [
+        "completed",
+        "effectType"
+      ],
+      "properties": {
+        "completed": {
+          "const": true
+        },
+        "effectType": {
+          "const": "DIM_LIGHT"
         }
       },
       "additionalProperties": false
