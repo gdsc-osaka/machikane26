@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 848409ee8ba454f42a5ddff137688a27, type: 3}
+  m_Name: ReferenceImageLibrary
+  m_EditorClassIdentifier: Unity.XR.ARSubsystems::UnityEngine.XR.ARSubsystems.XRReferenceImageLibrary
+  m_GuidLow: 4783912476776494313
+  m_GuidHigh: 7709579344960889757
+  m_DataStore:
+    m_Storage: []
+  m_Images:
+  - m_SerializedGuid:
+      m_GuidLow: 4982528153770101213
+      m_GuidHigh: 13436439061477244299
+    m_SerializedTextureGuid:
+      m_GuidLow: 11562124993544782899
+      m_GuidHigh: 3540676522537323673
+    m_Size: {x: 0.071, y: 0.07107898}
+    m_SpecifySize: 1
+    m_Name: augmented-images-earth
+    m_Texture: {fileID: 0}
