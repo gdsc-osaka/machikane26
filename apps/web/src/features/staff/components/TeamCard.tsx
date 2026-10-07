@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Team, Difficulty } from "@machikane/core";
+import { Team, TeamStage, Difficulty, FilterColor } from "@machikane/core";
 import { STAGE_LABEL, STAGE_TONE } from "@/lib/labels";
 import {
   teamPuzzle,
@@ -15,9 +15,21 @@ import { GameSession } from "@machikane/core";
 import { Badge } from "@/components/ui/Badge";
 import { api } from "@/lib/api";
 
+const STAGE_OPTIONS: TeamStage[] = [
+  "waiting",
+  "observing",
+  "analysis_revealed",
+  "recovering",
+  "star_pattern_observed",
+  "panel_analysis",
+  "ready",
+  "cleared",
+];
+
 const DIFFICULTY_OPTIONS: Difficulty[] = ["EASY", "NORMAL", "HARD"];
 
 export function TeamCard({ team, session }: { team: Team; session: GameSession }) {
+  const [recoveryOpen, setRecoveryOpen] = useState(false);
   const [answersOpen, setAnswersOpen] = useState(false);
   const puzzle = teamPuzzle(session, team.teamId);
   const points = teamPointConfigs(session, team.teamId);
@@ -26,6 +38,7 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
     (r) => teamOfHole(r.holeId) === team.teamId
   );
   const outcome = teamOutcome(session, team);
+  const [forceStageValue, setForceStageValue] = useState<TeamStage>(team.stage);
 
   return (
     <div className="rounded-lg border border-base-line bg-base-panel">
@@ -67,6 +80,17 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
           </div>
         </div>
 
+        {/* 参加前のチームだけ。通常は参加者WebがQRを読んだ時点で自動で進む。
+            ここにあるのは、QRが読めない・端末が壊れたときの復旧手段。 */}
+        {team.stage === "waiting" && (
+          <button
+            onClick={() => api.joinTeam(team.teamId)}
+            className="w-full rounded border border-signal-cyan/40 bg-signal-cyan/10 px-2 py-1.5 text-xs text-signal-cyan transition hover:bg-signal-cyan/20"
+          >
+            参加開始（QRが読めない場合の代理操作）
+          </button>
+        )}
+
         {/* 小謎：担当する2孔それぞれの登録状況 */}
         <div className="rounded border border-base-line bg-base-panel2 p-2">
           <div className="mb-1 text-xs text-signal-dim">観測孔（小謎）</div>
@@ -106,7 +130,17 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
           </div>
           <div>
             <div className="text-signal-dim">filter（AR現在値）</div>
-            <div className="text-white">{team.filter ?? "—"}</div>
+            <select
+              value={team.filter ?? ""}
+              onChange={(e) => api.setFilter(team.teamId, (e.target.value || null) as FilterColor)}
+              title="小謎・大謎で使う現在のフィルター。AR側の認識が通らない場合に直接設定する"
+              className="w-full rounded border border-base-line bg-base-panel px-1 py-0.5 font-mono text-xs text-white"
+            >
+              <option value="">—</option>
+              <option value="BLUE">BLUE</option>
+              <option value="RED">RED</option>
+              <option value="GREEN">GREEN</option>
+            </select>
           </div>
         </div>
 
@@ -171,6 +205,74 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
                   </div>
                 </>
               )}
+            </div>
+          )}
+        </div>
+
+        {/* エラーリカバリー系（折りたたみ） */}
+        <div className="rounded border border-base-line">
+          <button
+            onClick={() => setRecoveryOpen((v) => !v)}
+            className="flex w-full items-center justify-between px-3 py-2 text-xs text-signal-amber"
+          >
+            <span>進行が止まった場合の対応</span>
+            <span>{recoveryOpen ? "閉じる ▲" : "開く ▼"}</span>
+          </button>
+
+          {recoveryOpen && (
+            <div className="space-y-3 border-t border-base-line px-3 py-3">
+              {/* AR判定の代理送信（本命） */}
+              <div>
+                <div className="mb-1 text-xs text-signal-dim">
+AR判定を代理送信（大謎クリアでREADYまで進み、最終送信の対象になる）
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => api.sendArEventOnBehalf(team.teamId, "STAR_PATTERN_OBSERVED")}
+                    className="flex-1 rounded border border-signal-cyan/40 bg-signal-cyan/10 px-2 py-1.5 text-xs text-signal-cyan hover:bg-signal-cyan/20"
+                  >
+                    中謎クリア扱いにする
+                  </button>
+                  <button
+                    onClick={() => api.sendArEventOnBehalf(team.teamId, "FINAL_SIGNAL_DECODED")}
+                    className="flex-1 rounded border border-signal-green/40 bg-signal-green/10 px-2 py-1.5 text-xs text-signal-green hover:bg-signal-green/20"
+                  >
+                    大謎クリア扱いにする
+                  </button>
+                </div>
+              </div>
+
+              {/* 応急処置：stage直接変更 */}
+              <div>
+                <div className="mb-1 text-xs text-signal-dim">stageを直接変更（応急処置。上記が使えない時のみ）</div>
+                <div className="flex gap-2">
+                  <select
+                    value={forceStageValue}
+                    onChange={(e) => setForceStageValue(e.target.value as TeamStage)}
+                    className="flex-1 rounded border border-base-line bg-base-panel2 px-2 py-1 text-xs text-white"
+                  >
+                    {STAGE_OPTIONS.map((s) => (
+                      <option key={s} value={s}>
+                        {STAGE_LABEL[s]}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    onClick={() => api.forceStage(team.teamId, forceStageValue)}
+                    className="rounded border border-base-line bg-base-panel2 px-3 py-1.5 text-xs text-white hover:border-signal-amber"
+                  >
+                    適用
+                  </button>
+                </div>
+              </div>
+
+              {/* 個別リセット */}
+              <button
+                onClick={() => api.resetTeam(team.teamId)}
+                className="w-full rounded border border-signal-red/40 bg-signal-red/10 px-2 py-1.5 text-xs text-signal-red hover:bg-signal-red/20"
+              >
+                このチームだけリセット
+              </button>
             </div>
           )}
         </div>
