@@ -9,9 +9,27 @@
 
         static async Task Main()
         {
+        START:
+
+            Console.WriteLine("Input the number of audio device.");
+            Console.WriteLine("1. ");
+            Console.WriteLine("2. ");
+
+            int deviceNumber = int.Parse(Console.ReadLine());
+            switch (deviceNumber)
+            {
+                case 1:
+                    break;
+
+                case 2:
+                    break;
+
+                default:
+                    goto START;
+            }
+
             SoundManager.AdjustSystemVolume();
             await SoundManager.Play(ftSignalSoundPath);
-            Console.WriteLine("Hello, World!");
         }
     }
 }

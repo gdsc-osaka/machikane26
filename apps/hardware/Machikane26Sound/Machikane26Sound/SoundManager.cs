@@ -28,6 +28,17 @@ namespace Machikane26Sound
             await tcs.Task;
         }
 
+        public static List<string> GetDeviceNameList()
+        {
+            var deviceEnumerator = new MMDeviceEnumerator();
+
+            List<string> deviceNames;
+            foreach (var device in deviceEnumerator.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active))
+            {
+
+            }
+        }
+
         public static void AdjustSystemVolume()
         {
             var deviceEnumerator = new MMDeviceEnumerator();
