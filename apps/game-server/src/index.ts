@@ -1,64 +1,154 @@
 import { DurableObject } from "cloudflare:workers";
 
-/**
- * Welcome to Cloudflare Workers! This is your first Durable Objects application.
- *
- * - Run `npm run dev` in your terminal to start a development server
- * - Open a browser tab at http://localhost:8787/ to see your Durable Object in action
- * - Run `npm run deploy` to publish your application
- *
- * Bind resources to your worker in `wrangler.jsonc`. After adding bindings, a type definition for the
- * `Env` object can be regenerated with `npm run cf-typegen`.
- *
- * Learn more at https://developers.cloudflare.com/durable-objects
- */
+type GameStatus = "WAITING" | "ACTIVE" | "FINISHED";
 
-/** A Durable Object's behavior is defined in an exported Javascript class */
+type TeamId = "A" | "B" | "C" | "D";
+
+type TeamResult = "CLEARED" | "NOT_CLEARED";
+
+type GamePhase =
+	| "OBSERVATION"
+	| "ANALYSIS"
+	| "INTERFERENCE"
+	| "FINAL_TRANSMISSION"
+	| "FINISHED";
+
+interface GameSessionState {
+	sessionId: string;
+	status: GameStatus;
+	phase: GamePhase;
+	stateVersion: number;
+	updatedAt: string;
+}
+
+interface TeamState {
+	teamId: "A" | "B" | "C" | "D";
+	wavelength: string | null;
+	sync: string | null;
+	interferenceCleared: boolean;
+	finalPuzzleUnlocked: boolean;
+	coordinatesRevealed: boolean;
+	ready: boolean;
+	result: "CLEARED" | "NOT_CLEARED" | null;
+	updatedAt: string;
+}
+
+interface ProcessedRequest {
+	requestId: string,
+	requestType: string,
+	requestHash: string,
+	resultType: string,
+	resultPayload: unknown,
+	stateVersion: number,
+	processedAt: string,
+}
+
 export class GameState extends DurableObject<Env> {
-	/**
-	 * The constructor is invoked once upon creation of the Durable Object, i.e. the first call to
-	 * 	`DurableObjectStub::get` for a given identifier (no-op constructors can be omitted)
-	 *
-	 * @param ctx - The interface for interacting with Durable Object state
-	 * @param env - The interface to reference bindings declared in wrangler.jsonc
-	 */
 	constructor(ctx: DurableObjectState, env: Env) {
 		super(ctx, env);
 	}
 
-	/**
-	 * The Durable Object exposes an RPC method sayHello which will be invoked when a Durable
-	 *  Object instance receives a request from a Worker via the same method invocation on the stub
-	 *
-	 * @param name - The name provided to a Durable Object instance from a Worker
-	 * @returns The greeting to be sent back to the Worker
-	 */
-	async sayHello(name: string): Promise<string> {
-		return `Hello, ${name}!`;
+	async initialize(sessionId: string): Promise<GameSessionState> {
+		const existing = await this.ctx.storage.get<GameSessionState>("game_session_state");
+
+		if (existing !== undefined) return existing;
+
+		const state: GameSessionState = {
+			sessionId,
+			status: "WAITING",
+			phase: "OBSERVATION",
+			stateVersion: 0,
+			updatedAt: new Date().toISOString(),
+		}
+
+		await this.ctx.storage.put("game_session_state", state);
+
+		return state;
+	}
+
+	async getState(): Promise<GameSessionState | null> {
+		return (
+			(await this.ctx.storage.get<GameSessionState>(
+				"game_session_state",
+			)) ?? null
+		);
+	}
+
+	async initializeTeam(teamId: TeamId): Promise<TeamState> {
+		const key = `team_state:${teamId}`;
+		const existing = await this.ctx.storage.get<TeamState>(key);
+
+		if (existing !== undefined) return existing;
+
+		const teamState: TeamState = {
+			teamId,
+			wavelength: null,
+			sync: null,
+			interferenceCleared: false,
+			finalPuzzleUnlocked: false,
+			coordinatesRevealed: false,
+			ready: false,
+			result: null,
+			updatedAt: new Date().toISOString(),
+		}
+
+		await this.ctx.storage.put(key, teamState);
+
+		return teamState;
+	}
+
+	async getTeamState(teamId: TeamId): Promise<TeamState | null> {
+		return (
+			(await this.ctx.storage.get<TeamState>(
+				`team_state:${teamId}`,
+			)) ?? null
+		);
+	}
+
+	async getProcessedRequest(requestId: string): Promise<ProcessedRequest | null> {
+		return (
+			(await this.ctx.storage.get<ProcessedRequest>(
+				`processed_request:${requestId}`,
+			)) ?? null
+		);
+	}
+
+	async saveProcessedRequest(request: ProcessedRequest): Promise<void> {
+		await this.ctx.storage.put(
+			`processed_request:${request.requestId}`,
+			request,
+		);
 	}
 }
 
 export default {
-	/**
-	 * This is the standard fetch handler for a Cloudflare Worker
-	 *
-	 * @param request - The request submitted to the Worker from the client
-	 * @param env - The interface to reference bindings declared in wrangler.jsonc
-	 * @param ctx - The execution context of the Worker
-	 * @returns The response to be sent back to the client
-	 */
 	async fetch(request, env, ctx): Promise<Response> {
-		// Create a stub to open a communication channel with the Durable Object
-		// instance named "foo".
-		//
-		// Requests from all Workers to the Durable Object instance named "foo"
-		// will go to a single remote Durable Object instance.
-		const stub = env.MY_DURABLE_OBJECT.getByName("foo");
+		const stub = env.GAME_STATE.getByName("test-session");
 
-		// Call the `sayHello()` RPC method on the stub to invoke the method on
-		// the remote Durable Object instance.
-		const greeting = await stub.sayHello("world");
+		const gameState = await stub.initialize("test-session");
 
-		return new Response(greeting);
+		const teamA = await stub.initializeTeam("A");
+
+		const processedRequest: ProcessedRequest = {
+			requestId: "test-request-001",
+			requestType: "TEST",
+			requestHash: "test-hash",
+			resultType: "SUCCESS",
+			resultPayload: {
+				message: "処理成功",
+			},
+			stateVersion: 0,
+			processedAt: new Date().toISOString(),
+		};
+
+		await stub.saveProcessedRequest(processedRequest);
+
+		const saved = await stub.getProcessedRequest("test-request-001");
+
+		return Response.json({
+			gameState,
+			teamA,
+			saved
+		});
 	},
 } satisfies ExportedHandler<Env>;
