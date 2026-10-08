@@ -264,7 +264,7 @@ Observation保存後、送信元を含む同じsessionの全Participant Webへ�
 }
 ```
 
-## 4. 中謎終了・大謎解放
+## 4. 中謎
 
 ### 4.1 INTERFERENCE_START_REQUESTED / RESULT / STARTED
 
@@ -338,6 +338,34 @@ Server → 送信元AR:
   "payload": {
     "ok": true,
     "finalPuzzleUnlocked": true
+  }
+}
+```
+
+Server → Hardware:
+
+中謎のノイズ除去表示をServerが受理した直後、対象teamの完了を1台の共有Hardwareへ通知します。`teamId` は完了したteamのIDを設定し、Hardwareは成功音を1回鳴らします。4teamならこのeventを合計4回受け取ります。これはteamごとに一度限りのeventで、再接続時の `STATE_SYNC` では再送しません。
+
+```json
+{
+  "type": "INTERFERENCE_COMPLETED",
+  "payload": {
+    "completed": true,
+    "effectType": "SUCCESS_SOUND"
+  }
+}
+```
+
+Server → Hardware:
+
+session内の全teamの中謎完了をServerが確認したとき、session全体の演出開始を通知します。`teamId` は `null` です。Hardwareは全体LEDを `DIM_LIGHT` に切り替えます。このeventはsessionごとに一度だけ送信し、再接続時の `STATE_SYNC` では再送しません。
+
+```json
+{
+  "type": "INTERFERENCE_ALL_TEAMS_COMPLETED",
+  "payload": {
+    "completed": true,
+    "effectType": "DIM_LIGHT"
   }
 }
 ```

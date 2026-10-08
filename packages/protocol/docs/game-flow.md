@@ -83,8 +83,10 @@ Participant Webでwavelengthとsyncを操作します。どちらかを更新す
 2. ARがノイズ除去後の表示へ切り替える。
 3. 表示完了後、ARが `INTERFERENCE_REMOVAL_PRESENTED` を送る。
 4. Serverが `finalPuzzleUnlocked` を確定する。
-5. Serverが該当teamのParticipant Webへ `FINAL_PUZZLE_UNLOCKED` を送る。
-6. Participant Webが「逆探知を開始しよう」と案内して大謎へ進む。
+5. Serverが共有Hardwareへ `INTERFERENCE_COMPLETED` を送り、Hardwareが成功音を1回鳴らす（4teamなら計4回）。
+6. session内の全teamが中謎を完了した場合、ServerがHardwareへ `INTERFERENCE_ALL_TEAMS_COMPLETED` を一度だけ送り、HardwareがLEDを `DIM_LIGHT` に切り替える。
+7. Serverが該当teamのParticipant Webへ `FINAL_PUZZLE_UNLOCKED` を送る。
+8. Participant Webが「逆探知を開始しよう」と案内して大謎へ進む。
 
 wavelength・syncの具体的な型と範囲は未決です。
 

@@ -68,7 +68,8 @@ Serverは、クライアントがmessageへ書いたrole・sessionId・teamIdだ
 - WebSocket接続・再接続直後に `CLIENT_HELLO` で端末identityを確認する。
 - ARの登録、team割り当て、端末交換はStaff画面から行う。
 - ARのsession・team割り当てを変更するだけなら、接続中の端末が `CLIENT_HELLO` を送り直す必要はない。
-- Hardwareはsession非依存の共通演出端末として扱う。
+- Hardwareはteamへ個別割り当てせず、session内の全teamで共有する1台の共通演出端末として扱う。
+- `INTERFERENCE_COMPLETED` は完了teamごとに共有Hardwareへ1回送り、`INTERFERENCE_ALL_TEAMS_COMPLETED` は全team完了時に共有Hardwareへ1回だけ送る。
 
 ## 4. 接続と再接続
 
