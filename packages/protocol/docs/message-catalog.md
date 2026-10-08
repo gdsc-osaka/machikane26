@@ -344,11 +344,25 @@ Server → 送信元AR:
 
 Server → Hardware:
 
-中謎のノイズ除去表示をServerが受理した直後、対象teamの完了を通知します。Hardwareは `effectType` に応じた演出を開始します。これは一度限りのeventで、再接続時の `STATE_SYNC` では再送しません。
+中謎のノイズ除去表示をServerが受理した直後、対象teamの完了を1台の共有Hardwareへ通知します。`teamId` は完了したteamのIDを設定し、Hardwareは成功音を1回鳴らします。4teamならこのeventを合計4回受け取ります。これはteamごとに一度限りのeventで、再接続時の `STATE_SYNC` では再送しません。
 
 ```json
 {
   "type": "INTERFERENCE_COMPLETED",
+  "payload": {
+    "completed": true,
+    "effectType": "SUCCESS_SOUND"
+  }
+}
+```
+
+Server → Hardware:
+
+session内の全teamの中謎完了をServerが確認したとき、session全体の演出開始を通知します。`teamId` は `null` です。Hardwareは全体LEDを `DIM_LIGHT` に切り替えます。このeventはsessionごとに一度だけ送信し、再接続時の `STATE_SYNC` では再送しません。
+
+```json
+{
+  "type": "INTERFERENCE_ALL_TEAMS_COMPLETED",
   "payload": {
     "completed": true,
     "effectType": "DIM_LIGHT"

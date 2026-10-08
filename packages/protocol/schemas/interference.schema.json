@@ -101,6 +101,7 @@
               "INTERFERENCE_STARTED",
               "INTERFERENCE_CLEARED",
               "INTERFERENCE_COMPLETED",
+              "INTERFERENCE_ALL_TEAMS_COMPLETED",
               "FINAL_PUZZLE_UNLOCKED"
             ]
           }
@@ -295,6 +296,28 @@
           }
         }
       }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "INTERFERENCE_ALL_TEAMS_COMPLETED"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "teamId": {
+            "type": "null"
+          },
+          "payload": {
+            "$ref": "#/$defs/interferenceAllTeamsCompletedPayload"
+          }
+        }
+      }
     }
   ],
   "additionalProperties": false,
@@ -309,6 +332,7 @@
         "INTERFERENCE_REMOVAL_PRESENTED",
         "INTERFERENCE_REMOVAL_PRESENTED_RESULT",
         "INTERFERENCE_COMPLETED",
+        "INTERFERENCE_ALL_TEAMS_COMPLETED",
         "FINAL_PUZZLE_UNLOCKED"
       ]
     },
@@ -381,6 +405,24 @@
       "additionalProperties": false
     },
     "interferenceCompletedPayload": {
+      "description": "session内の共有Hardwareで、完了したteamの成功音を1回鳴らす通知。",
+      "type": "object",
+      "required": [
+        "completed",
+        "effectType"
+      ],
+      "properties": {
+        "completed": {
+          "const": true
+        },
+        "effectType": {
+          "const": "SUCCESS_SOUND"
+        }
+      },
+      "additionalProperties": false
+    },
+    "interferenceAllTeamsCompletedPayload": {
+      "description": "session内の全team完了後、共有Hardwareの全体LEDを暗くする通知。",
       "type": "object",
       "required": [
         "completed",
