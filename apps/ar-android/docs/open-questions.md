@@ -1,38 +1,34 @@
-# 未決事項・要確認事項（AR Android）
+# 未決事項・確認済み事項（AR Android）
 
-Status: Open
+Status: Updated (2026-10-09)
 
-ゲーム全体・通信の未決事項は正本 [open-decisions.md](../../../packages/protocol/docs/open-decisions.md) を参照してください。ここには AR（Unity）側で決める必要があることだけを置きます。決まったら該当の設計書に反映して、ここから消します。
+ゲーム全体・通信の未決事項は正本 [open-decisions.md](../../../packages/protocol/docs/open-decisions.md) を参照してください。
+通信仕様の正本と矛盾がある場合は、**通信仕様の正本が優先** されます。
 
-## 1. ゲーム・演出
+---
 
-| No | 内容 | 現在の案 |
+## 1. 未決・保留事項（検討継続）
+
+| No | 内容 | 状況・検討状況 |
 |---|---|---|
-| Q1 | 大謎の「filter 認識」の方法（物理的なフィルターを画像認識するのか、画面上で選ぶのか） | 未定 |
-| Q2 | 大謎の「角度計測」の方法（端末の向き、マーカーに対する角度など） | 未定 |
-| Q3 | 各場面のコンテンツの見た目（ノイズ、妨害線、星座、座標、停止波） | 未定 |
-| Q4 | マーカーの数・種類・配置（床に 1 枚か、チームごとに別か） | 現在は `augmented-images-earth` 1 枚 |
-| Q5 | 床に穴を開ける表現を使うか（使うなら深度マスクシェーダーが必要） | 未定 |
+| Q1-sub | 有色透明フィルター2枚重ねによる混色の仕様 | 議論中。`packages/protocol/` に未記述のため未確定事項として扱う |
+| Q3 | 各場面のコンテンツの具体的な3D見た目・アセット | 未定。ノイズ、妨害線、星座、座標表示、停止波の見た目演出 |
+| Q7 | `clientId` と `deviceToken` を端末にどう設定するか | 保留。初回起動時の入力画面／QRコード読み取り／設定ファイル等を検討予定 |
 
-## 2. UI・端末運用
+---
 
-| No | 内容 | 現在の案 |
-|---|---|---|
-| Q6 | UI での `teamId` 入力の位置づけ。通信仕様では team の割り当ては Staff 画面で行う | デバッグ／オフライン用と仮定。本番では `CLIENT_HELLO_RESULT` / `STATE_SYNC` の値を使う |
-| Q7 | `clientId` と `deviceToken` を端末にどう設定するか（ビルドに埋め込まない方法） | 初回起動時の設定画面 or QR 読み取りで入力し、端末内に保存 |
-| Q8 | 本番で使う Android 端末の機種 | 未定（トラッキングのパラメータ調整に必要） |
+## 2. 確定・解決済み事項
 
-## 3. トラッキング
-
-| No | 内容 | 現在の案 |
-|---|---|---|
-| Q9 | マーカーのサイズを大きくできるか | 15〜20cm 以上を推奨 |
-| Q10 | アンカーを World Anchor にするか、平面アンカーにするか | 実機で比較して決める |
-| Q11 | `requestedMaxNumberOfMovingImages` をいくつにするか | 床に固定するだけなら小さく |
-| Q12 | 置き直し時の演出（フェードなど）を入れるか | まずは無しで試す |
-
-## 4. ドキュメント
-
-| No | 内容 |
-|---|---|
-| Q13 | `ar-android/README.md` は「Kotlin / ARCore」と書かれているが、実装は Unity。README の更新が必要 |
+| No | 項目 | 確定内容・決定方針 | 反映先 |
+|---|---|---|---|
+| Q1 | filter認識方法 | **物理的なフィルター（カード）を画像認識する**。手持ちで動くマーカーとして扱う | [ar-tracking-design.md](design/ar-tracking-design.md)<br>[ar-requirements.md](requirements/ar-requirements.md) |
+| Q2 | 角度計測方法 | **画像マーカーを原点とする球座標系** で計算する。マーカーが傾いている場合はマーカーのローカル座標系に合わせ、カメラの相対位置（方位角・仰角）を求める | [ar-tracking-design.md](design/ar-tracking-design.md) |
+| Q4 | マーカー・コンテンツ設計 | マーカー画像自体は現在暫定。チームごとにマーカーやコンテンツが異なる場合は、**チームごとの `ARContentsManager` アセット（ScriptableObject）を切り替える** ことで、コード内のチーム分岐なしで対応する | [ar-content-management.md](design/ar-content-management.md) |
+| Q5 | 床の穴の表現 | **床に穴を開ける表現を採用**。半球に近いオブジェクトと深度マスク/オクルージョンを用いて穴を表現する | [ar-content-management.md](design/ar-content-management.md)<br>[ar-requirements.md](requirements/ar-requirements.md) |
+| Q6 | UI での `teamId` 入力 | **通信仕様に従い、AR端末側での `teamId` 入力UIは実装しない**（デバッグ用・オフライン用も含め実装しない）。Staff Web画面から割り当てられたセッション・チーム情報に従う | [script-responsibilities.md](specifications/script-responsibilities.md)<br>[protocol-integration.md](specifications/protocol-integration.md) |
+| Q8 | 対象端末とパラメータ | **タブレット端末を使用**（Google Pixel Tablet、Galaxy Tab S9 FE+ 等が候補）。機種差によるパラメータ変化は **実行時に調整可能** に設計する | [ar-tracking-design.md](design/ar-tracking-design.md)<br>[diagnostics.md](design/diagnostics.md) |
+| Q9 | マーカーサイズ | 現在の7.1cmはスマホ画面デバッグ用。**本番では印刷マーカーを使用し、サイズは大きくなる**（15〜20cm以上推奨） | [ar-requirements.md](requirements/ar-requirements.md)<br>[ar-tracking-design.md](design/ar-tracking-design.md) |
+| Q10 | アンカーの方式 | **World Anchor と 平面アンカーを実機で比較して決める**（現在の案を採用） | [ar-tracking-design.md](design/ar-tracking-design.md) |
+| Q11 | 動く画像の最大追跡数 | **フィルターカードのみ手持ちで動く**。その他のマーカーは床や壁に固定。動く画像数はフィルター用を含めた設定（2〜3程度）とする | [ar-tracking-design.md](design/ar-tracking-design.md) |
+| Q12 | 置き直し時の演出 | **まずは演出なしで試す**（現在の案を採用） | [ar-tracking-design.md](design/ar-tracking-design.md) |
+| Q13 | `README.md` の記述 | `ar-android/README.md` の記述を Unity（AR Foundation + ARCore）に修正完了 | [ar-android README](../README.md) |

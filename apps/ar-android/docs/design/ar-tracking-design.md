@@ -212,7 +212,7 @@ markerRoot.localRotation  = AngleAxis(stepYaw, up) * markerRoot.localRotation
 | それ以外 | **速い補正**: 運動マスキングを無視して `tauRelocate` で寄せる。`|ePos| < relocateDoneThreshold` になったら通常に戻る |
 
 - 置き直しはなるべく端末が動いている間に行う（`motion > 0`）。ただし `relocateMaxWait` 秒待っても動かなければ、静止中でも行う（ずれたまま放置しない）。
-- 置き直しをしたら `ARContentsManager` に `Relocated` イベントを送る（演出側でフェードなどをしたい場合のため）。
+- **置き直し時の演出**: まずはフェード等の特別な演出は入れず、**演出なし（即座に切り替え）** で動作を確認・検証する（Q12採用案）。必要に応じて将来フェードを追加できるように `Relocated` イベントは通知する。
 - 置き直しの回数と直前の誤差を診断ログに残す。頻繁に起きるならパラメータか環境を見直す。
 
 ### 6.5 Holding / Lost のとき
@@ -225,14 +225,15 @@ markerRoot.localRotation  = AngleAxis(stepYaw, up) * markerRoot.localRotation
 | 項目 | 方針 |
 |---|---|
 | 作成 | Acquiring で観測が安定したら、目標姿勢に `ARAnchorManager.TryAddAnchorAsync(pose)` で作る（AR Foundation 6 は非同期。完了まで Acquiring のまま） |
-| 平面アンカー（代案） | スナップに使った平面があれば `ARAnchorManager.AttachAnchor(plane, pose)` も選べる。床の高さの補正に追従しやすいが、平面の統合で消えることがある。どちらが良いかは実機で比較し `experiments/` に記録 |
+| 平面アンカー（比較案） | スナップに使った平面があれば `ARAnchorManager.AttachAnchor(plane, pose)` も選べる。**World Anchor と平面アンカーを実機で比較して決める**（Q10採用案。床の高さ追従性と平面統合による影響を比較検証し `experiments/` に記録） |
 | 作り直し | §6.4 の条件のとき。古いアンカーは `TryRemoveAnchor` で削除 |
 | 削除 | マーカーが `removed` になったとき、セッションのリセット時、`TrackingImagesManager.ResetAll()` のとき |
 | 数 | マーカー 1 つにつきアンカー 1 つ |
 
-## 8. パラメータ（初期値）
+## 8. パラメータ（初期値）と実行時調整
 
-すべて `[SerializeField]` で Inspector から変えられるようにし、診断ビルドでは画面上でも変えられると調整が速いです。
+本番では **タブレット端末**（Google Pixel Tablet、Galaxy Tab S9 FE+ 等が候補）を使用することが決定している（Q8）。
+機種によるトラッキング性能差やカメラ画角の違いによって最適なパラメータが変わる可能性があるため、**実行時（診断 HUD または設定 UI、Inspector）で動的に調整できる構成** とする。
 
 | 名前 | 初期値 | 説明 | iPad 版の参考値 |
 |---|---|---|---|
@@ -269,7 +270,7 @@ markerRoot.localRotation  = AngleAxis(stepYaw, up) * markerRoot.localRotation
 
 ## 9. 環境・マーカーの推奨
 
-- **マーカーを大きくする**: 現在 約 7.1cm。15〜20cm 以上を推奨。距離 1m で 7cm だと深度誤差が大きい。
+- **マーカーを大きくする**: 現在の約 7.1cm はスマートフォン画面表示での開発デバッグ用（Q9）。本番では紙やパネルへの印刷マーカーを使用するため、**15〜20cm 以上に大型化** する。マーカーが大きいほど深度誤差や遠距離でのブレが大幅に低減される。
 - 参照画像ライブラリの物理サイズ（`m_SpecifySize`）は実物と正確に一致させる。ずれると深度がそのぶん狂う。
 - 画像の品質: ARCore の `arcoreimg eval-img` でスコア 75 以上を目安にする。模様が細かく、繰り返しや大きな無地がない画像がよい。
 - 床: 模様の少ない床ではワールドトラッキングと平面検出が不安定になる。マットやテープなど特徴点を増やすものを置く。
@@ -280,12 +281,67 @@ markerRoot.localRotation  = AngleAxis(stepYaw, up) * markerRoot.localRotation
 
 - 画像の `Limited` は頻繁に起きる（画面外に出るとすぐ）。表示の判断には使わない。
 - ARCore のワールド座標は ARKit よりドリフトや再ローカライズによる跳びが大きい。補正・置き直しはこれを前提にしている。
-- `ARTrackedImageManager.requestedMaxNumberOfMovingImages` は現在 3。床に固定するマーカーだけなら小さくしてもよい（負荷が下がる）。
+- **動く画像（物理フィルターカード）と固定マーカーの区別**:
+  - 大謎で参加者が手持ちで動かす「物理フィルターカード」は、動く画像として追従させる（アンカーで固定しない）。
+  - 床や壁に置くコンテンツ用マーカーは静止画像としてアンカー固定する。
+  - `ARTrackedImageManager.requestedMaxNumberOfMovingImages` はフィルターカード（動く）+ 固定マーカーを考慮して **2〜3** に設定する（Q11）。
 - オートフォーカス: 画像認識には `ARCameraManager.autoFocusRequested = true` が有利（既定値を確認する）。
 - カメラ設定: CPU 画像の解像度が高い設定のほうが、遠くの画像を見つけやすい（負荷とのトレードオフ）。
-- 人や物によるオクルージョンは `AROcclusionManager`（ARCore Depth API、対応端末のみ）。床の穴の表現は URP で深度だけ書き込むシェーダーを自作する（RealityKit の OcclusionMaterial に相当）。
+## 11. 大謎の角度計測設計（マーカー原点の球座標系）
 
-## 11. 実装の順番
+大謎（3 Step）では、フィルターの画像認識に加えて「マーカーに対する端末（カメラ）の角度」を計測して正誤判定を行います（Q2 確定仕様）。
+
+### 11.1 座標系の定義
+
+```text
+               +Y (マーカー法線)
+               |
+               |     Camera (camPos)
+               |    /|
+               |   / |
+               | r/  |
+               | /   |
+               |/ θ  |
+マーカー中心 ---+---------------+ +Z (マーカー上方向)
+ (原点 O)      \   /
+                \ / φ (方位角)
+                 +
+                +X (マーカー右方向)
+```
+
+- **原点**: 画像マーカーの中心（`MarkerRoot` の Transform）。
+- **基準座標系**: **画像マーカー自身のローカル座標系**。
+  - ワールド座標の鉛直・水平ではなく、マーカー自身の傾きに追従した座標系を使用する。
+  - 床が傾斜していたり、マーカーが斜め・壁面に貼られている場合でも、マーカー面に対する相対的な位置関係を正確に計測可能。
+
+### 11.2 計測アルゴリズム
+
+```csharp
+// カメラのワールド位置をマーカーのローカル座標へ変換
+Vector3 camWorldPos = Camera.main.transform.position;
+Vector3 localCamPos = markerTransform.InverseTransformPoint(camWorldPos);
+
+float r = localCamPos.magnitude;
+if (r < 0.001f) return; // ゼロ除算防止
+
+// 1. 方位角 φ (Azimuth): マーカー表面 (XZ平面) における水平回転角 (-180° 〜 +180°)
+// マーカーの上方向 (+Z) を 0°、右 (+X) を +90° とする
+float azimuthDeg = Mathf.Atan2(localCamPos.x, localCamPos.z) * Mathf.Rad2Deg;
+
+// 2. 仰角 θ (Elevation): マーカー平面 (XZ平面) からの角度 (0°: 水平、90°: 真上から見下ろし)
+float elevationDeg = Mathf.Asin(Mathf.Clamp(localCamPos.y / r, -1f, 1f)) * Mathf.Rad2Deg;
+
+// 3. (参考) マーカー法線 (+Y) からの天頂角 (Zenith Angle)
+float polarDeg = Vector3.Angle(Vector3.up, localCamPos);
+```
+
+### 11.3 判定時の許容誤差と判定条件
+
+- 正解条件例: `|azimuthDeg - targetAzimuth| <= azimuthTolerance` かつ `|elevationDeg - targetElevation| <= elevationTolerance`。
+- 参加者がタブレット端末を手持ちするため、数度〜十数度の許容マージン（Tolerance）を設ける。
+- 手ブレによる誤判定を防ぐため、条件を満たした状態が一定時間（例: 0.5 秒）継続したときに正解とみなす（デバウンス処理）。
+
+## 12. 実装の順番
 
 診断 → 単純な仕組み → 副作用の確認 → 対策、の順で進め、各段階の結果を `experiments/` に記録します。
 
@@ -297,7 +353,7 @@ markerRoot.localRotation  = AngleAxis(stepYaw, up) * markerRoot.localRotation
 6. **置き直し**。わざと大きくずらして（マーカーを動かす、端末を覆って再ローカライズさせる）復帰を確認。
 7. **パラメータ調整** と、コンテンツの表示ポリシーとの結合。
 
-## 12. 擬似コード（概要）
+## 13. 擬似コード（概要）
 
 ```csharp
 // TrackingImagesManager（概要。名前は案）

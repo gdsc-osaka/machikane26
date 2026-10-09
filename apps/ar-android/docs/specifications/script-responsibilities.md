@@ -64,13 +64,15 @@ flowchart TD
 
 - AR 画面に出す 3D オブジェクト（Prefab）やマテリアルなどを持つ。
 - ゲームの状態に応じて、どの画像にどのコンテンツを出すかを決め、`TrackingImagesManager` に指示する。
+- チームごとにマーカーやコンテンツが異なる場合、**チームごとの `ARContentsManager` アセット（ScriptableObject）をインスペクターで切り替える** ことにより、コード内にチーム別の条件分岐を作らずに済む設計とする。
 - `TrackingImagesManager` から受けたトラッキングのイベント（マーカー発見・配置完了・見えた／見えなくなった など）を、`GameManagerScript` に知らせる。
 - 現在は `ScriptableObject`。エディタ上では Play を止めても非シリアライズのフィールドが残ることがあるので、`Init` で辞書などを必ずクリアする。
 
 ##### 3.1.1.1 TrackingImagesManager（[TrackingImagesManager.cs](../../Assets/Scripts/TrackingImagesManager.cs)）
 
 - トラッキング画像の発見。
-- 必要に応じて Anchor を置く・消す。
+  - 床や壁に固定された通常マーカーだけでなく、大謎で参加者が手持ちで動かす **物理フィルターカード** の画像認識も担当する。
+- 必要に応じて Anchor を置く・消す（固定マーカーはアンカーで保持。動くフィルターカードはアンカー固定せず追従）。
 - 画像に追従する、**Transform だけを持つ GameObject**（以下「マーカールート」）の生成。
 - ローパスフィルタ・外れ値処理・床面への Raycast などの位置補正。
 - 画像をトラッキングしていないときも、しているときも、`ARContentsManager` からの **表示コンテンツの変更を受け付ける**。
@@ -79,12 +81,9 @@ flowchart TD
 
 #### 3.1.2 UIManager（[UIManager.cs](../../Assets/Scripts/UIManager.cs)）
 
-- `teamId` の入力受付。
-- そのほか、画面に出す文字情報など、Canvas を使った演出の管理。
+- 画面に出す文字情報など、Canvas を使った演出の管理。
 - 診断 HUD の表示先もここに置く（表示内容は [diagnostics.md](../design/diagnostics.md)）。
-
-> [!NOTE]
-> 通信仕様では、AR の session・team の割り当ては Staff 画面から行います。UI での `teamId` 入力をどう使うか（デバッグ用か、`clientId` の設定か）は [open-questions.md](../open-questions.md) で確認中です。
+- 通信仕様に従い、AR 端末側での `teamId` 手動入力機能（受付 UI）はデバッグ用・オフライン用も含めて実装しない（Staff Web 側での端末割り当て、およびサーバーからの `STATE_SYNC` / `CLIENT_HELLO_RESULT` で自動的に確定する）。
 
 ## 4. 既存スクリプトとの差分（実装時の注意）
 
@@ -93,7 +92,7 @@ flowchart TD
 | `GameManagerScript` | 古いイベント名（`UNKNOWN_SIGNAL_RECEIVED` など）の空メソッド | 現在のメッセージカタログに合わせた API に置き換える |
 | `GamePhaseManager` | 古い送信イベント名（`FILTER_CHANGED` など）の空メソッド。`new` で生成 | WebSocket 実装を追加。受信は別スレッドなのでメインスレッドに戻す仕組みが必要 |
 | `ButtonGamePhaseManager` | `Init` のみ | ボタンから `GameManagerScript` の API を呼ぶ |
-| `ARContentsManager` | 画像の Transform の子に Prefab を直接生成 | どのコンテンツを出すかの決定に専念。生成先は `TrackingImagesManager` のマーカールート |
-| `TrackingImagesManager` | 画像の子にコンテンツを置き、`Tracking` 以外で非表示 | アンカー + マーカールート + 補正の方式に変更 |
-| `UIManager` | `Init` のみ | teamId 入力・文字演出・診断 HUD |
+| `ARContentsManager` | 画像の Transform の子に Prefab を直接生成 | どのコンテンツを出すかの決定に専念。チームごとのアセット切り替えに対応。生成先は `TrackingImagesManager` のマーカールート |
+| `TrackingImagesManager` | 画像の子にコンテンツを置き、`Tracking` 以外で非表示 | アンカー + マーカールート + 補正の方式に変更。物理フィルター（動く画像）と固定マーカーを両立 |
+| `UIManager` | `Init` のみ | 文字演出・診断 HUD（teamId入力UIは作らない） |
 | `ARLightEstimator` | 光の推定を `Directional Light` に反映 | 変更なし（上の階層図には含めない独立した部品） |
