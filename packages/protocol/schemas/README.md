@@ -26,6 +26,7 @@ Schemaが決めるのは、実際に通信へ流すJSONの形です。確定済�
 | `INTERFERENCE_START_REQUESTED`、そのRESULT・開始通知 | [`interference.schema.json`](./interference.schema.json) |
 | `INTERFERENCE_CLEARED` | [`interference.schema.json`](./interference.schema.json) |
 | `INTERFERENCE_REMOVAL_PRESENTED`、そのRESULT | [`interference.schema.json`](./interference.schema.json) |
+| `INTERFERENCE_COMPLETED`、`INTERFERENCE_ALL_TEAMS_COMPLETED` | [`interference.schema.json`](./interference.schema.json) |
 | `FINAL_PUZZLE_UNLOCKED` | [`interference.schema.json`](./interference.schema.json) |
 | `FINAL_PUZZLE_COMPLETED`、そのRESULT・完了通知 | [`final-puzzle.schema.json`](./final-puzzle.schema.json) |
 | `FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED`、そのRESULT・ARへのStep指定 | [`final-puzzle.schema.json`](./final-puzzle.schema.json) |

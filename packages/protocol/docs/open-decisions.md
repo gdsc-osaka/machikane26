@@ -57,8 +57,8 @@ Status: Open
 
 ## 3. Hardware
 
-- effect typeの一覧
-- effectごとのparameters
+- `SUCCESS_SOUND` / `DIM_LIGHT` 以外に追加するeffect typeの一覧
+- `SUCCESS_SOUND` / `DIM_LIGHT` 以外のeffectごとのparameters
 - 完了通知が必要な演出
 - Hardware再起動後にeffectIdを保持する期間
 - session非依存Hardwareへ送るEnvelopeのsessionId
