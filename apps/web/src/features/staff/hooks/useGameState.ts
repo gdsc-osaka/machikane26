@@ -10,12 +10,23 @@ import { GameSession } from "@machikane/core";
  * サーバーから届くのは「セッション状態の全体」1つだけで、差分は扱わない
  * （アーキテクチャ設計 02）。本物の Game Server に繋ぐ段階では、この
  * フックの中身を STATE_SYNC の受信に差し替えるだけでよい。
+ *
+ * stale は「いま画面に出ている状態が信用できるか」。取得に失敗した時点で
+ * true になる。演出画面はこれを見てボタンを止める。接続が切れたまま古い
+ * 状態を信じて押すと、意図しない合図が飛ぶため。
  */
 export function useGameState() {
   const [session, setSession] = useState<GameSession | null>(null);
+  const [stale, setStale] = useState(false);
 
   const refresh = useCallback(async () => {
-    setSession(await api.getSnapshot());
+    try {
+      setSession(await api.getSnapshot());
+      setStale(false);
+    } catch {
+      // 本物の実装では WebSocket の切断もここに入れる
+      setStale(true);
+    }
   }, []);
 
   useEffect(() => {
@@ -23,5 +34,5 @@ export function useGameState() {
     return api.subscribe(refresh);
   }, [refresh]);
 
-  return { session, refresh };
+  return { session, stale, refresh };
 }

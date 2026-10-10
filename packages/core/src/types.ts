@@ -14,8 +14,6 @@
 /** チームID。AR端末・ハードウェア・QRコードすべてで共通のteamId */
 export type TeamId = "A" | "B" | "C" | "D";
 
-export type Difficulty = "EASY" | "NORMAL" | "HARD";
-
 /**
  * チーム個別ステージ（4章参照）
  *
@@ -24,18 +22,34 @@ export type Difficulty = "EASY" | "NORMAL" | "HARD";
  * 中間状態は持たない。
  * cleared は最終送信が実行された後の状態であり、チーム単独では到達しない。
  */
+/**
+ * チームの進み具合。
+ *
+ * protocol は独立したフラグ（interferenceCleared / finalPuzzleUnlocked /
+ * coordinatesRevealed / ready）で持っているが、こちらは1本の段階で表す。
+ * 大謎は2段階に分かれる。signal_trace はフィルターと角度を合わせて3Stepの
+ * 逆探知を進めている期間、coordinates_revealed は3Step完了でARに座標が出て、
+ * 参加者がそれをWebへ入力するのを待っている期間。入力が正解するとready。
+ */
 export type TeamStage =
   | "waiting"
   | "observing"
   | "analysis_revealed"
   | "recovering"
   | "star_pattern_observed"
-  | "panel_analysis"
+  | "signal_trace"
+  | "coordinates_revealed"
   | "ready"
   | "cleared";
 
-/** 全体フェーズ（探索→暴走→停止） */
-export type GlobalPhase = "exploring" | "rampage" | "stopped";
+/**
+ * 全体フェーズ。
+ *
+ * 探索 → 暴走 → 停止波ボタン表示 → 停止。最後の2つはスタッフの別々の操作で
+ * 進む。final_transmission は参加者の画面が停止波ボタンに切り替わった状態で、
+ * この時点では音もLEDも鳴らない。stopped は停止波演出が始まった状態。
+ */
+export type GlobalPhase = "exploring" | "rampage" | "final_transmission" | "stopped";
 
 /** フィルターカードの色（AR班の資料に準拠） */
 /**
@@ -67,16 +81,19 @@ export type FloorHoleId = TeamId;
 export interface Team {
   teamId: TeamId;
   teamName: string;
-  difficulty: Difficulty;
   stage: TeamStage;
   /** 現在設定されている波長。AR端末へ同期される */
   wavelength: number | null;
   /** 現在設定されている同期タイミング。AR端末へ同期される */
   sync: number | null;
-  /** AR端末がFILTER_CHANGEDで通知してきた現在のフィルター色 */
-  filter: FilterColor;
-  /** 星状パターンから特定した信号到来方向 */
-  directionResult: string | null;
+  /**
+   * 大謎で参加者が入力する座標。停止波の送信先になる。
+   *
+   * ARが逆探知の完了時に表示した赤経・赤緯を参加者がWebへ入れる。
+   * protocol の COORDINATES_SUBMITTED と同じ名前にしてある。未入力は null。
+   */
+  ra: number | null;
+  dec: number | null;
   updatedAt: string; // ISO timestamp
 }
 
@@ -102,16 +119,16 @@ export interface GameEvent {
 export type EventType =
   | "TEAM_JOINED"
   | "READY"
-  | "FILTER_CHANGED"
   | "ANALYSIS_STARTED"
   | "UNKNOWN_SIGNAL_RECEIVED"
   | "STAR_PATTERN_OBSERVED"
   | "FINAL_SIGNAL_DECODED"
+  | "FINAL_PUZZLE_STEP_SET"
+  | "FINAL_TRANSMISSION_STARTED"
   | "STOP_SIGNAL_RECEIVED"
   | "SESSION_RESET"
   // 以下はスタッフによる復旧操作。通常の遷移経路ではないことを型で示す
   | "OBSERVATION_SUBMITTED"
-  | "OBSERVATION_CLEARED"
   | "STAGE_FORCED"
   | "TEAM_RESET"
   | "SETTINGS_OVERRIDDEN";
@@ -158,26 +175,15 @@ export interface ObservationPointConfig {
   correctAngle: ObservationAngle | null;
 }
 
-/**
- * 大謎の正解1組（Sector と Filter の組み合わせ）。
- *
- * EASY / NORMAL は1組だが、難易度によっては2組を求める場合がある。
- */
-export interface FinalPuzzleAnswer {
-  sectionId: string;
-  filter: FilterColor;
-}
-
 /** チームごとの謎の設定 */
 export interface TeamPuzzleConfig {
   teamId: TeamId;
   /** 中謎の正解。4択の具体値が未確定のため暫定で null を許す */
   correctWavelength: number | null;
   correctSync: number | null;
-  /** 大謎の正解。難易度によって1組または2組 */
-  finalAnswers: FinalPuzzleAnswer[];
-  /** そのチームが見る宇宙観測ポスター */
-  posterId: string;
+  /** 大謎で入力させる赤経・赤緯の正解。具体値が未確定のため null を許す */
+  correctRa: number | null;
+  correctDec: number | null;
 }
 
 /** 謎の正解一式 */

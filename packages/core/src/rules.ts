@@ -40,9 +40,24 @@ export function readyTeamIds(s: GameSession): TeamId[] {
   return s.teams.filter((t) => t.stage === "ready").map((t) => t.teamId);
 }
 
-/** 停止信号を送ってよいか（READYが1チーム以上、かつ未送信） */
-export function canTransmitStopSignal(s: GameSession): boolean {
-  return readyTeamIds(s).length > 0 && s.global.phase !== "stopped";
+/**
+ * 参加者の画面を停止波ボタンへ切り替えてよいか。
+ *
+ * READYのチーム数は条件にしない。全チームの完了を待つと、1チームが詰まった
+ * だけで先へ進めなくなるため。解いている途中のチームも画面が切り替わる。
+ */
+export function canRequestFinalTransmission(s: GameSession): boolean {
+  return s.global.phase === "rampage";
+}
+
+/**
+ * 停止波の全体演出を始めてよいか。
+ *
+ * 参加者がボタンを押したかどうかは条件にしない。押下はサーバーへ届かず、
+ * 参加者の画面の中だけの演出だから。スタッフが場を見て判断する。
+ */
+export function canStartStopWaveEffect(s: GameSession): boolean {
+  return s.global.phase === "final_transmission";
 }
 
 /** 観測データの登録状況 */
@@ -117,27 +132,18 @@ export function observationMatchesAnswer(
   return observation.filter === config.correctFilter && observation.angle === config.correctAngle;
 }
 
-/**
- * 大謎で求められる正解の組数。
- * 難易度によって2組になることがあるので、画面側は固定1組を前提にしない。
- */
-export function finalAnswerCount(s: GameSession, teamId: TeamId): number {
-  return teamPuzzle(s, teamId)?.finalAnswers.length ?? 0;
-}
-
-// ---------- ゲーム終了後の扱い ----------
 
 /**
- * 終了時、未クリアのチームをどう見せるか。
+ * そのチームのAR端末が接続中か。
  *
- * 終了演出は全チーム共通で、全体フェーズ stopped によって駆動される
- * （2026-09-27 決定）。そのためチームごとに終了用の stage は持たせず、
- * 全体フェーズから導出する。stage はどこまで進んだかの記録として残す。
+ * 大謎のStep指定だけは、サーバーの状態ではなく接続中のARへ送る一度限りの
+ * 指示で、届かなくても再接続時に自動で適用されない。だから送る前にここで
+ * 確かめる。他の復旧操作はサーバーの状態を書くので、ARが落ちていても
+ * STATE_SYNC で後から届く。むしろARが死んだチームを先へ進めるための操作
+ * なので、接続を条件にしてはいけない。
  */
-export type TeamOutcome = "playing" | "cleared" | "unfinished";
-
-export function teamOutcome(s: GameSession, team: Team): TeamOutcome {
-  if (team.stage === "cleared") return "cleared";
-  if (s.global.phase === "stopped") return "unfinished";
-  return "playing";
+export function isArConnected(s: GameSession, teamId: TeamId): boolean {
+  return s.connections.some(
+    (c) => c.clientType === "ar" && c.teamId === teamId && c.connected
+  );
 }

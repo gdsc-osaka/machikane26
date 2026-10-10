@@ -62,11 +62,13 @@ export function PhaseBar({ session }: { session: GameSession }) {
               onClick={() => setConfirmReset(true)}
               className="rounded border border-base-line bg-base-panel2 px-3 py-1.5 text-xs font-medium text-signal-dim transition hover:text-white"
             >
-              セッションリセット
+              この回を最初からやり直す
             </button>
           ) : (
             <div className="flex items-center gap-2 rounded border border-signal-amber/40 bg-signal-amber/10 px-2 py-1">
-              <span className="text-xs text-signal-amber">全チーム初期化します。よいですか？</span>
+              <span className="text-xs text-signal-amber">
+                全チームを参加前に戻します。観測データも消えます。よいですか？
+              </span>
               <button
                 onClick={() => {
                   api.resetSession();

@@ -9,7 +9,6 @@ import {
   GameSession,
   TeamId,
   TeamStage,
-  Difficulty,
   EventType,
   Team,
   FloorHoleId,
@@ -40,20 +39,43 @@ export interface GameApi {
   joinTeam(teamId: TeamId): Promise<void>;
   startAnalysis(): Promise<void>;
   triggerRampage(): Promise<void>;
-  transmitStopSignal(): Promise<void>;
-  setDifficulty(teamId: TeamId, difficulty: Difficulty): Promise<void>;
+  /**
+   * 参加者の画面を停止波ボタンへ切り替える。
+   *
+   * 音もLEDもまだ鳴らない。切り替えるだけ。参加者がそのボタンを押しても
+   * サーバーへは届かず、参加者の画面の中だけの演出になる。
+   */
+  requestFinalTransmission(): Promise<void>;
+  /**
+   * 停止波の全体演出を始める。
+   *
+   * チームごとではなくセッション全体で1回。開始と終了の時刻をサーバーが決めて
+   * 全端末へ配り、各端末がそれを基準に同期する。終了時刻にサーバーがクリアを
+   * 確定するので、スタッフが「終了」を押す操作は無い。
+   */
+  startStopWaveEffect(): Promise<void>;
 
   // ---- 復旧操作（スタッフのみ。source: "staff-override" として記録される） ----
   forceStage(teamId: TeamId, stage: TeamStage): Promise<void>;
+  /** 中謎の突破をスタッフが代理で成立させる */
   sendArEventOnBehalf(
     teamId: TeamId,
-    type: Extract<EventType, "STAR_PATTERN_OBSERVED" | "FINAL_SIGNAL_DECODED">
+    type: Extract<EventType, "STAR_PATTERN_OBSERVED">
   ): Promise<void>;
+  /**
+   * 大謎の進捗を、完了済みStep数で指定してARへ戻す。
+   *
+   * 途中Stepはサーバーではなく AR のメモリにあるので、これは状態の書き換えでは
+   * なく AR への指示。1=35%、2=65%、3=100%（座標表示）。3を指定したときだけ
+   * サーバー側も大謎完了を確定する。ARが未接続なら受け付けない。
+   */
+  setFinalPuzzleStep(teamId: TeamId, step: 1 | 2 | 3): Promise<void>;
+  /** ARに出た座標を参加者が正しく入力したことにして、READYまで進める */
+  acceptCoordinates(teamId: TeamId): Promise<void>;
   updateSettings(
     teamId: TeamId,
-    patch: Partial<Pick<Team, "wavelength" | "sync" | "filter">>
+    patch: Partial<Pick<Team, "wavelength" | "sync" | "ra" | "dec">>
   ): Promise<void>;
-  resendHardwareEvent(type: EventType, teamId: TeamId | null): Promise<void>;
   resetTeam(teamId: TeamId): Promise<void>;
   resetSession(): Promise<void>;
 
@@ -64,8 +86,4 @@ export interface GameApi {
     filter: FilterColor;
     angle: ObservationAngle | null;
   }): Promise<void>;
-  /** 誤登録を取り消す */
-  clearObservation(holeId: FloorHoleId): Promise<void>;
-  /** AR側のフィルター認識が通らない場合に、現在のフィルターを直接設定する */
-  setFilter(teamId: TeamId, filter: FilterColor): Promise<void>;
 }

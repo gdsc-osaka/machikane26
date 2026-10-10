@@ -1,15 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { Team, TeamStage, Difficulty, FilterColor } from "@machikane/core";
-import { ANGLE_LABEL, STAGE_LABEL, STAGE_TONE } from "@/lib/labels";
+import { Team, TeamStage, FilterColor, ObservationAngle } from "@machikane/core";
+import { ANGLE_LABEL, ANGLE_OPTIONS, STAGE_LABEL, STAGE_TONE } from "@/lib/labels";
 import {
   teamPuzzle,
   teamPointConfigs,
   observationByHole,
   observationMatchesAnswer,
   teamOfHole,
-  teamOutcome,
+  isArConnected,
 } from "@machikane/core";
 import { GameSession } from "@machikane/core";
 import { Badge } from "@/components/ui/Badge";
@@ -21,27 +21,33 @@ const STAGE_OPTIONS: TeamStage[] = [
   "analysis_revealed",
   "recovering",
   "star_pattern_observed",
-  "panel_analysis",
+  "signal_trace",
+  "coordinates_revealed",
   "ready",
   "cleared",
 ];
 
-const DIFFICULTY_OPTIONS: Difficulty[] = ["EASY", "NORMAL", "HARD"];
-
 export function TeamCard({ team, session }: { team: Team; session: GameSession }) {
   const [recoveryOpen, setRecoveryOpen] = useState(false);
-  const [answersOpen, setAnswersOpen] = useState(false);
   const puzzle = teamPuzzle(session, team.teamId);
   const points = teamPointConfigs(session, team.teamId);
+  // 代理登録はほぼ正解を入れる作業なので、正解を初期値にしておく
+  const [obsFilter, setObsFilter] = useState<FilterColor>(points[0]?.correctFilter ?? "BLUE");
+  const [obsAngle, setObsAngle] = useState<ObservationAngle | null>(
+    points[0]?.correctAngle ?? "SHALLOW"
+  );
   // 小謎は1チーム1孔（2026-10-06 変更）。
   const holes = observationByHole(session).filter(
     (r) => teamOfHole(r.holeId) === team.teamId
   );
-  const outcome = teamOutcome(session, team);
+  // Step指定だけは接続中のARへ直接送る指示なので、未接続なら押せないようにする
+  const arConnected = isArConnected(session, team.teamId);
   const [forceStageValue, setForceStageValue] = useState<TeamStage>(team.stage);
   // 表示は進行管理側と同じ桁数に揃える。生の浮動小数点をそのまま出すと読めない
   const [wavelengthInput, setWavelengthInput] = useState(team.wavelength?.toFixed(1) ?? "");
   const [syncInput, setSyncInput] = useState(team.sync?.toString() ?? "");
+  const [raInput, setRaInput] = useState(team.ra?.toString() ?? "");
+  const [decInput, setDecInput] = useState(team.dec?.toString() ?? "");
 
   return (
     <div className="rounded-lg border border-base-line bg-base-panel">
@@ -51,59 +57,27 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
           <span className="font-mono text-lg font-semibold text-white">{team.teamId}</span>
           <span className="text-sm text-signal-dim">{team.teamName}</span>
         </div>
-        {outcome === "unfinished" ? (
-          // 終了したが未クリア。どこまで進んだかは併記して残す。
-          <div className="flex items-baseline gap-2">
-            <span className="font-mono text-xs text-signal-dim">
-              {STAGE_LABEL[team.stage]}
-            </span>
-            <Badge tone="dim">未クリア（終了）</Badge>
-          </div>
-        ) : (
-          <Badge tone={STAGE_TONE[team.stage]}>{STAGE_LABEL[team.stage]}</Badge>
-        )}
+        {/* 終わり方は全チーム共通なので、クリアの有無でバッジを分けない。
+            どこまで進んだかは stage がそのまま示す。 */}
+        <Badge tone={STAGE_TONE[team.stage]}>{STAGE_LABEL[team.stage]}</Badge>
       </div>
 
       <div className="space-y-3 px-4 py-3">
-        {/* 基本情報 */}
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-signal-dim">
-          <div className="flex items-center gap-2">
-            <span>難易度</span>
-            <select
-              value={team.difficulty}
-              onChange={(e) => api.setDifficulty(team.teamId, e.target.value as Difficulty)}
-              className="rounded border border-base-line bg-base-panel2 px-2 py-1 text-xs text-white"
-            >
-              {DIFFICULTY_OPTIONS.map((d) => (
-                <option key={d} value={d}>
-                  {d}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
+        {/* 謎ごとに、参加者の入力と正解を並べて出す。
+            詰まった時にまず知りたいのは「どの謎で」なので、データの種類ではなく
+            謎の単位でまとめる。 */}
 
-        {/* 参加前のチームだけ。通常は参加者WebがQRを読んだ時点で自動で進む。
-            ここにあるのは、QRが読めない・端末が壊れたときの復旧手段。 */}
-        {team.stage === "waiting" && (
-          <button
-            onClick={() => api.joinTeam(team.teamId)}
-            className="w-full rounded border border-signal-cyan/40 bg-signal-cyan/10 px-2 py-1.5 text-xs text-signal-cyan transition hover:bg-signal-cyan/20"
-          >
-            参加開始（QRが読めない場合の代理操作）
-          </button>
-        )}
-
-        {/* 小謎：担当する孔の登録状況 */}
+        {/* ── 小謎 ───────────────────────────── */}
         <div className="rounded border border-base-line bg-base-panel2 p-2">
-          <div className="mb-1 text-xs text-signal-dim">観測孔（小謎）</div>
-          <div className="font-mono text-xs">
-            {holes.map(({ holeId, observation }) => {
-              const mismatch =
-                observation && observationMatchesAnswer(session, observation) === false;
-              return (
-                <div key={holeId} className="flex flex-wrap items-baseline gap-x-2">
-                  <span className="text-white">{holeId}</span>
+          <div className="mb-1.5 text-xs font-medium text-white">小謎</div>
+          {holes.map(({ holeId, observation }) => {
+            const answer = points.find((p) => p.holeId === holeId);
+            const mismatch =
+              observation && observationMatchesAnswer(session, observation) === false;
+            return (
+              <div key={holeId} className="space-y-0.5 font-mono text-xs">
+                <div className="flex flex-wrap items-baseline gap-x-2">
+                  <span className="w-10 text-signal-dim">入力</span>
                   {observation ? (
                     <>
                       <span className="text-white">{observation.filter ?? "—"}</span>
@@ -116,96 +90,51 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
                     <span className="text-signal-amber">未登録</span>
                   )}
                 </div>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* wavelength / sync / filter */}
-        <div className="grid grid-cols-3 gap-2 rounded border border-base-line bg-base-panel2 p-2 font-mono text-xs">
-          <div>
-            <div className="text-signal-dim">wavelength</div>
-            <div className="text-white">{team.wavelength?.toFixed(1) ?? "—"}</div>
-          </div>
-          <div>
-            <div className="text-signal-dim">sync</div>
-            <div className="text-white">{team.sync ?? "—"}</div>
-          </div>
-          <div>
-            <div className="text-signal-dim">filter（AR現在値）</div>
-            <select
-              value={team.filter ?? ""}
-              onChange={(e) => api.setFilter(team.teamId, (e.target.value || null) as FilterColor)}
-              title="小謎・大謎で使う現在のフィルター。AR側の認識が通らない場合に直接設定する"
-              className="w-full rounded border border-base-line bg-base-panel px-1 py-0.5 font-mono text-xs text-white"
-            >
-              <option value="">—</option>
-              <option value="BLUE">BLUE</option>
-              <option value="RED">RED</option>
-              <option value="PURPLE">PURPLE</option>
-            </select>
-          </div>
-        </div>
-
-        {/* 正解データ（折りたたみ）。ヒント出しと代理入力の判断に使う */}
-        <div className="rounded border border-base-line">
-          <button
-            onClick={() => setAnswersOpen((v) => !v)}
-            className="flex w-full items-center justify-between px-3 py-2 text-xs text-signal-cyan"
-          >
-            <span>このチームの正解</span>
-            <span>{answersOpen ? "閉じる ▲" : "開く ▼"}</span>
-          </button>
-
-          {answersOpen && (
-            <div className="space-y-3 border-t border-base-line px-3 py-3 text-xs">
-              <div>
-                <div className="mb-1 text-signal-dim">小謎（担当孔）</div>
-                <div className="space-y-1 font-mono">
-                  {points.map((p) => (
-                    <div key={p.holeId} className="flex gap-3">
-                      <span className="w-10 text-white">{p.holeId}</span>
-                      <span className="text-signal-dim">
-                        filter {p.correctFilter ?? "—"} /{" "}
-                        {p.correctAngle ? ANGLE_LABEL[p.correctAngle] : "—"}
-                      </span>
-                    </div>
-                  ))}
+                <div className="flex flex-wrap items-baseline gap-x-2 text-signal-dim">
+                  <span className="w-10">正解</span>
+                  <span>{answer?.correctFilter ?? "—"}</span>
+                  <span>{answer?.correctAngle ? ANGLE_LABEL[answer.correctAngle] : "—"}</span>
                 </div>
               </div>
+            );
+          })}
+        </div>
 
-              {puzzle && (
-                <>
-                  <div>
-                    <div className="mb-1 text-signal-dim">中謎</div>
-                    <div className="font-mono text-signal-dim">
-                      波長 {puzzle.correctWavelength ?? "未確定"} / sync{" "}
-                      {puzzle.correctSync ?? "未確定"}
-                    </div>
-                  </div>
-
-                  <div>
-                    <div className="mb-1 text-signal-dim">
-                      大謎（{puzzle.finalAnswers.length}組
-                      {puzzle.finalAnswers.length > 1 ? " ・難易度により複数" : ""}）
-                    </div>
-                    <div className="space-y-1 font-mono">
-                      {puzzle.finalAnswers.map((a, i) => (
-                        <div key={i} className="flex gap-3 text-white">
-                          <span className="w-10 text-signal-dim">{i + 1}</span>
-                          <span>Sector {a.sectionId}</span>
-                          <span className="text-signal-dim">
-                            filter {a.filter ?? "—"}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                    <div className="mt-1 text-signal-dim">poster {puzzle.posterId}</div>
-                  </div>
-                </>
-              )}
+        {/* ── 中謎 ───────────────────────────── */}
+        <div className="rounded border border-base-line bg-base-panel2 p-2">
+          <div className="mb-1.5 text-xs font-medium text-white">中謎</div>
+          <div className="space-y-0.5 font-mono text-xs">
+            <div className="flex flex-wrap items-baseline gap-x-2">
+              <span className="w-10 text-signal-dim">入力</span>
+              <span className="text-white">波長 {team.wavelength?.toFixed(1) ?? "—"}</span>
+              <span className="text-white">sync {team.sync ?? "—"}</span>
             </div>
-          )}
+            <div className="flex flex-wrap items-baseline gap-x-2 text-signal-dim">
+              <span className="w-10">正解</span>
+              <span>波長 {puzzle?.correctWavelength ?? "未確定"}</span>
+              <span>sync {puzzle?.correctSync ?? "未確定"}</span>
+            </div>
+          </div>
+        </div>
+
+        {/* ── 大謎 ───────────────────────────── */}
+        <div className="rounded border border-base-line bg-base-panel2 p-2">
+          <div className="mb-1.5 text-xs font-medium text-white">
+            大謎
+          </div>
+          <div className="space-y-0.5 font-mono text-xs">
+            {/* ARが逆探知の完了時に表示した赤経・赤緯を、参加者がWebへ入れる */}
+            <div className="flex flex-wrap items-baseline gap-x-2">
+              <span className="w-10 text-signal-dim">入力</span>
+              <span className="text-white">赤経 {team.ra ?? "—"}</span>
+              <span className="text-white">赤緯 {team.dec ?? "—"}</span>
+            </div>
+            <div className="flex flex-wrap items-baseline gap-x-2 text-signal-dim">
+              <span className="w-10">正解</span>
+              <span>赤経 {puzzle?.correctRa ?? "未確定"}</span>
+              <span>赤緯 {puzzle?.correctDec ?? "未確定"}</span>
+            </div>
+          </div>
         </div>
 
         {/* エラーリカバリー系（折りたたみ） */}
@@ -220,31 +149,61 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
 
           {recoveryOpen && (
             <div className="space-y-3 border-t border-base-line px-3 py-3">
-              {/* AR判定の代理送信（本命） */}
-              <div>
-                <div className="mb-1 text-xs text-signal-dim">
-AR判定を代理送信（大謎クリアでREADYまで進み、最終送信の対象になる）
-                </div>
-                <div className="flex gap-2">
-                  <button
-                    onClick={() => api.sendArEventOnBehalf(team.teamId, "STAR_PATTERN_OBSERVED")}
-                    className="flex-1 rounded border border-signal-cyan/40 bg-signal-cyan/10 px-2 py-1.5 text-xs text-signal-cyan hover:bg-signal-cyan/20"
-                  >
-                    中謎クリア扱いにする
-                  </button>
-                  <button
-                    onClick={() => api.sendArEventOnBehalf(team.teamId, "FINAL_SIGNAL_DECODED")}
-                    className="flex-1 rounded border border-signal-green/40 bg-signal-green/10 px-2 py-1.5 text-xs text-signal-green hover:bg-signal-green/20"
-                  >
-                    大謎クリア扱いにする
-                  </button>
-                </div>
+              {/* 参加者が解けているのに入力できない時。値を書くだけで進行は動かない */}
+              <div className="border-b border-base-line pb-1 text-xs font-medium text-white">
+                答えを代わりに入れる
               </div>
 
-              {/* AR端末へ同期される値の手当て */}
+              <div>
+                <div className="mb-1 text-xs text-signal-dim">小謎（フィルター・角度）</div>
+                {holes.map(({ holeId }) => (
+                  <div key={holeId} className="flex items-end gap-2">
+                    <label className="flex flex-1 flex-col gap-1 text-xs text-signal-dim">
+                      フィルター
+                      <select
+                        value={obsFilter ?? ""}
+                        onChange={(e) => setObsFilter((e.target.value || null) as FilterColor)}
+                        className="rounded border border-base-line bg-base-panel2 px-2 py-1 font-mono text-xs text-white"
+                      >
+                        <option value="">なし</option>
+                        <option value="BLUE">BLUE</option>
+                        <option value="RED">RED</option>
+                        <option value="PURPLE">PURPLE</option>
+                      </select>
+                    </label>
+                    <label className="flex flex-1 flex-col gap-1 text-xs text-signal-dim">
+                      観測角度
+                      <select
+                        value={obsAngle ?? ""}
+                        onChange={(e) =>
+                          setObsAngle((e.target.value || null) as ObservationAngle | null)
+                        }
+                        className="rounded border border-base-line bg-base-panel2 px-2 py-1 font-mono text-xs text-white"
+                      >
+                        <option value="">—</option>
+                        {ANGLE_OPTIONS.map((a) => (
+                          <option key={a} value={a}>
+                            {ANGLE_LABEL[a]}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <button
+                      onClick={() =>
+                        api.submitObservation({ holeId, filter: obsFilter, angle: obsAngle })
+                      }
+                      className="rounded border border-base-line bg-base-panel2 px-3 py-1.5 text-xs text-white transition hover:border-signal-amber"
+                    >
+                      上書き
+                    </button>
+                  </div>
+                ))}
+              </div>
+
+              {/* 中謎：ARへ同期される波長・syncを直接入れる */}
               <div>
                 <div className="mb-1 text-xs text-signal-dim">
-                  AR端末へ同期される値（反映されていない疑いがある時だけ触る）
+                  中謎（波長・sync）
                 </div>
                 <div className="flex items-end gap-2">
                   <label className="flex flex-1 flex-col gap-1 text-xs text-signal-dim">
@@ -281,9 +240,120 @@ AR判定を代理送信（大謎クリアでREADYまで進み、最終送信の�
                 </div>
               </div>
 
-              {/* 応急処置：stage直接変更 */}
+
+              {/* 大謎：ARに座標が出ない時、代わりに入れる */}
               <div>
-                <div className="mb-1 text-xs text-signal-dim">stageを直接変更（応急処置。上記が使えない時のみ）</div>
+                <div className="mb-1 text-xs text-signal-dim">
+                  大謎（赤経・赤緯）
+                </div>
+                <div className="flex items-end gap-2">
+                  <label className="flex flex-1 flex-col gap-1 text-xs text-signal-dim">
+                    赤経 ra
+                    <input
+                      value={raInput}
+                      onChange={(e) => setRaInput(e.target.value)}
+                      inputMode="numeric"
+                      type="number"
+                      placeholder={team.ra?.toString() ?? "—"}
+                      className="rounded border border-base-line bg-base-panel2 px-2 py-1 font-mono text-xs text-white"
+                    />
+                  </label>
+                  <label className="flex flex-1 flex-col gap-1 text-xs text-signal-dim">
+                    赤緯 dec
+                    <input
+                      value={decInput}
+                      onChange={(e) => setDecInput(e.target.value)}
+                      inputMode="numeric"
+                      type="number"
+                      placeholder={team.dec?.toString() ?? "—"}
+                      className="rounded border border-base-line bg-base-panel2 px-2 py-1 font-mono text-xs text-white"
+                    />
+                  </label>
+                  <button
+                    onClick={() =>
+                      api.updateSettings(team.teamId, {
+                        ra: raInput === "" ? null : Number(raInput),
+                        dec: decInput === "" ? null : Number(decInput),
+                      })
+                    }
+                    className="rounded border border-base-line bg-base-panel2 px-3 py-1.5 text-xs text-white transition hover:border-signal-amber"
+                  >
+                    上書き
+                  </button>
+                </div>
+              </div>
+
+
+              {/* 謎そのものが今は解けない時。答えは記録せず段階だけ動かす */}
+              <div className="border-b border-base-line pb-1 text-xs font-medium text-white">
+                先へ進める
+              </div>
+
+              <div className="space-y-2">
+                <div>
+                  <div className="mb-1 text-xs text-signal-dim">
+                    中謎（突破扱いにして大謎を解放する）
+                  </div>
+                  <button
+                    onClick={() => api.sendArEventOnBehalf(team.teamId, "STAR_PATTERN_OBSERVED")}
+                    className="w-full rounded border border-signal-cyan/40 bg-signal-cyan/10 px-2 py-1.5 text-xs text-signal-cyan transition hover:bg-signal-cyan/20"
+                  >
+                    中謎クリア扱いにする
+                  </button>
+                </div>
+
+                <div>
+                  <div className="mb-1 text-xs text-signal-dim">
+                    大謎（完了済みStep数を指定してARへ戻す）
+                    {!arConnected && (
+                      <span className="ml-2 text-signal-red">AR未接続のため送れません</span>
+                    )}
+                  </div>
+                  <div className="flex gap-2">
+                    {([1, 2, 3] as const).map((step) => (
+                      <button
+                        key={step}
+                        onClick={() => api.setFinalPuzzleStep(team.teamId, step)}
+                        disabled={!arConnected}
+                        title={
+                          !arConnected
+                            ? "対象チームのAR端末が接続していません。接続後に押し直してください"
+                            : step === 3
+                              ? "3Step完了。ARに座標が出た状態まで進める"
+                              : `Step ${step} まで完了した状態に戻す`
+                        }
+                        className="flex-1 rounded border border-signal-cyan/40 bg-signal-cyan/10 px-2 py-1.5 text-xs text-signal-cyan transition hover:bg-signal-cyan/20 disabled:cursor-not-allowed disabled:opacity-30"
+                      >
+                        Step {step}
+                        <span className="ml-1 font-mono text-[11px] opacity-70">
+                          {step === 1 ? "35%" : step === 2 ? "65%" : "100%"}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="mb-1 text-xs text-signal-dim">
+                    座標入力（正解扱いにしてREADYまで進める）
+                  </div>
+                  <button
+                    onClick={() => api.acceptCoordinates(team.teamId)}
+                    className="w-full rounded border border-signal-green/40 bg-signal-green/10 px-2 py-1.5 text-xs text-signal-green transition hover:bg-signal-green/20"
+                  >
+                    READYにする
+                  </button>
+                </div>
+              </div>
+
+
+              {/* 上のどれでも直らない時。取り返しがつかないので最後に置く */}
+              <div className="border-b border-base-line pb-1 text-xs font-medium text-white">
+                応急処置
+              </div>
+
+              <div>
+                <div className="mb-1 text-xs text-signal-dim">stageを直接変更（上記が使えない時のみ）</div>
                 <div className="flex gap-2">
                   <select
                     value={forceStageValue}

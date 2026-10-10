@@ -4,8 +4,6 @@ import { useGameState } from "@/features/staff/hooks/useGameState";
 import { PhaseBar } from "@/features/staff/components/PhaseBar";
 import { TeamCard } from "@/features/staff/components/TeamCard";
 import { ConnectionPanel } from "@/features/staff/components/ConnectionPanel";
-import { EventLogPanel } from "@/features/staff/components/EventLogPanel";
-import { ObservationPanel } from "@/features/staff/components/ObservationPanel";
 
 export default function StaffPage() {
   const { session } = useGameState();
@@ -26,12 +24,7 @@ export default function StaffPage() {
           </div>
         </section>
 
-        <ObservationPanel session={session} />
-
-        <section className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <ConnectionPanel connections={session.connections} />
-          <EventLogPanel events={session.events} />
-        </section>
+        <ConnectionPanel connections={session.connections} />
       </main>
     </div>
   );

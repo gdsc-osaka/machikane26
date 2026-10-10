@@ -13,7 +13,8 @@
 import { GameApi } from "./GameApi";
 import {
   canStartAnalysis,
-  canTransmitStopSignal,
+  canRequestFinalTransmission,
+  canStartStopWaveEffect,
   canTriggerRampage,
   readyTeamIds,
 } from "@machikane/core";
@@ -24,7 +25,6 @@ import {
   GlobalState,
   GameEvent,
   ConnectionStatus,
-  Difficulty,
   TeamStage,
   FilterColor,
   EventType,
@@ -53,22 +53,21 @@ let globalState: GlobalState = {
 };
 
 let teams: Record<TeamId, Team> = {
-  A: mkTeam("A", "チームA", "EASY", "observing"),
-  B: mkTeam("B", "チームB", "NORMAL", "recovering"),
-  C: mkTeam("C", "チームC", "NORMAL", "star_pattern_observed"),
-  D: mkTeam("D", "チームD", "HARD", "waiting"),
+  A: mkTeam("A", "チームA", "observing"),
+  B: mkTeam("B", "チームB", "recovering"),
+  C: mkTeam("C", "チームC", "star_pattern_observed"),
+  D: mkTeam("D", "チームD", "waiting"),
 };
 
-function mkTeam(id: TeamId, name: string, difficulty: Difficulty, stage: TeamStage): Team {
+function mkTeam(id: TeamId, name: string, stage: TeamStage): Team {
   return {
     teamId: id,
     teamName: name,
-    difficulty,
     stage,
     wavelength: stage === "waiting" ? null : 430 + Math.random() * 20,
     sync: stage === "waiting" ? null : Math.round(Math.random() * 100),
-    filter: null,
-    directionResult: null,
+    ra: null,
+    dec: null,
     updatedAt: nowIso(),
   };
 }
@@ -104,7 +103,6 @@ function mkInitialObservations(): Observation[] {
  * 謎が確定するまでの暫定値で、確定したら中身を差し替えるだけでよい。
  *
  * 観測孔の正解は孔に対して固定で、1チームにつき1孔ぶん存在する。
- * 大謎の正解は難易度によって組数が変わる（HARDのチームDは2組）。
  */
 const puzzle: PuzzleConfig = {
   points: [
@@ -119,33 +117,34 @@ const puzzle: PuzzleConfig = {
       // 波長・同期タイミングの4択は未確定のため空にしてある
       correctWavelength: null,
       correctSync: null,
-      finalAnswers: [{ sectionId: "C", filter: "RED" }],
-      posterId: "poster-A",
+      // 赤経・赤緯の具体値は未確定
+      correctRa: null,
+      correctDec: null,
     },
     {
       teamId: "B",
       correctWavelength: null,
       correctSync: null,
-      finalAnswers: [{ sectionId: "A", filter: "BLUE" }],
-      posterId: "poster-B",
+      // 赤経・赤緯の具体値は未確定
+      correctRa: null,
+      correctDec: null,
     },
     {
       teamId: "C",
       correctWavelength: null,
       correctSync: null,
-      finalAnswers: [{ sectionId: "D", filter: "PURPLE" }],
-      posterId: "poster-C",
+      // 赤経・赤緯の具体値は未確定
+      correctRa: null,
+      correctDec: null,
     },
     {
       teamId: "D",
       correctWavelength: null,
       correctSync: null,
       // HARD は2組を求める
-      finalAnswers: [
-        { sectionId: "B", filter: "RED" },
-        { sectionId: "D", filter: "BLUE" },
-      ],
-      posterId: "poster-D",
+      // 赤経・赤緯の具体値は未確定
+      correctRa: null,
+      correctDec: null,
     },
   ],
 };
@@ -223,11 +222,6 @@ export async function getEvents(limit = 50): Promise<GameEvent[]> {
 // ---------- 通常運用系の操作 ----------
 
 /** PATCH /staff/team/:id 相当 */
-export async function setDifficulty(teamId: TeamId, difficulty: Difficulty): Promise<void> {
-  teams[teamId] = { ...teams[teamId], difficulty, updatedAt: nowIso() };
-  emitChange();
-}
-
 /**
  * POST /join 相当（フローPhase 0）。
  *
@@ -279,29 +273,47 @@ export async function triggerRampage(): Promise<void> {
 }
 
 /**
- * POST /staff/transmit 相当（フローPhase 11-12「TRANSMIT STOP SIGNAL」）。
+ * 参加者の画面を停止波ボタンへ切り替える。
  *
- * 1チーム以上がREADYであればスタッフの判断で実行できる。
- * 全チームの完了を待たないのは、最後のチームが解けないことによる
- * 過度なプレッシャーを避けるため（フローPhase 11）。
- * READYに達していないチームはclearedにせず、その時点の状態のまま残す。
+ * READYのチーム数は見ない。解いている途中のチームも切り替わる。音は鳴らない。
  */
-export async function transmitStopSignal(): Promise<void> {
+export async function requestFinalTransmission(): Promise<void> {
   const current = snapshot();
-  if (!canTransmitStopSignal(current)) {
-    throw new Error("停止信号を送れる状態ではありません");
+  if (!canRequestFinalTransmission(current)) {
+    throw new Error("停止波ボタンへ切り替えられる状態ではありません");
+  }
+  globalState = { ...globalState, phase: "final_transmission" };
+  events.push(mkEvent("FINAL_TRANSMISSION_STARTED", null, { requestedBy: "staff" }));
+  emitChange();
+}
+
+/**
+ * 停止波の全体演出を始める。
+ *
+ * 本物のGame Serverでは開始と終了の時刻を決めて全端末へ配り、終了時刻に
+ * GAME_CLEARED を送ってクリアを確定する。ここでは即座に確定させている。
+ * READYに達していたチームだけ cleared にし、残りはその時点の状態で残す。
+ */
+export async function startStopWaveEffect(): Promise<void> {
+  const current = snapshot();
+  if (!canStartStopWaveEffect(current)) {
+    throw new Error("停止波演出を始められる状態ではありません");
   }
   const readyTeams = readyTeamIds(current);
   globalState = { ...globalState, phase: "stopped" };
   readyTeams.forEach((id) => {
     teams[id] = { ...teams[id], stage: "cleared", updatedAt: nowIso() };
   });
-  events.push(mkEvent("STOP_SIGNAL_RECEIVED", null, { readyTeams, transmittedBy: "staff" }));
-  // 本物のGame Serverでは、ここでESP32/Windows PCへ最終演出イベントを送信する
+  events.push(mkEvent("STOP_SIGNAL_RECEIVED", null, { readyTeams, startedBy: "staff" }));
   emitChange();
 }
 
-/** POST /staff/session/reset 相当 */
+/**
+ * この回を最初からやり直す。
+ *
+ * 状態を参加前へ戻すだけ。protocol の session切り替え（旧参加者の端末を
+ * 操作不可にし、新しいQRを発行し、ARを割り当て直す）とは別物。
+ */
 export async function resetSession(): Promise<void> {
   globalState = {
     phase: "exploring",
@@ -310,10 +322,10 @@ export async function resetSession(): Promise<void> {
     sharedObservations: [],
   };
   teams = {
-    A: mkTeam("A", teams.A.teamName, teams.A.difficulty, "waiting"),
-    B: mkTeam("B", teams.B.teamName, teams.B.difficulty, "waiting"),
-    C: mkTeam("C", teams.C.teamName, teams.C.difficulty, "waiting"),
-    D: mkTeam("D", teams.D.teamName, teams.D.difficulty, "waiting"),
+    A: mkTeam("A", teams.A.teamName, "waiting"),
+    B: mkTeam("B", teams.B.teamName, "waiting"),
+    C: mkTeam("C", teams.C.teamName, "waiting"),
+    D: mkTeam("D", teams.D.teamName, "waiting"),
   };
   events = [mkEvent("SESSION_RESET", null, {})];
   emitChange();
@@ -322,7 +334,7 @@ export async function resetSession(): Promise<void> {
 /** チーム個別リセット。これも通常経路ではないので記録する */
 export async function resetTeam(teamId: TeamId): Promise<void> {
   const from = teams[teamId].stage;
-  teams[teamId] = mkTeam(teamId, teams[teamId].teamName, teams[teamId].difficulty, "waiting");
+  teams[teamId] = mkTeam(teamId, teams[teamId].teamName, "waiting");
   events.push(mkEvent("TEAM_RESET", teamId, { from, source: "staff-override" }));
   emitChange();
 }
@@ -348,39 +360,45 @@ export async function forceStage(teamId: TeamId, stage: TeamStage): Promise<void
  */
 export async function sendArEventOnBehalf(
   teamId: TeamId,
-  type: Extract<EventType, "STAR_PATTERN_OBSERVED" | "FINAL_SIGNAL_DECODED">
+  type: Extract<EventType, "STAR_PATTERN_OBSERVED">
 ): Promise<void> {
-  events.push(mkEvent(type, teamId, { source: "staff-manual-resend" }));
+  events.push(mkEvent(type, teamId, { source: "staff-override" }));
+  teams[teamId] = { ...teams[teamId], stage: "signal_trace", updatedAt: nowIso() };
+  // 本物のGame Serverでは、ここでESP32へ {teamId}区画正常色化イベントを転送する
+  emitChange();
+}
 
-  if (type === "STAR_PATTERN_OBSERVED") {
-    teams[teamId] = { ...teams[teamId], stage: "panel_analysis", updatedAt: nowIso() };
-    // 本物のGame Serverでは、ここでESP32へ {teamId}区画正常色化イベントを転送する
+/**
+ * 大謎の進捗をStep単位で戻す。
+ *
+ * 途中Step（1・2）はARのメモリにしか無いので、サーバー側の状態は動かさず
+ * 指示を記録するだけ。Step 3 のときだけ大謎完了を確定し、ARに座標が出た
+ * 状態（coordinates_revealed）へ進める。READYにはしない。座標を参加者が
+ * 入力して正解してはじめてREADYになる。
+ */
+export async function setFinalPuzzleStep(teamId: TeamId, step: 1 | 2 | 3): Promise<void> {
+  events.push(mkEvent("FINAL_PUZZLE_STEP_SET", teamId, { step, source: "staff-override" }));
+  if (step === 3) {
+    teams[teamId] = { ...teams[teamId], stage: "coordinates_revealed", updatedAt: nowIso() };
   }
-  if (type === "FINAL_SIGNAL_DECODED") {
-    // 同期キーの廃止により、大謎に正解した時点で自動的にreadyまで進む。
-    // ただしクリアにはならない。スタッフが最終送信を実行してはじめてcleared。
-    //
-    // NOTE: TEAM_READY の発火元が参加者Webからサーバーの自動遷移へ変わるのか、
-    //       FINAL_SIGNAL_DECODED に統合されるのかはイベント仕様側で未確定。
-    //       確定するまでは FINAL_SIGNAL_DECODED のみをログに残す。
-    teams[teamId] = { ...teams[teamId], stage: "ready", updatedAt: nowIso() };
-  }
+  emitChange();
+}
+
+/** 座標入力が正解だったことにしてREADYへ進める */
+export async function acceptCoordinates(teamId: TeamId): Promise<void> {
+  events.push(mkEvent("FINAL_SIGNAL_DECODED", teamId, { source: "staff-override" }));
+  // READYになっても cleared ではない。停止波の演出まで行ってはじめて cleared。
+  teams[teamId] = { ...teams[teamId], stage: "ready", updatedAt: nowIso() };
   emitChange();
 }
 
 /** wavelength/sync/filterの手動書き換え（AR側にうまく反映されていない疑いがある時の応急処置） */
 export async function updateSettings(
   teamId: TeamId,
-  patch: Partial<Pick<Team, "wavelength" | "sync" | "filter">>
+  patch: Partial<Pick<Team, "wavelength" | "sync" | "ra" | "dec">>
 ): Promise<void> {
   teams[teamId] = { ...teams[teamId], ...patch, updatedAt: nowIso() };
   events.push(mkEvent("SETTINGS_OVERRIDDEN", teamId, { ...patch, source: "staff-override" }));
-  emitChange();
-}
-
-/** ハードウェアイベントの手動再送 */
-export async function resendHardwareEvent(type: EventType, teamId: TeamId | null): Promise<void> {
-  events.push(mkEvent(type, teamId, { source: "staff-manual-resend" }));
   emitChange();
 }
 
@@ -427,23 +445,6 @@ export async function submitObservation(input: {
 }
 
 /** 誤登録の取り消し */
-export async function clearObservation(holeId: FloorHoleId): Promise<void> {
-  const teamId = holeId.slice(0, 1) as TeamId;
-  globalState = {
-    ...globalState,
-    sharedObservations: globalState.sharedObservations.filter((o) => o.holeId !== holeId),
-  };
-  events.push(mkEvent("OBSERVATION_CLEARED", teamId, { holeId, source: "staff-override" }));
-  emitChange();
-}
-
-/** AR側のフィルター認識が通らない場合の強制設定 */
-export async function setFilter(teamId: TeamId, filter: FilterColor): Promise<void> {
-  teams[teamId] = { ...teams[teamId], filter, updatedAt: nowIso() };
-  events.push(mkEvent("FILTER_CHANGED", teamId, { filter, source: "staff-override" }));
-  emitChange();
-}
-
 // ---------- ポートの実装 ----------
 
 /**
@@ -457,15 +458,14 @@ export const mockGameApi: GameApi = {
   joinTeam,
   startAnalysis,
   triggerRampage,
-  transmitStopSignal,
-  setDifficulty,
+  requestFinalTransmission,
+  startStopWaveEffect,
   forceStage,
   sendArEventOnBehalf,
+  setFinalPuzzleStep,
+  acceptCoordinates,
   updateSettings,
-  resendHardwareEvent,
   resetTeam,
   resetSession,
   submitObservation,
-  clearObservation,
-  setFilter,
 };
