@@ -1,0 +1,52 @@
+{
+  "crystals": 59,
+  "triangles": 3352,
+  "radius_m": 0.21000000124531132,
+  "origin": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "non_manifold_edges": 0,
+  "maps": {
+    "BaseColor": [
+      2048,
+      2048
+    ],
+    "Roughness": [
+      2048,
+      2048
+    ],
+    "Metallic": [
+      2048,
+      2048
+    ],
+    "Normal": [
+      2048,
+      2048
+    ]
+  },
+  "materials": 1,
+  "usdz_exported": false,
+  "realitykit_verified": false,
+  "geometry_note": "Intersecting closed crystal shells and matrix in one mesh; internal faces retained.",
+  "viewport_review": [
+    "front_oblique",
+    "back_oblique",
+    "top_oblique"
+  ],
+  "preview_images": {
+    "Viewport_Back.png": [
+      1024,
+      645
+    ],
+    "Viewport_Front.png": [
+      1024,
+      645
+    ],
+    "Viewport_Top.png": [
+      1024,
+      645
+    ]
+  }
+}

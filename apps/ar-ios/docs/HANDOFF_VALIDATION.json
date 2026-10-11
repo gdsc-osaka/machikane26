@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "checks": {
+    "manifestFiles": 305,
+    "markdownFiles": 38,
+    "pythonFiles": 19,
+    "previewEffects": 42,
+    "redPrintPixelsEqual": true,
+    "printableRecreation": {
+      "status": "PASS",
+      "pages": 2,
+      "pageSizeMm": [
+        [
+          210.0,
+          297.0
+        ],
+        [
+          210.0,
+          297.0
+        ]
+      ],
+      "imageWidthsMm": [
+        [
+          200.0
+        ],
+        [
+          100.0,
+          100.0
+        ]
+      ],
+      "defaultOutput": "markers-only",
+      "sourceAssetsModified": false
+    },
+    "receiverIgnoreRules": {
+      "status": "PASS",
+      "filesChecked": 305,
+      "ignored": []
+    }
+  },
+  "failures": [],
+  "pending": [
+    "Destination macOS local Swift build; CI adoption requires owner agreement",
+    "Blender reopen/regeneration/export",
+    "iPad/Android device and venue/endurance checks"
+  ]
+}

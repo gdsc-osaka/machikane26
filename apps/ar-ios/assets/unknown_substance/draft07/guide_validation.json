@@ -1,0 +1,9 @@
+{
+  "reference_star_count": 17,
+  "lines_match_previous": true,
+  "catalog_vs_pattern_max_plane_error_m": 0.0,
+  "camera_parent": "Centaurus_Reference_45deg",
+  "camera_local_depth_m": 0.35,
+  "guide_scale_vs_model_plane": 0.3181818181818181,
+  "preview_only": true
+}
