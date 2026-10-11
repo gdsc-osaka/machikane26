@@ -1080,6 +1080,44 @@ MonoBehaviour:
   raycastManager: {fileID: 43491282}
   anchorManager: {fileID: 43491281}
   arCamera: {fileID: 244515476}
+  parameters:
+    bufferWindow: 0.5
+    bufferSize: 30
+    minSamples: 5
+    spikeThreshold: 0.08
+    candidateTimeout: 0.5
+    stableMinSamples: 8
+    stableMinDuration: 0.3
+    stableRadius: 0.03
+    stableYawRange: 5
+    snapMaxDepthDiff: 0.25
+    snapMaxDepthRatio: 0.3
+    snapMaxHeightDiff: 0.15
+    deadbandPos: 0.005
+    deadbandYaw: 0.5
+    relocateThreshold: 0.12
+    relocateYawThreshold: 15
+    reanchorThreshold: 0.3
+    relocateStableTime: 0.5
+    relocateMaxWait: 1
+    relocateDoneThreshold: 0.01
+    tauVisible: 0.3
+    tauRelocate: 0.12
+    vMin: 0.04
+    vFull: 0.3
+    wMin: 10
+    wFull: 60
+    emaTime: 0.15
+    maxCorrectionSpeed: 0.15
+    maxCorrectionYawSpeed: 30
+    staticCreepSpeed: 0
+    staticCreepMinError: 0.02
+    lostGraceTime: 0.5
+    usePlaneAnchor: 0
+  movingImageNames:
+  - filter_red
+  - filter_blue
+  - filter_green
   prefab: {fileID: 1016816937195170596, guid: 9c25bf0a7d45c3443a831d83a717607b, type: 3}
   text: {fileID: 1958953738}
   normalMaterial: {fileID: 2100000, guid: 0317f880bd6287b45872d8c83538cc0d, type: 2}
@@ -1096,6 +1134,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 75238389d9884704d98c511934e0ab79, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ButtonGamePhaseManager
+  nextStepButton: {fileID: 0}
+  clearInterferenceButton: {fileID: 0}
+  toggleLogButton: {fileID: 0}
+  resetButton: {fileID: 0}
 --- !u!114 &1059514405
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1108,6 +1150,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 43fb197b254465849badebdc8c5f48f2, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::UIManager
+  statusText: {fileID: 1958953738}
+  debugInfoText: {fileID: 0}
+  diagnosticsHUD: {fileID: 0}
+  diagnosticsLogger: {fileID: 0}
 --- !u!114 &1059514406
 MonoBehaviour:
   m_ObjectHideFlags: 0

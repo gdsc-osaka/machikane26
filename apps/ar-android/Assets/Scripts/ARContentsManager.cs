@@ -1,105 +1,173 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
+using GameState;
+using Tracking;
 
 [CreateAssetMenu(fileName = "ARContentsManager", menuName = "Scriptable Objects/ARContentsManager")]
 public class ARContentsManager : ScriptableObject
 {
-    GameManagerScript gameManager;
-    TrackingImagesManager trackingImagesManager;
+    [Serializable]
+    public class ContentEntry
+    {
+        [Tooltip("認識対象の画像名 (ReferenceImage name)")]
+        public string imageName;
 
+        [Tooltip("通常時・デフォルトの Prefab")]
+        public GameObject defaultPrefab;
+
+        [Tooltip("ノイズ妨害中の Prefab")]
+        public GameObject noisePrefab;
+
+        [Tooltip("大謎 Step 1 の Prefab")]
+        public GameObject step1Prefab;
+
+        [Tooltip("大謎 Step 2 の Prefab")]
+        public GameObject step2Prefab;
+
+        [Tooltip("大謎完了・星座演出の Prefab")]
+        public GameObject clearedPrefab;
+
+        [Tooltip("表示ポリシー")]
+        public VisibilityPolicy visibilityPolicy = VisibilityPolicy.WhenAnchored;
+    }
+
+    [Header("Default Fallback (Compatibility)")]
     [SerializeField]
     private GameObject contentPrefab;
 
-    // 画像名 (ARTrackedImage.referenceImage.name) と Transform の紐付け
-    private readonly Dictionary<string, Transform> imageTransforms = new();
+    [Header("Marker Content Mappings (Per Team)")]
+    [Tooltip("画像名ごとのコンテンツ設定リスト（チーム別アセットで差し替え可能）")]
+    [SerializeField]
+    private List<ContentEntry> contentEntries = new();
 
-    // 画像名と生成されたコンテンツ GameObject の紐付け
-    private readonly Dictionary<string, GameObject> spawnedContents = new();
+    private GameManagerScript gameManager;
+    private TrackingImagesManager trackingImagesManager;
+
+    // 実行時キャッシュ
+    private readonly Dictionary<string, ContentEntry> entryMap = new();
 
     public void Init(GameManagerScript gameManagerScript, TrackingImagesManager trackingImagesManager)
     {
         gameManager = gameManagerScript;
         this.trackingImagesManager = trackingImagesManager;
-        trackingImagesManager.Init(this);
+
+        // ScriptableObject はエディタで前回の実行時メモリが残る場合があるため必ずクリア
+        entryMap.Clear();
+        for (int i = 0; i < contentEntries.Count; i++)
+        {
+            var entry = contentEntries[i];
+            if (!string.IsNullOrEmpty(entry.imageName))
+            {
+                entryMap[entry.imageName] = entry;
+            }
+        }
+
+        if (trackingImagesManager != null)
+        {
+            trackingImagesManager.Init(this);
+
+            // デフォルトコンテンツの初期登録
+            RegisterDefaultContents();
+        }
+    }
+
+    private void RegisterDefaultContents()
+    {
+        if (trackingImagesManager == null) return;
+
+        // エントリ一覧に登録されている画像について初期コンテンツを割り当て
+        foreach (var kvp in entryMap)
+        {
+            GameObject targetPrefab = kvp.Value.defaultPrefab != null ? kvp.Value.defaultPrefab : contentPrefab;
+            if (targetPrefab != null)
+            {
+                trackingImagesManager.SetContent(kvp.Key, targetPrefab, kvp.Value.visibilityPolicy);
+            }
+        }
+
+        // 後方互換性: contentPrefab が設定されている場合の fallback
+        if (contentEntries.Count == 0 && contentPrefab != null)
+        {
+            // earth マーカー等に対する既定登録
+            trackingImagesManager.SetContent("augmented-images-earth", contentPrefab, VisibilityPolicy.WhenAnchored);
+        }
     }
 
     /// <summary>
-    /// 渡されたTransformの子オブジェクトとしてARコンテンツを追加し、画像名と紐づけて管理する
+    /// ゲーム状態 (ArGameState) に応じて表示コンテンツを切り替える
     /// </summary>
-    /// <param name="targetTransform">オブジェクトを追加する親Transform</param>
-    /// <param name="imageName">認識された画像の参照名 (ARTrackedImage.referenceImage.name)</param>
-    /// <returns>生成されたGameObject</returns>
+    public void ApplyPresentation(ArGameState state)
+    {
+        if (trackingImagesManager == null || state == null) return;
+
+        foreach (var kvp in entryMap)
+        {
+            string imageName = kvp.Key;
+            ContentEntry entry = kvp.Value;
+
+            GameObject selectedPrefab = entry.defaultPrefab != null ? entry.defaultPrefab : contentPrefab;
+
+            if (state.Phase == GamePhase.Interference && !state.InterferenceCleared)
+            {
+                if (entry.noisePrefab != null) selectedPrefab = entry.noisePrefab;
+            }
+            else if (state.CoordinatesRevealed)
+            {
+                if (entry.clearedPrefab != null) selectedPrefab = entry.clearedPrefab;
+            }
+            else if (state.FinalPuzzleUnlocked)
+            {
+                if (state.FinalPuzzleStep == 1 && entry.step1Prefab != null) selectedPrefab = entry.step1Prefab;
+                else if (state.FinalPuzzleStep == 2 && entry.step2Prefab != null) selectedPrefab = entry.step2Prefab;
+                else if (state.FinalPuzzleStep >= 3 && entry.clearedPrefab != null) selectedPrefab = entry.clearedPrefab;
+            }
+
+            if (selectedPrefab != null)
+            {
+                trackingImagesManager.SetContent(imageName, selectedPrefab, entry.visibilityPolicy);
+            }
+        }
+    }
+
+    /// <summary>
+    /// TrackingImagesManager からのトラッキングイベントを受信
+    /// </summary>
+    public void OnMarkerEvent(MarkerEvent e)
+    {
+        if (gameManager != null)
+        {
+            gameManager.OnMarkerStateChanged(e.ImageName, e.Mode, e.EventType);
+        }
+    }
+
+    #region Backward Compatibility Methods
+
     public GameObject AddContent(Transform targetTransform, string imageName)
     {
-        if (targetTransform == null)
+        if (trackingImagesManager == null) return null;
+        GameObject targetPrefab = contentPrefab;
+        if (entryMap.TryGetValue(imageName, out var entry) && entry.defaultPrefab != null)
         {
-            Debug.LogWarning("[ARContentsManager] targetTransform is null.");
-            return null;
+            targetPrefab = entry.defaultPrefab;
         }
-
-        // 画像名とTransformの紐付け
-        imageTransforms[imageName] = targetTransform;
-
-        // 既存のコンテンツがあれば破棄
-        if (spawnedContents.TryGetValue(imageName, out GameObject existing) && existing != null)
-        {
-            Destroy(existing);
-            spawnedContents.Remove(imageName);
-        }
-
-        // 現在の実装: 全ての画像に対してcontentPrefabをインスタンス化
-        if (contentPrefab != null)
-        {
-            GameObject spawned = Instantiate(contentPrefab, targetTransform);
-            spawned.SetActive(true);
-            spawnedContents[imageName] = spawned;
-            return spawned;
-        }
-
-        Debug.LogWarning("[ARContentsManager] contentPrefab is not assigned.");
-        return null;
+        return trackingImagesManager.SetContent(imageName, targetPrefab);
     }
 
-    /// <summary>
-    /// 指定した画像名に紐づくコンテンツを削除する
-    /// </summary>
     public void RemoveContent(string imageName)
     {
-        if (string.IsNullOrEmpty(imageName)) return;
-
-        if (spawnedContents.TryGetValue(imageName, out GameObject content))
-        {
-            if (content != null)
-            {
-                Destroy(content);
-            }
-            spawnedContents.Remove(imageName);
-        }
-
-        imageTransforms.Remove(imageName);
+        trackingImagesManager?.ClearContent(imageName);
     }
 
-    /// <summary>
-    /// 画像名から紐づくTransformを取得する
-    /// </summary>
     public Transform GetTransform(string imageName)
     {
-        if (imageTransforms.TryGetValue(imageName, out Transform t))
-        {
-            return t;
-        }
+        return trackingImagesManager?.GetMarkerRoot(imageName);
+    }
+
+    public GameObject GetContent(string imageName)
+    {
         return null;
     }
 
-    /// <summary>
-    /// 画像名から生成されたGameObjectを取得する
-    /// </summary>
-    public GameObject GetContent(string imageName)
-    {
-        if (spawnedContents.TryGetValue(imageName, out GameObject obj))
-        {
-            return obj;
-        }
-        return null;
-    }
+    #endregion
 }

@@ -24,7 +24,8 @@ docs/
 └─ experiments/                   … 試行錯誤の記録（時系列）
    ├─ README.md                   … 記録のルールとテンプレート
    ├─ 2026-10-09-ios-poc08-hybrid-tracking.md
-   └─ 2026-10-09-arcore-drift-outlier-lock.md
+   ├─ 2026-10-09-arcore-drift-outlier-lock.md
+   └─ 2026-10-09-first-ar-field-test-plan.md
 ```
 
 ## 読む順番

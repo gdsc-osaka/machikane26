@@ -1,74 +1,382 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.XR.ARFoundation;
 using UnityEngine.XR.ARSubsystems;
+using TMPro;
+using Tracking;
 
 public class TrackingImagesManager : MonoBehaviour
 {
+    [Header("AR Foundation Managers")]
     [SerializeField]
-    ARTrackedImageManager trackedImageManager;
+    private ARTrackedImageManager trackedImageManager;
 
-    ARContentsManager arContentsManager;
+    [SerializeField]
+    private ARPlaneManager planeManager;
 
-    // TrackableId と画像名・コンテンツGameObjectの管理
-    private readonly Dictionary<TrackableId, (string imageName, GameObject contentObj)> trackedContents = new();
+    [SerializeField]
+    private ARRaycastManager raycastManager;
+
+    [SerializeField]
+    private ARAnchorManager anchorManager;
+
+    [SerializeField]
+    private Camera arCamera;
+
+    [Header("Tracking Parameters")]
+    [SerializeField]
+    private TrackingParameters parameters = new();
+
+    [Header("Moving Image Settings (Physical Filter Cards)")]
+    [Tooltip("手持ちで動かす物理フィルターカードの画像名リスト")]
+    [SerializeField]
+    private List<string> movingImageNames = new() { "filter_red", "filter_blue", "filter_green" };
+
+    [Header("Debug References (Preserved from Scene)")]
+#pragma warning disable CS0414, CS0169
+    [SerializeField]
+    private GameObject prefab;
+    [SerializeField]
+    private TextMeshProUGUI text;
+    [SerializeField]
+    private Material normalMaterial;
+    [SerializeField]
+    private Material tilingMaterial;
+#pragma warning restore CS0414, CS0169
+
+    private ARContentsManager arContentsManager;
+    private PlaneSnapper planeSnapper;
+    private CameraMotionTracker cameraMotionTracker;
+
+    // マーカーごとのトラッカー (画像名 -> MarkerTracker)
+    private readonly Dictionary<string, MarkerTracker> trackers = new();
+
+    // コンテンツ管理構造体
+    private class ContentBinding
+    {
+        public GameObject Prefab;
+        public GameObject Instance;
+        public VisibilityPolicy Policy;
+        public readonly List<Action<GameObject>> PendingActions = new();
+    }
+
+    private readonly Dictionary<string, ContentBinding> contentBindings = new();
+
+    public TrackingParameters Parameters => parameters;
+    public CameraMotionTracker CameraMotion => cameraMotionTracker;
+    public IReadOnlyDictionary<string, MarkerTracker> AllTrackers => trackers;
 
     public void Init(ARContentsManager arContentsManager)
     {
         this.arContentsManager = arContentsManager;
+
+        // コンポーネントの自動補完
+        if (trackedImageManager == null) trackedImageManager = FindAnyObjectByType<ARTrackedImageManager>();
+        if (planeManager == null) planeManager = FindAnyObjectByType<ARPlaneManager>();
+        if (raycastManager == null) raycastManager = FindAnyObjectByType<ARRaycastManager>();
+        if (anchorManager == null) anchorManager = FindAnyObjectByType<ARAnchorManager>();
+        if (arCamera == null) arCamera = Camera.main;
+
+        // 平面検出モードを Horizontal のみに設定（設計書 §5.2）
+        if (planeManager != null)
+        {
+            planeManager.requestedDetectionMode = PlaneDetectionMode.Horizontal;
+        }
+
+        planeSnapper = new PlaneSnapper(raycastManager, planeManager);
+        cameraMotionTracker = new CameraMotionTracker();
+    }
+
+    private void Awake()
+    {
+        if (planeSnapper == null)
+        {
+            if (trackedImageManager == null) trackedImageManager = FindAnyObjectByType<ARTrackedImageManager>();
+            if (planeManager == null) planeManager = FindAnyObjectByType<ARPlaneManager>();
+            if (raycastManager == null) raycastManager = FindAnyObjectByType<ARRaycastManager>();
+            if (anchorManager == null) anchorManager = FindAnyObjectByType<ARAnchorManager>();
+            if (arCamera == null) arCamera = Camera.main;
+
+            planeSnapper = new PlaneSnapper(raycastManager, planeManager);
+            cameraMotionTracker = new CameraMotionTracker();
+        }
     }
 
     private void OnEnable()
     {
-        trackedImageManager.trackablesChanged.AddListener(OnTrackablesChanged);
+        if (trackedImageManager != null)
+        {
+            trackedImageManager.trackablesChanged.AddListener(OnTrackablesChanged);
+        }
     }
 
     private void OnDisable()
     {
-        trackedImageManager.trackablesChanged.RemoveListener(OnTrackablesChanged);
+        if (trackedImageManager != null)
+        {
+            trackedImageManager.trackablesChanged.RemoveListener(OnTrackablesChanged);
+        }
+    }
+
+    private void LateUpdate()
+    {
+        float dt = Time.deltaTime;
+        Transform camTrans = arCamera != null ? arCamera.transform : (Camera.main != null ? Camera.main.transform : null);
+
+        if (camTrans != null && cameraMotionTracker != null)
+        {
+            cameraMotionTracker.Update(camTrans, dt, parameters);
+        }
+
+        foreach (var kvp in trackers)
+        {
+            string imageName = kvp.Key;
+            MarkerTracker tracker = kvp.Value;
+
+            tracker.Tick(dt, cameraMotionTracker, anchorManager, planeSnapper);
+
+            // コンテンツの生成および表示ポリシーの適用
+            UpdateContentForTracker(imageName, tracker);
+        }
     }
 
     private void OnTrackablesChanged(ARTrackablesChangedEventArgs<ARTrackedImage> eventArgs)
     {
-        // 1. 新しく検出されたマーカー
-        foreach (var newImage in eventArgs.added)
+        foreach (var img in eventArgs.added)
         {
-            if (!trackedContents.ContainsKey(newImage.trackableId))
-            {
-                string imageName = newImage.referenceImage.name;
-
-                // マーカーのTransformを親としてARContentsManagerにコンテンツを生成してもらう
-                GameObject content = arContentsManager.AddContent(newImage.transform, imageName);
-
-                // 初期状態の表示判定
-                bool isTracking = newImage.trackingState == TrackingState.Tracking;
-                content.SetActive(isTracking);
-
-                trackedContents[newImage.trackableId] = (imageName, content);
-            }
+            var tracker = GetOrCreateTracker(img.referenceImage.name);
+            tracker.OnImageUpdated(img, planeSnapper, arCamera);
         }
 
-        // 2. 追従・更新されたマーカー
-        foreach (var updatedImage in eventArgs.updated)
+        foreach (var img in eventArgs.updated)
         {
-            if (trackedContents.TryGetValue(updatedImage.trackableId, out var entry))
-            {
-                // カメラから外れた（TrackingStateがTrackingでない）時は非表示にする
-                bool isTracking = updatedImage.trackingState == TrackingState.Tracking;
-                entry.contentObj.SetActive(isTracking);
-            }
+            var tracker = GetOrCreateTracker(img.referenceImage.name);
+            tracker.OnImageUpdated(img, planeSnapper, arCamera);
         }
 
-        // 3. 削除されたマーカー
         foreach (var kvp in eventArgs.removed)
         {
-            TrackableId trackableId = kvp.Key;
+            // Removed
+        }
+    }
 
-            if (trackedContents.TryGetValue(trackableId, out var entry))
+    private MarkerTracker GetOrCreateTracker(string imageName)
+    {
+        if (!trackers.TryGetValue(imageName, out var tracker))
+        {
+            tracker = new MarkerTracker(imageName, parameters, OnMarkerEventInternal);
+            if (movingImageNames.Contains(imageName))
             {
-                arContentsManager.RemoveContent(entry.imageName);
-                trackedContents.Remove(trackableId);
+                tracker.IsMovingImage = true;
             }
+            trackers[imageName] = tracker;
+        }
+        return tracker;
+    }
+
+    private void OnMarkerEventInternal(MarkerEvent markerEvent)
+    {
+        if (markerEvent.EventType == MarkerEventType.Anchored || markerEvent.EventType == MarkerEventType.Discovered)
+        {
+            if (trackers.TryGetValue(markerEvent.ImageName, out var tracker))
+            {
+                InstantiatePendingContent(markerEvent.ImageName, tracker);
+            }
+        }
+
+        // ARContentsManager へ通知
+        if (arContentsManager != null)
+        {
+            arContentsManager.OnMarkerEvent(markerEvent);
+        }
+    }
+
+    #region Content Management API (docs/design/ar-content-management.md §2)
+
+    /// <summary>
+    /// 表示するコンテンツを指定する。マーカー未発見時でも保留され、発見・アンカー完了時に生成される。
+    /// 同じ prefab がすでに出ていれば作り直さず、ポリシーのみ更新する。
+    /// </summary>
+    public GameObject SetContent(string imageName, GameObject contentPrefab, VisibilityPolicy policy = VisibilityPolicy.WhenAnchored)
+    {
+        if (string.IsNullOrEmpty(imageName)) return null;
+
+        if (!contentBindings.TryGetValue(imageName, out var binding))
+        {
+            binding = new ContentBinding();
+            contentBindings[imageName] = binding;
+        }
+
+        binding.Policy = policy;
+
+        // Prefab が変更された場合
+        if (binding.Prefab != contentPrefab)
+        {
+            if (binding.Instance != null)
+            {
+                Destroy(binding.Instance);
+                binding.Instance = null;
+            }
+
+            binding.Prefab = contentPrefab;
+            binding.PendingActions.Clear();
+        }
+
+        // すでにマーカールートが存在すれば直ちにインスタンス化
+        if (trackers.TryGetValue(imageName, out var tracker) && tracker.MarkerRoot != null && tracker.Mode != MarkerMode.Searching)
+        {
+            InstantiatePendingContent(imageName, tracker);
+        }
+
+        return binding.Instance;
+    }
+
+    /// <summary>
+    /// コンテンツを外す（マーカールートとアンカーは残す）
+    /// </summary>
+    public void ClearContent(string imageName)
+    {
+        if (contentBindings.TryGetValue(imageName, out var binding))
+        {
+            if (binding.Instance != null)
+            {
+                Destroy(binding.Instance);
+                binding.Instance = null;
+            }
+            binding.Prefab = null;
+            binding.PendingActions.Clear();
+        }
+    }
+
+    /// <summary>
+    /// 生成済みのインスタンスに対して操作する。未生成なら生成時に実行する。
+    /// </summary>
+    public void WithContent(string imageName, Action<GameObject> action)
+    {
+        if (action == null) return;
+
+        if (contentBindings.TryGetValue(imageName, out var binding) && binding.Instance != null)
+        {
+            action.Invoke(binding.Instance);
+        }
+        else
+        {
+            if (!contentBindings.TryGetValue(imageName, out binding))
+            {
+                binding = new ContentBinding();
+                contentBindings[imageName] = binding;
+            }
+            binding.PendingActions.Add(action);
+        }
+    }
+
+    public Transform GetMarkerRoot(string imageName)
+    {
+        if (trackers.TryGetValue(imageName, out var tracker))
+        {
+            return tracker.MarkerRoot;
+        }
+        return null;
+    }
+
+    public MarkerMode GetMarkerMode(string imageName)
+    {
+        if (trackers.TryGetValue(imageName, out var tracker))
+        {
+            return tracker.Mode;
+        }
+        return MarkerMode.Searching;
+    }
+
+    public MarkerTracker GetTracker(string imageName)
+    {
+        trackers.TryGetValue(imageName, out var tracker);
+        return tracker;
+    }
+
+    /// <summary>
+    /// session 切り替え時等、アンカー・インスタンスをすべて破棄して初期化
+    /// </summary>
+    public void ResetAll()
+    {
+        foreach (var kvp in contentBindings)
+        {
+            if (kvp.Value.Instance != null)
+            {
+                Destroy(kvp.Value.Instance);
+            }
+        }
+        contentBindings.Clear();
+
+        foreach (var kvp in trackers)
+        {
+            kvp.Value.Destroy();
+        }
+        trackers.Clear();
+
+        if (cameraMotionTracker != null)
+        {
+            cameraMotionTracker.Reset();
+        }
+    }
+
+    #endregion
+
+    private void InstantiatePendingContent(string imageName, MarkerTracker tracker)
+    {
+        if (!contentBindings.TryGetValue(imageName, out var binding)) return;
+        if (binding.Prefab == null) return;
+        if (tracker.MarkerRoot == null) return;
+
+        if (binding.Instance == null)
+        {
+            binding.Instance = Instantiate(binding.Prefab, tracker.MarkerRoot);
+            binding.Instance.transform.localPosition = Vector3.zero;
+            binding.Instance.transform.localRotation = Quaternion.identity;
+            binding.Instance.transform.localScale = Vector3.one;
+
+            // 保留されていたアクションを実行
+            for (int i = 0; i < binding.PendingActions.Count; i++)
+            {
+                binding.PendingActions[i]?.Invoke(binding.Instance);
+            }
+            binding.PendingActions.Clear();
+        }
+    }
+
+    private void UpdateContentForTracker(string imageName, MarkerTracker tracker)
+    {
+        if (!contentBindings.TryGetValue(imageName, out var binding) || binding.Instance == null)
+        {
+            return;
+        }
+
+        bool shouldBeVisible = false;
+
+        switch (binding.Policy)
+        {
+            case VisibilityPolicy.WhenAnchored:
+                // Searching / Acquiring では非表示、Visible / Holding / Lost では表示
+                shouldBeVisible = tracker.Mode == MarkerMode.Visible || tracker.Mode == MarkerMode.Holding || tracker.Mode == MarkerMode.Lost;
+                break;
+
+            case VisibilityPolicy.WhileImageTracked:
+                shouldBeVisible = tracker.Mode == MarkerMode.Visible;
+                break;
+
+            case VisibilityPolicy.AnchoredExceptLost:
+                shouldBeVisible = tracker.Mode == MarkerMode.Visible || tracker.Mode == MarkerMode.Holding;
+                break;
+
+            case VisibilityPolicy.Hidden:
+                shouldBeVisible = false;
+                break;
+        }
+
+        if (binding.Instance.activeSelf != shouldBeVisible)
+        {
+            binding.Instance.SetActive(shouldBeVisible);
         }
     }
 }

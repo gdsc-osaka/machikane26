@@ -13,3 +13,4 @@ MonoBehaviour:
   m_Name: ARContentsManager
   m_EditorClassIdentifier: Assembly-CSharp::ARContentsManager
   contentPrefab: {fileID: 3373082624219993792, guid: 430c0c8106226474c909515ff1c534a9, type: 3}
+  contentEntries: []
