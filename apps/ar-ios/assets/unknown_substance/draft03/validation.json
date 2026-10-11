@@ -1,0 +1,51 @@
+{
+  "crystal_count": 59,
+  "crystals_intersecting_matrix": 59,
+  "crystal_triangles": 3352,
+  "crystal_external_radius_m": 0.20999998239711562,
+  "crystal_center_depth_m": 0.4000000059604645,
+  "crystal_non_manifold_edges": 0,
+  "hole_triangles": 3056,
+  "opening_diameter_m": 0.7,
+  "cavity_depth_m": 0.585,
+  "pbr_maps": {
+    "UnknownSubstance_Draft03": {
+      "BaseColor": [
+        2048,
+        2048
+      ],
+      "Roughness": [
+        2048,
+        2048
+      ],
+      "Metallic": [
+        2048,
+        2048
+      ],
+      "Normal": [
+        2048,
+        2048
+      ]
+    },
+    "ObservationHole": {
+      "BaseColor": [
+        2048,
+        2048
+      ],
+      "Roughness": [
+        2048,
+        2048
+      ],
+      "Metallic": [
+        2048,
+        2048
+      ],
+      "Normal": [
+        2048,
+        2048
+      ]
+    }
+  },
+  "usdz_exported": false,
+  "realitykit_verified": false
+}

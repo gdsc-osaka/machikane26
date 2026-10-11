@@ -1,0 +1,60 @@
+{
+  "effectId": "E09",
+  "version": "E09-v1-working",
+  "reviewer": "Sol",
+  "previewStatus": "REVIEW_PENDING",
+  "targetStatus": "NOT_TESTED",
+  "fixture": "recognized / applied / tracking-lost / wrong-operation",
+  "seed": 1,
+  "durationMs": 6000,
+  "loopHoldMs": 2000,
+  "mandatory": "NOT_TESTED",
+  "scores": null,
+  "individualCriteria": "NOT_TESTED",
+  "evidence": [
+    {
+      "url": "/assets/E09/v1/time-0ms.png",
+      "timeMs": 0,
+      "label": "開始状態 (0ms): 未認識・探索中ガイダンス・探索点線円と下部トレイ初期状態"
+    },
+    {
+      "url": "/assets/E09/v1/time-1500ms.png",
+      "timeMs": 1500,
+      "label": "認識完了 (1500ms): BLUEカード検出・円形シンボル・適用ボタン有効化"
+    },
+    {
+      "url": "/assets/E09/v1/time-3000ms.png",
+      "timeMs": 3000,
+      "label": "混色開始 (3000ms): PURPLE波長同調開始・六角形シンボル移行"
+    },
+    {
+      "url": "/assets/E09/v1/time-4500ms.png",
+      "timeMs": 4500,
+      "label": "混色完了 (4500ms): PURPLE合成安定・地下結晶深層活性化"
+    },
+    {
+      "url": "/assets/E09/v1/time-6000ms.png",
+      "timeMs": 6000,
+      "label": "終点保持 (6000ms): ループホールド2.0s・安定表示確認"
+    }
+  ],
+  "improvements": [
+    {
+      "iteration": 1,
+      "defect": "改善前 (E09-before.js): 色のみに依存した表示、小文字、汎用スピナー、追跡喪失・誤操作時の次アクション欠如",
+      "change": "文字・輪郭（円/四角/六角）・ハッチングの多重情報化、SwiftUI HUD準拠の研究装置デザイン、操作誘導ガイダンス、適用アクションハンドラ（onAction）の実装",
+      "observation": "5種の各fixture（unrecognized, recognized, applied, tracking-lost, wrong-operation）で意図と次操作が明瞭に伝わるUI構造を確認。Sol視覚レビュー待ち。"
+    }
+  ],
+  "unmet": [
+    "Solによる実ブラウザでの視覚確認（Computer Use/実機スクリーンショット取得）",
+    "5時刻画像の実アセット生成（0, 1500, 3000, 4500, 6000ms）",
+    "iPad実機（SwiftUI / RealityKit / ARKit実追跡）での動作検証（PENDING_REAL_DEVICE）"
+  ],
+  "artifactKinds": [
+    "BROWSER_PROTOTYPE"
+  ],
+  "knownDifferences": "WebブラウザDOM/SVGによるSwiftUI HUDシミュレーション模型。RealityKit 3D結晶発光・実カメラ画像認識・実ARKit追跡との同期は含まれません（NOT_TESTED）。",
+  "deniedActions": [],
+  "validation": "Agy子1による静的コード実装完了。Solによる実ブラウザ・画像証拠取得レビュー待ち（NOT_TESTED）。"
+}

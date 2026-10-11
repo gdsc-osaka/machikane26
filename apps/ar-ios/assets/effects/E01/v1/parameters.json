@@ -1,0 +1,38 @@
+{
+  "version": "E01-v1",
+  "inputGeometry": "Draft04",
+  "diameterBoundingSphereM": 0.48,
+  "centerDepthM": 0.25,
+  "scanDiameterM": 0.8,
+  "physicalRim": false,
+  "floorZ": 0,
+  "scanUIThicknessM": 0,
+  "crystalMaxZ": -0.12221568822860718,
+  "crystalMinZ": -0.3777843117713928,
+  "cameraLocation": [
+    0.0,
+    -0.7778174877166748,
+    0.7778174877166748
+  ],
+  "cameraLensMm": 32,
+  "cameraAim": [
+    0,
+    0,
+    -0.13
+  ],
+  "cameraNote": "production composition, not game correct angle/distance",
+  "timelineMs": 6000,
+  "seed": 1,
+  "fixtures": [
+    "standard",
+    "depth-section"
+  ],
+  "timeline": {
+    "coveredUntilMs": 700,
+    "revealFromMs": 700,
+    "revealUntilMs": 2600,
+    "terminalHoldFromMs": 2600
+  },
+  "artifact": "Blender stills composited in browser; no RealityKit implementation",
+  "targetIntegration": "Use original mesh and cavity; exclude PreviewRig, closed disk, UI camera lights. Runtime scan clips floor in AR; no physical hole rim."
+}

@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Machikane AR 演出プレビューギャラリー</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header>
+    <div class="header-container">
+      <div class="title-row">
+        <h1>演出プレビュー研究装置</h1>
+        <nav class="nav-page-tabs">
+          <a href="/" class="nav-tab-link active" id="tab-approved">完成一覧 (合格版)</a>
+          <a href="/working/" class="nav-tab-link" id="tab-working">全42件制作管理一覧</a>
+        </nav>
+        <div class="header-stats">
+          <span>全演出: <strong id="stat-total">42</strong>件</span>
+          <span>表示中: <strong id="stat-visible">0</strong>件</span>
+          <span>稼働中: <strong id="stat-active">0</strong></span>
+        </div>
+      </div>
+      <div class="filter-bar">
+        <div class="search-box">
+          <input type="text" id="filter-search" placeholder="E番号・名称・条件を検索..." autocomplete="off">
+        </div>
+        <div class="filter-selects">
+          <select id="filter-phase">
+            <option value="">全フェーズ</option>
+            <option value="PHASE1_UNKNOWN_SUBSTANCE">Phase 1: 未知物質 (E01-E10)</option>
+            <option value="PHASE2_INTERFERENCE">Phase 2: 干渉 (E11-E18)</option>
+            <option value="PHASE3_FINAL_PUZZLE">Phase 3: 大謎 (E19-E30)</option>
+            <option value="PHASE4_FINALE">Phase 4: フィナーレ (E31-E42)</option>
+          </select>
+          <select id="filter-owner">
+            <option value="">全担当</option>
+            <option value="AR">AR</option>
+            <option value="Web">Web</option>
+            <option value="HW">HW</option>
+          </select>
+          <select id="filter-kind">
+            <option value="">全素材種別</option>
+            <option value="BROWSER_PROTOTYPE">Browser模型</option>
+            <option value="BLENDER_RENDER">Blender映像</option>
+            <option value="TARGET_CAPTURE">対象録画</option>
+            <option value="TARGET_WEB_LIVE">Web実機演出</option>
+          </select>
+          <select id="filter-status">
+            <option value="">全ステータス</option>
+            <option value="NOT_STARTED">NOT_STARTED</option>
+            <option value="IN_PROGRESS">IN_PROGRESS</option>
+            <option value="PREVIEW_PASS">PREVIEW_PASS</option>
+            <option value="BLOCKED_DECISION">BLOCKED_DECISION</option>
+          </select>
+          <button id="btn-global-pause" class="btn-control" title="すべてのプレビューを一時停止">全体停止</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <div id="banner-notice" class="banner-notice-box">
+      制作基盤稼働中: 全42件は未作成です。本番演出実素材は未検証 (NOT_TESTED)。ブラウザー模型・本番実装・実機合格は別々に記録します。
+    </div>
+    <div id="gallery-container" class="gallery-grid">
+      <!-- カードは app.js により動的に挿入されます -->
+    </div>
+  </main>
+
+  <!-- 詳細ダイアログ (モーダル) -->
+  <div id="detail-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="modal-container">
+      <div class="modal-header">
+        <div class="modal-title-group">
+          <span id="modal-effect-id" class="effect-id">E00</span>
+          <h2 id="modal-effect-title" class="effect-title">演出名</h2>
+        </div>
+        <button id="btn-close-modal" class="btn-close-modal" aria-label="閉じる">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="modal-viewport-wrapper">
+          <div id="modal-viewport" class="card-viewport"></div>
+        </div>
+
+        <div class="modal-controls">
+          <div class="controls-row">
+            <button id="ctrl-play" class="btn-control">再生</button>
+            <button id="ctrl-pause" class="btn-control">一時停止</button>
+            <button id="ctrl-once" class="btn-control">単発再生</button>
+            <button id="ctrl-reset" class="btn-control">リセット</button>
+            <button id="ctrl-loop" class="btn-control active">ループ: ON</button>
+            <button id="ctrl-sound" class="btn-control">音: OFF</button>
+            <button id="ctrl-reduced-motion" class="btn-control">Reduced Motion: OFF</button>
+          </div>
+          <div class="controls-row-secondary">
+            <div class="control-item-group">
+              <label for="ctrl-fixture">Fixture:</label>
+              <select id="ctrl-fixture"></select>
+            </div>
+            <div class="control-item-group">
+              <label for="ctrl-seed">Seed:</label>
+              <input type="number" id="ctrl-seed" class="input-seed" value="1" min="1" max="9999">
+            </div>
+            <div class="time-step-buttons">
+              <button class="btn-time-step" data-ratio="0">0%</button>
+              <button class="btn-time-step" data-ratio="0.25">25%</button>
+              <button class="btn-time-step" data-ratio="0.5">50%</button>
+              <button class="btn-time-step" data-ratio="0.75">75%</button>
+              <button class="btn-time-step" data-ratio="1.0">100%</button>
+            </div>
+          </div>
+          <div class="timeline-row">
+            <input type="range" id="ctrl-seek" class="timeline-slider" min="0" max="1000" value="0">
+            <span id="ctrl-time-display" class="timeline-time">0.00 / 0.00s</span>
+          </div>
+        </div>
+
+        <div class="modal-meta-grid">
+          <div class="meta-item">
+            <span class="meta-label">目的・伝えること</span>
+            <span id="modal-meaning" class="meta-value">-</span>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">発生条件</span>
+            <span id="modal-condition" class="meta-value">-</span>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">担当 / 素材種別</span>
+            <span id="modal-owner-kind" class="meta-value">-</span>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">プレビュー検証状態</span>
+            <span id="modal-preview-status" class="meta-value">-</span>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">本番対象環境検証</span>
+            <span id="modal-target-status" class="meta-value">-</span>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">実装差異・既知の差異</span>
+            <span id="modal-differences" class="meta-value">-</span>
+          </div>
+        </div>
+
+        <div class="comparison-dual-grid">
+          <div class="comparison-column">
+            <h4>前版モジュール同時刻同期比較:</h4>
+            <div class="card-viewport-wrapper comparison-prev-wrapper">
+              <div id="modal-prev-viewport" class="card-viewport"></div>
+            </div>
+          </div>
+          <div class="comparison-column">
+            <h4>評価記録 (JSON / 証拠参照):</h4>
+            <div class="review-box">
+              <pre id="modal-scores-json" class="scores-json-view">{}</pre>
+              <div id="modal-review-evidence" class="review-evidence-view">証拠なし (NOT_TESTED)</div>
+              <div id="modal-target-slots" class="target-slots-view">素材スロット: 未登録</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
