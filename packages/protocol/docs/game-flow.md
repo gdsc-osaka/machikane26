@@ -112,9 +112,11 @@ Step 3への強制遷移では、Serverも大謎完了と座標表示可能状�
 
 Staffは参加状況を見て、全Participant Webを停止波ボタン表示画面へ切り替えるタイミングで `FINAL_TRANSMISSION_REQUESTED` を送ります。全teamのreadyを画面遷移の必須条件にはしません。
 
-Serverがphaseを `FINAL_TRANSMISSION` にし、`FINAL_TRANSMISSION_STARTED` を全Participant WebとStaff Webへ送ります。Participant Webは停止波送信ボタンを表示しますが、この時点ではAR・Hardwareの全体演出を開始しません。
+Serverがphaseを `FINAL_TRANSMISSION` にし、`FINAL_TRANSMISSION_STARTED` を同じsessionの全Participant Web、Staff Web、および割り当て済みの全ARへ送ります。Participant Webは停止波送信ボタンを表示し、ARはphaseを反映して停止波演出の待機・準備状態へ移ります。この時点では停止波演出を開始しません。
 
-参加者がボタンを押したときの反応はParticipant Web内だけの演出です。Serverへmessageを送らず、ゲーム状態にも保存しません。
+参加者がボタンを押したときの反応はParticipant Web内だけの演出です。Serverへmessageを送らず、ゲーム状態にも保存しません。実際の停止波演出の同時再生は、後続の `STOP_WAVE_EFFECT_STARTED` に含まれる `startedAt` / `endsAt` を全Web・対象sessionの全AR・Hardware共通の基準時刻として行います。
+
+ARの再接続時は `STATE_SYNC` の現在の `phase`、停止波の開始状態（`stopWaveEffectStarted`）と開始・終了時刻（`stopWaveEffectStartedAt`、`stopWaveEffectEndsAt`）に従って、待機中・演出中・演出終了後の状態を復元します。
 
 ## 9. 停止波演出・クリア
 
