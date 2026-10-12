@@ -110,11 +110,11 @@ Step 3への強制遷移では、Serverも大謎完了と座標表示可能状�
 
 ## 8. 最終送信
 
-Staffは参加状況を見て、全Participant Webを停止波ボタン表示画面へ切り替えるタイミングで `FINAL_TRANSMISSION_REQUESTED` を送ります。全teamのreadyを画面遷移の必須条件にはしません。
+Staffは参加状況を見て、対象sessionの全Participant Webを停止波ボタン表示画面へ切り替えるタイミングで `FINAL_TRANSMISSION_REQUESTED` を送ります。全teamのreadyを画面遷移の必須条件にはしません。
 
-Serverがphaseを `FINAL_TRANSMISSION` にし、`FINAL_TRANSMISSION_STARTED` を同じsessionの全Participant Web、Staff Web、および割り当て済みの全ARへ送ります。Participant Webは停止波送信ボタンを表示し、ARはphaseを反映して停止波演出の待機・準備状態へ移ります。この時点では停止波演出を開始しません。
+Serverがphaseを `FINAL_TRANSMISSION` にし、`FINAL_TRANSMISSION_STARTED` を対象sessionの全Participant Web、対象sessionのStaff Web、および対象sessionに割り当て済みの全ARへ送ります。この操作はWebボタン表示とARのphase準備のみを目的とし、共有Hardware（session・team割り当てなし）へは送信しません。Participant Webは停止波送信ボタンを表示し、ARはphaseを反映して停止波演出の待機・準備状態へ移ります。この時点では停止波演出を開始しません。
 
-参加者がボタンを押したときの反応はParticipant Web内だけの演出です。Serverへmessageを送らず、ゲーム状態にも保存しません。実際の停止波演出の同時再生は、後続の `STOP_WAVE_EFFECT_STARTED` に含まれる `startedAt` / `endsAt` を全Web・対象sessionの全AR・Hardware共通の基準時刻として行います。
+参加者がボタンを押したときの反応はParticipant Web内だけのローカル演出です。Serverへmessageを送らず、ゲーム状態にも保存しません。実際の停止波演出の同時再生は、後続の `STOP_WAVE_EFFECT_STARTED` に含まれる `startedAt` / `endsAt` を対象sessionの全Web・対象sessionに割り当て済みの全AR・共有Hardware共通の基準時刻として行います。
 
 ARの再接続時は `STATE_SYNC` の現在の `phase`、停止波の開始状態（`stopWaveEffectStarted`）と開始・終了時刻（`stopWaveEffectStartedAt`、`stopWaveEffectEndsAt`）に従って、待機中・演出中・演出終了後の状態を復元します。
 
@@ -122,9 +122,17 @@ ARの再接続時は `STATE_SYNC` の現在の `phase`、停止波の開始状�
 
 Staffは運営上よいタイミングで `STOP_WAVE_EFFECT_REQUESTED` を送ります。参加者ボタンの押下状態とは関係なく開始できます。
 
-Serverは演出の開始・終了時刻を保存し、`STOP_WAVE_EFFECT_STARTED` を全Web、対象sessionのAR、Hardwareへ送ります。演出はteamごとではなくsession全体で1回行います。
+`STOP_WAVE_EFFECT_STARTED` は即時再生指示ではなく、少し未来の共通開始時刻 `startedAt` を予約・確定して一斉開始するためのeventです。Serverは配信時点より少し未来の共通開始時刻 `startedAt` と終了時刻 `endsAt` を確定・保存し、StaffへのRESULTと全体配信EVENTで同一の `startedAt` / `endsAt` を返します。request受信瞬間や端末のイベント受信時刻を開始時刻にしません。開始までの準備猶予時間（ms）は固定せず、通信遅延と演出の事前読み込み時間を実機試験して決定します。
 
-終了時刻にServerが `gameClearedAt` を保存し、`GAME_CLEARED` をParticipant WebとStaff Webへ送ります。Participant Webはクリア画面へ進みます。各Webから演出完了通知は集めません。
+Serverは `STOP_WAVE_EFFECT_STARTED` を対象sessionの全Participant Web、対象sessionのStaff Web、対象sessionに割り当て済みの全AR、および共有Hardwareへ送ります。演出はteamごとではなく対象session全体で1回行い、他sessionのWebやARへは配信しません。共有Hardwareはsession/team割り当てを持たない単一共有端末として参加します。
+
+`endsAt` は `startedAt` と同じ共通タイムライン上の終了時刻です。遅延受信や再接続を理由に開始・終了時刻をずらしません。各クライアントは端末の時計差を考慮してServer時刻基準で共通タイムラインを扱い、次のように挙動を揃えます。要件は同じタイミングでの再生開始であり、厳密なフレーム同期は要求しません。
+
+- **開始前（現在時刻 < startedAt）**: 即時再生せず、`startedAt` まで待機して一斉開始する。`stopWaveEffectStarted: true` だけを見て即時再生しない。
+- **開始後かつ終了前（startedAt <= 現在時刻 < endsAt）**: 遅延受信や再接続復元時は、`startedAt` からの経過時間位置へシーク・復元して途中合流し、最初から再生し直さない。
+- **終了後（現在時刻 >= endsAt）**: 演出完了状態へ復元し、演出を再生しない。
+
+終了時刻にServerが `gameClearedAt` を保存し、`GAME_CLEARED` を対象sessionの全Participant WebとStaff Webへ送ります。Participant Webはクリア画面へ進みます。各Webから演出完了通知は集めません。
 
 ## 10. session終了と次の参加者
 
