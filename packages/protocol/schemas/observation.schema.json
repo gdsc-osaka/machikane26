@@ -1,0 +1,265 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://machikane26.example/protocol/v0.1/observation.schema.json",
+  "title": "machikane26 observation messages v0.1",
+  "description": "observation機能のWebSocket message定義。",
+  "type": "object",
+  "required": [
+    "protocolVersion",
+    "type",
+    "sessionId",
+    "teamId",
+    "timestamp",
+    "payload"
+  ],
+  "properties": {
+    "protocolVersion": {
+      "const": "0.1"
+    },
+    "type": {
+      "$ref": "#/$defs/messageType"
+    },
+    "requestId": {
+      "$ref": "./common.schema.json#/$defs/requestId"
+    },
+    "sessionId": {
+      "$ref": "./common.schema.json#/$defs/id"
+    },
+    "teamId": {
+      "oneOf": [
+        {
+          "$ref": "./common.schema.json#/$defs/teamId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "timestamp": {
+      "$ref": "./common.schema.json#/$defs/timestamp"
+    },
+    "stateVersion": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "payload": {
+      "type": "object"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "enum": [
+              "OBSERVATION_SUBMITTED"
+            ]
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "required": [
+          "requestId"
+        ],
+        "not": {
+          "required": [
+            "stateVersion"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "enum": [
+              "OBSERVATION_SUBMITTED_RESULT"
+            ]
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "required": [
+          "requestId",
+          "stateVersion"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "enum": [
+              "OBSERVATION_RECORDED"
+            ]
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "required": [
+          "stateVersion"
+        ],
+        "not": {
+          "required": [
+            "requestId"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "OBSERVATION_SUBMITTED"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "teamId": {
+            "$ref": "./common.schema.json#/$defs/teamId"
+          },
+          "payload": {
+            "$ref": "#/$defs/observationSubmittedPayload"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "OBSERVATION_SUBMITTED_RESULT"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "teamId": {
+            "$ref": "./common.schema.json#/$defs/teamId"
+          },
+          "payload": {
+            "$ref": "#/$defs/observationSubmittedResultPayload"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "OBSERVATION_RECORDED"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/observationRecordedPayload"
+          }
+        }
+      }
+    }
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "messageType": {
+      "type": "string",
+      "enum": [
+        "OBSERVATION_SUBMITTED",
+        "OBSERVATION_SUBMITTED_RESULT",
+        "OBSERVATION_RECORDED"
+      ]
+    },
+    "observationSubmittedPayload": {
+      "type": "object",
+      "required": [
+        "pointId",
+        "color",
+        "pattern"
+      ],
+      "properties": {
+        "pointId": {
+          "$ref": "./common.schema.json#/$defs/id"
+        },
+        "color": {
+          "type": "string"
+        },
+        "pattern": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "observationSubmittedResultPayload": {
+      "type": "object",
+      "required": [
+        "ok",
+        "observationId",
+        "submittedAt"
+      ],
+      "properties": {
+        "ok": {
+          "const": true
+        },
+        "observationId": {
+          "$ref": "./common.schema.json#/$defs/id"
+        },
+        "submittedAt": {
+          "$ref": "./common.schema.json#/$defs/timestamp"
+        }
+      },
+      "additionalProperties": false
+    },
+    "observationRecordedPayload": {
+      "type": "object",
+      "required": [
+        "observationId",
+        "teamId",
+        "pointId",
+        "color",
+        "pattern",
+        "submittedAt"
+      ],
+      "properties": {
+        "observationId": {
+          "$ref": "./common.schema.json#/$defs/id"
+        },
+        "teamId": {
+          "$ref": "./common.schema.json#/$defs/teamId"
+        },
+        "pointId": {
+          "$ref": "./common.schema.json#/$defs/id"
+        },
+        "color": {
+          "type": "string"
+        },
+        "pattern": {
+          "type": "string"
+        },
+        "submittedAt": {
+          "$ref": "./common.schema.json#/$defs/timestamp"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

@@ -7,8 +7,10 @@
     "packages/*"
   ],
   "scripts": {
-    "dev": "npm run dev --workspace web",
-    "build": "npm run build --workspace web"
+    "dev:web": "npm run dev --workspace @machikane26/web",
+    "build": "npm run build --workspaces --if-present",
+    "lint": "npm run lint --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present"
   },
   "optionalDependencies": {
     "lightningcss-linux-x64-gnu": "1.32.0",

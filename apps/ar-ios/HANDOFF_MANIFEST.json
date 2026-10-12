@@ -1,0 +1,2447 @@
+{
+  "sourceHead": "811a6c27191ac3501b3c74156bc33c6fd1c29cea",
+  "destinationBase": "4ef8ef100220c07e266c086a00c4a0b165ac1961",
+  "generatedAt": "2026-10-11T13:48:23.618Z",
+  "files": [
+    {
+      "path": "apps/ar-ios/.gitignore",
+      "bytes": 71,
+      "sha256": "4bc649a44385bd9890fa8275e8e2138e455dc44c3653ce77df71a044cd8d78b5",
+      "source": null,
+      "sourceSha256": null,
+      "modified": true
+    },
+    {
+      "path": "apps/ar-ios/AGENTS.md",
+      "bytes": 354,
+      "sha256": "d3a0226e60771d92a78e764e4375d8db1fd2a72fda6075b7c823d06faeb77ef7",
+      "source": null,
+      "sourceSha256": null,
+      "modified": true
+    },
+    {
+      "path": "apps/ar-ios/archive/Experiments/Assets/filter_blue.png",
+      "bytes": 2059965,
+      "sha256": "5760294ab11e42cda4b7102faf3af45700ef06569328a99d89c60afe35af18ab",
+      "source": "archive/Experiments/Assets/filter_blue.png",
+      "sourceSha256": "5760294ab11e42cda4b7102faf3af45700ef06569328a99d89c60afe35af18ab",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/archive/Experiments/Assets/filter_red.png",
+      "bytes": 2133649,
+      "sha256": "3330e63e0928d9df17b6d3c2f31dc7edd64434562155a5a07273b2b8a48bd9d3",
+      "source": "archive/Experiments/Assets/filter_red.png",
+      "sourceSha256": "3330e63e0928d9df17b6d3c2f31dc7edd64434562155a5a07273b2b8a48bd9d3",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/archive/Experiments/Assets/floor_a1.png",
+      "bytes": 2114646,
+      "sha256": "f5c8b7e80e20a9d8ae415932af7d75652210abeb27318d8f2ee18dda963b4364",
+      "source": "archive/Experiments/Assets/floor_a1.png",
+      "sourceSha256": "f5c8b7e80e20a9d8ae415932af7d75652210abeb27318d8f2ee18dda963b4364",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/archive/Experiments/Assets/test_poster_a.png",
+      "bytes": 182892,
+      "sha256": "bd876a1f1ba07d7fc136ba4675a6e0e423a9c823a8595187ba640bcfbad6fa07",
+      "source": "archive/Experiments/Assets/test_poster_a.png",
+      "sourceSha256": "bd876a1f1ba07d7fc136ba4675a6e0e423a9c823a8595187ba640bcfbad6fa07",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/archive/Experiments/Assets/test_poster_b.png",
+      "bytes": 187980,
+      "sha256": "a38363573b8da58edb5e9ca602572cd09fa7aeaa19a614a699b8006030e26fe7",
+      "source": "archive/Experiments/Assets/test_poster_b.png",
+      "sourceSha256": "a38363573b8da58edb5e9ca602572cd09fa7aeaa19a614a699b8006030e26fe7",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/archive/Experiments/Assets/test_section_a.png",
+      "bytes": 44293,
+      "sha256": "144f9d156153de995c182f02252883f729b2603550cf6ecad88870c83df479c0",
+      "source": "archive/Experiments/Assets/test_section_a.png",
+      "sourceSha256": "144f9d156153de995c182f02252883f729b2603550cf6ecad88870c83df479c0",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/archive/Experiments/Assets/test_section_b.png",
+      "bytes": 44036,
+      "sha256": "8afe69f89691940576bc8d92cf72793b32c93fca62175bd3ca1c78d8edcfa96e",
+      "source": "archive/Experiments/Assets/test_section_b.png",
+      "sourceSha256": "8afe69f89691940576bc8d92cf72793b32c93fca62175bd3ca1c78d8edcfa96e",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/archive/Experiments/Assets/test_section_c.png",
+      "bytes": 43983,
+      "sha256": "0932c10ac60b3127b33228e9a19123eb4f4b17291bff0551ba66e983c069a110",
+      "source": "archive/Experiments/Assets/test_section_c.png",
+      "sourceSha256": "0932c10ac60b3127b33228e9a19123eb4f4b17291bff0551ba66e983c069a110",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/archive/Experiments/Assets/test_section_d.png",
+      "bytes": 47763,
+      "sha256": "c47f33b936cf0b403abb907eac058457d07384ef47a9198e2a5c3adf4625613d",
+      "source": "archive/Experiments/Assets/test_section_d.png",
+      "sourceSha256": "c47f33b936cf0b403abb907eac058457d07384ef47a9198e2a5c3adf4625613d",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/archive/Experiments/Printables/FLOOR_A1_FILTERS_A4_100percent.pdf",
+      "bytes": 9247219,
+      "sha256": "9fd409c1162d76ef0e3dce6a6e49d45914166e7c58dbb556dd78615aa9785ac2",
+      "source": "archive/Experiments/Printables/FLOOR_A1_FILTERS_A4_100percent.pdf",
+      "sourceSha256": "9fd409c1162d76ef0e3dce6a6e49d45914166e7c58dbb556dd78615aa9785ac2",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/archive/Experiments/Printables/generate_printables.py",
+      "bytes": 5874,
+      "sha256": "662c1c3095492ae8a8f3b07568d24936e1e5894a747e9259df2f3929c0d37c38",
+      "source": "archive/Experiments/Printables/generate_printables.py",
+      "sourceSha256": "98d7d7e4b2a48751ee4cee12ab1102fc329d42ec58bb62a1fd0eba78886a7815",
+      "modified": true
+    },
+    {
+      "path": "apps/ar-ios/archive/Experiments/README.md",
+      "bytes": 629,
+      "sha256": "042beafbb21d72aaed3efcbfc396e5eaf577f510c432dda2d3051db78a37235f",
+      "source": null,
+      "sourceSha256": null,
+      "modified": true
+    },
+    {
+      "path": "apps/ar-ios/AR班_TODO.md",
+      "bytes": 6247,
+      "sha256": "03c0c042344f3f5aa80a6e43f632eb0e28e943eae3f89be84a3ef6be386ebfe9",
+      "source": "AR班_TODO.md",
+      "sourceSha256": "c5849546d593d95fc8400270d894dc7591f66be19ec45b047123e4845ffbd184",
+      "modified": true
+    },
+    {
+      "path": "apps/ar-ios/assets/effects/E01/v1/after.png",
+      "bytes": 828550,
+      "sha256": "e1b5dc56c3513525dd646edf4b6e238026cf0d3c2ccfd40780f79fc0b9a60044",
+      "source": "assets/effects/E01/v1/after.png",
+      "sourceSha256": "e1b5dc56c3513525dd646edf4b6e238026cf0d3c2ccfd40780f79fc0b9a60044",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/effects/E01/v1/before.png",
+      "bytes": 891213,
+      "sha256": "cc78f256eb9241b6d1442b059925dd8ca0f2a9b8413028c0851b37e4bc4be90a",
+      "source": "assets/effects/E01/v1/before.png",
+      "sourceSha256": "cc78f256eb9241b6d1442b059925dd8ca0f2a9b8413028c0851b37e4bc4be90a",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/effects/E01/v1/blender-viewport.png",
+      "bytes": 559048,
+      "sha256": "5efc57f6933eecd98d697826fe4a438db9e1652cdb99b65586488d121bb9f015",
+      "source": "assets/effects/E01/v1/blender-viewport.png",
+      "sourceSha256": "5efc57f6933eecd98d697826fe4a438db9e1652cdb99b65586488d121bb9f015",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/effects/E01/v1/covered.png",
+      "bytes": 679473,
+      "sha256": "a521a2bdd10363df8f059338e6db6025cfda3d2d2b8f4e7d34a9067268054768",
+      "source": "assets/effects/E01/v1/covered.png",
+      "sourceSha256": "a521a2bdd10363df8f059338e6db6025cfda3d2d2b8f4e7d34a9067268054768",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/effects/E01/v1/E01_production.blend",
+      "bytes": 22888537,
+      "sha256": "738706a8d22737c364b285e4f07a56e20f6feb4e20fe2571c9945d733e753f73",
+      "source": "assets/effects/E01/v1/E01_production.blend",
+      "sourceSha256": "738706a8d22737c364b285e4f07a56e20f6feb4e20fe2571c9945d733e753f73",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/effects/E01/v1/improve_rig.py",
+      "bytes": 2747,
+      "sha256": "12702a1b1bda51417bcd9795a6ea403ea289309858a6a037e6d5d39ecd38aa80",
+      "source": "assets/effects/E01/v1/improve_rig.py",
+      "sourceSha256": "12702a1b1bda51417bcd9795a6ea403ea289309858a6a037e6d5d39ecd38aa80",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/effects/E01/v1/input_inventory.json",
+      "bytes": 4754,
+      "sha256": "5238b3d6f4c460c63af23ceeebef46fc1bc3d5a3663f91a99f9f7fb450831f89",
+      "source": "assets/effects/E01/v1/input_inventory.json",
+      "sourceSha256": "331fa1c9bd2527ffbbb3aedda97f908b121d049d16da417476cfaf1badc02bd1",
+      "modified": true
+    },
+    {
+      "path": "apps/ar-ios/assets/effects/E01/v1/open_source.py",
+      "bytes": 1375,
+      "sha256": "f384c2ec82580bdc1b62aa57716fe613c22eeb1fa06221166c3636b20d05dd1b",
+      "source": "assets/effects/E01/v1/open_source.py",
+      "sourceSha256": "2d450d612e9e89bbd3ac58bd061ba36763d2ead329553c123365e4045128e0ae",
+      "modified": true
+    },
+    {
+      "path": "apps/ar-ios/assets/effects/E01/v1/parameters.json",
+      "bytes": 1011,
+      "sha256": "f3f977f847373ee32179ee7801f5fbf83c67846864eda0f77af89f0e27995cbe",
+      "source": "assets/effects/E01/v1/parameters.json",
+      "sourceSha256": "f3f977f847373ee32179ee7801f5fbf83c67846864eda0f77af89f0e27995cbe",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/effects/E01/v1/README.md",
+      "bytes": 2582,
+      "sha256": "d556226e27cf8c6fdbb19fdf5c2336864d00275fd87b0838c1e80e07efbd7401",
+      "source": "assets/effects/E01/v1/README.md",
+      "sourceSha256": "d556226e27cf8c6fdbb19fdf5c2336864d00275fd87b0838c1e80e07efbd7401",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/effects/E01/v1/render_done.json",
+      "bytes": 147,
+      "sha256": "3d3e50e2ec4eea628b09abe828431226d6b8d514d64f526092383461f8e76eec",
+      "source": "assets/effects/E01/v1/render_done.json",
+      "sourceSha256": "3d3e50e2ec4eea628b09abe828431226d6b8d514d64f526092383461f8e76eec",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/effects/E01/v1/render_preview.py",
+      "bytes": 1801,
+      "sha256": "f0d4c83187502bcb07ae6ab35a7ad8c487fea6c8c13dc727409dbb7ab756ccfe",
+      "source": "assets/effects/E01/v1/render_preview.py",
+      "sourceSha256": "f0d4c83187502bcb07ae6ab35a7ad8c487fea6c8c13dc727409dbb7ab756ccfe",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft02/bake_cluster.py",
+      "bytes": 5159,
+      "sha256": "ea249d2e508f839c99de1e3de40b93e76252a9e63dc2058fe9d909d999a082bb",
+      "source": "assets/unknown_substance/draft02/bake_cluster.py",
+      "sourceSha256": "270659f5cc36cfd9cd49cc50cf838ab60cf2ea1f0439852b7ad419b7605112ff",
+      "modified": true
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft02/build_cluster.py",
+      "bytes": 8796,
+      "sha256": "9b5381d3dd3e29c3b69b0b89a2d0340a00a9ca0e9f9f647ec388ddcef944bcee",
+      "source": "assets/unknown_substance/draft02/build_cluster.py",
+      "sourceSha256": "f9144d64dbab6b97ff23c7564f90abbfe7d795bf27250734a610741d7e1fbe7c",
+      "modified": true
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft02/README.md",
+      "bytes": 1800,
+      "sha256": "fe18b7e9e043c3f1b091d930c3a1b0a7e969e440b527b611ae9c10b0ff09b123",
+      "source": "assets/unknown_substance/draft02/README.md",
+      "sourceSha256": "4ab70e34083082c8330eadd6e6c34405629a8024ddb9afaf418403a32c743b46",
+      "modified": true
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft02/refine_color.py",
+      "bytes": 3222,
+      "sha256": "beba7c1a2be9bdc6e35324c7d6493cb69b1c0c176a7998f688549a631a12f937",
+      "source": "assets/unknown_substance/draft02/refine_color.py",
+      "sourceSha256": "3003e750df0bdac274ceb80c86316f88051edb734ca7ec7dcf22f3268f0ff71a",
+      "modified": true
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft02/UnknownSubstance_BaseColor.png",
+      "bytes": 2252699,
+      "sha256": "bf7735732114d156e8b02175440e2bf9c0a8ffe4151da6807c939812253dec9d",
+      "source": "assets/unknown_substance/draft02/UnknownSubstance_BaseColor.png",
+      "sourceSha256": "bf7735732114d156e8b02175440e2bf9c0a8ffe4151da6807c939812253dec9d",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft02/UnknownSubstance_Draft02_source.blend",
+      "bytes": 4073294,
+      "sha256": "e6c1a0af3860ace9c287c12f64ae04bb50f989777e09f0d64aedf7d7faaeb9a1",
+      "source": "assets/unknown_substance/draft02/UnknownSubstance_Draft02_source.blend",
+      "sourceSha256": "e6c1a0af3860ace9c287c12f64ae04bb50f989777e09f0d64aedf7d7faaeb9a1",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft02/UnknownSubstance_Draft02.blend",
+      "bytes": 9095945,
+      "sha256": "ab17cad9a4a2cc41a3d1a618837fd95faff1ceb4642e91083243dd73203449e5",
+      "source": "assets/unknown_substance/draft02/UnknownSubstance_Draft02.blend",
+      "sourceSha256": "ab17cad9a4a2cc41a3d1a618837fd95faff1ceb4642e91083243dd73203449e5",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft02/UnknownSubstance_Metallic.png",
+      "bytes": 400862,
+      "sha256": "4a6f05e23d15a8d71c5642c28e9ee02b6f3d27ae46faca94903e24b2b43292f0",
+      "source": "assets/unknown_substance/draft02/UnknownSubstance_Metallic.png",
+      "sourceSha256": "4a6f05e23d15a8d71c5642c28e9ee02b6f3d27ae46faca94903e24b2b43292f0",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft02/UnknownSubstance_Normal.png",
+      "bytes": 70818,
+      "sha256": "d0b19aa9223da983b006da167a350653ceca2875cdb5750df58af0f7aa6b858c",
+      "source": "assets/unknown_substance/draft02/UnknownSubstance_Normal.png",
+      "sourceSha256": "d0b19aa9223da983b006da167a350653ceca2875cdb5750df58af0f7aa6b858c",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft02/UnknownSubstance_Roughness.png",
+      "bytes": 2315970,
+      "sha256": "39be2deeb358f78b61718df0872fda727f0a2591a5e811e471ddbdd9051f2afd",
+      "source": "assets/unknown_substance/draft02/UnknownSubstance_Roughness.png",
+      "sourceSha256": "39be2deeb358f78b61718df0872fda727f0a2591a5e811e471ddbdd9051f2afd",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft02/validation.json",
+      "bytes": 870,
+      "sha256": "53183f9d242035fcec96672755577b4a5b4e2a53f22c404b843a13949d73f9d4",
+      "source": "assets/unknown_substance/draft02/validation.json",
+      "sourceSha256": "53183f9d242035fcec96672755577b4a5b4e2a53f22c404b843a13949d73f9d4",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft02/Viewport_Back.png",
+      "bytes": 402011,
+      "sha256": "429aef7259a0231636a8ea6efe6b0c7fd5d18a1349032f08a7cafd87e0a43609",
+      "source": "assets/unknown_substance/draft02/Viewport_Back.png",
+      "sourceSha256": "429aef7259a0231636a8ea6efe6b0c7fd5d18a1349032f08a7cafd87e0a43609",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft02/Viewport_Front.png",
+      "bytes": 406056,
+      "sha256": "b729c33170936f7041799de2d06454313e822736b9f3bd446537baff26f09e7f",
+      "source": "assets/unknown_substance/draft02/Viewport_Front.png",
+      "sourceSha256": "b729c33170936f7041799de2d06454313e822736b9f3bd446537baff26f09e7f",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft02/Viewport_Top.png",
+      "bytes": 422765,
+      "sha256": "72e110c87cb496dded2c7ff904d43bda2cd0e9d23e5c96163cbf6105f2e71b3a",
+      "source": "assets/unknown_substance/draft02/Viewport_Top.png",
+      "sourceSha256": "72e110c87cb496dded2c7ff904d43bda2cd0e9d23e5c96163cbf6105f2e71b3a",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft03/audit_geometry.py",
+      "bytes": 2561,
+      "sha256": "ee18f2267c8b844edb1cb654d7e8ebb5cd235076ae07ef43337661ddf221715f",
+      "source": "assets/unknown_substance/draft03/audit_geometry.py",
+      "sourceSha256": "8c19a3fb9a724319caabfc1fd6e73b288a74f37258ad211f8f6794d625d2cc0b",
+      "modified": true
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft03/bake_asset.py",
+      "bytes": 3951,
+      "sha256": "2bce189d68fa2a085a32e18777c1809549a85f647f623eaa9b19d86048436dae",
+      "source": "assets/unknown_substance/draft03/bake_asset.py",
+      "sourceSha256": "b8d809c11b334934327cce4aeee8cdb87f631306fa71010f210e8aaacfe91bb3",
+      "modified": true
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft03/bake_hole.py",
+      "bytes": 1522,
+      "sha256": "c4f58d905068fa54f9c60665cf654ea801728dbd959f47c509ff84e96b352ab5",
+      "source": "assets/unknown_substance/draft03/bake_hole.py",
+      "sourceSha256": "2ac219fe3a02bfb494742eab43955b4dce016f5652da8cc334847d185be1f158",
+      "modified": true
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft03/build_hole.py",
+      "bytes": 7836,
+      "sha256": "99eef8d7d4e2c738dc50c94420b01015c929f79588e89e91865904137b936448",
+      "source": "assets/unknown_substance/draft03/build_hole.py",
+      "sourceSha256": "717226dc83c4bbece48dac200e03e80e2c4bc0c3cdd567e08dd074698bba9c91",
+      "modified": true
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft03/Crystal_Back_Roots.png",
+      "bytes": 424678,
+      "sha256": "856169b19bf551a72e7072a4059e0826bad4f45bd8d015f46046669399d6ae0a",
+      "source": "assets/unknown_substance/draft03/Crystal_Back_Roots.png",
+      "sourceSha256": "856169b19bf551a72e7072a4059e0826bad4f45bd8d015f46046669399d6ae0a",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft03/Crystal_Front.png",
+      "bytes": 423717,
+      "sha256": "8748f566c614dcec512b8db634350730ca794f789f01029f3308d7eedb21496d",
+      "source": "assets/unknown_substance/draft03/Crystal_Front.png",
+      "sourceSha256": "8748f566c614dcec512b8db634350730ca794f789f01029f3308d7eedb21496d",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft03/Hole_Back.png",
+      "bytes": 762525,
+      "sha256": "440523b6d41b7ab9def0fec41a2b423e6adb6761cef8e7e61be6d7843295792d",
+      "source": "assets/unknown_substance/draft03/Hole_Back.png",
+      "sourceSha256": "440523b6d41b7ab9def0fec41a2b423e6adb6761cef8e7e61be6d7843295792d",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft03/Hole_Overview.png",
+      "bytes": 779359,
+      "sha256": "7e1bce76640813ca90e0f8f6f6ed79a71a84ce8d0250195f11814a85a7c96799",
+      "source": "assets/unknown_substance/draft03/Hole_Overview.png",
+      "sourceSha256": "7e1bce76640813ca90e0f8f6f6ed79a71a84ce8d0250195f11814a85a7c96799",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft03/ObservationHole_and_UnknownSubstance_Draft03.blend",
+      "bytes": 13803740,
+      "sha256": "05e1de90e52af56d8605cd13a1ef83283323a835956694d42906f8fde84240b2",
+      "source": "assets/unknown_substance/draft03/ObservationHole_and_UnknownSubstance_Draft03.blend",
+      "sourceSha256": "05e1de90e52af56d8605cd13a1ef83283323a835956694d42906f8fde84240b2",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft03/ObservationHole_BaseColor.png",
+      "bytes": 2544156,
+      "sha256": "4596883cbb8356313d0aa71d8b8d66c0394ca6207862296c4b2c151e40128655",
+      "source": "assets/unknown_substance/draft03/ObservationHole_BaseColor.png",
+      "sourceSha256": "4596883cbb8356313d0aa71d8b8d66c0394ca6207862296c4b2c151e40128655",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft03/ObservationHole_Draft03_source.blend",
+      "bytes": 5611321,
+      "sha256": "7aa84fad0007f67f45d4d1c74b38699ed9190522bedc661136d7d3ce9b530a1d",
+      "source": "assets/unknown_substance/draft03/ObservationHole_Draft03_source.blend",
+      "sourceSha256": "7aa84fad0007f67f45d4d1c74b38699ed9190522bedc661136d7d3ce9b530a1d",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft03/ObservationHole_Metallic.png",
+      "bytes": 186326,
+      "sha256": "6f22487c4e6918c067decfe28c2ae718c72ac85b182c2a74ab46f988164073d6",
+      "source": "assets/unknown_substance/draft03/ObservationHole_Metallic.png",
+      "sourceSha256": "6f22487c4e6918c067decfe28c2ae718c72ac85b182c2a74ab46f988164073d6",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft03/ObservationHole_Normal.png",
+      "bytes": 3972852,
+      "sha256": "fde6ee1ce8d857fc5cb06cd9d35fc684ad820e1b0c540f75163bd566691c8082",
+      "source": "assets/unknown_substance/draft03/ObservationHole_Normal.png",
+      "sourceSha256": "fde6ee1ce8d857fc5cb06cd9d35fc684ad820e1b0c540f75163bd566691c8082",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft03/ObservationHole_Roughness.png",
+      "bytes": 1518421,
+      "sha256": "e49ff352895356fca86a66422f68fa0b2eab2ff715366b89989a044d55559d2a",
+      "source": "assets/unknown_substance/draft03/ObservationHole_Roughness.png",
+      "sourceSha256": "e49ff352895356fca86a66422f68fa0b2eab2ff715366b89989a044d55559d2a",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft03/README.md",
+      "bytes": 2947,
+      "sha256": "2a2b0c2bc0c9bb3736bca4dab726b4842a7655fb8d9bfb1362e921fcf251924b",
+      "source": "assets/unknown_substance/draft03/README.md",
+      "sourceSha256": "2a2b0c2bc0c9bb3736bca4dab726b4842a7655fb8d9bfb1362e921fcf251924b",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft03/refine_cluster.py",
+      "bytes": 5495,
+      "sha256": "40003c17e72db45fe6f7ab3cba7700526efed32d8515ee4f68b1ac24c16921a9",
+      "source": "assets/unknown_substance/draft03/refine_cluster.py",
+      "sourceSha256": "468f0ea1740416cd71d28bc3ca75359fab7ca4ec9520fc9ecf47619cb2309702",
+      "modified": true
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft03/refine_hole.py",
+      "bytes": 2659,
+      "sha256": "31f6123fed8fea8b48fde90dd6d4e19eb79474ef2a6e81c73245b10bd6d0c86b",
+      "source": "assets/unknown_substance/draft03/refine_hole.py",
+      "sourceSha256": "16cd26a1af8871884938ec4755b6a46708cf9d1f3cabb0ffdeefa32539f71e02",
+      "modified": true
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft03/root_fix.json",
+      "bytes": 8908,
+      "sha256": "dbd8827154116b8ea5d56072cb6cb8f42edd51803acd333ce10a3221bf5c150c",
+      "source": "assets/unknown_substance/draft03/root_fix.json",
+      "sourceSha256": "dbd8827154116b8ea5d56072cb6cb8f42edd51803acd333ce10a3221bf5c150c",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft03/UnknownSubstance_BaseColor.png",
+      "bytes": 2642306,
+      "sha256": "f4c68baad120fcfe5383745bc19e2751397421f2fa5cff5425c7bbae32833ac6",
+      "source": "assets/unknown_substance/draft03/UnknownSubstance_BaseColor.png",
+      "sourceSha256": "f4c68baad120fcfe5383745bc19e2751397421f2fa5cff5425c7bbae32833ac6",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft03/UnknownSubstance_Draft03_source.blend",
+      "bytes": 237239,
+      "sha256": "2d9b32006beecc04301cbf47eb37afaa5f001b1dba14a1ffc587869d189d116c",
+      "source": "assets/unknown_substance/draft03/UnknownSubstance_Draft03_source.blend",
+      "sourceSha256": "2d9b32006beecc04301cbf47eb37afaa5f001b1dba14a1ffc587869d189d116c",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft03/UnknownSubstance_Draft03.blend",
+      "bytes": 5501378,
+      "sha256": "6c18e05b65a7b54024a30f54108a853d5c68a7b24a284b640ec48c37ed7c06ab",
+      "source": "assets/unknown_substance/draft03/UnknownSubstance_Draft03.blend",
+      "sourceSha256": "6c18e05b65a7b54024a30f54108a853d5c68a7b24a284b640ec48c37ed7c06ab",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft03/UnknownSubstance_Metallic.png",
+      "bytes": 383692,
+      "sha256": "5a0612a2e4ed4097c40343be5639ff43069da327f19b12b2296b756f828d18b4",
+      "source": "assets/unknown_substance/draft03/UnknownSubstance_Metallic.png",
+      "sourceSha256": "5a0612a2e4ed4097c40343be5639ff43069da327f19b12b2296b756f828d18b4",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft03/UnknownSubstance_Normal.png",
+      "bytes": 70576,
+      "sha256": "e5caf4ae48b9f3732861bdc168d99dea5e8bb979b09e057455d569f6b869eaef",
+      "source": "assets/unknown_substance/draft03/UnknownSubstance_Normal.png",
+      "sourceSha256": "e5caf4ae48b9f3732861bdc168d99dea5e8bb979b09e057455d569f6b869eaef",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft03/UnknownSubstance_Roughness.png",
+      "bytes": 2238818,
+      "sha256": "b70299b477f7077954b228df80df7f9efbc1e12955d78d08d6c52be3a144d077",
+      "source": "assets/unknown_substance/draft03/UnknownSubstance_Roughness.png",
+      "sourceSha256": "b70299b477f7077954b228df80df7f9efbc1e12955d78d08d6c52be3a144d077",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft03/validation.json",
+      "bytes": 956,
+      "sha256": "1d228de663336008e27a8dce49d321c861e2b6b910dad6776e6de97348c72d69",
+      "source": "assets/unknown_substance/draft03/validation.json",
+      "sourceSha256": "1d228de663336008e27a8dce49d321c861e2b6b910dad6776e6de97348c72d69",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft04/build_xray.py",
+      "bytes": 6531,
+      "sha256": "4084a5eb00612fdf9c76c04fac36ce480d9c4b01d5f618326630d8224dc9a73c",
+      "source": "assets/unknown_substance/draft04/build_xray.py",
+      "sourceSha256": "25c75fe9028901a2e94bfb7c57df5311eb9b9399f62ad111b5a54b6418531bdf",
+      "modified": true
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft04/centaurus_stars.csv",
+      "bytes": 1063,
+      "sha256": "b4de44feab69ca7f7ab87bc2e3ded26ca86a5c2bb233bf132e35286226ffa64d",
+      "source": "assets/unknown_substance/draft04/centaurus_stars.csv",
+      "sourceSha256": "b4de44feab69ca7f7ab87bc2e3ded26ca86a5c2bb233bf132e35286226ffa64d",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft04/finalize_xray.py",
+      "bytes": 2136,
+      "sha256": "3d41e7d3d33652849ce9f86f5d273a02da530f4ebd7707a99c3d2fa5c08f4aab",
+      "source": "assets/unknown_substance/draft04/finalize_xray.py",
+      "sourceSha256": "b3183fd92b4470c80cb30f63b29caee25b1e3c9d09ca344633ce993e69276c56",
+      "modified": true
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft04/preview_centaurus.py",
+      "bytes": 6178,
+      "sha256": "4a990517c806ce09fc72e7676939d6674a1415168bbdce0503815b6913762dee",
+      "source": "assets/unknown_substance/draft04/preview_centaurus.py",
+      "sourceSha256": "03e3fddece3815fdb4aa07914ae89a1670f938fddc9b0b3b0a3735cfb320e3bb",
+      "modified": true
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft04/README.md",
+      "bytes": 1829,
+      "sha256": "3569f2948c0daf725904b1014b86b83b02ddf301779843012f424ac15689858a",
+      "source": "assets/unknown_substance/draft04/README.md",
+      "sourceSha256": "215022605fd5cad78cf532f9156fbca3d44e658bc058cc2567b0c04113888948",
+      "modified": true
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft04/SubsurfaceCavity_BaseColor.png",
+      "bytes": 2857489,
+      "sha256": "d8a346ce7655b17e3e2e636f8d42651c398c8186529b8548811b6a1f76e1d891",
+      "source": "assets/unknown_substance/draft04/SubsurfaceCavity_BaseColor.png",
+      "sourceSha256": "d8a346ce7655b17e3e2e636f8d42651c398c8186529b8548811b6a1f76e1d891",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft04/SubsurfaceCavity_Metallic.png",
+      "bytes": 121494,
+      "sha256": "9f1d01d0ef4b7adb943a80f151f4995179944bc557557dd7ba38a50c806dc36e",
+      "source": "assets/unknown_substance/draft04/SubsurfaceCavity_Metallic.png",
+      "sourceSha256": "9f1d01d0ef4b7adb943a80f151f4995179944bc557557dd7ba38a50c806dc36e",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft04/SubsurfaceCavity_Normal.png",
+      "bytes": 4708691,
+      "sha256": "3efbcd9a19b8307cbad44b0026adb6c26ff105b433b97ffa3ad3385625983dc5",
+      "source": "assets/unknown_substance/draft04/SubsurfaceCavity_Normal.png",
+      "sourceSha256": "3efbcd9a19b8307cbad44b0026adb6c26ff105b433b97ffa3ad3385625983dc5",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft04/SubsurfaceCavity_Roughness.png",
+      "bytes": 1460632,
+      "sha256": "f1f6f786ffb2e2404efa6eaf0a941d0baaa484f8c4676daf809e24fd6f77568d",
+      "source": "assets/unknown_substance/draft04/SubsurfaceCavity_Roughness.png",
+      "sourceSha256": "f1f6f786ffb2e2404efa6eaf0a941d0baaa484f8c4676daf809e24fd6f77568d",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft04/UnknownSubstance_BaseColor.png",
+      "bytes": 2642306,
+      "sha256": "f4c68baad120fcfe5383745bc19e2751397421f2fa5cff5425c7bbae32833ac6",
+      "source": "assets/unknown_substance/draft04/UnknownSubstance_BaseColor.png",
+      "sourceSha256": "f4c68baad120fcfe5383745bc19e2751397421f2fa5cff5425c7bbae32833ac6",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft04/UnknownSubstance_Metallic.png",
+      "bytes": 383692,
+      "sha256": "5a0612a2e4ed4097c40343be5639ff43069da327f19b12b2296b756f828d18b4",
+      "source": "assets/unknown_substance/draft04/UnknownSubstance_Metallic.png",
+      "sourceSha256": "5a0612a2e4ed4097c40343be5639ff43069da327f19b12b2296b756f828d18b4",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft04/UnknownSubstance_Normal.png",
+      "bytes": 70576,
+      "sha256": "e5caf4ae48b9f3732861bdc168d99dea5e8bb979b09e057455d569f6b869eaef",
+      "source": "assets/unknown_substance/draft04/UnknownSubstance_Normal.png",
+      "sourceSha256": "e5caf4ae48b9f3732861bdc168d99dea5e8bb979b09e057455d569f6b869eaef",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft04/UnknownSubstance_Roughness.png",
+      "bytes": 2238818,
+      "sha256": "b70299b477f7077954b228df80df7f9efbc1e12955d78d08d6c52be3a144d077",
+      "source": "assets/unknown_substance/draft04/UnknownSubstance_Roughness.png",
+      "sourceSha256": "b70299b477f7077954b228df80df7f9efbc1e12955d78d08d6c52be3a144d077",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft04/validation.json",
+      "bytes": 346,
+      "sha256": "789606543c18a9c4c812907916e540030d8f0ea29333387546ce3aa7b8966e6d",
+      "source": "assets/unknown_substance/draft04/validation.json",
+      "sourceSha256": "789606543c18a9c4c812907916e540030d8f0ea29333387546ce3aa7b8966e6d",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft04/XRay_30deg.png",
+      "bytes": 684894,
+      "sha256": "47e0c41af0dff07960aa8bf04eefa82a6f2c468b81425a5ee0ad12c53fa41cac",
+      "source": "assets/unknown_substance/draft04/XRay_30deg.png",
+      "sourceSha256": "47e0c41af0dff07960aa8bf04eefa82a6f2c468b81425a5ee0ad12c53fa41cac",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft04/XRay_45deg.png",
+      "bytes": 653052,
+      "sha256": "56d5c7203281dd128abe5ec260808f4814226593e1bcb75baa8762b5ba8c4f2e",
+      "source": "assets/unknown_substance/draft04/XRay_45deg.png",
+      "sourceSha256": "56d5c7203281dd128abe5ec260808f4814226593e1bcb75baa8762b5ba8c4f2e",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft04/XRay_60deg.png",
+      "bytes": 705352,
+      "sha256": "d6ccb2ffe590497872a74222ea87912195611ce34762a3d2232ef5ffc0b4d820",
+      "source": "assets/unknown_substance/draft04/XRay_60deg.png",
+      "sourceSha256": "d6ccb2ffe590497872a74222ea87912195611ce34762a3d2232ef5ffc0b4d820",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft04/XRay_and_UnknownSubstance_Draft04_source.blend",
+      "bytes": 13769961,
+      "sha256": "093059b49315bfa0756b38d84ba31722e394eedc8f521234e61509ef9db2c7bb",
+      "source": "assets/unknown_substance/draft04/XRay_and_UnknownSubstance_Draft04_source.blend",
+      "sourceSha256": "093059b49315bfa0756b38d84ba31722e394eedc8f521234e61509ef9db2c7bb",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft04/XRay_and_UnknownSubstance_Draft04.blend",
+      "bytes": 22884996,
+      "sha256": "1d48e6c366e6f842c2e72cc84ab66630e95636510da36f09be4e193af59cdb7d",
+      "source": "assets/unknown_substance/draft04/XRay_and_UnknownSubstance_Draft04.blend",
+      "sourceSha256": "1d48e6c366e6f842c2e72cc84ab66630e95636510da36f09be4e193af59cdb7d",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft04/XRay_Oblique.png",
+      "bytes": 636793,
+      "sha256": "01bbf013afd0ebf8aacca5c6cb7946dbaf2dcf92638a2889b7ae3c57421518d5",
+      "source": "assets/unknown_substance/draft04/XRay_Oblique.png",
+      "sourceSha256": "01bbf013afd0ebf8aacca5c6cb7946dbaf2dcf92638a2889b7ae3c57421518d5",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft05/Centaurus_30deg.png",
+      "bytes": 619514,
+      "sha256": "b249996ac78056da6de37dbb689daed6499353a049213a92cb4dd0e81a5bea3a",
+      "source": "assets/unknown_substance/draft05/Centaurus_30deg.png",
+      "sourceSha256": "b249996ac78056da6de37dbb689daed6499353a049213a92cb4dd0e81a5bea3a",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft05/Centaurus_45deg.png",
+      "bytes": 719929,
+      "sha256": "4744d1b6fca3e642d7c8ec910c6e38bded20f8eafbe69fc40bd58ba28bb0f24a",
+      "source": "assets/unknown_substance/draft05/Centaurus_45deg.png",
+      "sourceSha256": "4744d1b6fca3e642d7c8ec910c6e38bded20f8eafbe69fc40bd58ba28bb0f24a",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft05/Centaurus_Closeup.png",
+      "bytes": 966503,
+      "sha256": "1bfee5ecd6fdcf94acf48034e0dd654f1342f1c1b6ed58f1c6f0704fc1954a0e",
+      "source": "assets/unknown_substance/draft05/Centaurus_Closeup.png",
+      "sourceSha256": "1bfee5ecd6fdcf94acf48034e0dd654f1342f1c1b6ed58f1c6f0704fc1954a0e",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft05/Centaurus_Emission_Preview_Draft05.blend",
+      "bytes": 22942914,
+      "sha256": "59c8631737f8a051556e35127fb3d052a6269b6cde1feba6fc8c4060b7c1ab8e",
+      "source": "assets/unknown_substance/draft05/Centaurus_Emission_Preview_Draft05.blend",
+      "sourceSha256": "59c8631737f8a051556e35127fb3d052a6269b6cde1feba6fc8c4060b7c1ab8e",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft05/Centaurus_Emissive_Mask.png",
+      "bytes": 102904,
+      "sha256": "2d8aa859f358815a46e4645731690ede0f2310c28738a00d6f188524e09ae8e8",
+      "source": "assets/unknown_substance/draft05/Centaurus_Emissive_Mask.png",
+      "sourceSha256": "2d8aa859f358815a46e4645731690ede0f2310c28738a00d6f188524e09ae8e8",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft05/Centaurus_Oblique60deg.png",
+      "bytes": 744636,
+      "sha256": "9e944ebcf42bcfeedfbe93ec86d890add1bbf1395a53082e798d4dba7f6b7c0d",
+      "source": "assets/unknown_substance/draft05/Centaurus_Oblique60deg.png",
+      "sourceSha256": "9e944ebcf42bcfeedfbe93ec86d890add1bbf1395a53082e798d4dba7f6b7c0d",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft05/README.md",
+      "bytes": 1651,
+      "sha256": "dbd05a5a0887817784f44f38b412792a35518ecabe1c69cbe2767cb5f8a366c9",
+      "source": "assets/unknown_substance/draft05/README.md",
+      "sourceSha256": "dbd05a5a0887817784f44f38b412792a35518ecabe1c69cbe2767cb5f8a366c9",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft05/SubsurfaceCavity_BaseColor.png",
+      "bytes": 2857489,
+      "sha256": "d8a346ce7655b17e3e2e636f8d42651c398c8186529b8548811b6a1f76e1d891",
+      "source": "assets/unknown_substance/draft05/SubsurfaceCavity_BaseColor.png",
+      "sourceSha256": "d8a346ce7655b17e3e2e636f8d42651c398c8186529b8548811b6a1f76e1d891",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft05/SubsurfaceCavity_Metallic.png",
+      "bytes": 121494,
+      "sha256": "9f1d01d0ef4b7adb943a80f151f4995179944bc557557dd7ba38a50c806dc36e",
+      "source": "assets/unknown_substance/draft05/SubsurfaceCavity_Metallic.png",
+      "sourceSha256": "9f1d01d0ef4b7adb943a80f151f4995179944bc557557dd7ba38a50c806dc36e",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft05/SubsurfaceCavity_Normal.png",
+      "bytes": 4708691,
+      "sha256": "3efbcd9a19b8307cbad44b0026adb6c26ff105b433b97ffa3ad3385625983dc5",
+      "source": "assets/unknown_substance/draft05/SubsurfaceCavity_Normal.png",
+      "sourceSha256": "3efbcd9a19b8307cbad44b0026adb6c26ff105b433b97ffa3ad3385625983dc5",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft05/SubsurfaceCavity_Roughness.png",
+      "bytes": 1460632,
+      "sha256": "f1f6f786ffb2e2404efa6eaf0a941d0baaa484f8c4676daf809e24fd6f77568d",
+      "source": "assets/unknown_substance/draft05/SubsurfaceCavity_Roughness.png",
+      "sourceSha256": "f1f6f786ffb2e2404efa6eaf0a941d0baaa484f8c4676daf809e24fd6f77568d",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft05/UnknownSubstance_BaseColor.png",
+      "bytes": 2642306,
+      "sha256": "f4c68baad120fcfe5383745bc19e2751397421f2fa5cff5425c7bbae32833ac6",
+      "source": "assets/unknown_substance/draft05/UnknownSubstance_BaseColor.png",
+      "sourceSha256": "f4c68baad120fcfe5383745bc19e2751397421f2fa5cff5425c7bbae32833ac6",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft05/UnknownSubstance_Metallic.png",
+      "bytes": 383692,
+      "sha256": "5a0612a2e4ed4097c40343be5639ff43069da327f19b12b2296b756f828d18b4",
+      "source": "assets/unknown_substance/draft05/UnknownSubstance_Metallic.png",
+      "sourceSha256": "5a0612a2e4ed4097c40343be5639ff43069da327f19b12b2296b756f828d18b4",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft05/UnknownSubstance_Normal.png",
+      "bytes": 70576,
+      "sha256": "e5caf4ae48b9f3732861bdc168d99dea5e8bb979b09e057455d569f6b869eaef",
+      "source": "assets/unknown_substance/draft05/UnknownSubstance_Normal.png",
+      "sourceSha256": "e5caf4ae48b9f3732861bdc168d99dea5e8bb979b09e057455d569f6b869eaef",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft05/UnknownSubstance_Roughness.png",
+      "bytes": 2238818,
+      "sha256": "b70299b477f7077954b228df80df7f9efbc1e12955d78d08d6c52be3a144d077",
+      "source": "assets/unknown_substance/draft05/UnknownSubstance_Roughness.png",
+      "sourceSha256": "b70299b477f7077954b228df80df7f9efbc1e12955d78d08d6c52be3a144d077",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft06/Centaurus_OffAxis_Viewport.png",
+      "bytes": 790898,
+      "sha256": "0a5dea75985d7cc60adbe47b637b76760537ffa61f4a72ca23c769f46dfd8984",
+      "source": "assets/unknown_substance/draft06/Centaurus_OffAxis_Viewport.png",
+      "sourceSha256": "0a5dea75985d7cc60adbe47b637b76760537ffa61f4a72ca23c769f46dfd8984",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft06/Centaurus_Perspective_Draft06.blend",
+      "bytes": 23123098,
+      "sha256": "b37a48d185c18aa58f0a8106fc21aab69d91029d5ffe14ce7f20d1c0ecf595b0",
+      "source": "assets/unknown_substance/draft06/Centaurus_Perspective_Draft06.blend",
+      "sourceSha256": "b37a48d185c18aa58f0a8106fc21aab69d91029d5ffe14ce7f20d1c0ecf595b0",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft06/Centaurus_Perspective_Emissive_Mask.png",
+      "bytes": 112934,
+      "sha256": "7d23b180bf08e3cdf10f2c324ba639d93525fc9a2f1812a74280f703ded540ed",
+      "source": "assets/unknown_substance/draft06/Centaurus_Perspective_Emissive_Mask.png",
+      "sourceSha256": "7d23b180bf08e3cdf10f2c324ba639d93525fc9a2f1812a74280f703ded540ed",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft06/Centaurus_Reference45_Render.png",
+      "bytes": 2214205,
+      "sha256": "66da5bd37b9030938154aba93f5df229f50c77a5af6dee5f551fa68a1af177a9",
+      "source": "assets/unknown_substance/draft06/Centaurus_Reference45_Render.png",
+      "sourceSha256": "66da5bd37b9030938154aba93f5df229f50c77a5af6dee5f551fa68a1af177a9",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft06/Centaurus_Reference45_Viewport.png",
+      "bytes": 927018,
+      "sha256": "dfba6a68d571284cbbfed25ad6b9163f4f20d5d145ee5fe59a705b2a6a202419",
+      "source": "assets/unknown_substance/draft06/Centaurus_Reference45_Viewport.png",
+      "sourceSha256": "dfba6a68d571284cbbfed25ad6b9163f4f20d5d145ee5fe59a705b2a6a202419",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft06/pattern_projection.json",
+      "bytes": 1713,
+      "sha256": "865db70175e3976acad5a91403c8892616dd3a17b4b9f9bb4437eaae7c96ef15",
+      "source": "assets/unknown_substance/draft06/pattern_projection.json",
+      "sourceSha256": "865db70175e3976acad5a91403c8892616dd3a17b4b9f9bb4437eaae7c96ef15",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft06/projection_validation.json",
+      "bytes": 700,
+      "sha256": "d4db7461ce938b368a6e27a1e132fddccbe7b3c6f434a4af76d4b4037a066097",
+      "source": "assets/unknown_substance/draft06/projection_validation.json",
+      "sourceSha256": "d4db7461ce938b368a6e27a1e132fddccbe7b3c6f434a4af76d4b4037a066097",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft06/README.md",
+      "bytes": 2399,
+      "sha256": "e072c5dcd339f412630da22546066a1d7fa16e5610a91d125e18f23cec34d8b9",
+      "source": "assets/unknown_substance/draft06/README.md",
+      "sourceSha256": "e072c5dcd339f412630da22546066a1d7fa16e5610a91d125e18f23cec34d8b9",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft06/reproject_centaurus.py",
+      "bytes": 7665,
+      "sha256": "fb6842ce25b9aebd5f5a98ef8c46f0bf6c1c8e03cc13864754df20486639885e",
+      "source": "assets/unknown_substance/draft06/reproject_centaurus.py",
+      "sourceSha256": "9b5f30ce93525a2283d6ea22007c963df37b7c845a1b3e6c53df25ed84c398dc",
+      "modified": true
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft06/SubsurfaceCavity_BaseColor.png",
+      "bytes": 2857489,
+      "sha256": "d8a346ce7655b17e3e2e636f8d42651c398c8186529b8548811b6a1f76e1d891",
+      "source": "assets/unknown_substance/draft06/SubsurfaceCavity_BaseColor.png",
+      "sourceSha256": "d8a346ce7655b17e3e2e636f8d42651c398c8186529b8548811b6a1f76e1d891",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft06/SubsurfaceCavity_Metallic.png",
+      "bytes": 121494,
+      "sha256": "9f1d01d0ef4b7adb943a80f151f4995179944bc557557dd7ba38a50c806dc36e",
+      "source": "assets/unknown_substance/draft06/SubsurfaceCavity_Metallic.png",
+      "sourceSha256": "9f1d01d0ef4b7adb943a80f151f4995179944bc557557dd7ba38a50c806dc36e",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft06/SubsurfaceCavity_Normal.png",
+      "bytes": 4708691,
+      "sha256": "3efbcd9a19b8307cbad44b0026adb6c26ff105b433b97ffa3ad3385625983dc5",
+      "source": "assets/unknown_substance/draft06/SubsurfaceCavity_Normal.png",
+      "sourceSha256": "3efbcd9a19b8307cbad44b0026adb6c26ff105b433b97ffa3ad3385625983dc5",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft06/SubsurfaceCavity_Roughness.png",
+      "bytes": 1460632,
+      "sha256": "f1f6f786ffb2e2404efa6eaf0a941d0baaa484f8c4676daf809e24fd6f77568d",
+      "source": "assets/unknown_substance/draft06/SubsurfaceCavity_Roughness.png",
+      "sourceSha256": "f1f6f786ffb2e2404efa6eaf0a941d0baaa484f8c4676daf809e24fd6f77568d",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft06/UnknownSubstance_BaseColor.png",
+      "bytes": 2642306,
+      "sha256": "f4c68baad120fcfe5383745bc19e2751397421f2fa5cff5425c7bbae32833ac6",
+      "source": "assets/unknown_substance/draft06/UnknownSubstance_BaseColor.png",
+      "sourceSha256": "f4c68baad120fcfe5383745bc19e2751397421f2fa5cff5425c7bbae32833ac6",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft06/UnknownSubstance_Metallic.png",
+      "bytes": 383692,
+      "sha256": "5a0612a2e4ed4097c40343be5639ff43069da327f19b12b2296b756f828d18b4",
+      "source": "assets/unknown_substance/draft06/UnknownSubstance_Metallic.png",
+      "sourceSha256": "5a0612a2e4ed4097c40343be5639ff43069da327f19b12b2296b756f828d18b4",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft06/UnknownSubstance_Normal.png",
+      "bytes": 70576,
+      "sha256": "e5caf4ae48b9f3732861bdc168d99dea5e8bb979b09e057455d569f6b869eaef",
+      "source": "assets/unknown_substance/draft06/UnknownSubstance_Normal.png",
+      "sourceSha256": "e5caf4ae48b9f3732861bdc168d99dea5e8bb979b09e057455d569f6b869eaef",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft06/UnknownSubstance_Roughness.png",
+      "bytes": 2238818,
+      "sha256": "b70299b477f7077954b228df80df7f9efbc1e12955d78d08d6c52be3a144d077",
+      "source": "assets/unknown_substance/draft06/UnknownSubstance_Roughness.png",
+      "sourceSha256": "b70299b477f7077954b228df80df7f9efbc1e12955d78d08d6c52be3a144d077",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft06/verify_projection.py",
+      "bytes": 3146,
+      "sha256": "88fc58d21241e129f572ea72e3a64220e81cdf4202a47f289be75a67c785301c",
+      "source": "assets/unknown_substance/draft06/verify_projection.py",
+      "sourceSha256": "8c9b1750d7a63dc017fe792e0401f1d709b88c55a38876c7d6b568851cfda066",
+      "modified": true
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft07/add_reference_guide.py",
+      "bytes": 6872,
+      "sha256": "f75284f19644027203add7a29338d7d8e697861dd3ffa13fac2f20ca7298ba3a",
+      "source": "assets/unknown_substance/draft07/add_reference_guide.py",
+      "sourceSha256": "611ac43ad079127a6f589ba6e727a9d6dea0b031994ec7a988bd627988d3a918",
+      "modified": true
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft07/Centaurus_Comparison_Draft07.blend",
+      "bytes": 23168311,
+      "sha256": "0fd56c1231f998c7e466f3302c7d4be2f62fd6f101f15795a9c8827169915434",
+      "source": "assets/unknown_substance/draft07/Centaurus_Comparison_Draft07.blend",
+      "sourceSha256": "0fd56c1231f998c7e466f3302c7d4be2f62fd6f101f15795a9c8827169915434",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft07/Centaurus_Perspective_Emissive_Mask.png",
+      "bytes": 112934,
+      "sha256": "7d23b180bf08e3cdf10f2c324ba639d93525fc9a2f1812a74280f703ded540ed",
+      "source": "assets/unknown_substance/draft07/Centaurus_Perspective_Emissive_Mask.png",
+      "sourceSha256": "7d23b180bf08e3cdf10f2c324ba639d93525fc9a2f1812a74280f703ded540ed",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft07/Centaurus_Reference_Transparent.png",
+      "bytes": 52780,
+      "sha256": "a1104f06657431b194771d7a8ff70c9c6261d0c6650d6d6d09fcd7a73d701294",
+      "source": "assets/unknown_substance/draft07/Centaurus_Reference_Transparent.png",
+      "sourceSha256": "a1104f06657431b194771d7a8ff70c9c6261d0c6650d6d6d09fcd7a73d701294",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft07/guide_validation.json",
+      "bytes": 275,
+      "sha256": "03e8969d7284692fce87b620864a124c800fcecbeeaf26fd1c7bafdaf3bc1232",
+      "source": "assets/unknown_substance/draft07/guide_validation.json",
+      "sourceSha256": "03e8969d7284692fce87b620864a124c800fcecbeeaf26fd1c7bafdaf3bc1232",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft07/README.md",
+      "bytes": 3009,
+      "sha256": "77f5c0436522774295ddbc9da79230eb255f5033d8f8da4cd268d48963836435",
+      "source": "assets/unknown_substance/draft07/README.md",
+      "sourceSha256": "77f5c0436522774295ddbc9da79230eb255f5033d8f8da4cd268d48963836435",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft07/Reference_Distance08_Viewport.png",
+      "bytes": 987315,
+      "sha256": "b091c92be7d92544e93125c3b8be6258c10723cc85f6d5b04ae0f3a020006f08",
+      "source": "assets/unknown_substance/draft07/Reference_Distance08_Viewport.png",
+      "sourceSha256": "b091c92be7d92544e93125c3b8be6258c10723cc85f6d5b04ae0f3a020006f08",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft07/Reference_Matched_Render.png",
+      "bytes": 2221345,
+      "sha256": "a71a359e992d82c9a23c1b728a6f01a4b1992765f7afa53d0bd9e6c2804e82cb",
+      "source": "assets/unknown_substance/draft07/Reference_Matched_Render.png",
+      "sourceSha256": "a71a359e992d82c9a23c1b728a6f01a4b1992765f7afa53d0bd9e6c2804e82cb",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft07/Reference_Matched_Viewport.png",
+      "bytes": 865665,
+      "sha256": "6a5a35a019cbbdee3a53f36b4be6a1c08da86d875740ad5c634e13b0f00644ea",
+      "source": "assets/unknown_substance/draft07/Reference_Matched_Viewport.png",
+      "sourceSha256": "6a5a35a019cbbdee3a53f36b4be6a1c08da86d875740ad5c634e13b0f00644ea",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft07/SubsurfaceCavity_BaseColor.png",
+      "bytes": 2857489,
+      "sha256": "d8a346ce7655b17e3e2e636f8d42651c398c8186529b8548811b6a1f76e1d891",
+      "source": "assets/unknown_substance/draft07/SubsurfaceCavity_BaseColor.png",
+      "sourceSha256": "d8a346ce7655b17e3e2e636f8d42651c398c8186529b8548811b6a1f76e1d891",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft07/SubsurfaceCavity_Metallic.png",
+      "bytes": 121494,
+      "sha256": "9f1d01d0ef4b7adb943a80f151f4995179944bc557557dd7ba38a50c806dc36e",
+      "source": "assets/unknown_substance/draft07/SubsurfaceCavity_Metallic.png",
+      "sourceSha256": "9f1d01d0ef4b7adb943a80f151f4995179944bc557557dd7ba38a50c806dc36e",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft07/SubsurfaceCavity_Normal.png",
+      "bytes": 4708691,
+      "sha256": "3efbcd9a19b8307cbad44b0026adb6c26ff105b433b97ffa3ad3385625983dc5",
+      "source": "assets/unknown_substance/draft07/SubsurfaceCavity_Normal.png",
+      "sourceSha256": "3efbcd9a19b8307cbad44b0026adb6c26ff105b433b97ffa3ad3385625983dc5",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft07/SubsurfaceCavity_Roughness.png",
+      "bytes": 1460632,
+      "sha256": "f1f6f786ffb2e2404efa6eaf0a941d0baaa484f8c4676daf809e24fd6f77568d",
+      "source": "assets/unknown_substance/draft07/SubsurfaceCavity_Roughness.png",
+      "sourceSha256": "f1f6f786ffb2e2404efa6eaf0a941d0baaa484f8c4676daf809e24fd6f77568d",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft07/UnknownSubstance_BaseColor.png",
+      "bytes": 2642306,
+      "sha256": "f4c68baad120fcfe5383745bc19e2751397421f2fa5cff5425c7bbae32833ac6",
+      "source": "assets/unknown_substance/draft07/UnknownSubstance_BaseColor.png",
+      "sourceSha256": "f4c68baad120fcfe5383745bc19e2751397421f2fa5cff5425c7bbae32833ac6",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft07/UnknownSubstance_Metallic.png",
+      "bytes": 383692,
+      "sha256": "5a0612a2e4ed4097c40343be5639ff43069da327f19b12b2296b756f828d18b4",
+      "source": "assets/unknown_substance/draft07/UnknownSubstance_Metallic.png",
+      "sourceSha256": "5a0612a2e4ed4097c40343be5639ff43069da327f19b12b2296b756f828d18b4",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft07/UnknownSubstance_Normal.png",
+      "bytes": 70576,
+      "sha256": "e5caf4ae48b9f3732861bdc168d99dea5e8bb979b09e057455d569f6b869eaef",
+      "source": "assets/unknown_substance/draft07/UnknownSubstance_Normal.png",
+      "sourceSha256": "e5caf4ae48b9f3732861bdc168d99dea5e8bb979b09e057455d569f6b869eaef",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/draft07/UnknownSubstance_Roughness.png",
+      "bytes": 2238818,
+      "sha256": "b70299b477f7077954b228df80df7f9efbc1e12955d78d08d6c52be3a144d077",
+      "source": "assets/unknown_substance/draft07/UnknownSubstance_Roughness.png",
+      "sourceSha256": "b70299b477f7077954b228df80df7f9efbc1e12955d78d08d6c52be3a144d077",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/assets/unknown_substance/README.md",
+      "bytes": 403,
+      "sha256": "c4ac4f9da8ec475ccbc4d908dcd2b6d93272644222fdb51bdc2e04def9f096d7",
+      "source": null,
+      "sourceSha256": null,
+      "modified": true
+    },
+    {
+      "path": "apps/ar-ios/docs/ANDROID_PORTING.md",
+      "bytes": 13486,
+      "sha256": "345b425ff14e7ba961749e0e068fc11af36e65eaf6b6340ce8b86691de8fa82f",
+      "source": "docs/handoff/ANDROID_PORTING.md",
+      "sourceSha256": "345b425ff14e7ba961749e0e068fc11af36e65eaf6b6340ce8b86691de8fa82f",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/docs/AR_CI_DEVELOPMENT.md",
+      "bytes": 1009,
+      "sha256": "46402863e567f09d39881cf39b176e4ddae750b342b531df32d378bf3c3fc6bb",
+      "source": "docs/AR_CI_DEVELOPMENT.md",
+      "sourceSha256": "08e623afec3720e4df71491e3e9d5f7449a35791bd325c75e28f886a9708740d",
+      "modified": true
+    },
+    {
+      "path": "apps/ar-ios/docs/AR_CI_VERIFICATION.md",
+      "bytes": 4773,
+      "sha256": "a3f46dbf7558e64110a9b47303f33af437455024a1c1f7efcd71b6adb558804e",
+      "source": "docs/AR_CI_VERIFICATION.md",
+      "sourceSha256": "a3f46dbf7558e64110a9b47303f33af437455024a1c1f7efcd71b6adb558804e",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/docs/AR_HANDOFF_2026-10-02.md",
+      "bytes": 2748,
+      "sha256": "786b286b4c49ccca885b457b47c3263c0dc28d69638afd247e408eda03861fd0",
+      "source": "docs/AR_HANDOFF_2026-10-02.md",
+      "sourceSha256": "786b286b4c49ccca885b457b47c3263c0dc28d69638afd247e408eda03861fd0",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/docs/AR_VERTICAL_SLICE_VERIFICATION.md",
+      "bytes": 13886,
+      "sha256": "db49cb8a3b9c8953574fff8a577d9a3de2b0fad16fbab60a698b6f1fa14d6442",
+      "source": "docs/AR_VERTICAL_SLICE_VERIFICATION.md",
+      "sourceSha256": "a2990d76311168df2f5b47f126cf7df2514e5835b19690ba00b321ccada72d34",
+      "modified": true
+    },
+    {
+      "path": "apps/ar-ios/docs/archive/AR_HANDOFF_2026-09-29.md",
+      "bytes": 6273,
+      "sha256": "c640080b4a11614e80086f33c559d77ba75d90aff7dda17fc11ebb5bd26b4377",
+      "source": "docs/archive/AR_HANDOFF_2026-09-29.md",
+      "sourceSha256": "92ed47c1a1355d2d79dd11931702c16b07bfc35ed1b29a61a382862c13214956",
+      "modified": true
+    },
+    {
+      "path": "apps/ar-ios/docs/archive/AR_TODO_2026-10-08.md",
+      "bytes": 22037,
+      "sha256": "cc3cd2d2a8dc604615e9d5c3f370570122ab3ebcdb35bba860f379d743960725",
+      "source": "docs/archive/AR_TODO_2026-10-08.md",
+      "sourceSha256": "01a85b24efbe920878260c71a10979389a9f325446c47b3dc68d9e563a22d497",
+      "modified": true
+    },
+    {
+      "path": "apps/ar-ios/docs/archive/AR_VERTICAL_SLICE_AGENT_REVIEW.md",
+      "bytes": 6293,
+      "sha256": "6aaffbabc2c8955e5eac7fb8bc2429a9b8534b617c45525b378ddc8b9628bdd0",
+      "source": "docs/archive/AR_VERTICAL_SLICE_AGENT_REVIEW.md",
+      "sourceSha256": "a7a6061df5827997fa972686b9e1d3ae4316a7c495a43fb42b0dbbe5975a7342",
+      "modified": true
+    },
+    {
+      "path": "apps/ar-ios/docs/archive/POC08_DRIFT_DIAGNOSTICS_PROCEDURE.md",
+      "bytes": 6182,
+      "sha256": "aafb95e730e56cf2b2ac247de74879e40494aa99eeeee21f93783eab17015cce",
+      "source": "docs/archive/POC08_DRIFT_DIAGNOSTICS_PROCEDURE.md",
+      "sourceSha256": "1e0bd3c90b229ae37742d6b8eb906def8cd2699c77b3943f02be02e51440abe5",
+      "modified": true
+    },
+    {
+      "path": "apps/ar-ios/docs/archive/未知物質_3Dモデル仕様_2026-10-11.md",
+      "bytes": 15385,
+      "sha256": "0b33c4e8f92baba58153071b36d56139157c2494619f282cec1e0d50e8f614ab",
+      "source": "docs/未知物質_3Dモデル仕様_TODO.md",
+      "sourceSha256": "65df255d713fa6b825eb6cc25c33f74fd06ff0deb9c1713c0d9a2490859b2633",
+      "modified": true
+    },
+    {
+      "path": "apps/ar-ios/docs/ASSET_PIPELINE.md",
+      "bytes": 10868,
+      "sha256": "6ecabdabbbfd1f377b126606a5fdcf31fde386c2194dc16eb7cf2caac22a9d22",
+      "source": "docs/handoff/ASSET_PIPELINE.md",
+      "sourceSha256": "4126236434443fef4ff7c7addb373913f4eef5cd358a75a884ef6a2c54abfad9",
+      "modified": true
+    },
+    {
+      "path": "apps/ar-ios/docs/effects/E09_PRODUCTION.md",
+      "bytes": 5774,
+      "sha256": "e0268437beb50b58883ab3b57e16a580ac560b0b135be7e75292359ed27935b4",
+      "source": "docs/effects/E09_PRODUCTION.md",
+      "sourceSha256": "e0268437beb50b58883ab3b57e16a580ac560b0b135be7e75292359ed27935b4",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/docs/effects/E33_PRODUCTION.md",
+      "bytes": 6441,
+      "sha256": "4f4aa634910e9290b3b252cf25df5fe6e6f0bef50eba9d07b60cd437498d58dd",
+      "source": "docs/effects/E33_PRODUCTION.md",
+      "sourceSha256": "4f4aa634910e9290b3b252cf25df5fe6e6f0bef50eba9d07b60cd437498d58dd",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/docs/effects/EVALUATION.md",
+      "bytes": 17549,
+      "sha256": "b937e05b372a02f3a56161aa3f8d697d968a0b90fa37539f0d56ff6897a61f1e",
+      "source": "docs/effects/EVALUATION.md",
+      "sourceSha256": "847d2652e51e61e896c0be1a98f341c2277c6028b34827be6bb37843047af812",
+      "modified": true
+    },
+    {
+      "path": "apps/ar-ios/docs/effects/INVENTORY.md",
+      "bytes": 15056,
+      "sha256": "70eb875e97b2be2c73b7ada7b5234e63beafe2dd7166fa0c2963a40ca4222768",
+      "source": "docs/effects/INVENTORY.md",
+      "sourceSha256": "f1f5d7fe009eccc1786e04a00e72a7a6232e484ac7bf485e8b57a274252dc935",
+      "modified": true
+    },
+    {
+      "path": "apps/ar-ios/docs/effects/SOL_FEEDBACK_E09_E33.md",
+      "bytes": 545,
+      "sha256": "5b7b555624043bf14a704a162094f6c3273fadaec5b9725ceb0f99884ceeef41",
+      "source": "docs/effects/SOL_FEEDBACK_E09_E33.md",
+      "sourceSha256": "5b7b555624043bf14a704a162094f6c3273fadaec5b9725ceb0f99884ceeef41",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/docs/effects/STOP_RUNTIME_2026-10-11.md",
+      "bytes": 3452,
+      "sha256": "8625e029d439982ca42e99b42abac227e9cb98c0b18b3007d869e3caba11a50e",
+      "source": "docs/effects/STOP_RUNTIME_2026-10-11.md",
+      "sourceSha256": "8625e029d439982ca42e99b42abac227e9cb98c0b18b3007d869e3caba11a50e",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/docs/MARKERS.md",
+      "bytes": 5416,
+      "sha256": "5dcf53e190bba667b603bce6643bf87411d6601bcd3171484aca48617f137c7d",
+      "source": "docs/handoff/MARKERS.md",
+      "sourceSha256": "a7a33cd5f32b824b7ed5ef9af306b30e0d5e8666633b0721de84dd66d118fff4",
+      "modified": true
+    },
+    {
+      "path": "apps/ar-ios/docs/PROTOCOL_GAP.md",
+      "bytes": 6514,
+      "sha256": "c0b71ffe8b88d96e55c3623ccb76669e9db2314cb0d1b3d27b07a8df31de95cb",
+      "source": "docs/handoff/PROTOCOL_GAP.md",
+      "sourceSha256": "c0b71ffe8b88d96e55c3623ccb76669e9db2314cb0d1b3d27b07a8df31de95cb",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/docs/PUBLICATION_REVIEW.md",
+      "bytes": 1284,
+      "sha256": "4cce14cb59b5a5951bca0b4f9b570ac94b00f38a80f8848b7875043d2a0f33b3",
+      "source": null,
+      "sourceSha256": null,
+      "modified": true
+    },
+    {
+      "path": "apps/ar-ios/docs/README.md",
+      "bytes": 5077,
+      "sha256": "6da25278cdd295adb674ec8a0490f8d33bf2d49461a6bb906b1523e287c964d6",
+      "source": "docs/README.md",
+      "sourceSha256": "f38df87d3cbbbbee381d7c81d493d830b0f24c6e057d7a8339958ad31a470ba2",
+      "modified": true
+    },
+    {
+      "path": "apps/ar-ios/docs/未知物質_3Dモデル仕様_TODO.md",
+      "bytes": 2020,
+      "sha256": "e24bc2f8146744b5212a88cea1b3316d945cdfe68c3b3eb4d6d6c8633a8ad0c0",
+      "source": null,
+      "sourceSha256": null,
+      "modified": true
+    },
+    {
+      "path": "apps/ar-ios/MachikaneAR.swiftpm/Info.plist",
+      "bytes": 335,
+      "sha256": "a04e3edd9b0bfd3ebe6b471b1afc85b10c7d93579a0460b76e0af63432755bf1",
+      "source": "MachikaneAR.swiftpm/Info.plist",
+      "sourceSha256": "a04e3edd9b0bfd3ebe6b471b1afc85b10c7d93579a0460b76e0af63432755bf1",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/MachikaneAR.swiftpm/Package.swift",
+      "bytes": 1156,
+      "sha256": "d50e16299b7d054614f115a96b96bcdf2efb67b5ca5a736fa8e8f9b815e96b1c",
+      "source": "MachikaneAR.swiftpm/Package.swift",
+      "sourceSha256": "d50e16299b7d054614f115a96b96bcdf2efb67b5ca5a736fa8e8f9b815e96b1c",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/MachikaneAR.swiftpm/README.md",
+      "bytes": 9100,
+      "sha256": "7006cb19338918e932e9d9620e9adcb0f6b3391bf11c0b3416e27e7afc8943a2",
+      "source": "MachikaneAR.swiftpm/README.md",
+      "sourceSha256": "783faad61ddf77a1872474e9662a74c969964e90eace48adf22946b0a33bc655",
+      "modified": true
+    },
+    {
+      "path": "apps/ar-ios/MachikaneAR.swiftpm/Sources/AR/ARSessionCoordinator.swift",
+      "bytes": 22507,
+      "sha256": "e69eb9896d7a0c99cbc757aaa35f7d5d4e0d933c23385da4fd62c5b5c1d7a224",
+      "source": "MachikaneAR.swiftpm/Sources/AR/ARSessionCoordinator.swift",
+      "sourceSha256": "e69eb9896d7a0c99cbc757aaa35f7d5d4e0d933c23385da4fd62c5b5c1d7a224",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/MachikaneAR.swiftpm/Sources/AR/ARViewContainer.swift",
+      "bytes": 992,
+      "sha256": "a6354abc40b766cd38df83d6797a95e27379b94dac8a9152cfeef87e77a5f06b",
+      "source": "MachikaneAR.swiftpm/Sources/AR/ARViewContainer.swift",
+      "sourceSha256": "a6354abc40b766cd38df83d6797a95e27379b94dac8a9152cfeef87e77a5f06b",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/MachikaneAR.swiftpm/Sources/AR/MarkerDefinition.swift",
+      "bytes": 3115,
+      "sha256": "423bea8a84c7941c67bf6fdb942d1ea8d502117cb58e76b23abd3c2aabb92b30",
+      "source": "MachikaneAR.swiftpm/Sources/AR/MarkerDefinition.swift",
+      "sourceSha256": "423bea8a84c7941c67bf6fdb942d1ea8d502117cb58e76b23abd3c2aabb92b30",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/MachikaneAR.swiftpm/Sources/AR/MarkerLoader.swift",
+      "bytes": 2946,
+      "sha256": "4fe74a873f957d75f9a9cd02ea598bae0ccbb404b447643a666c1ef02a6e9b61",
+      "source": "MachikaneAR.swiftpm/Sources/AR/MarkerLoader.swift",
+      "sourceSha256": "4fe74a873f957d75f9a9cd02ea598bae0ccbb404b447643a666c1ef02a6e9b61",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/MachikaneAR.swiftpm/Sources/AR/PortalGeometry.swift",
+      "bytes": 13689,
+      "sha256": "9cc3784d37a47ed9873fdce96514c1c88266c091754223db691f553a8a89f24e",
+      "source": "MachikaneAR.swiftpm/Sources/AR/PortalGeometry.swift",
+      "sourceSha256": "9cc3784d37a47ed9873fdce96514c1c88266c091754223db691f553a8a89f24e",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/MachikaneAR.swiftpm/Sources/ContentView.swift",
+      "bytes": 16332,
+      "sha256": "f5a46618057d5e4a388e8c3d012c8e5b6cc4ff84c873596ae8072f3779ca10f0",
+      "source": "MachikaneAR.swiftpm/Sources/ContentView.swift",
+      "sourceSha256": "f5a46618057d5e4a388e8c3d012c8e5b6cc4ff84c873596ae8072f3779ca10f0",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/MachikaneAR.swiftpm/Sources/Game/AngleCalculator.swift",
+      "bytes": 3738,
+      "sha256": "837d3638171fac051c24bd570293a043cac3a0283bab21a48374a77582480102",
+      "source": "MachikaneAR.swiftpm/Sources/Game/AngleCalculator.swift",
+      "sourceSha256": "837d3638171fac051c24bd570293a043cac3a0283bab21a48374a77582480102",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/MachikaneAR.swiftpm/Sources/Game/Filter.swift",
+      "bytes": 471,
+      "sha256": "e3b46176932e3e0d0bedf75188aab58d3a66418c11be02fe0e3459f1589a6c8e",
+      "source": "MachikaneAR.swiftpm/Sources/Game/Filter.swift",
+      "sourceSha256": "e3b46176932e3e0d0bedf75188aab58d3a66418c11be02fe0e3459f1589a6c8e",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/MachikaneAR.swiftpm/Sources/Game/FinalPuzzleConfig.swift",
+      "bytes": 3081,
+      "sha256": "7dfd9c7fe206e06c0a6a7586d64d481c79e0dc609b3234f8ec0df2ba2e3f5396",
+      "source": "MachikaneAR.swiftpm/Sources/Game/FinalPuzzleConfig.swift",
+      "sourceSha256": "7dfd9c7fe206e06c0a6a7586d64d481c79e0dc609b3234f8ec0df2ba2e3f5396",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/MachikaneAR.swiftpm/Sources/Game/FinalPuzzleStateMachine.swift",
+      "bytes": 8182,
+      "sha256": "c0b36174f876e7f4cccf6f6e69afa1f4212700d9b150da4e912b6848463242d1",
+      "source": "MachikaneAR.swiftpm/Sources/Game/FinalPuzzleStateMachine.swift",
+      "sourceSha256": "c0b36174f876e7f4cccf6f6e69afa1f4212700d9b150da4e912b6848463242d1",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/MachikaneAR.swiftpm/Sources/Game/GameState.swift",
+      "bytes": 20222,
+      "sha256": "0300bec940d50daf289cc1e759d621bde9ab9bccb73738d4ecd3e92dca4d5e87",
+      "source": "MachikaneAR.swiftpm/Sources/Game/GameState.swift",
+      "sourceSha256": "0300bec940d50daf289cc1e759d621bde9ab9bccb73738d4ecd3e92dca4d5e87",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/MachikaneAR.swiftpm/Sources/MachikaneARApp.swift",
+      "bytes": 154,
+      "sha256": "7ce3625a213460ca75ff90fef2fbcdf29b90d882c3d0a870276d4af7aa9026cc",
+      "source": "MachikaneAR.swiftpm/Sources/MachikaneARApp.swift",
+      "sourceSha256": "7ce3625a213460ca75ff90fef2fbcdf29b90d882c3d0a870276d4af7aa9026cc",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/MachikaneAR.swiftpm/Sources/Networking/GameServerClient.swift",
+      "bytes": 4794,
+      "sha256": "c5952363ed5ca47bff533a9a112d6307f9c2f942346a7850f6dd598c21dbc027",
+      "source": "MachikaneAR.swiftpm/Sources/Networking/GameServerClient.swift",
+      "sourceSha256": "c5952363ed5ca47bff533a9a112d6307f9c2f942346a7850f6dd598c21dbc027",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/MachikaneAR.swiftpm/Sources/Protocol/GameProtocol.swift",
+      "bytes": 5131,
+      "sha256": "f174fcb7a1d5af00cd050dbcd097d382e129d0afd59b329c5f86a4397488fbf9",
+      "source": "MachikaneAR.swiftpm/Sources/Protocol/GameProtocol.swift",
+      "sourceSha256": "f174fcb7a1d5af00cd050dbcd097d382e129d0afd59b329c5f86a4397488fbf9",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/MachikaneAR.swiftpm/Sources/Resources/filter_blue.png",
+      "bytes": 2059965,
+      "sha256": "5760294ab11e42cda4b7102faf3af45700ef06569328a99d89c60afe35af18ab",
+      "source": "MachikaneAR.swiftpm/Sources/Resources/filter_blue.png",
+      "sourceSha256": "5760294ab11e42cda4b7102faf3af45700ef06569328a99d89c60afe35af18ab",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/MachikaneAR.swiftpm/Sources/Resources/filter_red.png",
+      "bytes": 486139,
+      "sha256": "2ee1395261251fd4d22114c12fde08bdf59b23e5784730f1f8d9d0652e6cab85",
+      "source": "MachikaneAR.swiftpm/Sources/Resources/filter_red.png",
+      "sourceSha256": "2ee1395261251fd4d22114c12fde08bdf59b23e5784730f1f8d9d0652e6cab85",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/MachikaneAR.swiftpm/Sources/Resources/floor_a1.png",
+      "bytes": 2114646,
+      "sha256": "f5c8b7e80e20a9d8ae415932af7d75652210abeb27318d8f2ee18dda963b4364",
+      "source": "MachikaneAR.swiftpm/Sources/Resources/floor_a1.png",
+      "sourceSha256": "f5c8b7e80e20a9d8ae415932af7d75652210abeb27318d8f2ee18dda963b4364",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/MachikaneAR.swiftpm/Sources/UI/DebugMenuView.swift",
+      "bytes": 11993,
+      "sha256": "8fc8ab08ea368d3566bafd3861103a41bc535bc483553d2313ec9dadd16ef59f",
+      "source": "MachikaneAR.swiftpm/Sources/UI/DebugMenuView.swift",
+      "sourceSha256": "8fc8ab08ea368d3566bafd3861103a41bc535bc483553d2313ec9dadd16ef59f",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/app.js",
+      "bytes": 30705,
+      "sha256": "7f03ff64381a86c252806ad51b81ca964a68f5d81ab1e81b956d7b7cc36b3987",
+      "source": "sites/effects-preview/dist/app.js",
+      "sourceSha256": "7f03ff64381a86c252806ad51b81ca964a68f5d81ab1e81b956d7b7cc36b3987",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/assets/E01/v1/after.png",
+      "bytes": 828550,
+      "sha256": "e1b5dc56c3513525dd646edf4b6e238026cf0d3c2ccfd40780f79fc0b9a60044",
+      "source": "sites/effects-preview/dist/assets/E01/v1/after.png",
+      "sourceSha256": "e1b5dc56c3513525dd646edf4b6e238026cf0d3c2ccfd40780f79fc0b9a60044",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/assets/E01/v1/before.png",
+      "bytes": 891213,
+      "sha256": "cc78f256eb9241b6d1442b059925dd8ca0f2a9b8413028c0851b37e4bc4be90a",
+      "source": "sites/effects-preview/dist/assets/E01/v1/before.png",
+      "sourceSha256": "cc78f256eb9241b6d1442b059925dd8ca0f2a9b8413028c0851b37e4bc4be90a",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/assets/E01/v1/covered.png",
+      "bytes": 679473,
+      "sha256": "a521a2bdd10363df8f059338e6db6025cfda3d2d2b8f4e7d34a9067268054768",
+      "source": "sites/effects-preview/dist/assets/E01/v1/covered.png",
+      "sourceSha256": "a521a2bdd10363df8f059338e6db6025cfda3d2d2b8f4e7d34a9067268054768",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/assets/E01/v1/parameters.json",
+      "bytes": 1011,
+      "sha256": "f3f977f847373ee32179ee7801f5fbf83c67846864eda0f77af89f0e27995cbe",
+      "source": "sites/effects-preview/dist/assets/E01/v1/parameters.json",
+      "sourceSha256": "f3f977f847373ee32179ee7801f5fbf83c67846864eda0f77af89f0e27995cbe",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/core.js",
+      "bytes": 15846,
+      "sha256": "202290fbd47111e6297bd23668a821f6cef18532d1e892016126a9fec53e9899",
+      "source": "sites/effects-preview/dist/core.js",
+      "sourceSha256": "202290fbd47111e6297bd23668a821f6cef18532d1e892016126a9fec53e9899",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/detail.js",
+      "bytes": 20411,
+      "sha256": "f3f955775c99fac3f456ebf76b81547622b538461e7b19d79d4e80a2f92f1dcf",
+      "source": "sites/effects-preview/dist/detail.js",
+      "sourceSha256": "f3f955775c99fac3f456ebf76b81547622b538461e7b19d79d4e80a2f92f1dcf",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/effects/E01/index.html",
+      "bytes": 1506,
+      "sha256": "13ec629e0b466acb327f1897e7b9e007680e2cbd798acd3203a22c1a4a3b2c7d",
+      "source": "sites/effects-preview/dist/effects/E01/index.html",
+      "sourceSha256": "13ec629e0b466acb327f1897e7b9e007680e2cbd798acd3203a22c1a4a3b2c7d",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/effects/E02/index.html",
+      "bytes": 1506,
+      "sha256": "27db3a35ba9ccae3f0ed9f30a7f2ce1583b4c93dad2b1e2ee08524315528841d",
+      "source": "sites/effects-preview/dist/effects/E02/index.html",
+      "sourceSha256": "27db3a35ba9ccae3f0ed9f30a7f2ce1583b4c93dad2b1e2ee08524315528841d",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/effects/E03/index.html",
+      "bytes": 1506,
+      "sha256": "a7e8179ea8abb22199ed77b13135405e74e9cdd37927285ee187ef5e5e3482f4",
+      "source": "sites/effects-preview/dist/effects/E03/index.html",
+      "sourceSha256": "a7e8179ea8abb22199ed77b13135405e74e9cdd37927285ee187ef5e5e3482f4",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/effects/E04/index.html",
+      "bytes": 1506,
+      "sha256": "5dfbb75c9400e5fdd59927c7409f7862f2a0f15147a6b2e30593256ad55dd802",
+      "source": "sites/effects-preview/dist/effects/E04/index.html",
+      "sourceSha256": "5dfbb75c9400e5fdd59927c7409f7862f2a0f15147a6b2e30593256ad55dd802",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/effects/E05/index.html",
+      "bytes": 1506,
+      "sha256": "1957d26aeadf16a1c478f3e7c3442f74e9930a7b57a84ada7332f73d65dac922",
+      "source": "sites/effects-preview/dist/effects/E05/index.html",
+      "sourceSha256": "1957d26aeadf16a1c478f3e7c3442f74e9930a7b57a84ada7332f73d65dac922",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/effects/E06/index.html",
+      "bytes": 1506,
+      "sha256": "5b6be7c4c045026fe3d943c7da4d3c532f0384ef94e92e19b506da596160f11d",
+      "source": "sites/effects-preview/dist/effects/E06/index.html",
+      "sourceSha256": "5b6be7c4c045026fe3d943c7da4d3c532f0384ef94e92e19b506da596160f11d",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/effects/E07/index.html",
+      "bytes": 1506,
+      "sha256": "abd52d456a1436d3fc57ca6f83482d68c9cf500319faed49fedc3bf711e45896",
+      "source": "sites/effects-preview/dist/effects/E07/index.html",
+      "sourceSha256": "abd52d456a1436d3fc57ca6f83482d68c9cf500319faed49fedc3bf711e45896",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/effects/E08/index.html",
+      "bytes": 1506,
+      "sha256": "5b01ee8af904cc176d1f3925ea3af5c9ddbaba584ff6ea1323b02d70c1fb9631",
+      "source": "sites/effects-preview/dist/effects/E08/index.html",
+      "sourceSha256": "5b01ee8af904cc176d1f3925ea3af5c9ddbaba584ff6ea1323b02d70c1fb9631",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/effects/E09/index.html",
+      "bytes": 1506,
+      "sha256": "02d4380cbdd1c1591ae81858c0709ca46c54207712b246e0f316ab3a126e8bfd",
+      "source": "sites/effects-preview/dist/effects/E09/index.html",
+      "sourceSha256": "02d4380cbdd1c1591ae81858c0709ca46c54207712b246e0f316ab3a126e8bfd",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/effects/E10/index.html",
+      "bytes": 1506,
+      "sha256": "5b15eeb969cacbbaaf4feb299ee3557fd502ed3293c5fff53deb02974ff329f5",
+      "source": "sites/effects-preview/dist/effects/E10/index.html",
+      "sourceSha256": "5b15eeb969cacbbaaf4feb299ee3557fd502ed3293c5fff53deb02974ff329f5",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/effects/E11/index.html",
+      "bytes": 1506,
+      "sha256": "32b24c3cfb1e81731bdcc401ee1b8b301f18e8d5b7bc129fe3728100a5766e30",
+      "source": "sites/effects-preview/dist/effects/E11/index.html",
+      "sourceSha256": "32b24c3cfb1e81731bdcc401ee1b8b301f18e8d5b7bc129fe3728100a5766e30",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/effects/E12/index.html",
+      "bytes": 1506,
+      "sha256": "5be0c82ff2f7f6fe4207fa11202c7f5ac4f028d1bc071f0d3df309ff859d58cd",
+      "source": "sites/effects-preview/dist/effects/E12/index.html",
+      "sourceSha256": "5be0c82ff2f7f6fe4207fa11202c7f5ac4f028d1bc071f0d3df309ff859d58cd",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/effects/E13/index.html",
+      "bytes": 1506,
+      "sha256": "25dad68aaf561405ad3ceee0c0ac0ae768aced1be4cf2e321ba49ea9298b91d7",
+      "source": "sites/effects-preview/dist/effects/E13/index.html",
+      "sourceSha256": "25dad68aaf561405ad3ceee0c0ac0ae768aced1be4cf2e321ba49ea9298b91d7",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/effects/E14/index.html",
+      "bytes": 1506,
+      "sha256": "da2e9bf0af7afd72649215f3ce26bfb854e609e15bafe22d3f3c327bf1ef2d2c",
+      "source": "sites/effects-preview/dist/effects/E14/index.html",
+      "sourceSha256": "da2e9bf0af7afd72649215f3ce26bfb854e609e15bafe22d3f3c327bf1ef2d2c",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/effects/E15/index.html",
+      "bytes": 1506,
+      "sha256": "5ccc40788322765a9f3bf5540948a37b340aa97076773980d7a0ff4c41dfb606",
+      "source": "sites/effects-preview/dist/effects/E15/index.html",
+      "sourceSha256": "5ccc40788322765a9f3bf5540948a37b340aa97076773980d7a0ff4c41dfb606",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/effects/E16/index.html",
+      "bytes": 1506,
+      "sha256": "5bf20a7c95caafd70cd03897616ca0ddeb94bbde2d7a43616f03a017ea57acfe",
+      "source": "sites/effects-preview/dist/effects/E16/index.html",
+      "sourceSha256": "5bf20a7c95caafd70cd03897616ca0ddeb94bbde2d7a43616f03a017ea57acfe",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/effects/E17/index.html",
+      "bytes": 1506,
+      "sha256": "39c93d401dc9dca3513c022d1eff1d409aed63a014263d57fa71b9304d83fbb5",
+      "source": "sites/effects-preview/dist/effects/E17/index.html",
+      "sourceSha256": "39c93d401dc9dca3513c022d1eff1d409aed63a014263d57fa71b9304d83fbb5",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/effects/E18/index.html",
+      "bytes": 1506,
+      "sha256": "fb0b09826a09bc9b78ce5c7e757003affd746741fbcba514974fb0a7b071dbb0",
+      "source": "sites/effects-preview/dist/effects/E18/index.html",
+      "sourceSha256": "fb0b09826a09bc9b78ce5c7e757003affd746741fbcba514974fb0a7b071dbb0",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/effects/E19/index.html",
+      "bytes": 1506,
+      "sha256": "d52cb210ace31f7d30beec0c7128a42e38ba7f4932287cd7773d3519d1293b77",
+      "source": "sites/effects-preview/dist/effects/E19/index.html",
+      "sourceSha256": "d52cb210ace31f7d30beec0c7128a42e38ba7f4932287cd7773d3519d1293b77",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/effects/E20/index.html",
+      "bytes": 1506,
+      "sha256": "9979cc2d7eb7cc46388104d1fc73cac006a662d4fe52b3abe94f56333b5d180d",
+      "source": "sites/effects-preview/dist/effects/E20/index.html",
+      "sourceSha256": "9979cc2d7eb7cc46388104d1fc73cac006a662d4fe52b3abe94f56333b5d180d",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/effects/E21/index.html",
+      "bytes": 1506,
+      "sha256": "19a19f4132202817efed6bab3dd9c12dea03d92cd31c17504e0fead28c616340",
+      "source": "sites/effects-preview/dist/effects/E21/index.html",
+      "sourceSha256": "19a19f4132202817efed6bab3dd9c12dea03d92cd31c17504e0fead28c616340",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/effects/E22/index.html",
+      "bytes": 1506,
+      "sha256": "894eda7d1904358d9da90de411c520dde895d7b7c6432ebbc308ec55e9017ccd",
+      "source": "sites/effects-preview/dist/effects/E22/index.html",
+      "sourceSha256": "894eda7d1904358d9da90de411c520dde895d7b7c6432ebbc308ec55e9017ccd",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/effects/E23/index.html",
+      "bytes": 1506,
+      "sha256": "d0794c13975e1d66cc531b717a15164a12dc66e248bbedfa166a813d625b5939",
+      "source": "sites/effects-preview/dist/effects/E23/index.html",
+      "sourceSha256": "d0794c13975e1d66cc531b717a15164a12dc66e248bbedfa166a813d625b5939",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/effects/E24/index.html",
+      "bytes": 1506,
+      "sha256": "e7c8153f6c50e304404724cea6460fb94451e89fad855a642ded867269d41f2c",
+      "source": "sites/effects-preview/dist/effects/E24/index.html",
+      "sourceSha256": "e7c8153f6c50e304404724cea6460fb94451e89fad855a642ded867269d41f2c",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/effects/E25/index.html",
+      "bytes": 1506,
+      "sha256": "4d787562e0bf38e96008bb2ff938f76d7f68672ac926141ac9e3faf75c9ae088",
+      "source": "sites/effects-preview/dist/effects/E25/index.html",
+      "sourceSha256": "4d787562e0bf38e96008bb2ff938f76d7f68672ac926141ac9e3faf75c9ae088",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/effects/E26/index.html",
+      "bytes": 1506,
+      "sha256": "ff315d13d7a61bfd4f2f081e1d028a7a30137c22aadf59d4ba8859235d47493a",
+      "source": "sites/effects-preview/dist/effects/E26/index.html",
+      "sourceSha256": "ff315d13d7a61bfd4f2f081e1d028a7a30137c22aadf59d4ba8859235d47493a",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/effects/E27/index.html",
+      "bytes": 1506,
+      "sha256": "ed0dfe8d0b4841f52855eeeaf8f7a6024d4203eec1caad49bac681b5d2a35bf9",
+      "source": "sites/effects-preview/dist/effects/E27/index.html",
+      "sourceSha256": "ed0dfe8d0b4841f52855eeeaf8f7a6024d4203eec1caad49bac681b5d2a35bf9",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/effects/E28/index.html",
+      "bytes": 1506,
+      "sha256": "ac0d70857ec003eb654b832f2e24ac76aa189f416e94812a5134f8e1cb925769",
+      "source": "sites/effects-preview/dist/effects/E28/index.html",
+      "sourceSha256": "ac0d70857ec003eb654b832f2e24ac76aa189f416e94812a5134f8e1cb925769",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/effects/E29/index.html",
+      "bytes": 1506,
+      "sha256": "a5d3b689809d76b8b7c913ce7919132c972048627b84b0f500783ddbc96fd16c",
+      "source": "sites/effects-preview/dist/effects/E29/index.html",
+      "sourceSha256": "a5d3b689809d76b8b7c913ce7919132c972048627b84b0f500783ddbc96fd16c",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/effects/E30/index.html",
+      "bytes": 1506,
+      "sha256": "c1488e6e8165b609d75854bafde67286a9c5b0a4e23a1a84050fd4b6e911db29",
+      "source": "sites/effects-preview/dist/effects/E30/index.html",
+      "sourceSha256": "c1488e6e8165b609d75854bafde67286a9c5b0a4e23a1a84050fd4b6e911db29",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/effects/E31/index.html",
+      "bytes": 1506,
+      "sha256": "e70673340bf16893cb98c9caa236305a14416811e2ae6999ae5edebf4dcd7bcc",
+      "source": "sites/effects-preview/dist/effects/E31/index.html",
+      "sourceSha256": "e70673340bf16893cb98c9caa236305a14416811e2ae6999ae5edebf4dcd7bcc",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/effects/E32/index.html",
+      "bytes": 1506,
+      "sha256": "ff2df6bc821ecc5c2a2b255351b3a87ae285bda48dfa6dd7e7734809f47c6a45",
+      "source": "sites/effects-preview/dist/effects/E32/index.html",
+      "sourceSha256": "ff2df6bc821ecc5c2a2b255351b3a87ae285bda48dfa6dd7e7734809f47c6a45",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/effects/E33/index.html",
+      "bytes": 1506,
+      "sha256": "063a4e3f757a04d0510ea7c54cfc7641cfe0332e5694634baff8ca91e284e9ec",
+      "source": "sites/effects-preview/dist/effects/E33/index.html",
+      "sourceSha256": "063a4e3f757a04d0510ea7c54cfc7641cfe0332e5694634baff8ca91e284e9ec",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/effects/E34/index.html",
+      "bytes": 1506,
+      "sha256": "a884dbad163b2fca26b5e7b1694fc1a21b1ff81674007f14dffdb2f0150bdefb",
+      "source": "sites/effects-preview/dist/effects/E34/index.html",
+      "sourceSha256": "a884dbad163b2fca26b5e7b1694fc1a21b1ff81674007f14dffdb2f0150bdefb",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/effects/E35/index.html",
+      "bytes": 1506,
+      "sha256": "13577f98ad7864fb6622c1230f5bbfbf10bc07da92b0c196cd0bda0841649534",
+      "source": "sites/effects-preview/dist/effects/E35/index.html",
+      "sourceSha256": "13577f98ad7864fb6622c1230f5bbfbf10bc07da92b0c196cd0bda0841649534",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/effects/E36/index.html",
+      "bytes": 1506,
+      "sha256": "c766d4d65a2d7d4d958e36636a85e323512b3fec970b7a9c315543ee0e3cdd42",
+      "source": "sites/effects-preview/dist/effects/E36/index.html",
+      "sourceSha256": "c766d4d65a2d7d4d958e36636a85e323512b3fec970b7a9c315543ee0e3cdd42",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/effects/E37/index.html",
+      "bytes": 1506,
+      "sha256": "12c164005722302f003ddf658c31de0644d9b1c62696b19eca0733aa3b2bcc5c",
+      "source": "sites/effects-preview/dist/effects/E37/index.html",
+      "sourceSha256": "12c164005722302f003ddf658c31de0644d9b1c62696b19eca0733aa3b2bcc5c",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/effects/E38/index.html",
+      "bytes": 1506,
+      "sha256": "7f7bf3d77f8ccbb3bebda55f1400fce4a4d58f4aecb89073a6abb72d28a0c2c9",
+      "source": "sites/effects-preview/dist/effects/E38/index.html",
+      "sourceSha256": "7f7bf3d77f8ccbb3bebda55f1400fce4a4d58f4aecb89073a6abb72d28a0c2c9",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/effects/E39/index.html",
+      "bytes": 1506,
+      "sha256": "916edf525c7d1a2b7398b2e5ad1fe0b82a452d165edcf784a3671354e72e818f",
+      "source": "sites/effects-preview/dist/effects/E39/index.html",
+      "sourceSha256": "916edf525c7d1a2b7398b2e5ad1fe0b82a452d165edcf784a3671354e72e818f",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/effects/E40/index.html",
+      "bytes": 1506,
+      "sha256": "718bde8acdfc8b674841a1abef061cb45b265e77aeb3ff99d8d796acfe119a3d",
+      "source": "sites/effects-preview/dist/effects/E40/index.html",
+      "sourceSha256": "718bde8acdfc8b674841a1abef061cb45b265e77aeb3ff99d8d796acfe119a3d",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/effects/E41/index.html",
+      "bytes": 1506,
+      "sha256": "355a53e9cdbcc65cd1eddb02a0b21b91385c36f1b4591f40a871d450d4645c99",
+      "source": "sites/effects-preview/dist/effects/E41/index.html",
+      "sourceSha256": "355a53e9cdbcc65cd1eddb02a0b21b91385c36f1b4591f40a871d450d4645c99",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/effects/E42/index.html",
+      "bytes": 1506,
+      "sha256": "adc688ff9435610ada15e4e58a5ff7e5197ed87e7b4eee642697d3886cb6e6b9",
+      "source": "sites/effects-preview/dist/effects/E42/index.html",
+      "sourceSha256": "adc688ff9435610ada15e4e58a5ff7e5197ed87e7b4eee642697d3886cb6e6b9",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/evidence/E01/v1/390-0.png",
+      "bytes": 41497,
+      "sha256": "0f59d5e00f1378bfd8900a607633aadc2023f1ae972c01d2028ca2fd97dceffd",
+      "source": "sites/effects-preview/dist/evidence/E01/v1/390-0.png",
+      "sourceSha256": "0f59d5e00f1378bfd8900a607633aadc2023f1ae972c01d2028ca2fd97dceffd",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/evidence/E01/v1/390-100.png",
+      "bytes": 40208,
+      "sha256": "c16135905320f6a9c03e21027da75fd2be8b1ea11c54678f536ba9581f3f5c98",
+      "source": "sites/effects-preview/dist/evidence/E01/v1/390-100.png",
+      "sourceSha256": "c16135905320f6a9c03e21027da75fd2be8b1ea11c54678f536ba9581f3f5c98",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/evidence/E01/v1/390-25.png",
+      "bytes": 37487,
+      "sha256": "d6b30272860a30a409f1944ae84aa543d3b9b1e3cd3d47e55f90566106628e03",
+      "source": "sites/effects-preview/dist/evidence/E01/v1/390-25.png",
+      "sourceSha256": "d6b30272860a30a409f1944ae84aa543d3b9b1e3cd3d47e55f90566106628e03",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/evidence/E01/v1/390-50.png",
+      "bytes": 40208,
+      "sha256": "c16135905320f6a9c03e21027da75fd2be8b1ea11c54678f536ba9581f3f5c98",
+      "source": "sites/effects-preview/dist/evidence/E01/v1/390-50.png",
+      "sourceSha256": "c16135905320f6a9c03e21027da75fd2be8b1ea11c54678f536ba9581f3f5c98",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/evidence/E01/v1/390-75.png",
+      "bytes": 40208,
+      "sha256": "c16135905320f6a9c03e21027da75fd2be8b1ea11c54678f536ba9581f3f5c98",
+      "source": "sites/effects-preview/dist/evidence/E01/v1/390-75.png",
+      "sourceSha256": "c16135905320f6a9c03e21027da75fd2be8b1ea11c54678f536ba9581f3f5c98",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/evidence/E01/v1/390-depth-after.png",
+      "bytes": 37412,
+      "sha256": "5efadce276c19edfc24332d348ca4c9da0173a8ab54d4868c7d9faa4c5fcc72e",
+      "source": "sites/effects-preview/dist/evidence/E01/v1/390-depth-after.png",
+      "sourceSha256": "5efadce276c19edfc24332d348ca4c9da0173a8ab54d4868c7d9faa4c5fcc72e",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/evidence/E01/v1/390-depth-before.png",
+      "bytes": 37974,
+      "sha256": "3fdea0f1a0754c1d89ed80191d27db06a0d317f0e51048d12bf88d8209184289",
+      "source": "sites/effects-preview/dist/evidence/E01/v1/390-depth-before.png",
+      "sourceSha256": "3fdea0f1a0754c1d89ed80191d27db06a0d317f0e51048d12bf88d8209184289",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/evidence/E01/v1/390-depth.png",
+      "bytes": 37974,
+      "sha256": "3fdea0f1a0754c1d89ed80191d27db06a0d317f0e51048d12bf88d8209184289",
+      "source": "sites/effects-preview/dist/evidence/E01/v1/390-depth.png",
+      "sourceSha256": "3fdea0f1a0754c1d89ed80191d27db06a0d317f0e51048d12bf88d8209184289",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/evidence/E01/v1/gallery-1365.png",
+      "bytes": 105207,
+      "sha256": "28eb36bc9453a9da2d7168ebfabdbdeef23a3e43fc222b528f65a3508b9df00a",
+      "source": "sites/effects-preview/dist/evidence/E01/v1/gallery-1365.png",
+      "sourceSha256": "28eb36bc9453a9da2d7168ebfabdbdeef23a3e43fc222b528f65a3508b9df00a",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/evidence/E01/v1/gallery-390.png",
+      "bytes": 31510,
+      "sha256": "3e0b8fbe601abacfb0cd71eb4ad7744a9cea2e4927fd7dd656b7a9b6786838d1",
+      "source": "sites/effects-preview/dist/evidence/E01/v1/gallery-390.png",
+      "sourceSha256": "3e0b8fbe601abacfb0cd71eb4ad7744a9cea2e4927fd7dd656b7a9b6786838d1",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/evidence/E01/v1/gallery-768.png",
+      "bytes": 79849,
+      "sha256": "2b651a75f9a977c8d6fc7b7bb0b8b48a2c1c09ecc91c8240943784e8156a5cd7",
+      "source": "sites/effects-preview/dist/evidence/E01/v1/gallery-768.png",
+      "sourceSha256": "2b651a75f9a977c8d6fc7b7bb0b8b48a2c1c09ecc91c8240943784e8156a5cd7",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/evidence/E01/v1/once-end-1365.png",
+      "bytes": 40435,
+      "sha256": "7dc095f9a8dec49a40661ca165142275c0345db383186aec770a9227da554190",
+      "source": "sites/effects-preview/dist/evidence/E01/v1/once-end-1365.png",
+      "sourceSha256": "7dc095f9a8dec49a40661ca165142275c0345db383186aec770a9227da554190",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/index.html",
+      "bytes": 7748,
+      "sha256": "deb3716c01e3c476a21cd74c5c0b19e04c896485a84ddc1eeb82c66fdbb7f4ad",
+      "source": "sites/effects-preview/dist/index.html",
+      "sourceSha256": "deb3716c01e3c476a21cd74c5c0b19e04c896485a84ddc1eeb82c66fdbb7f4ad",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/manifest.json",
+      "bytes": 28215,
+      "sha256": "083fe27c878b354511b828369952acf9af41aa399a256535f7c0db4e2eafee5c",
+      "source": "sites/effects-preview/dist/manifest.json",
+      "sourceSha256": "083fe27c878b354511b828369952acf9af41aa399a256535f7c0db4e2eafee5c",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/modules/E01-before.js",
+      "bytes": 257,
+      "sha256": "a06aa2e86e2abfb319f293ebe5b60c45daf197f83fec177ac842f9b468775399",
+      "source": "sites/effects-preview/dist/modules/E01-before.js",
+      "sourceSha256": "a06aa2e86e2abfb319f293ebe5b60c45daf197f83fec177ac842f9b468775399",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/modules/E01-renderer-v1.js",
+      "bytes": 2891,
+      "sha256": "d05819584a0123c10c4ddf657c65905bcdaeb47491975523acccd28ad6c8436a",
+      "source": "sites/effects-preview/dist/modules/E01-renderer-v1.js",
+      "sourceSha256": "d05819584a0123c10c4ddf657c65905bcdaeb47491975523acccd28ad6c8436a",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/modules/E01-v1.js",
+      "bytes": 286,
+      "sha256": "01b0669f26c1041b04d981eb8e42a723fa2f26714575a2fd1300048ce95aaff9",
+      "source": "sites/effects-preview/dist/modules/E01-v1.js",
+      "sourceSha256": "01b0669f26c1041b04d981eb8e42a723fa2f26714575a2fd1300048ce95aaff9",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/modules/E09-before.js",
+      "bytes": 5253,
+      "sha256": "4cf3fb5ea14024f47ab58deb4665d6b908192ef7179be8c0e1225ef6124366fb",
+      "source": "sites/effects-preview/dist/modules/E09-before.js",
+      "sourceSha256": "4cf3fb5ea14024f47ab58deb4665d6b908192ef7179be8c0e1225ef6124366fb",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/modules/E09-v1.js",
+      "bytes": 24197,
+      "sha256": "f4dd11ec6201c8cdff6188db989413bfa69ca71e3b8936b96a233dbe1c12f13e",
+      "source": "sites/effects-preview/dist/modules/E09-v1.js",
+      "sourceSha256": "f4dd11ec6201c8cdff6188db989413bfa69ca71e3b8936b96a233dbe1c12f13e",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/modules/E33-before.js",
+      "bytes": 2622,
+      "sha256": "391acf0043daaa54a4995a1e416b093f96c11483662ced3a459198f76a796572",
+      "source": "sites/effects-preview/dist/modules/E33-before.js",
+      "sourceSha256": "391acf0043daaa54a4995a1e416b093f96c11483662ced3a459198f76a796572",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/modules/E33-v1.js",
+      "bytes": 16095,
+      "sha256": "479e76c5cb2f7d188743f7f156ef3d648a3688863f7a73ea86bb5164344a8deb",
+      "source": "sites/effects-preview/dist/modules/E33-v1.js",
+      "sourceSha256": "479e76c5cb2f7d188743f7f156ef3d648a3688863f7a73ea86bb5164344a8deb",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/reviews/E01-working.json",
+      "bytes": 1752,
+      "sha256": "17c04c5b01fb9ecc762585a6836620c99deacc76ac6847f8631c8ee2bbacf0e5",
+      "source": "sites/effects-preview/dist/reviews/E01-working.json",
+      "sourceSha256": "17c04c5b01fb9ecc762585a6836620c99deacc76ac6847f8631c8ee2bbacf0e5",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/reviews/E09-working.json",
+      "bytes": 2699,
+      "sha256": "d9ca7aa03bd2eb0fb61843a859413efbdf89711eb0837853d619bda2a19366fc",
+      "source": "sites/effects-preview/dist/reviews/E09-working.json",
+      "sourceSha256": "d9ca7aa03bd2eb0fb61843a859413efbdf89711eb0837853d619bda2a19366fc",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/reviews/E33-working.json",
+      "bytes": 2956,
+      "sha256": "694d2fef537f36749393d1a15541120591dbae74eb7f1dcb123c3d9ef72e1783",
+      "source": "sites/effects-preview/dist/reviews/E33-working.json",
+      "sourceSha256": "694d2fef537f36749393d1a15541120591dbae74eb7f1dcb123c3d9ef72e1783",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/style.css",
+      "bytes": 13846,
+      "sha256": "417d67a3419adb1c4bc33b74528e97aa91f02199a2f857a200b18c2d4c9c919b",
+      "source": "sites/effects-preview/dist/style.css",
+      "sourceSha256": "417d67a3419adb1c4bc33b74528e97aa91f02199a2f857a200b18c2d4c9c919b",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/working/E01/index.html",
+      "bytes": 5315,
+      "sha256": "4f58190214461ac7dda5a319628274a70bca4fc944f340f6b0f0ed4ab2437a05",
+      "source": "sites/effects-preview/dist/working/E01/index.html",
+      "sourceSha256": "4f58190214461ac7dda5a319628274a70bca4fc944f340f6b0f0ed4ab2437a05",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/working/E02/index.html",
+      "bytes": 5330,
+      "sha256": "8d194803847a3f4485a1618b520c6fada6926794282768ebacc5fddbf090fe6e",
+      "source": "sites/effects-preview/dist/working/E02/index.html",
+      "sourceSha256": "8d194803847a3f4485a1618b520c6fada6926794282768ebacc5fddbf090fe6e",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/working/E03/index.html",
+      "bytes": 5327,
+      "sha256": "887ebde1c64509d0e33780b99d61ede4724a488ce661656fa27ed08954236170",
+      "source": "sites/effects-preview/dist/working/E03/index.html",
+      "sourceSha256": "887ebde1c64509d0e33780b99d61ede4724a488ce661656fa27ed08954236170",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/working/E04/index.html",
+      "bytes": 5356,
+      "sha256": "6b7cef86dc474ef6fb9e39446a2e1aef77e2e2015d1df501b22f21740985554f",
+      "source": "sites/effects-preview/dist/working/E04/index.html",
+      "sourceSha256": "6b7cef86dc474ef6fb9e39446a2e1aef77e2e2015d1df501b22f21740985554f",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/working/E05/index.html",
+      "bytes": 5362,
+      "sha256": "c383f465af8dc92d20ea403ec1ddb11b96afcae7181a2ad76ee1a95bd99a202e",
+      "source": "sites/effects-preview/dist/working/E05/index.html",
+      "sourceSha256": "c383f465af8dc92d20ea403ec1ddb11b96afcae7181a2ad76ee1a95bd99a202e",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/working/E06/index.html",
+      "bytes": 5330,
+      "sha256": "9c99acd52cfc7d889055f03788a605a4b88713d5ee4cf1e87a434fd934502b9e",
+      "source": "sites/effects-preview/dist/working/E06/index.html",
+      "sourceSha256": "9c99acd52cfc7d889055f03788a605a4b88713d5ee4cf1e87a434fd934502b9e",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/working/E07/index.html",
+      "bytes": 5356,
+      "sha256": "19d27c34c90e580a50e72a0adaa720bb58ff9ecf1b4799d7a4dc5ba1798d6149",
+      "source": "sites/effects-preview/dist/working/E07/index.html",
+      "sourceSha256": "19d27c34c90e580a50e72a0adaa720bb58ff9ecf1b4799d7a4dc5ba1798d6149",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/working/E08/index.html",
+      "bytes": 5336,
+      "sha256": "3d2ba03591705981b401a88be2ff594f2d499eb6cde4ffc58fde8ef45fd6f88e",
+      "source": "sites/effects-preview/dist/working/E08/index.html",
+      "sourceSha256": "3d2ba03591705981b401a88be2ff594f2d499eb6cde4ffc58fde8ef45fd6f88e",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/working/E09/index.html",
+      "bytes": 5323,
+      "sha256": "5b84bdde07fd82d35af7cceccf7a295360978d01cd1e81de7fd3fbb84e1a04b9",
+      "source": "sites/effects-preview/dist/working/E09/index.html",
+      "sourceSha256": "5b84bdde07fd82d35af7cceccf7a295360978d01cd1e81de7fd3fbb84e1a04b9",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/working/E10/index.html",
+      "bytes": 5341,
+      "sha256": "7b911911a5d808ebb2044fa18a8dcb2b1e5adb582bc649e016ba203d12bd2df8",
+      "source": "sites/effects-preview/dist/working/E10/index.html",
+      "sourceSha256": "7b911911a5d808ebb2044fa18a8dcb2b1e5adb582bc649e016ba203d12bd2df8",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/working/E11/index.html",
+      "bytes": 5338,
+      "sha256": "a0585ec11f8aa97eae7a5790e4f4aadab50500551aff444351a616863eee54dc",
+      "source": "sites/effects-preview/dist/working/E11/index.html",
+      "sourceSha256": "a0585ec11f8aa97eae7a5790e4f4aadab50500551aff444351a616863eee54dc",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/working/E12/index.html",
+      "bytes": 5305,
+      "sha256": "ab18f3b5a0373ff64e5ffc0848facea3ed8c1006eb3db979c2aa6d6babe46536",
+      "source": "sites/effects-preview/dist/working/E12/index.html",
+      "sourceSha256": "ab18f3b5a0373ff64e5ffc0848facea3ed8c1006eb3db979c2aa6d6babe46536",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/working/E13/index.html",
+      "bytes": 5317,
+      "sha256": "ee1c888414e1d7fc7a259f09afd6818d55a7d600711eb5c8676aead01d20698b",
+      "source": "sites/effects-preview/dist/working/E13/index.html",
+      "sourceSha256": "ee1c888414e1d7fc7a259f09afd6818d55a7d600711eb5c8676aead01d20698b",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/working/E14/index.html",
+      "bytes": 5326,
+      "sha256": "0a6073ae96e62374bd80ee60dabbb584d6ca7afd295d29eed1119dc64f458f53",
+      "source": "sites/effects-preview/dist/working/E14/index.html",
+      "sourceSha256": "0a6073ae96e62374bd80ee60dabbb584d6ca7afd295d29eed1119dc64f458f53",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/working/E15/index.html",
+      "bytes": 5351,
+      "sha256": "a2cd31b2c63c268225987469f637d387de1fba279637c95cae3bd8fdb5296267",
+      "source": "sites/effects-preview/dist/working/E15/index.html",
+      "sourceSha256": "a2cd31b2c63c268225987469f637d387de1fba279637c95cae3bd8fdb5296267",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/working/E16/index.html",
+      "bytes": 5287,
+      "sha256": "8b350f1c6634dc70bf8d23bdce3a6753246a8020c5eb0a753db9ea4d98167024",
+      "source": "sites/effects-preview/dist/working/E16/index.html",
+      "sourceSha256": "8b350f1c6634dc70bf8d23bdce3a6753246a8020c5eb0a753db9ea4d98167024",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/working/E17/index.html",
+      "bytes": 5314,
+      "sha256": "db7c7f3eaaf3ce6e39a900648ed8377d3aed92ef87cf87780d41a3f6d2e26534",
+      "source": "sites/effects-preview/dist/working/E17/index.html",
+      "sourceSha256": "db7c7f3eaaf3ce6e39a900648ed8377d3aed92ef87cf87780d41a3f6d2e26534",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/working/E18/index.html",
+      "bytes": 5320,
+      "sha256": "21ac66047bbe1eff159a8a254c8b31592af81bbd113084944049f056f3691f1b",
+      "source": "sites/effects-preview/dist/working/E18/index.html",
+      "sourceSha256": "21ac66047bbe1eff159a8a254c8b31592af81bbd113084944049f056f3691f1b",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/working/E19/index.html",
+      "bytes": 5336,
+      "sha256": "3fbd0add8de6663cac5e2058d73689be8af10e160a4d097d6c67f0ca2bfa44c6",
+      "source": "sites/effects-preview/dist/working/E19/index.html",
+      "sourceSha256": "3fbd0add8de6663cac5e2058d73689be8af10e160a4d097d6c67f0ca2bfa44c6",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/working/E20/index.html",
+      "bytes": 5325,
+      "sha256": "7dd6b60f696fce6c4f84a36072738d168382fbde6105d477f7334d525be285ce",
+      "source": "sites/effects-preview/dist/working/E20/index.html",
+      "sourceSha256": "7dd6b60f696fce6c4f84a36072738d168382fbde6105d477f7334d525be285ce",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/working/E21/index.html",
+      "bytes": 5324,
+      "sha256": "ad79840611f6fd27946baf3263e8bedab4a9691236e88afae27d07ea8642dcc9",
+      "source": "sites/effects-preview/dist/working/E21/index.html",
+      "sourceSha256": "ad79840611f6fd27946baf3263e8bedab4a9691236e88afae27d07ea8642dcc9",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/working/E22/index.html",
+      "bytes": 5340,
+      "sha256": "cdbda4005cc3aa89eefc0d7f3b46ab2975772ea2f7be1de3e502357e7cf41fe7",
+      "source": "sites/effects-preview/dist/working/E22/index.html",
+      "sourceSha256": "cdbda4005cc3aa89eefc0d7f3b46ab2975772ea2f7be1de3e502357e7cf41fe7",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/working/E23/index.html",
+      "bytes": 5313,
+      "sha256": "4e96d215381af3b2f22808b780930099d0ddb62508a4f992454640ef2da3f58f",
+      "source": "sites/effects-preview/dist/working/E23/index.html",
+      "sourceSha256": "4e96d215381af3b2f22808b780930099d0ddb62508a4f992454640ef2da3f58f",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/working/E24/index.html",
+      "bytes": 5319,
+      "sha256": "5d79ad4f9472cd88fa101e7281d4fc2cbeb29ef77f0fc8f5b534b5cd0e26dded",
+      "source": "sites/effects-preview/dist/working/E24/index.html",
+      "sourceSha256": "5d79ad4f9472cd88fa101e7281d4fc2cbeb29ef77f0fc8f5b534b5cd0e26dded",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/working/E25/index.html",
+      "bytes": 5318,
+      "sha256": "dc4cabb8c750a1e2e198dedfede855121912e5b47444da12d3051a038df372b5",
+      "source": "sites/effects-preview/dist/working/E25/index.html",
+      "sourceSha256": "dc4cabb8c750a1e2e198dedfede855121912e5b47444da12d3051a038df372b5",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/working/E26/index.html",
+      "bytes": 5365,
+      "sha256": "2b99cb35b6ea6d92315fcaeaa12d3e159a8bd29f11cb3cb135dd42816251b2a9",
+      "source": "sites/effects-preview/dist/working/E26/index.html",
+      "sourceSha256": "2b99cb35b6ea6d92315fcaeaa12d3e159a8bd29f11cb3cb135dd42816251b2a9",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/working/E27/index.html",
+      "bytes": 5336,
+      "sha256": "79ea113ea73aa68c0171aecf7f36a8dab3cedbb474b3b1e43d23a9174ce0ea94",
+      "source": "sites/effects-preview/dist/working/E27/index.html",
+      "sourceSha256": "79ea113ea73aa68c0171aecf7f36a8dab3cedbb474b3b1e43d23a9174ce0ea94",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/working/E28/index.html",
+      "bytes": 5303,
+      "sha256": "f46f2b1c5c5a8f7397cdc64835af30f860af9b504c66892992e7b83f19d33410",
+      "source": "sites/effects-preview/dist/working/E28/index.html",
+      "sourceSha256": "f46f2b1c5c5a8f7397cdc64835af30f860af9b504c66892992e7b83f19d33410",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/working/E29/index.html",
+      "bytes": 5326,
+      "sha256": "6f9143c3f6c10fb6034181debc7c20106b953c87612e59cdba969d282fa2c95f",
+      "source": "sites/effects-preview/dist/working/E29/index.html",
+      "sourceSha256": "6f9143c3f6c10fb6034181debc7c20106b953c87612e59cdba969d282fa2c95f",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/working/E30/index.html",
+      "bytes": 5328,
+      "sha256": "2b01599c24874e0d6b74936ef0f8d2e35ce7c395cf204620a1557ee81109f78b",
+      "source": "sites/effects-preview/dist/working/E30/index.html",
+      "sourceSha256": "2b01599c24874e0d6b74936ef0f8d2e35ce7c395cf204620a1557ee81109f78b",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/working/E31/index.html",
+      "bytes": 5367,
+      "sha256": "cd6664ddfd686f3c0053d541383bf0f0fe9e2c140193bc71708870c32239cf9a",
+      "source": "sites/effects-preview/dist/working/E31/index.html",
+      "sourceSha256": "cd6664ddfd686f3c0053d541383bf0f0fe9e2c140193bc71708870c32239cf9a",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/working/E32/index.html",
+      "bytes": 5307,
+      "sha256": "e763d0213dea9c8a5a07f83c441b15b18dd9f0d4237c309910e067ccb419ed27",
+      "source": "sites/effects-preview/dist/working/E32/index.html",
+      "sourceSha256": "e763d0213dea9c8a5a07f83c441b15b18dd9f0d4237c309910e067ccb419ed27",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/working/E33/index.html",
+      "bytes": 5365,
+      "sha256": "2f330505575db27c84e3fcf34a531b0855e0590ece9f2551d7aacdf7e388fd45",
+      "source": "sites/effects-preview/dist/working/E33/index.html",
+      "sourceSha256": "2f330505575db27c84e3fcf34a531b0855e0590ece9f2551d7aacdf7e388fd45",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/working/E34/index.html",
+      "bytes": 5324,
+      "sha256": "aab152ea3fd5f38da8fa3f9909700f2fbb4c0e52c25c4231010414b3900c9c90",
+      "source": "sites/effects-preview/dist/working/E34/index.html",
+      "sourceSha256": "aab152ea3fd5f38da8fa3f9909700f2fbb4c0e52c25c4231010414b3900c9c90",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/working/E35/index.html",
+      "bytes": 5318,
+      "sha256": "ef59c1a933f3f4a370296f39c88af9f5b393136136e754aa3e4b69109f735c38",
+      "source": "sites/effects-preview/dist/working/E35/index.html",
+      "sourceSha256": "ef59c1a933f3f4a370296f39c88af9f5b393136136e754aa3e4b69109f735c38",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/working/E36/index.html",
+      "bytes": 5317,
+      "sha256": "938aaf73c2bb2db529b33a86bdc1f1b9b0091a6749d8e87a3134bf05e8cde380",
+      "source": "sites/effects-preview/dist/working/E36/index.html",
+      "sourceSha256": "938aaf73c2bb2db529b33a86bdc1f1b9b0091a6749d8e87a3134bf05e8cde380",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/working/E37/index.html",
+      "bytes": 5319,
+      "sha256": "dabd4581f6e973ad324d73521e69df5ea39bd4ebd2f0965338ab5cec0281b6b4",
+      "source": "sites/effects-preview/dist/working/E37/index.html",
+      "sourceSha256": "dabd4581f6e973ad324d73521e69df5ea39bd4ebd2f0965338ab5cec0281b6b4",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/working/E38/index.html",
+      "bytes": 5337,
+      "sha256": "491bfb951abd11b37e3b86a74c6c2ec449fc93d3225f0fb0501e442686984a2a",
+      "source": "sites/effects-preview/dist/working/E38/index.html",
+      "sourceSha256": "491bfb951abd11b37e3b86a74c6c2ec449fc93d3225f0fb0501e442686984a2a",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/working/E39/index.html",
+      "bytes": 5339,
+      "sha256": "4b3166f4a0f1d988690fb2d6e86f850f84ebf53235fbfc88fd6b136c47381532",
+      "source": "sites/effects-preview/dist/working/E39/index.html",
+      "sourceSha256": "4b3166f4a0f1d988690fb2d6e86f850f84ebf53235fbfc88fd6b136c47381532",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/working/E40/index.html",
+      "bytes": 5308,
+      "sha256": "8daf3be4954c0f3891645b6a9dd75a6dc75bf07187869105174e6b38c43014fe",
+      "source": "sites/effects-preview/dist/working/E40/index.html",
+      "sourceSha256": "8daf3be4954c0f3891645b6a9dd75a6dc75bf07187869105174e6b38c43014fe",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/working/E41/index.html",
+      "bytes": 5348,
+      "sha256": "eab583186a03f135a8bc40c871e319796d5cee3fbc4dcce1d62480f15b0a7419",
+      "source": "sites/effects-preview/dist/working/E41/index.html",
+      "sourceSha256": "eab583186a03f135a8bc40c871e319796d5cee3fbc4dcce1d62480f15b0a7419",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/working/E42/index.html",
+      "bytes": 5328,
+      "sha256": "f830fc395f3e85c098935820a789a4a03088e5c9a18b68afff4501283206212e",
+      "source": "sites/effects-preview/dist/working/E42/index.html",
+      "sourceSha256": "f830fc395f3e85c098935820a789a4a03088e5c9a18b68afff4501283206212e",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/effects/working/index.html",
+      "bytes": 7095,
+      "sha256": "e10343a3c1425af7dc032f53c82a1dffdbfb650d0f4b3095b07ea8e43be19aa4",
+      "source": "sites/effects-preview/dist/working/index.html",
+      "sourceSha256": "e10343a3c1425af7dc032f53c82a1dffdbfb650d0f4b3095b07ea8e43be19aa4",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/previews/README.md",
+      "bytes": 579,
+      "sha256": "6c196e22532435a38621f98909d8ba720aeb89fb43d08f904b3753e7b753cbae",
+      "source": null,
+      "sourceSha256": null,
+      "modified": true
+    },
+    {
+      "path": "apps/ar-ios/README.md",
+      "bytes": 6136,
+      "sha256": "8d639eab418c2f08a13b9290581de8ba6fc9516a05269f8501c42b31cb32d38e",
+      "source": "docs/handoff/README.ar-ios.md",
+      "sourceSha256": "8bbc2a5dc7ef807d8dda5a87cad7102575ca78a549056898c2cbc6eda1a9d0c9",
+      "modified": true
+    },
+    {
+      "path": "apps/ar-ios/scripts/ci/build-ios.sh",
+      "bytes": 1172,
+      "sha256": "442035bc9f359329663a39139e837fee5ffa8ad9259d8436b123e00249af01b8",
+      "source": "scripts/ci/build-ios.sh",
+      "sourceSha256": "442035bc9f359329663a39139e837fee5ffa8ad9259d8436b123e00249af01b8",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/scripts/ci/test-ar-logic.sh",
+      "bytes": 650,
+      "sha256": "cc0773a3f5c735bce87fab98075d2b32e53459b7fc3f8d37c2ad0d5e0e11d1e2",
+      "source": "scripts/ci/test-ar-logic.sh",
+      "sourceSha256": "cc0773a3f5c735bce87fab98075d2b32e53459b7fc3f8d37c2ad0d5e0e11d1e2",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/scripts/test-ar-logic.cmd",
+      "bytes": 866,
+      "sha256": "5b228d21800260b61cb5d0fe98d58a7d35308aac4e2de0bdf4dd3596ec523f25",
+      "source": "scripts/test-ar-logic.cmd",
+      "sourceSha256": "5b228d21800260b61cb5d0fe98d58a7d35308aac4e2de0bdf4dd3596ec523f25",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/scripts/test-ar-logic.ps1",
+      "bytes": 1110,
+      "sha256": "e57ef0dce26242ea49329f182b6595f3a2085ecc88620bc85cd69c92d32f4693",
+      "source": "scripts/test-ar-logic.ps1",
+      "sourceSha256": "e57ef0dce26242ea49329f182b6595f3a2085ecc88620bc85cd69c92d32f4693",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/tests/ARLogic/main.swift",
+      "bytes": 15139,
+      "sha256": "459e21f63762f8c842bdd7ec73d84dcc5daa7dfcf2d087e8eb44a85ca2ef6fb8",
+      "source": "tests/ARLogic/main.swift",
+      "sourceSha256": "459e21f63762f8c842bdd7ec73d84dcc5daa7dfcf2d087e8eb44a85ca2ef6fb8",
+      "modified": false
+    },
+    {
+      "path": "apps/ar-ios/tests/ARLogic/README.md",
+      "bytes": 5290,
+      "sha256": "a71f8ca90b18b7cfa249cce842b07afff9333dc5a7e4f52716a643bcd9ceb982",
+      "source": "tests/ARLogic/README.md",
+      "sourceSha256": "d1044230fcd0aff715baf93e2df53ff20bfc107f96073da20b2b59bdd7e088e4",
+      "modified": true
+    }
+  ]
+}

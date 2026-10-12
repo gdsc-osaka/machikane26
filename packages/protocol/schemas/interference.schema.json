@@ -1,0 +1,442 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://machikane26.example/protocol/v0.1/interference.schema.json",
+  "title": "machikane26 interference messages v0.1",
+  "description": "interference機能のWebSocket message定義。",
+  "type": "object",
+  "required": [
+    "protocolVersion",
+    "type",
+    "sessionId",
+    "teamId",
+    "timestamp",
+    "payload"
+  ],
+  "properties": {
+    "protocolVersion": {
+      "const": "0.1"
+    },
+    "type": {
+      "$ref": "#/$defs/messageType"
+    },
+    "requestId": {
+      "$ref": "./common.schema.json#/$defs/requestId"
+    },
+    "sessionId": {
+      "$ref": "./common.schema.json#/$defs/id"
+    },
+    "teamId": {
+      "oneOf": [
+        {
+          "$ref": "./common.schema.json#/$defs/teamId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "timestamp": {
+      "$ref": "./common.schema.json#/$defs/timestamp"
+    },
+    "stateVersion": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "payload": {
+      "type": "object"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "enum": [
+              "INTERFERENCE_START_REQUESTED",
+              "INTERFERENCE_REMOVAL_PRESENTED"
+            ]
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "required": [
+          "requestId"
+        ],
+        "not": {
+          "required": [
+            "stateVersion"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "enum": [
+              "INTERFERENCE_START_REQUESTED_RESULT",
+              "INTERFERENCE_REMOVAL_PRESENTED_RESULT"
+            ]
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "required": [
+          "requestId",
+          "stateVersion"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "enum": [
+              "INTERFERENCE_STARTED",
+              "INTERFERENCE_CLEARED",
+              "INTERFERENCE_COMPLETED",
+              "INTERFERENCE_ALL_TEAMS_COMPLETED",
+              "FINAL_PUZZLE_UNLOCKED"
+            ]
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "required": [
+          "stateVersion"
+        ],
+        "not": {
+          "required": [
+            "requestId"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "INTERFERENCE_START_REQUESTED"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "teamId": {
+            "type": "null"
+          },
+          "payload": {
+            "$ref": "./common.schema.json#/$defs/emptyPayload"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "INTERFERENCE_START_REQUESTED_RESULT"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "teamId": {
+            "type": "null"
+          },
+          "payload": {
+            "$ref": "#/$defs/interferenceStartResultPayload"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "INTERFERENCE_STARTED"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "teamId": {
+            "type": "null"
+          },
+          "payload": {
+            "$ref": "#/$defs/interferenceStartedPayload"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "INTERFERENCE_CLEARED"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "teamId": {
+            "$ref": "./common.schema.json#/$defs/teamId"
+          },
+          "payload": {
+            "$ref": "#/$defs/interferenceClearedPayload"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "INTERFERENCE_REMOVAL_PRESENTED"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "teamId": {
+            "$ref": "./common.schema.json#/$defs/teamId"
+          },
+          "payload": {
+            "$ref": "./common.schema.json#/$defs/emptyPayload"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "INTERFERENCE_REMOVAL_PRESENTED_RESULT"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "teamId": {
+            "$ref": "./common.schema.json#/$defs/teamId"
+          },
+          "payload": {
+            "$ref": "#/$defs/interferenceRemovalPresentedResultPayload"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "FINAL_PUZZLE_UNLOCKED"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "teamId": {
+            "$ref": "./common.schema.json#/$defs/teamId"
+          },
+          "payload": {
+            "$ref": "#/$defs/finalPuzzleUnlockedPayload"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "INTERFERENCE_COMPLETED"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "teamId": {
+            "$ref": "./common.schema.json#/$defs/teamId"
+          },
+          "payload": {
+            "$ref": "#/$defs/interferenceCompletedPayload"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "INTERFERENCE_ALL_TEAMS_COMPLETED"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "teamId": {
+            "type": "null"
+          },
+          "payload": {
+            "$ref": "#/$defs/interferenceAllTeamsCompletedPayload"
+          }
+        }
+      }
+    }
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "messageType": {
+      "type": "string",
+      "enum": [
+        "INTERFERENCE_START_REQUESTED",
+        "INTERFERENCE_START_REQUESTED_RESULT",
+        "INTERFERENCE_STARTED",
+        "INTERFERENCE_CLEARED",
+        "INTERFERENCE_REMOVAL_PRESENTED",
+        "INTERFERENCE_REMOVAL_PRESENTED_RESULT",
+        "INTERFERENCE_COMPLETED",
+        "INTERFERENCE_ALL_TEAMS_COMPLETED",
+        "FINAL_PUZZLE_UNLOCKED"
+      ]
+    },
+    "interferenceStartResultPayload": {
+      "type": "object",
+      "required": [
+        "ok",
+        "phase"
+      ],
+      "properties": {
+        "ok": {
+          "const": true
+        },
+        "phase": {
+          "const": "INTERFERENCE"
+        }
+      },
+      "additionalProperties": false
+    },
+    "interferenceStartedPayload": {
+      "type": "object",
+      "required": [
+        "phase"
+      ],
+      "properties": {
+        "phase": {
+          "const": "INTERFERENCE"
+        }
+      },
+      "additionalProperties": false
+    },
+    "interferenceClearedPayload": {
+      "type": "object",
+      "required": [
+        "cleared"
+      ],
+      "properties": {
+        "cleared": {
+          "const": true
+        }
+      },
+      "additionalProperties": false
+    },
+    "interferenceRemovalPresentedResultPayload": {
+      "type": "object",
+      "required": [
+        "ok",
+        "finalPuzzleUnlocked"
+      ],
+      "properties": {
+        "ok": {
+          "const": true
+        },
+        "finalPuzzleUnlocked": {
+          "const": true
+        }
+      },
+      "additionalProperties": false
+    },
+    "finalPuzzleUnlockedPayload": {
+      "type": "object",
+      "required": [
+        "unlocked"
+      ],
+      "properties": {
+        "unlocked": {
+          "const": true
+        }
+      },
+      "additionalProperties": false
+    },
+    "interferenceCompletedPayload": {
+      "description": "session内の共有Hardwareで、完了したteamの成功音を1回鳴らす通知。",
+      "type": "object",
+      "required": [
+        "completed",
+        "effectType"
+      ],
+      "properties": {
+        "completed": {
+          "const": true
+        },
+        "effectType": {
+          "const": "SUCCESS_SOUND"
+        }
+      },
+      "additionalProperties": false
+    },
+    "interferenceAllTeamsCompletedPayload": {
+      "description": "session内の全team完了後、共有Hardwareの全体LEDを暗くする通知。",
+      "type": "object",
+      "required": [
+        "completed",
+        "effectType"
+      ],
+      "properties": {
+        "completed": {
+          "const": true
+        },
+        "effectType": {
+          "const": "DIM_LIGHT"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

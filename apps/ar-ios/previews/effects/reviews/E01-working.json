@@ -1,0 +1,28 @@
+{
+  "effectId": "E01",
+  "version": "E01-v1-working",
+  "reviewer": "Sol",
+  "previewStatus": "IN_PROGRESS",
+  "targetStatus": "NOT_TESTED",
+  "fixture": "standard / depth-section",
+  "seed": 1,
+  "durationMs": 6000,
+  "mandatory": "NOT_TESTED",
+  "scores": null,
+  "individualCriteria": "NOT_TESTED",
+  "evidence": [
+    {"url": "/assets/E01/v1/before.png", "timeMs": 6000, "label": "改善前: 42mmカメラで床の余白不足"},
+    {"url": "/assets/E01/v1/after.png", "timeMs": 6000, "label": "改善後: 32mm、床面の余白と青灰色材"},
+    {"url": "/assets/E01/v1/covered.png", "timeMs": 0, "label": "透視前の実Blenderレンダー"}
+  ],
+  "improvements": [
+    {"iteration": 1, "defect": "スキャン境界が画像端に近く床面の文脈が弱い", "change": "同じcamera位置/注視点、lens42→32mm、床材の明暗差", "observation": "SolがPNGを視覚確認。境界の周囲に床が残り、結晶と地下壁を同時に読める"}
+  ],
+  "unmet": ["指定3viewport", "5時刻画像", "単発・終点10秒保持・ループ境界", "fixture/停止/背景復元/RMの実操作", "private公開先再生"],
+  "artifactKinds": ["BROWSER_PROTOTYPE", "BLENDER_RENDER"],
+  "knownDifferences": "Blender静止画のBrowser合成。RealityKit3D・実追跡・遮蔽・実寸は未検証。対象実装ありとは扱わない。",
+  "parameters": "/assets/E01/v1/parameters.json",
+  "deniedActions": ["Computer Use初回app approval timeout（後に画面取得/操作成功）"],
+  "agyFoundationDenials": ["902f0fd4 git ls-files permission denied", "f937ca09 Test-NetConnection headless permission auto-denied"],
+  "validation": "Sol Blender MCP ping/open separate save/render/filehash passed; browser NOT_TESTED"
+}

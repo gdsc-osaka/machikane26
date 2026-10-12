@@ -1,0 +1,13 @@
+{
+  "crystal_diameter_m": 0.48,
+  "crystal_center_depth_m": 0.25,
+  "scan_diameter_m": 0.8,
+  "physical_surface_rim": false,
+  "crystal_triangles": 3352,
+  "cavity_triangles": 1360,
+  "maps_per_asset": 4,
+  "map_resolution": 2048,
+  "usdz_exported": false,
+  "realitykit_verified": false,
+  "preview_floor_and_scan_ui_export": false
+}
