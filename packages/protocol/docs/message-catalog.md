@@ -550,7 +550,7 @@ Server → 送信元Staff Web:
 }
 ```
 
-Server → 全Participant Web / Staff Web:
+Server → 同じsessionの全Participant Web / Staff Web / 割り当て済みの全AR:
 
 ```json
 {
@@ -561,7 +561,9 @@ Server → 全Participant Web / Staff Web:
 }
 ```
 
-`FINAL_TRANSMISSION_STARTED`を受け取ったParticipant Webは停止波送信ボタンを表示します。参加者が押したときの反応はWeb内だけの演出とし、ServerやStaff Webへmessageを送りません。Staffは参加者がボタンを押す時間を取った後、別の `STOP_WAVE_EFFECT_REQUESTED` で全体演出を開始します。
+`FINAL_TRANSMISSION_STARTED` を受け取ったParticipant Webは停止波送信ボタンを表示し、ARはphaseを反映して停止波演出の待機・準備状態へ移ります。この時点では停止波演出を開始しません。
+
+参加者がボタンを押したときの反応はWeb内だけの演出とし、ServerやStaff Webへmessageを送りません。Staffは参加者がボタンを押す時間を取った後、別の `STOP_WAVE_EFFECT_REQUESTED` で全体演出を開始します。実際の停止波演出の同時再生は、`STOP_WAVE_EFFECT_STARTED` の `startedAt` / `endsAt` を全Web・対象sessionの全AR・Hardware共通の基準時刻として行います。ARの再接続時は `STATE_SYNC` の現在の `phase`、`stopWaveEffectStarted`、`stopWaveEffectStartedAt`、`stopWaveEffectEndsAt` に従って状態を復元します。
 
 ### 6.2 STOP_WAVE_EFFECT_REQUESTED / RESULT / STARTED
 
