@@ -40,16 +40,16 @@ function cueList(session: GameSession): Cue[] {
       detail: "解析結果を参加者画面へ出す",
       ready: canStartAnalysis(session),
       waiting: `観測データ待ち ${observed} / ${total}`,
-      done: session.global.analysisStarted,
+      done: phase !== "OBSERVATION",
       fire: () => api.startAnalysis(),
     },
     {
-      id: "rampage",
+      id: "interference",
       label: "未知信号",
       detail: "音とLEDが鳴る。ここから中謎・大謎が始まる",
       ready: canTriggerRampage(session),
       waiting: "発生済み",
-      done: phase !== "exploring",
+      done: phase !== "OBSERVATION" && phase !== "ANALYSIS",
       fire: () => api.triggerRampage(),
     },
     {
@@ -59,7 +59,7 @@ function cueList(session: GameSession): Cue[] {
       ready: canRequestFinalTransmission(session),
       // READYは条件ではないが、何チーム終わったかは判断材料になる
       waiting: `未知信号の発生待ち（READY ${ready.length} / ${session.teams.length}）`,
-      done: phase === "final_transmission" || phase === "stopped",
+      done: phase === "FINAL_TRANSMISSION" || phase === "FINISHED",
       fire: () => api.requestFinalTransmission(),
     },
     {
@@ -68,7 +68,7 @@ function cueList(session: GameSession): Cue[] {
       detail: "音とLED。終わるとゲームクリア",
       ready: canStartStopWaveEffect(session),
       waiting: "停止波ボタンの表示待ち",
-      done: phase === "stopped",
+      done: phase === "FINISHED",
       fire: () => api.startStopWaveEffect(),
     },
   ];

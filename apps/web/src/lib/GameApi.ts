@@ -6,12 +6,12 @@
 // ============================================================
 
 import {
+  ForceableProgress,
   GameSession,
   TeamId,
-  TeamStage,
   EventType,
   Team,
-  FloorHoleId,
+  ObservationPointId,
   FilterColor,
   ObservationAngle,
 } from "@machikane/core";
@@ -56,7 +56,12 @@ export interface GameApi {
   startStopWaveEffect(): Promise<void>;
 
   // ---- 復旧操作（スタッフのみ。source: "staff-override" として記録される） ----
-  forceStage(teamId: TeamId, stage: TeamStage): Promise<void>;
+  /**
+   * 進み具合のフラグを直接立て下げする。最後の手段。
+   *
+   * 本来は謎を解くかAR判定の代理送信で進む。ここは上のどれでも直らない時だけ。
+   */
+  setTeamProgress(teamId: TeamId, progress: ForceableProgress): Promise<void>;
   /** 中謎の突破をスタッフが代理で成立させる */
   sendArEventOnBehalf(
     teamId: TeamId,
@@ -82,7 +87,7 @@ export interface GameApi {
   // ---- 小謎（Phase 1-2）の復旧 ----
   /** 観測結果をスタッフが代理登録・訂正する。同じ観測孔は上書きになる */
   submitObservation(input: {
-    holeId: FloorHoleId;
+    pointId: ObservationPointId;
     filter: FilterColor;
     angle: ObservationAngle | null;
   }): Promise<void>;

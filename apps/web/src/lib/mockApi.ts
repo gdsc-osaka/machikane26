@@ -14,6 +14,8 @@ import { GameApi } from "./GameApi";
 import {
   canStartAnalysis,
   canRequestFinalTransmission,
+  teamProgress,
+  flagsForProgress,
   canStartStopWaveEffect,
   canTriggerRampage,
   readyTeamIds,
@@ -25,15 +27,15 @@ import {
   GlobalState,
   GameEvent,
   ConnectionStatus,
-  TeamStage,
   FilterColor,
   EventType,
   Observation,
   ObservationAngle,
-  FloorHoleId,
+  ForceableProgress,
+  ObservationPointId,
   PuzzleConfig,
   TEAM_IDS,
-  FLOOR_HOLE_IDS,
+  OBSERVATION_POINT_IDS,
 } from "@machikane/core";
 
 function nowIso() {
@@ -46,29 +48,33 @@ function uid() {
 // ---------- 初期モックデータ ----------
 
 let globalState: GlobalState = {
-  phase: "exploring",
+  phase: "OBSERVATION",
   sessionId: uid(),
-  analysisStarted: false,
   sharedObservations: mkInitialObservations(),
 };
 
 let teams: Record<TeamId, Team> = {
-  A: mkTeam("A", "チームA", "observing"),
-  B: mkTeam("B", "チームB", "recovering"),
-  C: mkTeam("C", "チームC", "star_pattern_observed"),
-  D: mkTeam("D", "チームD", "waiting"),
+  A: mkTeam("A", "チームA"),
+  B: mkTeam("B", "チームB", { interferenceCleared: true }),
+  C: mkTeam("C", "チームC", { interferenceCleared: true, finalPuzzleUnlocked: true }),
+  D: mkTeam("D", "チームD"),
 };
 
-function mkTeam(id: TeamId, name: string, stage: TeamStage): Team {
+function mkTeam(id: TeamId, name: string, progress: Partial<Team> = {}): Team {
   return {
     teamId: id,
     teamName: name,
-    stage,
-    wavelength: stage === "waiting" ? null : 430 + Math.random() * 20,
-    sync: stage === "waiting" ? null : Math.round(Math.random() * 100),
+    interferenceCleared: false,
+    finalPuzzleUnlocked: false,
+    coordinatesRevealed: false,
+    ready: false,
+    result: null,
+    wavelength: null,
+    sync: null,
     ra: null,
     dec: null,
     updatedAt: nowIso(),
+    ...progress,
   };
 }
 
@@ -84,10 +90,10 @@ function mkInitialObservations(): Observation[] {
     ["B", 530, 1, "PURPLE", "OVERHEAD"],
     ["C", 470, 3, "BLUE", "DIAGONAL"],
   ];
-  return seed.map(([holeId, wavelength, sync, filter, angle]) => ({
+  return seed.map(([pointId, wavelength, sync, filter, angle]) => ({
     observationId: uid(),
-    teamId: holeId.slice(0, 1) as TeamId,
-    holeId: holeId as Observation["holeId"],
+    teamId: pointId as TeamId,
+    pointId: pointId as Observation["pointId"],
     wavelength,
     sync,
     filter,
@@ -106,10 +112,10 @@ function mkInitialObservations(): Observation[] {
  */
 const puzzle: PuzzleConfig = {
   points: [
-    { holeId: "A", correctFilter: "BLUE", correctAngle: "SHALLOW" },
-    { holeId: "B", correctFilter: "PURPLE", correctAngle: "OVERHEAD" },
-    { holeId: "C", correctFilter: "BLUE", correctAngle: "DIAGONAL" },
-    { holeId: "D", correctFilter: "RED", correctAngle: "OVERHEAD" },
+    { pointId: "A", teamId: "A", correctFilter: "BLUE", correctAngle: "SHALLOW" },
+    { pointId: "B", teamId: "B", correctFilter: "PURPLE", correctAngle: "OVERHEAD" },
+    { pointId: "C", teamId: "C", correctFilter: "BLUE", correctAngle: "DIAGONAL" },
+    { pointId: "D", teamId: "D", correctFilter: "RED", correctAngle: "OVERHEAD" },
   ],
   teams: [
     {
@@ -150,16 +156,40 @@ const puzzle: PuzzleConfig = {
 };
 
 let connections: ConnectionStatus[] = [
-  ...TEAM_IDS.map((t) => ({ clientType: "dummy-site" as const, teamId: t, connected: true, lastSeen: nowIso() })),
-  ...TEAM_IDS.map((t) => ({ clientType: "ar" as const, teamId: t, connected: t !== "D", lastSeen: nowIso() })),
-  ...TEAM_IDS.map((t) => ({ clientType: "esp32" as const, teamId: t, connected: true, lastSeen: nowIso() })),
-  { clientType: "windows-pc" as const, teamId: null, connected: true, lastSeen: nowIso() },
-  { clientType: "staff" as const, teamId: null, connected: true, lastSeen: nowIso() },
+  ...TEAM_IDS.map((t) => ({
+    clientType: "PARTICIPANT_WEB" as const,
+    teamId: t,
+    connected: true,
+    lastSeen: nowIso(),
+  })),
+  ...TEAM_IDS.map((t) => ({
+    clientType: "AR" as const,
+    teamId: t,
+    connected: t !== "D",
+    lastSeen: nowIso(),
+  })),
+  // 進行と復旧で2台。どちらもチームには紐づかない
+  {
+    clientType: "STAFF_WEB" as const,
+    teamId: null,
+    staffScreen: "progress" as const,
+    connected: true,
+    lastSeen: nowIso(),
+  },
+  {
+    clientType: "STAFF_WEB" as const,
+    teamId: null,
+    staffScreen: "recovery" as const,
+    connected: true,
+    lastSeen: nowIso(),
+  },
+  // 音とLEDをまとめた共通端末。チームごとには置かない
+  { clientType: "HARDWARE" as const, teamId: null, connected: true, lastSeen: nowIso() },
 ];
 
 let events: GameEvent[] = [
-  mkEvent("READY", "A", { client: "dummy-site" }),
-  mkEvent("STAR_PATTERN_OBSERVED", "C", { holeId: "C" }),
+  mkEvent("READY", "A", { client: "PARTICIPANT_WEB" }),
+  mkEvent("STAR_PATTERN_OBSERVED", "C", { pointId: "C" }),
 ];
 
 function mkEvent(type: EventType, teamId: TeamId | null, payload: Record<string, unknown>): GameEvent {
@@ -230,8 +260,7 @@ export async function getEvents(limit = 50): Promise<GameEvent[]> {
  * 参加者Webができても、この関数の中身は変わらず呼ぶ人が増えるだけ。
  */
 export async function joinTeam(teamId: TeamId): Promise<void> {
-  if (teams[teamId].stage !== "waiting") return; // 2回目以降は何もしない
-  teams[teamId] = { ...teams[teamId], stage: "observing", updatedAt: nowIso() };
+  // 参加はCookieの話で、進み具合のフラグは動かさない（protocol に joined は無い）
   events.push(mkEvent("TEAM_JOINED", teamId, {}));
   emitChange();
 }
@@ -245,29 +274,19 @@ export async function startAnalysis(): Promise<void> {
   if (!canStartAnalysis(snapshot())) {
     throw new Error("Analysisを実行できる状態ではありません");
   }
-  globalState = { ...globalState, analysisStarted: true };
-  TEAM_IDS.forEach((id) => {
-    if (teams[id].stage === "observing") {
-      teams[id] = { ...teams[id], stage: "analysis_revealed", updatedAt: nowIso() };
-    }
-  });
+  globalState = { ...globalState, phase: "ANALYSIS" };
   events.push(mkEvent("ANALYSIS_STARTED", null, {}));
   emitChange();
 }
 
-/** POST /staff/phase/rampage 相当 */
+/** 未知信号を発生させる。フェーズが INTERFERENCE へ進む */
 export async function triggerRampage(): Promise<void> {
   if (!canTriggerRampage(snapshot())) {
     throw new Error("暴走を発火できる状態ではありません");
   }
-  globalState = { ...globalState, phase: "rampage" };
+  globalState = { ...globalState, phase: "INTERFERENCE" };
   // 解析結果を見終えたチームがそのまま中謎へ入る。
   // まだ参加していないチームや、既に先へ進んでいるチームは巻き込まない。
-  TEAM_IDS.forEach((id) => {
-    if (teams[id].stage === "analysis_revealed") {
-      teams[id] = { ...teams[id], stage: "recovering", updatedAt: nowIso() };
-    }
-  });
   events.push(mkEvent("UNKNOWN_SIGNAL_RECEIVED", null, {}));
   emitChange();
 }
@@ -282,7 +301,7 @@ export async function requestFinalTransmission(): Promise<void> {
   if (!canRequestFinalTransmission(current)) {
     throw new Error("停止波ボタンへ切り替えられる状態ではありません");
   }
-  globalState = { ...globalState, phase: "final_transmission" };
+  globalState = { ...globalState, phase: "FINAL_TRANSMISSION" };
   events.push(mkEvent("FINAL_TRANSMISSION_STARTED", null, { requestedBy: "staff" }));
   emitChange();
 }
@@ -300,9 +319,9 @@ export async function startStopWaveEffect(): Promise<void> {
     throw new Error("停止波演出を始められる状態ではありません");
   }
   const readyTeams = readyTeamIds(current);
-  globalState = { ...globalState, phase: "stopped" };
+  globalState = { ...globalState, phase: "FINISHED" };
   readyTeams.forEach((id) => {
-    teams[id] = { ...teams[id], stage: "cleared", updatedAt: nowIso() };
+    teams[id] = { ...teams[id], result: "CLEARED", updatedAt: nowIso() };
   });
   events.push(mkEvent("STOP_SIGNAL_RECEIVED", null, { readyTeams, startedBy: "staff" }));
   emitChange();
@@ -313,28 +332,43 @@ export async function startStopWaveEffect(): Promise<void> {
  *
  * 状態を参加前へ戻すだけ。protocol の session切り替え（旧参加者の端末を
  * 操作不可にし、新しいQRを発行し、ARを割り当て直す）とは別物。
+ *
+ * sessionId は変えない。参加者のCookieは session・team に紐づくので、
+ * ここで作り直すと前の参加者の認証が宙に浮き、やり直すたびにQRの再発行が
+ * 必要になってしまう。同じ人が続けて試せることが、この操作の目的。
  */
 export async function resetSession(): Promise<void> {
   globalState = {
-    phase: "exploring",
-    sessionId: uid(),
-    analysisStarted: false,
+    phase: "OBSERVATION",
+    sessionId: globalState.sessionId,
     sharedObservations: [],
   };
   teams = {
-    A: mkTeam("A", teams.A.teamName, "waiting"),
-    B: mkTeam("B", teams.B.teamName, "waiting"),
-    C: mkTeam("C", teams.C.teamName, "waiting"),
-    D: mkTeam("D", teams.D.teamName, "waiting"),
+    A: mkTeam("A", teams.A.teamName),
+    B: mkTeam("B", teams.B.teamName),
+    C: mkTeam("C", teams.C.teamName),
+    D: mkTeam("D", teams.D.teamName),
   };
   events = [mkEvent("SESSION_RESET", null, {})];
   emitChange();
 }
 
-/** チーム個別リセット。これも通常経路ではないので記録する */
+/**
+ * チーム個別リセット。これも通常経路ではないので記録する。
+ *
+ * そのチームの観測データも消す。フラグだけ戻しても観測が残っていると、
+ * 進み具合は参加前なのに「小謎の登録済み」と出て、小謎を飛ばした状態になる。
+ */
 export async function resetTeam(teamId: TeamId): Promise<void> {
-  const from = teams[teamId].stage;
-  teams[teamId] = mkTeam(teamId, teams[teamId].teamName, "waiting");
+  const from = teamProgress(snapshot(), teams[teamId]);
+  const ownPoints = puzzle.points.filter((p) => p.teamId === teamId).map((p) => p.pointId);
+  globalState = {
+    ...globalState,
+    sharedObservations: globalState.sharedObservations.filter(
+      (o) => !ownPoints.includes(o.pointId)
+    ),
+  };
+  teams[teamId] = mkTeam(teamId, teams[teamId].teamName);
   events.push(mkEvent("TEAM_RESET", teamId, { from, source: "staff-override" }));
   emitChange();
 }
@@ -347,10 +381,13 @@ export async function resetTeam(teamId: TeamId): Promise<void> {
  * 通常の遷移ルールを無視する操作なので、必ず source: "staff-override"
  * として記録する。後から「どこで人が介入したか」を追えるようにするため。
  */
-export async function forceStage(teamId: TeamId, stage: TeamStage): Promise<void> {
-  const from = teams[teamId].stage;
-  teams[teamId] = { ...teams[teamId], stage, updatedAt: nowIso() };
-  events.push(mkEvent("STAGE_FORCED", teamId, { from, to: stage, source: "staff-override" }));
+export async function setTeamProgress(
+  teamId: TeamId,
+  progress: ForceableProgress
+): Promise<void> {
+  const from = teamProgress(snapshot(), teams[teamId]);
+  teams[teamId] = { ...teams[teamId], ...flagsForProgress(progress), updatedAt: nowIso() };
+  events.push(mkEvent("STAGE_FORCED", teamId, { from, to: progress, source: "staff-override" }));
   emitChange();
 }
 
@@ -363,8 +400,13 @@ export async function sendArEventOnBehalf(
   type: Extract<EventType, "STAR_PATTERN_OBSERVED">
 ): Promise<void> {
   events.push(mkEvent(type, teamId, { source: "staff-override" }));
-  teams[teamId] = { ...teams[teamId], stage: "signal_trace", updatedAt: nowIso() };
-  // 本物のGame Serverでは、ここでESP32へ {teamId}区画正常色化イベントを転送する
+  teams[teamId] = {
+    ...teams[teamId],
+    interferenceCleared: true,
+    finalPuzzleUnlocked: true,
+    updatedAt: nowIso(),
+  };
+  // 本物のGame Serverでは、ここで共通ハードウェアへ区画の正常色化を指示する
   emitChange();
 }
 
@@ -379,7 +421,7 @@ export async function sendArEventOnBehalf(
 export async function setFinalPuzzleStep(teamId: TeamId, step: 1 | 2 | 3): Promise<void> {
   events.push(mkEvent("FINAL_PUZZLE_STEP_SET", teamId, { step, source: "staff-override" }));
   if (step === 3) {
-    teams[teamId] = { ...teams[teamId], stage: "coordinates_revealed", updatedAt: nowIso() };
+    teams[teamId] = { ...teams[teamId], coordinatesRevealed: true, updatedAt: nowIso() };
   }
   emitChange();
 }
@@ -388,7 +430,7 @@ export async function setFinalPuzzleStep(teamId: TeamId, step: 1 | 2 | 3): Promi
 export async function acceptCoordinates(teamId: TeamId): Promise<void> {
   events.push(mkEvent("FINAL_SIGNAL_DECODED", teamId, { source: "staff-override" }));
   // READYになっても cleared ではない。停止波の演出まで行ってはじめて cleared。
-  teams[teamId] = { ...teams[teamId], stage: "ready", updatedAt: nowIso() };
+  teams[teamId] = { ...teams[teamId], ready: true, updatedAt: nowIso() };
   emitChange();
 }
 
@@ -415,16 +457,16 @@ export const FILTER_COLORS: FilterColor[] = ["BLUE", "RED", "PURPLE", null];
  * 同じ観測孔への再登録は上書き（＝訂正）として扱う。
  */
 export async function submitObservation(input: {
-  holeId: FloorHoleId;
+  pointId: ObservationPointId;
   filter: FilterColor;
   angle: ObservationAngle | null;
 }): Promise<void> {
-  const teamId = input.holeId.slice(0, 1) as TeamId;
-  const rest = globalState.sharedObservations.filter((o) => o.holeId !== input.holeId);
+  const teamId = input.pointId.slice(0, 1) as TeamId;
+  const rest = globalState.sharedObservations.filter((o) => o.pointId !== input.pointId);
   const observation: Observation = {
     observationId: uid(),
     teamId,
-    holeId: input.holeId,
+    pointId: input.pointId,
     // 小謎の時点では波長・同期タイミングはまだ登場しない
     wavelength: null,
     sync: null,
@@ -435,7 +477,7 @@ export async function submitObservation(input: {
   globalState = { ...globalState, sharedObservations: [...rest, observation] };
   events.push(
     mkEvent("OBSERVATION_SUBMITTED", teamId, {
-      holeId: input.holeId,
+      pointId: input.pointId,
       filter: input.filter,
       angle: input.angle,
       source: "staff-override",
@@ -460,7 +502,7 @@ export const mockGameApi: GameApi = {
   triggerRampage,
   requestFinalTransmission,
   startStopWaveEffect,
-  forceStage,
+  setTeamProgress,
   sendArEventOnBehalf,
   setFinalPuzzleStep,
   acceptCoordinates,

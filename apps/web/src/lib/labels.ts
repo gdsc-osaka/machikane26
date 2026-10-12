@@ -1,44 +1,47 @@
-import { TeamStage, GlobalPhase, ClientType, ObservationAngle } from "@machikane/core";
+import { TeamProgress, GlobalPhase, ClientType, ObservationAngle } from "@machikane/core";
 
-export const STAGE_LABEL: Record<TeamStage, string> = {
-  waiting: "参加前",
-  observing: "観測中",
-  analysis_revealed: "解析結果表示",
-  recovering: "復旧作業中",
-  star_pattern_observed: "中謎クリア",
+/**
+ * 接続中のクライアントの表示名。
+ *
+ * 識別子は protocol の clientRole（PARTICIPANT_WEB など）と同じ値を使う。画面に出す名前だけを
+ * ここで与える。
+ */
+export const CLIENT_LABEL: Record<ClientType, string> = {
+  PARTICIPANT_WEB: "参加者端末",
+  STAFF_WEB: "スタッフ画面",
+  AR: "AR端末",
+  HARDWARE: "ハードウェア（音・LED）",
+};
+
+/** 小謎で観測する角度の表示名 */
+export const PROGRESS_LABEL: Record<TeamProgress, string> = {
+  observing: "小謎を観測中",
+  observation_done: "小謎の登録済み",
+  interference: "中謎を解いている",
+  interference_cleared: "中謎クリア",
   signal_trace: "逆探知中",
   coordinates_revealed: "座標入力待ち",
   ready: "READY",
   cleared: "クリア",
 };
 
-export const STAGE_TONE: Record<TeamStage, "dim" | "cyan" | "amber" | "red" | "green"> = {
-  waiting: "dim",
-  observing: "cyan",
-  analysis_revealed: "cyan",
-  recovering: "amber",
-  star_pattern_observed: "cyan",
+export const PROGRESS_TONE: Record<TeamProgress, "dim" | "cyan" | "amber" | "red" | "green"> = {
+  observing: "amber",
+  observation_done: "cyan",
+  interference: "cyan",
+  interference_cleared: "cyan",
   signal_trace: "cyan",
   coordinates_revealed: "cyan",
   ready: "green",
   cleared: "green",
 };
 
-/**
- * 接続中のクライアントの表示名。
- *
- * 型の側は protocol で決まった識別子をそのまま使う。画面に出す名前だけを
- * ここで与える。dummy-site は参加者が QR から開く Web のこと。
- */
-export const CLIENT_LABEL: Record<ClientType, string> = {
-  "dummy-site": "参加者端末",
-  ar: "AR端末",
-  esp32: "ESP32(LED)",
-  "windows-pc": "Windows PC(Speaker)",
-  staff: "スタッフ管理サイト",
+/** STAFF_WEB のときだけ付く、どちらの画面かの表示名 */
+export const STAFF_SCREEN_LABEL: Record<"progress" | "recovery", string> = {
+  progress: "進行",
+  recovery: "バグ対応",
 };
 
-/** 小謎で観測する角度の表示名 */
 export const ANGLE_LABEL: Record<ObservationAngle, string> = {
   SHALLOW: "浅い角度",
   DIAGONAL: "斜め",
@@ -48,17 +51,19 @@ export const ANGLE_LABEL: Record<ObservationAngle, string> = {
 export const ANGLE_OPTIONS: ObservationAngle[] = ["SHALLOW", "DIAGONAL", "OVERHEAD"];
 
 export const PHASE_LABEL: Record<GlobalPhase, string> = {
-  exploring: "探索",
-  rampage: "暴走",
-  final_transmission: "停止波ボタン表示中",
-  stopped: "停止",
+  OBSERVATION: "観測",
+  ANALYSIS: "解析結果表示",
+  INTERFERENCE: "未知信号",
+  FINAL_TRANSMISSION: "停止波ボタン表示中",
+  FINISHED: "終了",
 };
 
 export const PHASE_TONE: Record<GlobalPhase, "dim" | "cyan" | "amber" | "red" | "green"> = {
-  exploring: "cyan",
-  rampage: "red",
-  final_transmission: "amber",
-  stopped: "green",
+  OBSERVATION: "cyan",
+  ANALYSIS: "cyan",
+  INTERFERENCE: "red",
+  FINAL_TRANSMISSION: "amber",
+  FINISHED: "green",
 };
 
 export function formatTime(iso: string): string {

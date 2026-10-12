@@ -1,6 +1,6 @@
 import { ConnectionStatus } from "@machikane/core";
 import { Badge } from "@/components/ui/Badge";
-import { CLIENT_LABEL, formatTime } from "@/lib/labels";
+import { CLIENT_LABEL, STAFF_SCREEN_LABEL, formatTime } from "@/lib/labels";
 
 export function ConnectionPanel({ connections }: { connections: ConnectionStatus[] }) {
   const disconnected = connections.filter((c) => !c.connected);
@@ -28,7 +28,14 @@ export function ConnectionPanel({ connections }: { connections: ConnectionStatus
           <tbody>
             {connections.map((c, i) => (
               <tr key={i} className="border-t border-base-line/60">
-                <td className="py-1.5 text-white">{CLIENT_LABEL[c.clientType]}</td>
+                <td className="py-1.5 text-white">
+                  {CLIENT_LABEL[c.clientType]}
+                  {c.staffScreen && (
+                    <span className="ml-1 text-signal-dim">
+                      （{STAFF_SCREEN_LABEL[c.staffScreen]}）
+                    </span>
+                  )}
+                </td>
                 <td className="py-1.5 font-mono text-signal-dim">{c.teamId ?? "—"}</td>
                 <td className="py-1.5">
                   {c.connected ? <Badge tone="green">接続中</Badge> : <Badge tone="red">切断</Badge>}

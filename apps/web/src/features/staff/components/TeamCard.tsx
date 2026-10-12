@@ -1,34 +1,25 @@
 "use client";
 
 import { useState } from "react";
-import { Team, TeamStage, FilterColor, ObservationAngle } from "@machikane/core";
-import { ANGLE_LABEL, ANGLE_OPTIONS, STAGE_LABEL, STAGE_TONE } from "@/lib/labels";
+import { Team, FilterColor, ObservationAngle, ForceableProgress } from "@machikane/core";
+import { ANGLE_LABEL, ANGLE_OPTIONS, PROGRESS_LABEL, PROGRESS_TONE } from "@/lib/labels";
 import {
   teamPuzzle,
   teamPointConfigs,
-  observationByHole,
+  observationByPoint,
   observationMatchesAnswer,
-  teamOfHole,
   isArConnected,
+  teamOfPoint,
+  teamProgress,
+  FORCEABLE_PROGRESS,
 } from "@machikane/core";
 import { GameSession } from "@machikane/core";
 import { Badge } from "@/components/ui/Badge";
 import { api } from "@/lib/api";
 
-const STAGE_OPTIONS: TeamStage[] = [
-  "waiting",
-  "observing",
-  "analysis_revealed",
-  "recovering",
-  "star_pattern_observed",
-  "signal_trace",
-  "coordinates_revealed",
-  "ready",
-  "cleared",
-];
-
 export function TeamCard({ team, session }: { team: Team; session: GameSession }) {
   const [recoveryOpen, setRecoveryOpen] = useState(false);
+  const [forceValue, setForceValue] = useState<ForceableProgress>("interference_cleared");
   const puzzle = teamPuzzle(session, team.teamId);
   const points = teamPointConfigs(session, team.teamId);
   // 代理登録はほぼ正解を入れる作業なので、正解を初期値にしておく
@@ -36,13 +27,12 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
   const [obsAngle, setObsAngle] = useState<ObservationAngle | null>(
     points[0]?.correctAngle ?? "SHALLOW"
   );
-  // 小謎は1チーム1孔（2026-10-06 変更）。
-  const holes = observationByHole(session).filter(
-    (r) => teamOfHole(r.holeId) === team.teamId
+  // 小謎は1チーム1地点（2026-10-06 変更）。
+  const observations = observationByPoint(session).filter(
+    (r) => teamOfPoint(session, r.pointId) === team.teamId
   );
   // Step指定だけは接続中のARへ直接送る指示なので、未接続なら押せないようにする
   const arConnected = isArConnected(session, team.teamId);
-  const [forceStageValue, setForceStageValue] = useState<TeamStage>(team.stage);
   // 表示は進行管理側と同じ桁数に揃える。生の浮動小数点をそのまま出すと読めない
   const [wavelengthInput, setWavelengthInput] = useState(team.wavelength?.toFixed(1) ?? "");
   const [syncInput, setSyncInput] = useState(team.sync?.toString() ?? "");
@@ -59,7 +49,7 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
         </div>
         {/* 終わり方は全チーム共通なので、クリアの有無でバッジを分けない。
             どこまで進んだかは stage がそのまま示す。 */}
-        <Badge tone={STAGE_TONE[team.stage]}>{STAGE_LABEL[team.stage]}</Badge>
+        <Badge tone={PROGRESS_TONE[teamProgress(session, team)]}>{PROGRESS_LABEL[teamProgress(session, team)]}</Badge>
       </div>
 
       <div className="space-y-3 px-4 py-3">
@@ -70,12 +60,12 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
         {/* ── 小謎 ───────────────────────────── */}
         <div className="rounded border border-base-line bg-base-panel2 p-2">
           <div className="mb-1.5 text-xs font-medium text-white">小謎</div>
-          {holes.map(({ holeId, observation }) => {
-            const answer = points.find((p) => p.holeId === holeId);
+          {observations.map(({ pointId, observation }) => {
+            const answer = points.find((p) => p.pointId === pointId);
             const mismatch =
               observation && observationMatchesAnswer(session, observation) === false;
             return (
-              <div key={holeId} className="space-y-0.5 font-mono text-xs">
+              <div key={pointId} className="space-y-0.5 font-mono text-xs">
                 <div className="flex flex-wrap items-baseline gap-x-2">
                   <span className="w-10 text-signal-dim">入力</span>
                   {observation ? (
@@ -156,8 +146,8 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
 
               <div>
                 <div className="mb-1 text-xs text-signal-dim">小謎（フィルター・角度）</div>
-                {holes.map(({ holeId }) => (
-                  <div key={holeId} className="flex items-end gap-2">
+                {observations.map(({ pointId }) => (
+                  <div key={pointId} className="flex items-end gap-2">
                     <label className="flex flex-1 flex-col gap-1 text-xs text-signal-dim">
                       フィルター
                       <select
@@ -190,7 +180,7 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
                     </label>
                     <button
                       onClick={() =>
-                        api.submitObservation({ holeId, filter: obsFilter, angle: obsAngle })
+                        api.submitObservation({ pointId, filter: obsFilter, angle: obsAngle })
                       }
                       className="rounded border border-base-line bg-base-panel2 px-3 py-1.5 text-xs text-white transition hover:border-signal-amber"
                     >
@@ -353,22 +343,24 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
               </div>
 
               <div>
-                <div className="mb-1 text-xs text-signal-dim">stageを直接変更（上記が使えない時のみ）</div>
+                <div className="mb-1 text-xs text-signal-dim">
+                  進み具合を直接変更（上記が使えない時のみ）
+                </div>
                 <div className="flex gap-2">
                   <select
-                    value={forceStageValue}
-                    onChange={(e) => setForceStageValue(e.target.value as TeamStage)}
+                    value={forceValue}
+                    onChange={(e) => setForceValue(e.target.value as ForceableProgress)}
                     className="flex-1 rounded border border-base-line bg-base-panel2 px-2 py-1 text-xs text-white"
                   >
-                    {STAGE_OPTIONS.map((s) => (
-                      <option key={s} value={s}>
-                        {STAGE_LABEL[s]}
+                    {FORCEABLE_PROGRESS.map((p) => (
+                      <option key={p} value={p}>
+                        {PROGRESS_LABEL[p]}
                       </option>
                     ))}
                   </select>
                   <button
-                    onClick={() => api.forceStage(team.teamId, forceStageValue)}
-                    className="rounded border border-base-line bg-base-panel2 px-3 py-1.5 text-xs text-white hover:border-signal-amber"
+                    onClick={() => api.setTeamProgress(team.teamId, forceValue)}
+                    className="rounded border border-base-line bg-base-panel2 px-3 py-1.5 text-xs text-white transition hover:border-signal-amber"
                   >
                     適用
                   </button>

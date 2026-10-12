@@ -22,7 +22,7 @@ export function PhaseBar({ session }: { session: GameSession }) {
 
   // クリア済みも READY を通過しているので、停止信号を出せる側として数える
   const finishedCount =
-    readyTeamIds(session).length + session.teams.filter((t) => t.stage === "cleared").length;
+    readyTeamIds(session).length + session.teams.filter((t) => t.result === "CLEARED").length;
   const allFinished = finishedCount >= session.teams.length;
 
   return (
@@ -55,7 +55,6 @@ export function PhaseBar({ session }: { session: GameSession }) {
             </span>
           </span>
 
-          {globalState.analysisStarted && <Badge tone="dim">Analysis 実行済</Badge>}
 
           {!confirmReset ? (
             <button

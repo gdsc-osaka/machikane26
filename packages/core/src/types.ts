@@ -5,7 +5,6 @@
 // - Team.status は stage から導出できるため持たない
 // - Team.observationData は Observation テーブルと役割が重複するため持たない
 //   （必要な観測データは observations 配列から都度参照する）
-// - Team.syncKey / syncKeyObtained は持たない。同期キー自体が廃止されたため
 // - Observation に teamId を追加（元の8章の箇条書きに抜けていた）
 // - teamId / phase / wavelength / sync / filter / floorHoleId は
 //   AR班・ハードウェア班と共有する「外部固定語彙」なので名前を変えない
@@ -23,35 +22,31 @@ export type TeamId = "A" | "B" | "C" | "D";
  * cleared は最終送信が実行された後の状態であり、チーム単独では到達しない。
  */
 /**
- * チームの進み具合。
+ * チームの結果。protocol の team_states.result に合わせてある。
  *
- * protocol は独立したフラグ（interferenceCleared / finalPuzzleUnlocked /
- * coordinatesRevealed / ready）で持っているが、こちらは1本の段階で表す。
- * 大謎は2段階に分かれる。signal_trace はフィルターと角度を合わせて3Stepの
- * 逆探知を進めている期間、coordinates_revealed は3Step完了でARに座標が出て、
- * 参加者がそれをWebへ入力するのを待っている期間。入力が正解するとready。
+ * 終わり方は全チーム共通にすると決めたので、画面では区別しない。
+ * サーバーが記録として持つぶんだけ受ける。
  */
-export type TeamStage =
-  | "waiting"
-  | "observing"
-  | "analysis_revealed"
-  | "recovering"
-  | "star_pattern_observed"
-  | "signal_trace"
-  | "coordinates_revealed"
-  | "ready"
-  | "cleared";
+export type TeamResult = "CLEARED" | "NOT_CLEARED" | null;
 
 /**
- * 全体フェーズ。
+ * セッション全体のフェーズ。protocol の common.schema.json に合わせてある。
  *
- * 探索 → 暴走 → 停止波ボタン表示 → 停止。最後の2つはスタッフの別々の操作で
- * 進む。final_transmission は参加者の画面が停止波ボタンに切り替わった状態で、
- * この時点では音もLEDも鳴らない。stopped は停止波演出が始まった状態。
+ * OBSERVATION        小謎。観測データを集めている
+ * ANALYSIS           解析結果を出した後
+ * INTERFERENCE       未知信号が発生し、中謎・大謎を解いている
+ * FINAL_TRANSMISSION 参加者の画面が停止波ボタンに切り替わった。まだ音は鳴らない
+ * FINISHED           停止波演出が始まり、ゲームが終わった
+ *
+ * ANALYSIS が独立したフェーズなので、実行済みかどうかのフラグは持たない。
  */
-export type GlobalPhase = "exploring" | "rampage" | "final_transmission" | "stopped";
+export type GlobalPhase =
+  | "OBSERVATION"
+  | "ANALYSIS"
+  | "INTERFERENCE"
+  | "FINAL_TRANSMISSION"
+  | "FINISHED";
 
-/** フィルターカードの色（AR班の資料に準拠） */
 /**
  * AR端末で使うフィルター。
  *
@@ -71,17 +66,30 @@ export type FilterColor = "BLUE" | "RED" | "PURPLE" | null;
 export type ObservationAngle = "SHALLOW" | "DIAGONAL" | "OVERHEAD";
 
 /**
- * 床の観測孔。
+ * 観測地点のID。protocol の pointId と同じ扱い。
  *
- * 2026-10-06 に1チーム1孔へ変更。孔とチームが1対1になったので、孔はチームIDで
- * そのまま指せる。孔に別の物理ラベル（床の番号など）が付くなら、ここを変える。
+ * 向こうは `^[A-Za-z0-9_-]+$` の自由な文字列で、チームとの対応は持たない。
+ * こちらも値を決め打ちにせず、どのチームの地点かは ObservationPointConfig の
+ * teamId から引く。地点に物理的なラベル（床の番号など）が付いても、型を
+ * 変えずに済む。
  */
-export type FloorHoleId = TeamId;
+export type ObservationPointId = string;
 
 export interface Team {
   teamId: TeamId;
   teamName: string;
-  stage: TeamStage;
+  /**
+   * 進み具合。protocol の STATE_SYNC が返す4つのフラグをそのまま持つ。
+   *
+   * 1本の段階で持つと、中謎をクリアしてからARがノイズ除去を出し終えるまでの
+   * ような「片方だけ立っている」状態を表せない。protocol がフラグで持つので
+   * こちらも合わせる。表示用の呼び名は rules.ts の teamProgress で導く。
+   */
+  interferenceCleared: boolean;
+  finalPuzzleUnlocked: boolean;
+  coordinatesRevealed: boolean;
+  ready: boolean;
+  result: TeamResult;
   /** 現在設定されている波長。AR端末へ同期される */
   wavelength: number | null;
   /** 現在設定されている同期タイミング。AR端末へ同期される */
@@ -100,8 +108,6 @@ export interface Team {
 export interface GlobalState {
   phase: GlobalPhase;
   sessionId: string;
-  /** Phase 3 のAnalysisをスタッフが実行済みか（二重実行の防止とボタン制御に使う） */
-  analysisStarted: boolean;
   /** 「全チームの観測結果共有」用の集約データ（詳細ロジックは要確認事項） */
   sharedObservations: Observation[];
 }
@@ -137,7 +143,7 @@ export type EventType =
 export interface Observation {
   observationId: string;
   teamId: TeamId;
-  holeId: FloorHoleId;
+  pointId: ObservationPointId;
   /**
    * 小謎（Phase 1）の登録時点では波長・同期タイミングはまだ登場しないため null。
    * 中謎以降に記録された観測では値が入る。
@@ -164,7 +170,9 @@ export interface Observation {
  * 孔に対して固定。1チーム1孔なので、1チームにつき1件が対応する。
  */
 export interface ObservationPointConfig {
-  holeId: FloorHoleId;
+  pointId: ObservationPointId;
+  /** この地点を担当するチーム。protocol の pointId は対応を持たないのでここで持つ */
+  teamId: TeamId;
   /**
    * 星の並びを浮かび上がらせる正しいフィルターと角度。
    *
@@ -193,17 +201,39 @@ export interface PuzzleConfig {
 }
 
 /** クライアントの接続状態（監視系画面用） */
-export type ClientType = "dummy-site" | "ar" | "esp32" | "windows-pc" | "staff";
+/**
+ * 接続してくるクライアントの種類。protocol の role に合わせてある。
+ *
+ * hardware は音とLEDをまとめた共通の演出端末で、チームへは割り当てない。
+ * 「Hardwareはsession非依存の共通演出端末として扱う」（protocol-design）。
+ * チームごとの演出も、この1接続が回数ぶん鳴らす形になる。
+ */
+export type ClientType = "PARTICIPANT_WEB" | "STAFF_WEB" | "AR" | "HARDWARE";
 
 export interface ConnectionStatus {
   clientType: ClientType;
-  teamId: TeamId | null; // dummy-site/ar/esp32/windows-pcはチーム別、staffはnull
+  teamId: TeamId | null; // PARTICIPANT_WEB と AR はチーム別。STAFF_WEB と HARDWARE は null
+  /**
+   * STAFF_WEB のときだけ、どちらの画面か。
+   *
+   * 当日は進行担当と復旧担当が別の端末を持つので、一覧で見分けられないと
+   * 「片方が落ちている」ことに気づけない。protocol の role は STAFF_WEB の
+   * 1つきりでこの区別を持たないため、Web側から知らせる必要がある。
+   * どう知らせるかは未決。
+   */
+  staffScreen?: "progress" | "recovery";
   connected: boolean;
   lastSeen: string; // ISO timestamp
 }
 
 /** 床観測孔ID一覧（AR班と共有する固定の命名規則） */
-export const FLOOR_HOLE_IDS: FloorHoleId[] = ["A", "B", "C", "D"];
+/**
+ * 観測地点の一覧。
+ *
+ * 1チーム1地点なので4つ。値はチームIDと同じにしてあるが、型は文字列なので
+ * 物理ラベルに変えたくなったらここと設定を差し替えるだけでよい。
+ */
+export const OBSERVATION_POINT_IDS: ObservationPointId[] = ["A", "B", "C", "D"];
 
 export const TEAM_IDS: TeamId[] = ["A", "B", "C", "D"];
 

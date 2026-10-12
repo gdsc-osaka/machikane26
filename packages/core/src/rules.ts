@@ -13,31 +13,66 @@
 import {
   GameSession,
   TeamId,
-  FloorHoleId,
+  ObservationPointId,
   Team,
+  TeamResult,
   Observation,
   ObservationPointConfig,
   TeamPuzzleConfig,
-  FLOOR_HOLE_IDS,
+  OBSERVATION_POINT_IDS,
 } from "./types";
 
 /** Analysis を実行してよいか（全4地点の観測が揃い、未実行で、探索フェーズ中） */
 export function canStartAnalysis(s: GameSession): boolean {
   return (
-    s.global.sharedObservations.length >= FLOOR_HOLE_IDS.length &&
-    !s.global.analysisStarted &&
-    s.global.phase === "exploring"
+    s.global.sharedObservations.length >= OBSERVATION_POINT_IDS.length &&
+    s.global.phase === "OBSERVATION"
   );
 }
 
 /** 暴走を手動発火してよいか */
 export function canTriggerRampage(s: GameSession): boolean {
-  return s.global.phase === "exploring";
+  return s.global.phase === "ANALYSIS";
 }
 
 /** READY に達しているチーム */
 export function readyTeamIds(s: GameSession): TeamId[] {
-  return s.teams.filter((t) => t.stage === "ready").map((t) => t.teamId);
+  return s.teams.filter((t) => t.ready).map((t) => t.teamId);
+}
+
+/**
+ * チームがどこまで進んだかの呼び名。
+ *
+ * 状態は4つのフラグで持つが、画面に出すときは1つの言葉がほしい。
+ * 後ろのフラグほど先の段階なので、立っている一番先のものを名前にする。
+ *
+ * フラグは中謎から始まる。小謎にあたるフラグは無く、進み具合は観測データの
+ * 登録で追う。だから何も立っていないときは全体フェーズを見て、小謎の最中か
+ * 中謎の最中かを分ける。
+ */
+export type TeamProgress =
+  | "observing"
+  | "observation_done"
+  | "interference"
+  | "interference_cleared"
+  | "signal_trace"
+  | "coordinates_revealed"
+  | "ready"
+  | "cleared";
+
+export function teamProgress(s: GameSession, team: Team): TeamProgress {
+  if (team.result === "CLEARED") return "cleared";
+  if (team.ready) return "ready";
+  if (team.coordinatesRevealed) return "coordinates_revealed";
+  if (team.finalPuzzleUnlocked) return "signal_trace";
+  if (team.interferenceCleared) return "interference_cleared";
+
+  // ここから下は中謎より前。フラグでは区別できないのでフェーズで分ける
+  if (s.global.phase === "OBSERVATION" || s.global.phase === "ANALYSIS") {
+    const { done, total } = teamObservationProgress(s, team.teamId);
+    return done >= total ? "observation_done" : "observing";
+  }
+  return "interference";
 }
 
 /**
@@ -47,7 +82,7 @@ export function readyTeamIds(s: GameSession): TeamId[] {
  * だけで先へ進めなくなるため。解いている途中のチームも画面が切り替わる。
  */
 export function canRequestFinalTransmission(s: GameSession): boolean {
-  return s.global.phase === "rampage";
+  return s.global.phase === "INTERFERENCE";
 }
 
 /**
@@ -57,59 +92,59 @@ export function canRequestFinalTransmission(s: GameSession): boolean {
  * 参加者の画面の中だけの演出だから。スタッフが場を見て判断する。
  */
 export function canStartStopWaveEffect(s: GameSession): boolean {
-  return s.global.phase === "final_transmission";
+  return s.global.phase === "FINAL_TRANSMISSION";
 }
 
 /** 観測データの登録状況 */
 export function observationProgress(s: GameSession): { done: number; total: number } {
-  return { done: s.global.sharedObservations.length, total: FLOOR_HOLE_IDS.length };
+  return { done: s.global.sharedObservations.length, total: OBSERVATION_POINT_IDS.length };
 }
 
 /**
- * 観測孔IDからチームIDを取り出す。
+ * 観測地点を担当するチーム。
  *
- * 1チーム1孔になったので今は同じ値だが、孔に別のラベルが付く可能性が残るため
- * 関数のまま置いている。呼び出し側はこの対応付けを自前で書かない。
+ * protocol の pointId はチームとの対応を持たない自由な文字列なので、
+ * 設定（ObservationPointConfig）から引く。呼び出し側がIDの形に依存しない。
  */
-export function teamOfHole(holeId: FloorHoleId): TeamId {
-  return holeId;
+export function teamOfPoint(s: GameSession, pointId: ObservationPointId): TeamId | null {
+  return s.puzzle.points.find((p) => p.pointId === pointId)?.teamId ?? null;
 }
 
-/** 4地点それぞれの登録状況。未登録は null */
-export function observationByHole(
+/** 各地点の登録状況。未登録は null */
+export function observationByPoint(
   s: GameSession
-): Array<{ holeId: FloorHoleId; observation: Observation | null }> {
-  return FLOOR_HOLE_IDS.map((holeId) => ({
-    holeId,
-    observation: s.global.sharedObservations.find((o) => o.holeId === holeId) ?? null,
+): Array<{ pointId: ObservationPointId; observation: Observation | null }> {
+  return s.puzzle.points.map((p) => ({
+    pointId: p.pointId,
+    observation: s.global.sharedObservations.find((o) => o.pointId === p.pointId) ?? null,
   }));
 }
 
-/** チームごとの登録進捗（1チーム2地点） */
+/** チームごとの登録進捗（1チーム1地点） */
 export function teamObservationProgress(
   s: GameSession,
   teamId: TeamId
 ): { done: number; total: number } {
-  const holes = FLOOR_HOLE_IDS.filter((h) => teamOfHole(h) === teamId);
-  const done = holes.filter((h) =>
-    s.global.sharedObservations.some((o) => o.holeId === h)
+  const points = s.puzzle.points.filter((p) => p.teamId === teamId).map((p) => p.pointId);
+  const done = points.filter((id) =>
+    s.global.sharedObservations.some((o) => o.pointId === id)
   ).length;
-  return { done, total: holes.length };
+  return { done, total: points.length };
 }
 
 // ---------- 正解データの参照 ----------
 
-/** 観測孔の正解（小謎）。1チームにつき1孔ぶん存在する */
+/** 観測地点の正解（小謎）。1チームにつき1地点ぶん存在する */
 export function pointConfig(
   s: GameSession,
-  holeId: FloorHoleId
+  pointId: ObservationPointId
 ): ObservationPointConfig | null {
-  return s.puzzle.points.find((p) => p.holeId === holeId) ?? null;
+  return s.puzzle.points.find((p) => p.pointId === pointId) ?? null;
 }
 
-/** チームが担当する孔の正解 */
+/** チームが担当する地点の正解 */
 export function teamPointConfigs(s: GameSession, teamId: TeamId): ObservationPointConfig[] {
-  return s.puzzle.points.filter((p) => teamOfHole(p.holeId) === teamId);
+  return s.puzzle.points.filter((p) => p.teamId === teamId);
 }
 
 /** チームの謎設定（中謎の正解・大謎の正解） */
@@ -127,7 +162,7 @@ export function observationMatchesAnswer(
   s: GameSession,
   observation: Observation
 ): boolean | null {
-  const config = pointConfig(s, observation.holeId);
+  const config = pointConfig(s, observation.pointId);
   if (!config) return null;
   return observation.filter === config.correctFilter && observation.angle === config.correctAngle;
 }
@@ -144,6 +179,54 @@ export function observationMatchesAnswer(
  */
 export function isArConnected(s: GameSession, teamId: TeamId): boolean {
   return s.connections.some(
-    (c) => c.clientType === "ar" && c.teamId === teamId && c.connected
+    (c) => c.clientType === "AR" && c.teamId === teamId && c.connected
   );
+}
+
+/**
+ * 強制で指定できる段階。
+ *
+ * 小謎の2つ（observing / observation_done）は入らない。あれは観測データの
+ * 登録から導くもので、チームのフラグでは表せないため。
+ */
+export type ForceableProgress =
+  | "interference"
+  | "interference_cleared"
+  | "signal_trace"
+  | "coordinates_revealed"
+  | "ready"
+  | "cleared";
+
+export const FORCEABLE_PROGRESS: ForceableProgress[] = [
+  "interference",
+  "interference_cleared",
+  "signal_trace",
+  "coordinates_revealed",
+  "ready",
+  "cleared",
+];
+
+/**
+ * 段階を指定したときに立てるフラグ。
+ *
+ * 後ろの段階は前の段階を通過しているので、そこまでを全部立てる。
+ * 画面とサーバーで同じ変換を使えば、強制遷移の結果がずれない。
+ */
+export function flagsForProgress(target: ForceableProgress): {
+  interferenceCleared: boolean;
+  finalPuzzleUnlocked: boolean;
+  coordinatesRevealed: boolean;
+  ready: boolean;
+  result: TeamResult;
+} {
+  const order: ForceableProgress[] = FORCEABLE_PROGRESS;
+  const i = order.indexOf(target);
+  return {
+    interferenceCleared: i >= order.indexOf("interference_cleared"),
+    finalPuzzleUnlocked: i >= order.indexOf("signal_trace"),
+    coordinatesRevealed: i >= order.indexOf("coordinates_revealed"),
+    ready: i >= order.indexOf("ready"),
+    // クリアは停止波演出を通ったチームに付く。手前の段階へ戻すときは外す
+    result: target === "cleared" ? "CLEARED" : null,
+  };
 }
