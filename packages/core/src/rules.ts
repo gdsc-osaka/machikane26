@@ -30,8 +30,8 @@ export function canStartAnalysis(s: GameSession): boolean {
   );
 }
 
-/** 暴走を手動発火してよいか */
-export function canTriggerRampage(s: GameSession): boolean {
+/** 未知信号を発生させてよいか。protocol の INTERFERENCE_START_REQUESTED にあたる */
+export function canStartInterference(s: GameSession): boolean {
   return s.global.phase === "ANALYSIS";
 }
 

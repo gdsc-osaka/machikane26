@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { GameSession } from "@machikane/core";
 import {
   canStartAnalysis,
-  canTriggerRampage,
+  canStartInterference,
   canRequestFinalTransmission,
   canStartStopWaveEffect,
   observationProgress,
@@ -47,10 +47,10 @@ function cueList(session: GameSession): Cue[] {
       id: "interference",
       label: "未知信号",
       detail: "音とLEDが鳴る。ここから中謎・大謎が始まる",
-      ready: canTriggerRampage(session),
+      ready: canStartInterference(session),
       waiting: "発生済み",
       done: phase !== "OBSERVATION" && phase !== "ANALYSIS",
-      fire: () => api.triggerRampage(),
+      fire: () => api.startInterference(),
     },
     {
       id: "final",

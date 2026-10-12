@@ -38,7 +38,7 @@ export interface GameApi {
    */
   joinTeam(teamId: TeamId): Promise<void>;
   startAnalysis(): Promise<void>;
-  triggerRampage(): Promise<void>;
+  startInterference(): Promise<void>;
   /**
    * 参加者の画面を停止波ボタンへ切り替える。
    *

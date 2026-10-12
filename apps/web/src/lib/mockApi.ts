@@ -17,7 +17,7 @@ import {
   teamProgress,
   flagsForProgress,
   canStartStopWaveEffect,
-  canTriggerRampage,
+  canStartInterference,
   readyTeamIds,
 } from "@machikane/core";
 import {
@@ -280,13 +280,12 @@ export async function startAnalysis(): Promise<void> {
 }
 
 /** 未知信号を発生させる。フェーズが INTERFERENCE へ進む */
-export async function triggerRampage(): Promise<void> {
-  if (!canTriggerRampage(snapshot())) {
-    throw new Error("暴走を発火できる状態ではありません");
+export async function startInterference(): Promise<void> {
+  if (!canStartInterference(snapshot())) {
+    throw new Error("未知信号を発生させられる状態ではありません");
   }
+  // チームごとの状態は動かさない。中謎に入ったかどうかはフェーズが表す
   globalState = { ...globalState, phase: "INTERFERENCE" };
-  // 解析結果を見終えたチームがそのまま中謎へ入る。
-  // まだ参加していないチームや、既に先へ進んでいるチームは巻き込まない。
   events.push(mkEvent("UNKNOWN_SIGNAL_RECEIVED", null, {}));
   emitChange();
 }
@@ -499,7 +498,7 @@ export const mockGameApi: GameApi = {
   subscribe,
   joinTeam,
   startAnalysis,
-  triggerRampage,
+  startInterference,
   requestFinalTransmission,
   startStopWaveEffect,
   setTeamProgress,

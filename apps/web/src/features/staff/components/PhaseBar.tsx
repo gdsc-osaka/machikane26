@@ -10,7 +10,7 @@ import { api } from "@/lib/api";
 /**
  * 進行確認用のヘッダー。
  *
- * 手動の演出（Analysis・暴走・停止信号）は別端末の /staff/cue が持つので、
+ * 手動の演出（Analysis・未知信号・停止波）は別端末の /staff/cue が持つので、
  * ここには置かない。残っているのは状況の表示と、全体をやり直すリセットだけ。
  */
 export function PhaseBar({ session }: { session: GameSession }) {
