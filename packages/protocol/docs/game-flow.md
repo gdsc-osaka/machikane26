@@ -122,15 +122,28 @@ ARの再接続時は `STATE_SYNC` の現在の `phase`、停止波の開始状�
 
 Staffは運営上よいタイミングで `STOP_WAVE_EFFECT_REQUESTED` を送ります。参加者ボタンの押下状態とは関係なく開始できます。
 
-`STOP_WAVE_EFFECT_STARTED` は即時再生指示ではなく、少し未来の共通開始時刻 `startedAt` を予約・確定して一斉開始するためのeventです。Serverは配信時点より少し未来の共通開始時刻 `startedAt` と終了時刻 `endsAt` を確定・保存し、StaffへのRESULTと全体配信EVENTで同一の `startedAt` / `endsAt` を返します。request受信瞬間や端末のイベント受信時刻を開始時刻にしません。開始までの準備猶予時間（ms）は固定せず、通信遅延と演出の事前読み込み時間を実機試験して決定します。
+`STOP_WAVE_EFFECT_STARTED` は即時再生指示ではなく、少し未来の共通開始時刻 `startedAt` を予約・確定して一斉開始するためのeventです。今回はServer指定の絶対時刻方式を採用します。Serverは配信時点より少し未来の共通絶対開始時刻 `startedAt` と終了時刻 `endsAt` を確定・保存し、StaffへのRESULTと全体配信EVENTで同一の `startedAt` / `endsAt` を返します。request受信瞬間や端末のイベント受信時刻を開始時刻にしません。開始までの準備猶予時間（ms）や許容誤差の具体値は未固定であり、通信遅延、端末時計差、演出の事前読み込み時間を含め、実際の開始差が演出上許容範囲に収まるかをスマートフォン（Web）、iPad（AR）、Hardwareを用いた実機試験で確認して決定します。
+
+各端末ではOS等の自動時刻同期が有効であり、Serverとの時計差が十分に小さいことを運用上の前提とします。この前提が許容できるかは実機試験で確認します。現行protocolにServerとの時計差の測定・補正は定義されておらず、本PRでもclock offset推定や新たな時刻同期messageを追加しません。時計差が許容できない場合は、受信から一定時間後に開始する方式やServerとの時刻補正を別途比較検討し、今回は代替方式を実装・確定しません。
 
 Serverは `STOP_WAVE_EFFECT_STARTED` を対象sessionの全Participant Web、対象sessionのStaff Web、対象sessionに割り当て済みの全AR、および共有Hardwareへ送ります。演出はteamごとではなく対象session全体で1回行い、他sessionのWebやARへは配信しません。共有Hardwareはsession/team割り当てを持たない単一共有端末として参加します。
 
-`endsAt` は `startedAt` と同じ共通タイムライン上の終了時刻です。遅延受信や再接続を理由に開始・終了時刻をずらしません。各クライアントは端末の時計差を考慮してServer時刻基準で共通タイムラインを扱い、次のように挙動を揃えます。要件は同じタイミングでの再生開始であり、厳密なフレーム同期は要求しません。
+`endsAt` は `startedAt` と同じ共通タイムライン上の終了時刻です。遅延受信や再接続を理由に開始・終了時刻をずらしません。Web / AR / Hardware は各自の端末時計でServer指定の `startedAt` / `endsAt` を判断して共通タイムラインを扱います。要件はWeb / AR / Hardwareが同じタイミングで再生・出力を開始することであり、厳密なフレーム同期は要求しません。
 
-- **開始前（現在時刻 < startedAt）**: 即時再生せず、`startedAt` まで待機して一斉開始する。`stopWaveEffectStarted: true` だけを見て即時再生しない。
-- **開始後かつ終了前（startedAt <= 現在時刻 < endsAt）**: 遅延受信や再接続復元時は、`startedAt` からの経過時間位置へシーク・復元して途中合流し、最初から再生し直さない。
-- **終了後（現在時刻 >= endsAt）**: 演出完了状態へ復元し、演出を再生しない。
+通常接続時、Web / AR / Hardwareは次のように動作します。
+
+- **開始前（端末現在時刻 < startedAt）**: 即時再生・出力せず、`startedAt` が訪れるまで待機して一斉に演出開始または出力・演出モード切替を行う。eventの `started: true` だけを見て即時開始しない。
+- **開始後（startedAt <= 端末現在時刻）**: 遅延受信時は受信時点の共通タイムライン（演出中または終了後）に応じて状態や出力を切り替える。Hardwareにアニメーションの途中位置へのシークを一律に要求しない。
+
+Web / ARの表示・再生は次のルールで扱い、再接続時は既存の `STATE_SYNC` で復元します。
+
+- **開始前（端末現在時刻 < startedAt）**: 即時再生せず、`startedAt` まで待機して一斉開始する。
+- **開始後かつ終了前（startedAt <= 端末現在時刻 < endsAt）**: 遅延受信や再接続復元時は、`startedAt` からの経過時間位置へシーク・復元して途中合流し、最初から再生し直さない。
+- **終了後（端末現在時刻 >= endsAt）**: 演出完了状態へ復元し、演出を再生しない。
+
+ARの再接続時は、既存の `STATE_SYNC` 項目（`phase`、`stopWaveEffectStarted`、`stopWaveEffectStartedAt`、`stopWaveEffectEndsAt`）に従って上記のとおり待機中・演出中・演出終了後の状態を復元します。
+
+共有Hardwareの再接続復元の詳細（何を復元し、どの出力状態を維持するか）は本PRでは確定せず、別途検討します。Hardware向け `STATE_SYNC` の既存の `activeEffects` 構造を維持し、個別effectのschemaは未決のままとします。継続中の演出だけを同期し、一度限りの演出は再接続だけを理由に自動再実行しない既存方針も維持します。この未決事項はHardwareの通常同期開始には影響せず、Hardwareも同じ `startedAt` を基準に演出を開始、または状態を切り替えます。
 
 終了時刻にServerが `gameClearedAt` を保存し、`GAME_CLEARED` を対象sessionの全Participant WebとStaff Webへ送ります。Participant Webはクリア画面へ進みます。各Webから演出完了通知は集めません。
 
