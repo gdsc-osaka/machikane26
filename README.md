@@ -16,7 +16,7 @@ packages/
   ts-contracts/ protocolをTypeScriptから利用する型・schema（予定）
 ```
 
-現在、実装があるworkspaceは `apps/web` のみです。未実装領域には、不要な雛形を生成せず責務と着手時の方針だけを記載しています。
+現在、npm workspaceとして実装があるのは `apps/web` と `apps/game-server` です。未実装領域には、不要な雛形を生成せず責務と着手時の方針だけを記載しています。
 
 ## 開発
 
@@ -24,8 +24,36 @@ Node.jsとnpmを用意し、リポジトリルートで実行します。
 
 ```bash
 npm install
-npm run dev:web
 ```
+
+npm 12以降ではesbuild・workerdなどのinstall scriptがブロックされた旨の警告が出ますが、Web・game-serverの起動には影響しません。
+
+### ローカルでの起動
+
+| 対象 | コマンド（リポジトリルートで実行） | URL |
+|---|---|---|
+| Web | `npm run dev:web` | http://localhost:3000 |
+| game-server | `npm run dev:server` | http://localhost:8787 |
+| AR演出プレビュー | `python -m http.server 5173 --directory apps/ar-ios/previews/effects` | http://localhost:5173/working/ |
+
+Webとgame-serverを同時に使うときは、ターミナルを2つ開いてそれぞれ起動します。1コマンドでまとめて起動する方式は、WindowsでCtrl+C後にプロセスが残ってポートを占有するため採用していません。
+
+game-serverのDurable ObjectとD1は、`wrangler dev` がローカル（`apps/game-server/.wrangler/state`）に再現します。Cloudflare上のリソースには接続しません。
+
+### 別の端末から接続する
+
+iPadやHardware用PCからgame-serverへ接続するときは、同じLANに置いたうえで次のコマンドで起動し、接続先にPCのIPアドレスを指定します。初回はWindowsファイアウォールの許可が必要です。
+
+```bash
+npm run dev --workspace machikane26-game-server -- --ip 0.0.0.0
+```
+
+### Node.js以外の環境
+
+| 対象 | 手順 |
+|---|---|
+| Hardware（C#） | [apps/hardware/Compilation.txt](apps/hardware/Compilation.txt) を参照。音源の `.wav` はリポジトリに含まれないため、別途用意して実行ファイルと同じフォルダ（`bin/Debug/net10.0/`）に置きます |
+| AR（iPad） | [apps/ar-ios/README.md](apps/ar-ios/README.md) を参照。アプリはiPadのSwift Playgroundsで実行します。Windowsでは、Swiftツールチェーンがあれば純ロジックのテストだけを実行できます |
 
 検証コマンド:
 
