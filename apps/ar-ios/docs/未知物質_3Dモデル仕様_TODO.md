@@ -8,7 +8,8 @@
 - 大謎はSCAN時だけ判定。Step1/2で模様A/Bを除き、Step3で星座を強調。現在の本体は16個の汎用星と簡易バンドで、Blenderの17星・接続線とは未統合。
 - 中謎は干渉解除の表示をServerが受理して解禁する。指定床への再観測は追加しない。
 - [Draft04](../assets/unknown_substance/draft04/README.md)の外観、[Draft06](../assets/unknown_substance/draft06/README.md)の星座投影、[Draft07](../assets/unknown_substance/draft07/README.md)の比較カードを制作資産として同梱。
-- 45°・1.1mはBlenderの制作基準。ゲームの正解角度・許容誤差・本番RA/DECとは別で未確定。
+- 現行ARの大謎判定は、Step 1=`Yaw 0° / Elevation 35°`、Step 2=`60° / 40°`、Step 3=`-60° / 50°`、全Step共通で`Yaw ±15° / Elevation ±12°`（境界値を含む）。これは`FinalPuzzleConfig`の暫定実装値。
+- 45°・1.1mはBlenderの制作基準であり、現行ARのゲーム判定値とは別。ゲームの本番正解角度・許容誤差・本番RA/DECは未確定。
 
 ## 未完了
 

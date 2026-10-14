@@ -5,6 +5,7 @@
 > [!IMPORTANT]
 > - `assets/unknown_substance/final/` と `draft01` は**コピー対象外**。必要なら元private repo（SHA `811a6c27191ac3501b3c74156bc33c6fd1c29cea`）の履歴を参照してください。`final`は0.42m仕様のスクリプトを含み、現行採用版と扱いません。
 > - Blenderの45°・距離1.1mは**制作確認用の基準**です。ゲームの正解角度・許容誤差ではありません（[ANDROID_PORTING.md](ANDROID_PORTING.md)）。
+> - 現行ARのvertical slice判定は、Step 1=`Yaw 0° / Elevation 35°`、Step 2=`60° / 40°`、Step 3=`-60° / 50°`、許容範囲は全Step共通で`Yaw ±15° / Elevation ±12°`です。これは`FinalPuzzleConfig`の暫定値であり、制作カメラの45°とは一致させません。
 > - 3層模様（本番）は未完成、USDZ/GLB書出しは未実施、RealityKit/iPad/Android上の見た目は未確認です。
 
 ## 1. 各Draftの役割

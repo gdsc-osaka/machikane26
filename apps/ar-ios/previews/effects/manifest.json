@@ -275,12 +275,12 @@
     "artifactKind": "BROWSER_PROTOTYPE",
     "previewStatus": "NOT_STARTED",
     "targetStatus": "NOT_TESTED",
-    "meaning": "wavelength/sync操作で干渉への対処を表現する",
+    "meaning": "wavelength/sensitivity操作で干渉への対処を表現する",
     "condition": "参加者入力",
     "module": null,
     "media": [],
     "fixtures": [
-      "adjust-sync"
+      "adjust-sensitivity"
     ],
     "durationMs": 3000,
     "loopHoldMs": 1000,

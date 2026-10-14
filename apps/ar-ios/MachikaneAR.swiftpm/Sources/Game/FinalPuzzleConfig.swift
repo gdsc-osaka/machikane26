@@ -42,10 +42,13 @@ public struct FinalPuzzleConfig: Equatable {
         self.steps = steps
     }
 
-    /// Provisional 3-step gameplay configuration for vertical slice:
-    /// - Step 1: BLUE filter + 0° yaw + 35° elevation (distinct from 45° authoring inspection reference)
+    /// 3-step gameplay configuration:
+    /// - Physical filters: RED, BLUE, GREEN, YELLOW
+    /// - Step 1: BLUE filter + 0° yaw + 35° elevation
     /// - Step 2: RED filter + 60° yaw + 40° elevation
     /// - Step 3: PURPLE filter (BLUE + RED) + -60° yaw + 50° elevation
+    /// - All steps: Yaw ±15° / Elevation ±12°; both boundaries are accepted
+    /// - Angles are measured in the marker-local frame, not geographic compass coordinates
     public static let defaultSteps: [FinalPuzzleStepConfig] = [
         FinalPuzzleStepConfig(
             step: 1,

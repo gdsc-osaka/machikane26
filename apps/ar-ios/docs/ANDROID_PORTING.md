@@ -35,7 +35,7 @@
 - 距離 = `|diff|`。HUD表示用に保持されるだけで、**判定には使われない**（§5）。
 - 差分は`angleDifferenceDegrees`: `(a-b)`を360で剰余し、±180へ折り返して絶対値を取る（179°と-179°は2°差）。
 
-### 2.3 暫定Step設定（本番正解ではない）
+### 2.3 現行実装のStep設定（暫定）
 [`FinalPuzzleConfig.defaultSteps`](../MachikaneAR.swiftpm/Sources/Game/FinalPuzzleConfig.swift)
 
 | Step | 必要Filter | Yaw | Elevation | 許容 Yaw / Elev |
@@ -44,12 +44,12 @@
 | 2 | RED | 60° | 40° | ±15° / ±12° |
 | 3 | PURPLE | -60° | 50° | ±15° / ±12° |
 
-最終正解角度・許容誤差・本番座標は未確定のTODOです。
+現行のvertical sliceは上表の値で判定します。許容範囲は`target ± tolerance`の境界値を含みます。これらは実装上の暫定値であり、本番会場での最終正解角度・許容誤差・座標は別途確定します。Blenderの45°・1.1mは制作確認用で、上表のゲーム判定値とは別物です。
 
 ### 2.4 Filter混色
 [`GameState.detectFilter`](../MachikaneAR.swiftpm/Sources/Game/GameState.swift)がカード認識ごとのプロンプトを管理します。
 
-- 干渉が`none`/`cleared`のときのみ受付。`pendingFilter`が存在する間は新規認識を無視。対象はBLUE/RED/YELLOW。
+- 干渉が`none`/`cleared`のときのみ受付。`pendingFilter`が存在する間は新規認識を無視。対象はRED/BLUE/GREEN/YELLOW。
 - 現在Filterなし → `apply`プロンプト。BLUE↔REDの組合せ、または別Filter → `replace`プロンプト。
 - `acceptPendingFilter`: 現在Filterを置換。`declinePendingFilter`: `replace`かつBLUE↔REDの組合せだけ**PURPLE（BLUE+RED混色）**にして、その他は変更なし。
 - 干渉開始時は`currentFilter = .none`にし、保留プロンプトを破棄。

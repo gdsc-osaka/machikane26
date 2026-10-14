@@ -2,7 +2,7 @@ import Foundation
 
 // MARK: - Standalone Test Suite for AR Logic (Vertical Slice)
 // Tests Angle calculations, wraparound, exact inclusive tolerance edges,
-// 3-step state machine (with Step 1 provisional 35°), atomic staff override validation
+// 3-step state machine (configured Yaw/Elevation targets and tolerances), atomic staff override validation
 // (UUID, step range, coordinate nullability/ranges), duplicate suppression,
 // coordinates acceptance when normal step 3 awaits server response,
 // session reset, and transport Mock client round-trip logging.
@@ -49,7 +49,7 @@ func testAngleCalculations() {
 }
 
 func testScanEvaluationAndStepProgression() {
-    print("\n--- 2. SCAN Evaluation & 3-Step Progression Tests (Provisional Step 1 Elev 35°) ---")
+    print("\n--- 2. SCAN Evaluation & 3-Step Progression Tests (Configured Targets/Tolerances) ---")
 
     let sm = FinalPuzzleStateMachine()
 

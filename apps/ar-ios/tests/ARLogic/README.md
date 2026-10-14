@@ -19,7 +19,8 @@
 2. **SCANボタン照準評価 & 3 Step進行（`FinalPuzzleStateMachine.swift`）**:
    - 未解禁状態・トラッキング未完了時のスキャン拒否
    - Filter不一致時の進行阻止（Step 1 BLUE、Step 2 RED、Step 3 PURPLE）
-   - 目標角度未達時の進行阻止（Step 1 暫定仰角 35.0°）
+   - 現行Step設定（Yaw/Elevation）と許容範囲（全Step共通でYaw ±15.0° / Elevation ±12.0°）の検証。境界値は含める
+   - 目標角度未達時の進行阻止（Step 1: 0°/35°、Step 2: 60°/40°、Step 3: -60°/50°）
    - 毎フレーム自動進行せず、SCANボタン押下時のみ判定・進行する仕様の検証
    - Step 1 での模様Layer A剥離、Step 2 での模様Layer B剥離、Step 3 での星座ブースト発光
 3. **大謎完了イベントの二重送信防止**:

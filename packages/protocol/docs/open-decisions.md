@@ -31,9 +31,13 @@ Status: Open
 - Analysis開始eventをどのroleへ送るか
 - request / result / eventの正式なtype名
 
-### 2.3 wavelength・sync
+### 2.3 wavelength・sensitivity（感度）
 
 - 値の型、範囲、刻み幅
+- `wavelength` は単位を nm とし、候補値を `450`、`420`、`590`、`640` とする
+- 色の目安は `450` = 青、`420` = 紫〜青、`590` = 黄〜橙、`640` = 赤
+- `sensitivity` は感度を表す項目とし、画面上は「感度」と表示する
+- `sensitivity` の候補値は `Low`、`Mid`、`High`、`Max` とする
 - 両方正解後に操作をロックするか
 - Participant Webへ「正解・AR確認待ち」をどう表示するか
 - request / resultの最終payload
