@@ -20,6 +20,24 @@ public class GameManagerScript : MonoBehaviour
         buttonGamePhaseManager.Init(this);
         uiManager.Init(this);
         arContentsManager.Init(this, trackingImagesManager);
+
+        arContentsManager.OnMarkerAngleUpdated += HandleMarkerAngleUpdated;
+    }
+
+    private void OnDestroy()
+    {
+        if (arContentsManager != null)
+        {
+            arContentsManager.OnMarkerAngleUpdated -= HandleMarkerAngleUpdated;
+        }
+    }
+
+    private void HandleMarkerAngleUpdated(MarkerAngleData data)
+    {
+        if (uiManager != null)
+        {
+            uiManager.UpdateAngleDisplay(data);
+        }
     }
 
     // Receive Event: UNKNOWN_SIGNAL_RECEIVED

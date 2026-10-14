@@ -16,11 +16,32 @@ public class ARContentsManager : ScriptableObject
     // 画像名と生成されたコンテンツ GameObject の紐付け
     private readonly Dictionary<string, GameObject> spawnedContents = new();
 
+    /// <summary>
+    /// マーカーとの角度情報更新イベント
+    /// </summary>
+    public event System.Action<MarkerAngleData> OnMarkerAngleUpdated;
+
     public void Init(GameManagerScript gameManagerScript, TrackingImagesManager trackingImagesManager)
     {
         gameManager = gameManagerScript;
+
+        if (this.trackingImagesManager != null)
+        {
+            this.trackingImagesManager.OnMarkerAngleUpdated -= HandleMarkerAngleUpdated;
+        }
+
         this.trackingImagesManager = trackingImagesManager;
         trackingImagesManager.Init(this);
+        this.trackingImagesManager.OnMarkerAngleUpdated += HandleMarkerAngleUpdated;
+
+        // ScriptableObject の再利用に備えて辞書をクリア
+        imageTransforms.Clear();
+        spawnedContents.Clear();
+    }
+
+    private void HandleMarkerAngleUpdated(MarkerAngleData data)
+    {
+        OnMarkerAngleUpdated?.Invoke(data);
     }
 
     /// <summary>

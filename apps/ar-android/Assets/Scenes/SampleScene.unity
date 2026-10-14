@@ -1080,6 +1080,7 @@ MonoBehaviour:
   raycastManager: {fileID: 43491282}
   anchorManager: {fileID: 43491281}
   arCamera: {fileID: 244515476}
+  movingAverageWindowSize: 10
   prefab: {fileID: 1016816937195170596, guid: 9c25bf0a7d45c3443a831d83a717607b, type: 3}
   text: {fileID: 1958953738}
   normalMaterial: {fileID: 2100000, guid: 0317f880bd6287b45872d8c83538cc0d, type: 2}
@@ -1108,6 +1109,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 43fb197b254465849badebdc8c5f48f2, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::UIManager
+  angleText: {fileID: 1958953738}
+  showDetailedInfo: 1
 --- !u!114 &1059514406
 MonoBehaviour:
   m_ObjectHideFlags: 0

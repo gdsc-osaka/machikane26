@@ -335,9 +335,40 @@ float elevationDeg = Mathf.Asin(Mathf.Clamp(localCamPos.y / r, -1f, 1f)) * Mathf
 float polarDeg = Vector3.Angle(Vector3.up, localCamPos);
 ```
 
-### 11.3 判定時の許容誤差と判定条件
+### 11.3 角度の平滑化フィルタ（円周移動平均）
 
-- 正解条件例: `|azimuthDeg - targetAzimuth| <= azimuthTolerance` かつ `|elevationDeg - targetElevation| <= elevationTolerance`。
+手ブレや微小なトラッキングノイズによる急激な角度変化を防ぐため、移動平均フィルタを適用します。
+特に方位角（Azimuth: -180° 〜 +180°）は周期境界（-180° と +180° の境目）を持つため、単純な算術平均では +179° と -179° の平均が 0° になる破綻が生じます。
+これを防ぐため、**円周移動平均（Circular Moving Average）** を採用しています（[AngleMovingAverage.cs](../../Assets/Scripts/Tracking/AngleMovingAverage.cs)）。
+
+```text
+直近 N サンプルの角度 θ_1, θ_2, ..., θ_N に対し:
+S = Σ sin(θ_i)
+C = Σ cos(θ_i)
+θ_avg = atan2(S, C) * Mathf.Rad2Deg
+```
+
+- **サンプル数 N**: `movingAverageWindowSize`（初期値: 10、Inspector で 1〜60 の範囲で動的調整可能）。
+- 仰角（Elevation）についても同様に円周移動平均を適用し、距離（Distance）には単純移動平均を適用します。
+- マーカーが切り替わった際や検出が途切れた際はバッファをリセットし、異なるマーカーの値が混ざらないようにします。
+
+### 11.4 UI 表示との連携
+
+計算・平滑化された角度データ（`MarkerAngleData`）は以下の経路で伝達され、ディスプレイ上に表示されます：
+
+```text
+TrackingImagesManager (計算・平滑化)
+  └─ [OnMarkerAngleUpdated イベント] ─> ARContentsManager
+       └─ [OnMarkerAngleUpdated イベント] ─> GameManagerScript
+            └─ [UpdateAngleDisplay] ─> UIManager (Canvas TMPテキスト表示)
+```
+
+- トラッキング中: マーカー名、平滑化済みの方位角・仰角・距離（および生値）を表示。
+- 未検出時: `Marker: Searching...` を表示。
+
+### 11.5 判定時の許容誤差と判定条件
+
+- 正解条件例: `|smoothedAzimuthDeg - targetAzimuth| <= azimuthTolerance` かつ `|smoothedElevationDeg - targetElevation| <= elevationTolerance`。
 - 参加者がタブレット端末を手持ちするため、数度〜十数度の許容マージン（Tolerance）を設ける。
 - 手ブレによる誤判定を防ぐため、条件を満たした状態が一定時間（例: 0.5 秒）継続したときに正解とみなす（デバウンス処理）。
 
