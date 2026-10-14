@@ -1,0 +1,8 @@
+.build/
+.tmp/
+__pycache__/
+*.pyc
+*.blend1
+*.blend2
+.DS_Store
+Thumbs.db

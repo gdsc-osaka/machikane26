@@ -1,0 +1,220 @@
+{
+  "input": "assets/unknown_substance/draft04/XRay_and_UnknownSubstance_Draft04.blend",
+  "inputSha256": "1d48e6c366e6f842c2e72cc84ab66630e95636510da36f09be4e193af59cdb7d",
+  "output": "assets/effects/E01/v1",
+  "camera": "Camera",
+  "objects": [
+    {
+      "name": "Cube",
+      "type": "MESH",
+      "location": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2,
+        2,
+        2
+      ]
+    },
+    {
+      "name": "Light",
+      "type": "LIGHT",
+      "location": [
+        4.076245307922363,
+        1.0054539442062378,
+        5.903861999511719
+      ],
+      "dimensions": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "Camera",
+      "type": "CAMERA",
+      "location": [
+        7.358891487121582,
+        -6.925790786743164,
+        4.958309173583984
+      ],
+      "dimensions": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "UnknownSubstance_Draft04",
+      "type": "MESH",
+      "location": [
+        0,
+        0,
+        -0.25
+      ],
+      "dimensions": [
+        0.4347074627876282,
+        0.36814171075820923,
+        0.25556862354278564
+      ]
+    },
+    {
+      "name": "Preview key",
+      "type": "LIGHT",
+      "location": [
+        0.4000000059604645,
+        -0.699999988079071,
+        1
+      ],
+      "dimensions": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "Preview fill",
+      "type": "LIGHT",
+      "location": [
+        -0.6000000238418579,
+        0.20000000298023224,
+        0.6000000238418579
+      ],
+      "dimensions": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "Cavity inspection fill",
+      "type": "LIGHT",
+      "location": [
+        0,
+        -0.10000000149011612,
+        -0.02500000037252903
+      ],
+      "dimensions": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "Opaque floor outside scan - PREVIEW ONLY",
+      "type": "MESH",
+      "location": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.299999952316284,
+        2.299999952316284,
+        0
+      ]
+    },
+    {
+      "name": "SubsurfaceCavity_Draft04",
+      "type": "MESH",
+      "location": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.1211588382720947,
+        0.9950361251831055,
+        0.4123058319091797
+      ]
+    },
+    {
+      "name": "Scan boundary - UI prototype",
+      "type": "MESH",
+      "location": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.8009999990463257,
+        0.8009999990463257,
+        0
+      ]
+    },
+    {
+      "name": "Scan registration marks - UI prototype",
+      "type": "MESH",
+      "location": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.8579999804496765,
+        0.8579999804496765,
+        0
+      ]
+    }
+  ],
+  "images": [
+    {
+      "name": "ObservationHole_BaseColor",
+      "filepath": "//..\\..\\..\\unknown_substance\\draft03\\ObservationHole_BaseColor.png"
+    },
+    {
+      "name": "ObservationHole_Metallic",
+      "filepath": "//..\\..\\..\\unknown_substance\\draft03\\ObservationHole_Metallic.png"
+    },
+    {
+      "name": "ObservationHole_Normal",
+      "filepath": "//..\\..\\..\\unknown_substance\\draft03\\ObservationHole_Normal.png"
+    },
+    {
+      "name": "ObservationHole_Roughness",
+      "filepath": "//..\\..\\..\\unknown_substance\\draft03\\ObservationHole_Roughness.png"
+    },
+    {
+      "name": "Render Result",
+      "filepath": ""
+    },
+    {
+      "name": "SubsurfaceCavity_BaseColor",
+      "filepath": "//..\\..\\..\\unknown_substance\\draft04\\SubsurfaceCavity_BaseColor.png"
+    },
+    {
+      "name": "SubsurfaceCavity_Metallic",
+      "filepath": "//..\\..\\..\\unknown_substance\\draft04\\SubsurfaceCavity_Metallic.png"
+    },
+    {
+      "name": "SubsurfaceCavity_Normal",
+      "filepath": "//..\\..\\..\\unknown_substance\\draft04\\SubsurfaceCavity_Normal.png"
+    },
+    {
+      "name": "SubsurfaceCavity_Roughness",
+      "filepath": "//..\\..\\..\\unknown_substance\\draft04\\SubsurfaceCavity_Roughness.png"
+    },
+    {
+      "name": "UnknownSubstance_BaseColor",
+      "filepath": "//..\\..\\..\\unknown_substance\\draft03\\UnknownSubstance_BaseColor.png"
+    },
+    {
+      "name": "UnknownSubstance_Metallic",
+      "filepath": "//..\\..\\..\\unknown_substance\\draft03\\UnknownSubstance_Metallic.png"
+    },
+    {
+      "name": "UnknownSubstance_Normal",
+      "filepath": "//..\\..\\..\\unknown_substance\\draft03\\UnknownSubstance_Normal.png"
+    },
+    {
+      "name": "UnknownSubstance_Roughness",
+      "filepath": "//..\\..\\..\\unknown_substance\\draft03\\UnknownSubstance_Roughness.png"
+    },
+    {
+      "name": "Viewer Node",
+      "filepath": ""
+    }
+  ]
+}

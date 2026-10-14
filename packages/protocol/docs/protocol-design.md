@@ -1,0 +1,128 @@
+# WebSocket通信プロトコル設計
+
+Status: Draft  
+Version: 0.1  
+対象: Participant Web / Staff Web / AR iOS / AR Android / Hardware / Game Server
+
+## 1. この文書の目的
+
+本書には、すべての班が共有する通信上の境界、認証、接続、再接続、権限だけを記載します。個別messageのJSON形式やゲーム進行は重複して記載しません。
+
+読む目的ごとの参照先:
+
+- ゲーム全体の進行: [game-flow.md](./game-flow.md)
+- 確定済みmessageの送信タイミングとJSON例: [message-catalog.md](./message-catalog.md)
+- まだ判断が必要な項目: [open-decisions.md](./open-decisions.md)
+- fieldの型と必須条件: [JSON Schema](../schemas/README.md)
+- D1 / Durable Object Storageの詳細: [game-server DB設計](../../../apps/game-server/docs/database-design.md)
+
+## 2. システムの境界
+
+リアルタイム通信は生WebSocket + UTF-8 JSONを使用します。ログイン、QR join codeの交換など、WebSocket接続前に完了すべき処理はHTTPを使用します。
+
+sessionの進行、大謎の解放・完了受理・座標公開、中謎と座標入力の判定の正本はGame Serverです。大謎の途中Stepとfilter・角度の正誤判定はARが担当します。各クライアントの責務は次のとおりです。
+
+| client | 主な責務 |
+|---|---|
+| Participant Web | 参加者入力、現在状態の表示、画面演出 |
+| Staff Web | session進行、端末割り当て、運営操作 |
+| AR | filter認識、角度計測、大謎の途中判定・進行、AR表示 |
+| Hardware | Serverから指示された音・光などの演出 |
+| Game Server | 認証、正誤判定、状態遷移、配信、永続化 |
+
+ARは大謎の途中Stepをローカルで確定します。大謎の完了受理・座標公開とsessionの進行は、Serverの確定結果に従います。
+
+## 3. identityと認証
+
+Serverは、クライアントがmessageへ書いたrole・sessionId・teamIdだけを信用しません。Cookieまたは端末credentialから確定したidentityと、messageの内容が一致することを検証します。
+
+| client | 認証方法 | session・teamの確定方法 |
+|---|---|---|
+| Participant Web | QRから発行する参加者セッションCookie | join codeに紐づく値をServerが確定 |
+| Staff Web | Staffログイン後のセッションCookie | Staffが操作対象sessionを選択 |
+| AR | Staff画面で発行するdevice credential | Staff画面で現在のsession・teamを割り当て |
+| Hardware | Staff画面で発行するdevice credential | session・teamへ割り当てない |
+
+### 3.1 Staff Web
+
+- 全Staffで共通のcredentialをオフライン配布する。
+- credentialのpassword hashはCloudflare Secretへ保存し、D1へ保存しない。
+- ログインしたブラウザごとにStaffセッションを発行する。
+- Staffセッションの有効期限はログインから10時間とする。
+- Secure / HttpOnly / SameSite Cookieを使用し、独自のaccess token / refresh token方式は作らない。
+- 通常の失効操作はログアウトとする。
+
+### 3.2 Participant Web
+
+- アカウントログインは行わず、session・team固有のQR join codeを使用する。
+- join codeは発行直後から利用でき、未使用でも25分後に失効する。
+- join codeをHTTPで参加者セッションへ交換し、使用済みにする。
+- 1つのsession・teamにつき有効な参加者セッションは1つとする。
+- 同じCookieから新しいWebSocketが接続した場合は古い接続を閉じ、新しい接続を採用する。
+- Cookieを失った場合は、Staffが古い参加者セッションを失効させて再発行する。
+- 別ブラウザやシークレットモードは別端末として扱う。
+- session終了後も、2026年12月31日末までは後日談を閲覧できる。
+
+### 3.3 AR / Hardware
+
+- WebSocket接続・再接続直後に `CLIENT_HELLO` で端末identityを確認する。
+- ARの登録、team割り当て、端末交換はStaff画面から行う。
+- ARのsession・team割り当てを変更するだけなら、接続中の端末が `CLIENT_HELLO` を送り直す必要はない。
+- Hardwareはteamへ個別割り当てせず、session内の全teamで共有する1台の共通演出端末として扱う。
+- `INTERFERENCE_COMPLETED` は完了teamごとに共有Hardwareへ1回送り、`INTERFERENCE_ALL_TEAMS_COMPLETED` は全team完了時に共有Hardwareへ1回だけ送る。
+
+## 4. 接続と再接続
+
+WebクライアントはHTTPでCookieを取得してからWebSocketへ接続します。WebSocket接続時にServerはCookieとOriginを検証し、roleに応じた `STATE_SYNC` を返します。Webクライアントは `CLIENT_HELLO` を送りません。
+
+AR / Hardwareは接続後に `CLIENT_HELLO` を送り、認証成功後にroleに応じた `STATE_SYNC` を受け取ります。認証完了前にゲーム操作を送ることはできません。
+
+切断後は再接続し、Serverが管理する現在状態を `STATE_SYNC` で復元します。取り逃したeventをクライアント側で推測して再生しません。ARの未完了の途中Stepは通信再接続ではメモリ内の値を維持し、アプリ終了・再起動ではStep 0へ戻します。Serverが受理済みの大謎完了は `STATE_SYNC` から復元します。
+
+- Participant Web / Staff WebはCookieを再検証する。
+- AR / Hardwareは `CLIENT_HELLO` からやり直す。
+- クライアントは `STATE_SYNC` を受信するまで表示上の進行を確定しない。
+- 古い状態通知で画面を巻き戻さず、状態の欠落が疑われる場合は再同期する。
+- 警告音など過去の一度限りの演出は、再接続だけを理由に自動再実行しない。
+
+Staffの大謎強制遷移は、対象teamに割り当てられた接続中のARへ送る一度限りの指示です。過去の指示を `STATE_SYNC` で再適用しません。ARは `overrideRequestId` で同じ指示の重複を判別し、適用済みなら現在の進捗を維持します。適用済みIDはアプリのメモリ内でsession・teamごとに保持します。
+
+role別のsnapshot内容は [message-catalog.md](./message-catalog.md) を参照してください。
+
+## 5. 権限と配信
+
+Serverはroleごとに送信可能なmessage typeを制限します。認証済みでも、別role・別team・別sessionの操作は許可しません。
+
+配信範囲はmessageごとに [message-catalog.md](./message-catalog.md) で定義します。
+
+ゲーム進行messageは必ず対象sessionを持ち、Envelopeの `sessionId` を非nullとします。未割り当てAR・Hardwareや認証前の通信を扱う接続系messageだけは `null` を許可します。`teamId`はteam単位とsession全体のmessageがあるため、message typeごとに制約します。
+
+| scope | 意味 |
+|---|---|
+| direct | requestの送信元だけへ返す |
+| team | 対象teamの許可されたclientへ送る |
+| session | 対象sessionの許可されたroleへ送る |
+
+中謎と座標入力の正解設定はServerだけが参照し、Participant Web向けの状態同期や通常ログへ含めません。大謎3 Stepのfilter・角度の正解設定と途中進行はAR内だけで使用します。大謎の座標は、表示可能な状態になった後、現在そのteamへ割り当てられているARにだけ返します。
+
+## 6. 状態管理と永続化
+
+1つのゲームsessionを1つのDurable Objectが担当し、進行中の状態変更とWebSocket接続を直列に扱います。
+
+- Durable Object Storage: GameSession、TeamState、処理済みrequestなどのリアルタイム状態
+- D1: session設定、中謎・座標入力の正解設定、認証、端末管理、Observation履歴、監査ログ
+- ARアプリ: 大謎3 Stepのfilter・角度の正解設定、通常の途中Step、全team・全sessionで共通する星座表示素材
+
+同じ進行状態をDO StorageとD1の両方で正本にしません。テーブル、制約、保持期間は [game-server DB設計](../../../apps/game-server/docs/database-design.md) だけを正本とします。
+
+## 7. Originとログ
+
+本番では本番WebのOriginだけを許可し、localhostを許可しません。開発環境では明示したlocalhostのOriginだけを許可します。実際のドメインとOrigin値はデプロイ設定時に確定します。
+
+credential、Cookie、device token、join code、正解設定を通常ログへ出しません。raw messageを記録する場合も秘密情報をマスクし、クライアントへ内部stack traceを返しません。
+
+## 8. 仕様を変更するとき
+
+確定済みmessageを変更する場合は、[message-catalog.md](./message-catalog.md) と対応するJSON Schemaを同じ変更で更新します。検討中の項目は [open-decisions.md](./open-decisions.md) で合意してから確定資料へ移します。
+
+各言語の型はJSON Schemaから生成または同期し、TypeScript・Swift・Kotlinの手書き型を通信仕様の正本にしません。
