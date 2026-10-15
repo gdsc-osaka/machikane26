@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>E23 単体作業画面 - Machikane AR 演出プレビュー</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body data-page-mode="working" data-effect-id="E23">
+  
+  <header>
+    <div class="header-container">
+      <div class="title-row">
+        <h1><a href="/" style="color:inherit;text-decoration:none;">演出プレビュー研究装置</a></h1>
+        <nav class="nav-page-tabs">
+          <a href="/" class="nav-tab-link ">完成一覧 (合格版)</a>
+          <a href="/working/" class="nav-tab-link active">全42件制作管理一覧</a>
+        </nav>
+      </div>
+    </div>
+  </header>
+  <main style="max-width:960px;margin:0 auto;padding:24px 20px;">
+    <div style="margin-bottom:16px;">
+      <a href="/working/" class="btn-card-link">&larr; 全42件管理一覧に戻る</a>
+    </div>
+
+    <div class="effect-card" style="margin-bottom:24px;">
+      <div class="card-content" style="background:#0f172a;border-bottom:1px solid #1f3154;">
+        <div class="card-header-row">
+          <div class="card-title-group">
+            <span class="effect-id" style="font-size:1.3rem;">E23</span>
+            <h2 class="effect-title" style="font-size:1.2rem;">進捗スリップと干渉警告</h2>
+          </div>
+          <div class="card-badges">
+            <span class="badge badge-owner-ar">AR</span>
+            <span class="badge badge-kind">BROWSER_PROTOTYPE</span>
+          </div>
+        </div>
+        <div class="card-meaning" style="margin-top:6px;">干渉警告と少量の進捗スリップで緊張を保つ</div>
+        <div class="card-condition" style="margin-top:4px;"><strong>発生条件:</strong> Step1/2後</div>
+      </div>
+
+      <!-- 4/3 アスペクト比対応、最大幅制御viewport -->
+      <div class="card-viewport-wrapper" style="aspect-ratio:4/3;max-width:720px;margin:16px auto;border:1px solid #1f3154;border-radius:6px;">
+        <div id="detail-viewport" class="card-viewport" data-effect-id="E23"></div>
+      </div>
+
+      <div class="modal-controls" style="margin:16px;">
+        <div class="controls-row">
+          <button id="ctrl-play" class="btn-control">再生</button>
+          <button id="ctrl-pause" class="btn-control">一時停止</button>
+          <button id="ctrl-once" class="btn-control">単発再生</button>
+          <button id="ctrl-reset" class="btn-control">リセット</button>
+          <button id="ctrl-loop" class="btn-control active">ループ: ON</button>
+          <button id="ctrl-sound" class="btn-control">音: OFF</button>
+          <button id="ctrl-reduced-motion" class="btn-control">Reduced Motion: OFF</button>
+        </div>
+        <div class="controls-row-secondary" style="margin-top:8px;">
+          <div class="control-item-group">
+            <label for="ctrl-fixture">Fixture:</label>
+            <select id="ctrl-fixture"></select>
+          </div>
+          <div class="control-item-group">
+            <label for="ctrl-seed">Seed:</label>
+            <input type="number" id="ctrl-seed" class="input-seed" value="1" min="1" max="9999">
+          </div>
+          <div class="time-step-buttons">
+            <button class="btn-time-step" data-ratio="0">0%</button>
+            <button class="btn-time-step" data-ratio="0.25">25%</button>
+            <button class="btn-time-step" data-ratio="0.5">50%</button>
+            <button class="btn-time-step" data-ratio="0.75">75%</button>
+            <button class="btn-time-step" data-ratio="1.0">100%</button>
+          </div>
+        </div>
+        <div class="timeline-row" style="margin-top:8px;">
+          <input type="range" id="ctrl-seek" class="timeline-slider" min="0" max="1000" value="0">
+          <div style="display:flex;align-items:center;gap:6px;">
+            <input type="number" id="ctrl-time-numeric" class="input-seed" style="width:75px;font-family:monospace;" step="0.01" min="0" value="0.00">
+            <span id="ctrl-time-display" class="timeline-time">0.00 / 0.00s</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="comparison-dual-grid" style="padding:16px;">
+        <div class="comparison-column">
+          <h4>前版モジュール同時刻同期比較:</h4>
+          <div class="card-viewport-wrapper comparison-prev-wrapper" style="aspect-ratio:4/3;max-width:480px;border:1px solid #1f3154;border-radius:6px;">
+            <div id="prev-viewport" class="card-viewport"></div>
+          </div>
+        </div>
+        <div class="comparison-column">
+          <h4>アクション・イベントログ (onAction):</h4>
+          <div id="action-log" class="scores-json-view" style="max-height:140px;overflow-y:auto;background:#050811;padding:8px;border-radius:4px;border:1px solid #1f3154;">
+            <div style="color:#64748b;font-size:0.75rem;">明示操作ログ（ローカル記録のみ / 外部通信なし）</div>
+          </div>
+        </div>
+      </div>
+
+      <div id="review-content-box" style="padding:16px;">
+        <!-- detail.js により評価JSON、レビュー証拠リンク、画像などが描画されます -->
+      </div>
+    </div>
+  </main>
+
+  <script type="module" src="/detail.js"></script>
+</body>
+</html>

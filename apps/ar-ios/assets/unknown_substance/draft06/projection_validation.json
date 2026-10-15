@@ -1,0 +1,28 @@
+{
+  "projection": "perspective",
+  "target_elevation_deg": 45,
+  "target_azimuth": "from negative Y",
+  "camera_distance_from_crystal_center_m": 1.1,
+  "camera_position_m": [
+    0.0,
+    -0.7778174877166748,
+    0.5278174877166748
+  ],
+  "camera_target_m": [
+    0.0,
+    0.0,
+    -0.25
+  ],
+  "camera_lens_mm": 32,
+  "camera_sensor_width_mm": 36,
+  "sample_count": 1633,
+  "missed_rock_samples": 0,
+  "floor_occluded_samples": 0,
+  "image_size_px": 2048,
+  "uv_island_padding_px": 5,
+  "usdz_exported": false,
+  "texture_checked_samples": 1633,
+  "texture_sample_min": 0.7294726967811584,
+  "texture_sample_median": 0.7490196228027344,
+  "texture_samples_below_0_25": 0
+}

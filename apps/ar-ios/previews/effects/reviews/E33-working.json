@@ -1,0 +1,71 @@
+{
+  "effectId": "E33",
+  "version": "E33-v1-working",
+  "reviewer": "Sol",
+  "previewStatus": "REVIEW_PENDING",
+  "targetStatus": "NOT_TESTED",
+  "fixture": "idle / tap-once / repeated-tap",
+  "seed": 1,
+  "durationMs": 6000,
+  "loopHoldMs": 2000,
+  "mandatory": "NOT_TESTED",
+  "scores": null,
+  "individualCriteria": "NOT_TESTED",
+  "evidence": [
+    {
+      "timeMs": 0,
+      "label": "T=0ms: 初期待機状態 (STANDBY / 0% / 充填ボタン有効)",
+      "status": "NOT_TESTED"
+    },
+    {
+      "timeMs": 1500,
+      "label": "T=1500ms: タップ後の充填上昇中 (CHARGING... / ゲージ回転 / 重複防止ロック)",
+      "status": "NOT_TESTED"
+    },
+    {
+      "timeMs": 3000,
+      "label": "T=3000ms: 充填完了直前 (90%超 / コア発光強化)",
+      "status": "NOT_TESTED"
+    },
+    {
+      "timeMs": 4500,
+      "label": "T=4500ms: 充填完了保持 (READY 100% / 緑色安定光 / 手元待機表示)",
+      "status": "NOT_TESTED"
+    },
+    {
+      "timeMs": 6000,
+      "label": "T=6000ms: 終点保持確認 (READY維持 / ループ前ホールド2000ms)",
+      "status": "NOT_TESTED"
+    }
+  ],
+  "improvements": [
+    {
+      "iteration": 1,
+      "defect": "旧設計(E33-before)では『全体同期待機 2/4人』等の表示があり、Server通信や全員押下待ちが存在するように誤解される。また連打でDOM全置換やチラつきが発生する。",
+      "change": "E33-v1にて『手元の局所反応 (LOCAL ONLY)』『全体開始はStaff操作 (SERVER 0 EVENT)』を明確に表記。人数表示や全員待ちを完全排除し、タップ時はonAction('charge', {localOnly: true})を発行。充填中および完了後はボタンをdisabled化し無重複受理。DOM要素を持続保持しフォーカス喪失やチラつきを防止。",
+      "observation": "Browser模型レベルで局所反応としての整合性を確保。実機視覚確認・5時刻キャプチャ・採点はSolのレビュー待ち(NOT_TESTED)。"
+    }
+  ],
+  "unmet": [
+    "Solによる5時刻実画像(0, 1500, 3000, 4500, 6000ms)キャプチャと視覚検証",
+    "3指定viewport(390/768/1365px)での表示崩れのない実機確認",
+    "本番Webクライアント組み込み時の実機ブラウザ動作確認"
+  ],
+  "artifactKinds": [
+    "BROWSER_PROTOTYPE"
+  ],
+  "knownDifferences": "Webブラウザローカル演出模型(SVG/CSS)。Server通信・WebSocket・人数集計は契約通り0件。AR/HW発射演出は本演出では行わずStaff操作による次フェーズ(E34)へ分離。",
+  "parameters": {
+    "durationMs": 6000,
+    "loopHoldMs": 2000,
+    "fixtures": [
+      "idle",
+      "tap-once",
+      "repeated-tap"
+    ],
+    "aspectRatio": "4/3",
+    "networkCalls": 0
+  },
+  "deniedActions": [],
+  "validation": "E33-v1.jsおよびE33-before.jsの作成完了。Browser Use/Blender MCP/Git/terminal実行なし。Solによる視覚検証待ち。"
+}

@@ -8,13 +8,10 @@ namespace Machikane26Sound
 {
     internal class SoundManager
     {
-        public static async Task Play(string soundPath)
+        public static async Task Play(MMDevice mMDevice, string soundPath)
         {
-            var deviceEnumerator = new MMDeviceEnumerator();
-            var defaultDevice = deviceEnumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
-
             var player = new WasapiPlayerBuilder()
-                .WithDevice(defaultDevice)
+                .WithDevice(mMDevice)
                 .Build();
 
             var audioFile = new AudioFileReader(soundPath);
@@ -28,17 +25,28 @@ namespace Machikane26Sound
             await tcs.Task;
         }
 
-        public static void AdjustSystemVolume()
+        public static MMDevice GetUserSelectDevice()
         {
             var deviceEnumerator = new MMDeviceEnumerator();
+            MMDeviceCollection mMDevices = deviceEnumerator.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active);
+            for (int i = 0; i < mMDevices.Count; i++)
+            {
+                Console.WriteLine($"{i}. {mMDevices[i].FriendlyName}");
+            }
 
-            var defaultDevice = deviceEnumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
-            int formFactorValue = Convert.ToInt32(defaultDevice.Properties[PropertyKeys.PKEY_AudioEndpoint_FormFactor].Value);
+            Console.WriteLine("Input the number of audio device:");
+            int deviceNumber = int.Parse(Console.ReadLine());
 
+            MMDevice userSelectDevice = mMDevices[deviceNumber];
+            return userSelectDevice;
+        }
+
+        public static void AdjustDeviceVolume(MMDevice mMDevice)
+        {
             const int VolumePercent = 20;
 
-            defaultDevice.AudioEndpointVolume.MasterVolumeLevelScalar = (float)VolumePercent / 100;
-            defaultDevice.AudioEndpointVolume.Mute = false;
+            mMDevice.AudioEndpointVolume.MasterVolumeLevelScalar = (float)VolumePercent / 100;
+            mMDevice.AudioEndpointVolume.Mute = false;
         }
     }
 }
