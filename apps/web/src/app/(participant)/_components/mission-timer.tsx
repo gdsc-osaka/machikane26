@@ -7,6 +7,26 @@ import { ClockIcon } from "./icons";
 export const MISSION_TOTAL_SECONDS = 25 * 60;
 
 const DEADLINE_KEY = "machikane26:mission-deadline";
+/** 停止波の送信時点で止めた残り時間（秒） */
+const STOPPED_KEY = "machikane26:mission-stopped-remaining";
+
+function remainingFromDeadline() {
+  const deadline = Number(sessionStorage.getItem(DEADLINE_KEY));
+  if (!deadline || Number.isNaN(deadline)) return null;
+  return Math.max((deadline - Date.now()) / 1000, 0);
+}
+
+/** 停止波を送信したときに呼ぶ。以降 `stopped` のタイマーはこの時点の残り時間で止まる。 */
+export function stopMissionTimer() {
+  try {
+    const remaining = remainingFromDeadline();
+    if (remaining !== null) {
+      sessionStorage.setItem(STOPPED_KEY, String(remaining));
+    }
+  } catch {
+    // 書けない環境では止めた値を残せないだけで、送信自体は続ける
+  }
+}
 
 function format(totalSeconds: number) {
   const safe = Math.max(Math.floor(totalSeconds), 0);
@@ -21,26 +41,39 @@ function format(totalSeconds: number) {
  * 締切時刻を sessionStorage に持たせているので、画面を移動しても
  * カウントが継続する。本番でサーバーから締切を受け取る形にするときは、
  * この初期化部分だけ差し替えればよい。
+ * `stopped` のときは停止波を送信した時点の残り時間を表示したまま動かさない。
  */
 export function MissionTimer({
   label = "残り時間",
   total = MISSION_TOTAL_SECONDS,
-  running = true,
+  stopped = false,
 }: {
   label?: string;
   total?: number;
-  running?: boolean;
+  stopped?: boolean;
 }) {
   // SSRと初回クライアント描画を一致させるため、満タンから始める
   const [seconds, setSeconds] = useState(total);
 
   useEffect(() => {
-    if (!running) return;
+    if (stopped) {
+      let frozen = Number(sessionStorage.getItem(STOPPED_KEY));
+      if (sessionStorage.getItem(STOPPED_KEY) === null || Number.isNaN(frozen)) {
+        frozen = remainingFromDeadline() ?? total;
+        sessionStorage.setItem(STOPPED_KEY, String(frozen));
+      }
+      // 外部ストレージの値を描画に反映するための同期
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setSeconds(frozen);
+      return;
+    }
 
     let deadline = Number(sessionStorage.getItem(DEADLINE_KEY));
     if (!deadline || Number.isNaN(deadline) || deadline < Date.now()) {
       deadline = Date.now() + total * 1000;
       sessionStorage.setItem(DEADLINE_KEY, String(deadline));
+      // 新しい回が始まったので、前回止めた値は捨てる
+      sessionStorage.removeItem(STOPPED_KEY);
     }
 
     const update = () => {
@@ -50,10 +83,10 @@ export function MissionTimer({
     update();
     const id = setInterval(update, 250);
     return () => clearInterval(id);
-  }, [running, total]);
+  }, [stopped, total]);
 
   const ratio = total > 0 ? Math.min(Math.max(seconds / total, 0), 1) : 0;
-  const urgent = seconds <= 60;
+  const urgent = !stopped && seconds <= 60;
 
   return (
     <div className="flex items-center gap-4 rounded-card border border-line-raised bg-surface-raised/92 px-4 py-2.5 shadow-raised">
@@ -63,6 +96,7 @@ export function MissionTimer({
       <div className="shrink-0">
         <p className="text-label font-bold tracking-[0.04em] text-text-muted">
           {label}
+          {stopped ? <span className="ml-1.5 text-success">停止中</span> : null}
         </p>
         <p
           role="timer"

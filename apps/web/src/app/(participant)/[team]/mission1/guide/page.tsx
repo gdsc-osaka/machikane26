@@ -11,7 +11,6 @@ import {
   Card,
   PageHeading,
   SubButton,
-  SunkenPanel,
 } from "@/app/(participant)/_components/ui";
 
 function buildScreen(teamId: string) {
@@ -24,23 +23,14 @@ function buildScreen(teamId: string) {
   ],
   heading: "使い方",
   steps: [
-    { text: `AR端末を観測孔 ${teamId} に向けて、未知物質の反応色を確認する。` },
-    { text: "反応色に対応する観測FILTERのカードをAR端末でスキャンする。" },
+    { text: `観測端末を観測孔 ${teamId} に向けて、未知物質の反応色を確認する。` },
+    { text: "反応色に対応する観測FILTERのカードを観測端末でスキャンする。" },
     { text: "同じ観測孔をもう一度観測すると、表面の模様が見えるようになる。" },
     {
       text: "端末の角度を変えると、模様の濃さが変わる。一番はっきり見える角度を探そう。",
       highlight: true,
     },
   ],
-  example: {
-    label: "例",
-    pairs: [
-      { key: "COLOR", value: "BLUE" },
-      { key: "FILTER", value: "BLUE" },
-      { key: "ANGLE", value: "—" },
-      { key: "PATTERN", value: "—" },
-    ],
-  },
   } as const;
 }
 
@@ -83,24 +73,6 @@ export default async function GuideFilterPage({
         <div className="mt-2">
           <StepList steps={screen.steps} />
         </div>
-
-        <SunkenPanel className="mt-2 px-3 py-1.5">
-          <p className="text-caption font-bold tracking-[0.1em] text-accent">
-            {screen.example.label}
-          </p>
-          <dl className="mt-1.5 grid grid-cols-2 gap-x-4 gap-y-1">
-            {screen.example.pairs.map((pair) => (
-              <div key={pair.key} className="flex items-baseline justify-between">
-                <dt className="text-label font-bold tracking-[0.1em] text-text-muted">
-                  {pair.key}
-                </dt>
-                <dd className="text-sub font-bold text-text-strong">
-                  {pair.value}
-                </dd>
-              </div>
-            ))}
-          </dl>
-        </SunkenPanel>
 
         <div className="mt-2">
           <NoteBox tone="warning">

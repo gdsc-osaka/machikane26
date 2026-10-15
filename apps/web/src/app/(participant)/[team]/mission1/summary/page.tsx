@@ -17,7 +17,6 @@ const screen = {
     "未知物質の表面の模様は、観測する波長と角度によって見え方が変わることが確認された。",
     "外部からの信号に反応している可能性がある。",
   ],
-  footnote: "※ 複数の波長を組み合わせた観測は未実施。",
   waiting: "研究室からの次の指示を待っています",
     note: "次の調査は研究室システムから指示されます。このままお待ちください。",
 } as const;
@@ -58,8 +57,6 @@ export default function AnalysisResultPage() {
             </p>
           ))}
         </div>
-
-        <NoteBox>{screen.footnote}</NoteBox>
       </Card>
 
       <div className="flex flex-col items-center gap-3">
