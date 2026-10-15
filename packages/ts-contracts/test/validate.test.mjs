@@ -1,0 +1,87 @@
+// 生成した検証コードが、message-catalog の例を受け付け、壊れた message を弾くことを確かめる。
+//   npm test --workspace @machikane26/ts-contracts
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import validate from "../src/generated/validate-message.js";
+
+const envelope = (type, payload, extra = {}) => ({
+  protocolVersion: "0.1",
+  type,
+  sessionId: "session-001",
+  teamId: "A",
+  timestamp: "2026-10-05T10:00:00.000Z",
+  payload,
+  ...extra,
+});
+
+const participantSync = {
+  role: "PARTICIPANT_WEB",
+  sessionStatus: "ACTIVE",
+  phase: "INTERFERENCE",
+  teamId: "A",
+  wavelength: null,
+  sync: null,
+  interferenceCleared: false,
+  finalPuzzleUnlocked: false,
+  coordinatesRevealed: false,
+  ready: false,
+  stopWaveEffectStarted: false,
+  stopWaveEffectStartedAt: null,
+  stopWaveEffectEndsAt: null,
+  gameClearedAt: null,
+  result: null,
+  afterStoryAvailableUntil: "2027-01-01T00:00:00+09:00",
+};
+
+const requestId = "0192f0c4-7a3e-7b1c-9d2e-3f4a5b6c7d8e";
+
+test("参加者向け STATE_SYNC を受け付ける", () => {
+  assert.equal(validate(envelope("STATE_SYNC", participantSync, { stateVersion: 3 })), true);
+});
+
+test("STATE_SYNC は stateVersion が必須", () => {
+  assert.equal(validate(envelope("STATE_SYNC", participantSync)), false);
+});
+
+test("OBSERVATION_SUBMITTED を受け付ける", () => {
+  const message = envelope(
+    "OBSERVATION_SUBMITTED",
+    { pointId: "A-1", color: "RED", pattern: "STRIPED" },
+    { requestId },
+  );
+  assert.equal(validate(message), true);
+});
+
+test("COORDINATES_SUBMITTED は RA 0〜23 / DEC 0〜90", () => {
+  const ok = envelope("COORDINATES_SUBMITTED", { coordinates: { ra: 12, dec: 35 } }, { requestId });
+  const bad = envelope("COORDINATES_SUBMITTED", { coordinates: { ra: 24, dec: 35 } }, { requestId });
+  assert.equal(validate(ok), true);
+  assert.equal(validate(bad), false);
+});
+
+test("STOP_WAVE_EFFECT_STARTED と GAME_CLEARED を受け付ける", () => {
+  const started = envelope(
+    "STOP_WAVE_EFFECT_STARTED",
+    { started: true, startedAt: "2026-10-05T10:00:00.000Z", endsAt: "2026-10-05T10:00:15.000Z" },
+    { teamId: null, stateVersion: 10 },
+  );
+  const cleared = envelope(
+    "GAME_CLEARED",
+    { clearedAt: "2026-10-05T10:00:15.000Z" },
+    { teamId: null, stateVersion: 11 },
+  );
+  assert.equal(validate(started), true, JSON.stringify(validate.errors));
+  assert.equal(validate(cleared), true, JSON.stringify(validate.errors));
+});
+
+test("知らない type と余分な field を弾く", () => {
+  assert.equal(validate(envelope("UNKNOWN", {})), false);
+  assert.equal(validate({ ...envelope("STATE_SYNC", participantSync, { stateVersion: 1 }), extra: 1 }), false);
+});
+
+test("日時と UUID の形式を検証する", () => {
+  const badTime = envelope("STATE_SYNC", participantSync, { stateVersion: 1, timestamp: "yesterday" });
+  const badId = envelope("OBSERVATION_SUBMITTED", { pointId: "A-1", color: "RED", pattern: "X" }, { requestId: "abc" });
+  assert.equal(validate(badTime), false);
+  assert.equal(validate(badId), false);
+});

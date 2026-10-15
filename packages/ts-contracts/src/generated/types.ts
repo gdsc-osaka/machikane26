@@ -1,0 +1,357 @@
+// このファイルは自動生成。直接編集しない。
+// 元: packages/protocol/schemas/*.schema.json
+// 再生成: npm run generate --workspace @machikane26/ts-contracts
+
+/* eslint-disable */
+
+// ---------- common.schema.json ----------
+
+export type RequestId = string;
+
+export type Id = string;
+
+export type TeamId = "A" | "B" | "C" | "D";
+
+export type Timestamp = string;
+
+export type Phase = "OBSERVATION" | "ANALYSIS" | "INTERFERENCE" | "FINAL_TRANSMISSION" | "FINISHED";
+
+export type SessionStatus = "WAITING" | "ACTIVE" | "FINISHED";
+
+export type TeamResult = "CLEARED" | "NOT_CLEARED" | null;
+
+export type ClientRole = "PARTICIPANT_WEB" | "STAFF_WEB" | "AR" | "HARDWARE";
+
+export type DeviceRole = "AR" | "HARDWARE";
+
+/** wavelength・syncの具体型確定までの暫定型。 */
+export type MeasurementValue = string | number | null;
+
+export type Coordinates = {
+  ra: number;
+  dec: number;
+};
+
+export type NullableCoordinates = Coordinates | null;
+
+export type NullableTimestamp = Timestamp | null;
+
+export type EmptyPayload = Record<string, never>;
+
+// ---------- connection.schema.json ----------
+
+export type ClientHelloPayload = {
+  role: DeviceRole;
+  clientId: Id;
+  clientVersion: string;
+  deviceToken: string;
+};
+
+export type ClientHelloResultPayload = {
+  accepted: true;
+  role: DeviceRole;
+  clientId: Id;
+  assignedSessionId: Id | null;
+  assignedTeamId: TeamId | null;
+};
+
+export type ErrorPayload = {
+  code: "INVALID_JSON" | "INVALID_MESSAGE" | "UNSUPPORTED_VERSION" | "UNKNOWN_TYPE" | "UNAUTHENTICATED" | "FORBIDDEN" | "SESSION_NOT_FOUND" | "TEAM_NOT_FOUND" | "INVALID_STATE" | "CONFLICT" | "INTERNAL_ERROR";
+  message: string;
+  retryable: boolean;
+  details?: {
+    field?: string;
+    retryAfterMs?: number;
+  };
+};
+
+export type StateSyncPayload = ParticipantStateSyncPayload | StaffStateSyncPayload | AssignedArStateSyncPayload | UnassignedArStateSyncPayload | HardwareStateSyncPayload;
+
+export type ParticipantStateSyncPayload = {
+  role: "PARTICIPANT_WEB";
+  sessionStatus: SessionStatus;
+  phase: Phase;
+  teamId: TeamId;
+  wavelength: MeasurementValue;
+  sync: MeasurementValue;
+  interferenceCleared: boolean;
+  finalPuzzleUnlocked: boolean;
+  coordinatesRevealed: boolean;
+  ready: boolean;
+  stopWaveEffectStarted: boolean;
+  stopWaveEffectStartedAt: NullableTimestamp;
+  stopWaveEffectEndsAt: NullableTimestamp;
+  gameClearedAt: NullableTimestamp;
+  result: TeamResult;
+  afterStoryAvailableUntil: Timestamp;
+};
+
+export type StaffStateSyncPayload = {
+  role: "STAFF_WEB";
+  sessionStatus: SessionStatus;
+  phase: Phase;
+  teams: Array<StaffTeamState>;
+  stopWaveEffectStarted: boolean;
+  stopWaveEffectStartedAt: NullableTimestamp;
+  stopWaveEffectEndsAt: NullableTimestamp;
+  gameClearedAt: NullableTimestamp;
+};
+
+export type AssignedArStateSyncPayload = {
+  role: "AR";
+  assigned: true;
+  phase: Phase;
+  interferenceCleared: boolean;
+  finalPuzzleUnlocked: boolean;
+  coordinatesRevealed: boolean;
+  revealedCoordinates: NullableCoordinates;
+  stopWaveEffectStarted: boolean;
+  stopWaveEffectStartedAt: NullableTimestamp;
+  stopWaveEffectEndsAt: NullableTimestamp;
+  gameClearedAt: NullableTimestamp;
+};
+
+export type UnassignedArStateSyncPayload = {
+  role: "AR";
+  assigned: false;
+  phase: null;
+  interferenceCleared: null;
+  finalPuzzleUnlocked: null;
+  coordinatesRevealed: null;
+  revealedCoordinates: null;
+  stopWaveEffectStarted: null;
+  stopWaveEffectStartedAt: null;
+  stopWaveEffectEndsAt: null;
+  gameClearedAt: null;
+};
+
+export type HardwareStateSyncPayload = {
+  role: "HARDWARE";
+  /** 継続中の演出だけを含む。具体的なeffect schemaは未決。 */
+  activeEffects: Array<Record<string, unknown>>;
+};
+
+export type StaffTeamState = {
+  teamId: TeamId;
+  wavelength: MeasurementValue;
+  sync: MeasurementValue;
+  interferenceCleared: boolean;
+  finalPuzzleUnlocked: boolean;
+  coordinatesRevealed: boolean;
+  ready: boolean;
+  result: TeamResult;
+};
+
+// ---------- observation.schema.json ----------
+
+export type ObservationSubmittedPayload = {
+  pointId: Id;
+  color: string;
+  pattern: string;
+};
+
+export type ObservationSubmittedResultPayload = {
+  ok: true;
+  observationId: Id;
+  submittedAt: Timestamp;
+};
+
+export type ObservationRecordedPayload = {
+  observationId: Id;
+  teamId: TeamId;
+  pointId: Id;
+  color: string;
+  pattern: string;
+  submittedAt: Timestamp;
+};
+
+// ---------- interference.schema.json ----------
+
+export type InterferenceStartResultPayload = {
+  ok: true;
+  phase: "INTERFERENCE";
+};
+
+export type InterferenceStartedPayload = {
+  phase: "INTERFERENCE";
+};
+
+export type InterferenceClearedPayload = {
+  cleared: true;
+};
+
+export type InterferenceRemovalPresentedResultPayload = {
+  ok: true;
+  finalPuzzleUnlocked: true;
+};
+
+export type FinalPuzzleUnlockedPayload = {
+  unlocked: true;
+};
+
+/** session内の共有Hardwareで、完了したteamの成功音を1回鳴らす通知。 */
+export type InterferenceCompletedPayload = {
+  completed: true;
+  effectType: "SUCCESS_SOUND";
+};
+
+/** session内の全team完了後、共有Hardwareの全体LEDを暗くする通知。 */
+export type InterferenceAllTeamsCompletedPayload = {
+  completed: true;
+  effectType: "DIM_LIGHT";
+};
+
+// ---------- final-puzzle.schema.json ----------
+
+export type FinalPuzzleEmptyPayload = Record<string, never>;
+
+export type FinalPuzzleCompletedResultPayload = {
+  accepted: true;
+  coordinates: Coordinates;
+};
+
+export type FinalPuzzleCompletionConfirmedPayload = {
+  coordinatesRevealed: true;
+};
+
+/** targetStepは完了済みStep数。1＝35%、2＝65%、3＝100%。接続中の対象ARへ一度だけ適用する。 */
+export type FinalPuzzleStepOverridePayload = {
+  teamId: TeamId;
+  targetStep: number;
+};
+
+export type FinalPuzzleStepOverrideResultPayload = {
+  ok: true;
+  teamId: TeamId;
+  targetStep: number;
+};
+
+/** stepは完了済みStep数。overrideRequestIdは元Staff requestのIDで、ARは同じ指示を一度だけ適用する。 */
+export type FinalPuzzleStepSetPayload = {
+  overrideRequestId: RequestId;
+  step: number;
+  coordinates: null;
+} | {
+  overrideRequestId: RequestId;
+  step: 3;
+  coordinates: Coordinates;
+};
+
+export type CoordinatesSubmittedPayload = {
+  coordinates: Coordinates;
+};
+
+export type CorrectResultPayload = {
+  correct: boolean;
+};
+
+export type TeamReadyPayload = {
+  ready: true;
+};
+
+// ---------- final-transmission.schema.json ----------
+
+export type FinalTransmissionResultPayload = {
+  ok: true;
+  phase: "FINAL_TRANSMISSION";
+};
+
+/** FINAL_TRANSMISSION開始通知payload。同じsessionの全Participant Web、Staff Web、および割り当て済みの全ARへ配信される（Hardwareには配信しない）。Participant Webは停止波送信ボタンを表示し、ARはphaseを反映して停止波演出の待機・準備へ移行する。この時点では停止波演出は開始せず、実際の同時再生は後続のSTOP_WAVE_EFFECT_STARTEDのstartedAt/endsAtに従う。 */
+export type FinalTransmissionStartedPayload = {
+  phase: "FINAL_TRANSMISSION";
+};
+
+export type StopWaveEffectPayload = {
+  started: true;
+  startedAt: Timestamp;
+  endsAt: Timestamp;
+};
+
+export type StopWaveEffectResultPayload = {
+  ok: true;
+  started: true;
+  startedAt: Timestamp;
+  endsAt: Timestamp;
+};
+
+export type GameClearedPayload = {
+  clearedAt: Timestamp;
+};
+
+// ---------- message type と payload の対応 ----------
+
+export const PROTOCOL_VERSION = "0.1";
+
+export const MESSAGE_TYPES = [
+  "CLIENT_HELLO",
+  "CLIENT_HELLO_RESULT",
+  "ERROR",
+  "STATE_SYNC_REQUESTED",
+  "STATE_SYNC",
+  "OBSERVATION_SUBMITTED",
+  "OBSERVATION_SUBMITTED_RESULT",
+  "OBSERVATION_RECORDED",
+  "INTERFERENCE_START_REQUESTED",
+  "INTERFERENCE_START_REQUESTED_RESULT",
+  "INTERFERENCE_STARTED",
+  "INTERFERENCE_CLEARED",
+  "INTERFERENCE_REMOVAL_PRESENTED",
+  "INTERFERENCE_REMOVAL_PRESENTED_RESULT",
+  "INTERFERENCE_COMPLETED",
+  "INTERFERENCE_ALL_TEAMS_COMPLETED",
+  "FINAL_PUZZLE_UNLOCKED",
+  "FINAL_PUZZLE_COMPLETED",
+  "FINAL_PUZZLE_COMPLETED_RESULT",
+  "FINAL_PUZZLE_COMPLETION_CONFIRMED",
+  "FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED",
+  "FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED_RESULT",
+  "FINAL_PUZZLE_STEP_SET",
+  "COORDINATES_SUBMITTED",
+  "COORDINATES_SUBMITTED_RESULT",
+  "TEAM_READY",
+  "FINAL_TRANSMISSION_REQUESTED",
+  "FINAL_TRANSMISSION_REQUESTED_RESULT",
+  "FINAL_TRANSMISSION_STARTED",
+  "STOP_WAVE_EFFECT_REQUESTED",
+  "STOP_WAVE_EFFECT_REQUESTED_RESULT",
+  "STOP_WAVE_EFFECT_STARTED",
+  "GAME_CLEARED",
+] as const;
+
+export type MessageType = (typeof MESSAGE_TYPES)[number];
+
+export interface PayloadByType {
+  CLIENT_HELLO: ClientHelloPayload;
+  CLIENT_HELLO_RESULT: ClientHelloResultPayload;
+  ERROR: ErrorPayload;
+  STATE_SYNC_REQUESTED: EmptyPayload;
+  STATE_SYNC: StateSyncPayload;
+  OBSERVATION_SUBMITTED: ObservationSubmittedPayload;
+  OBSERVATION_SUBMITTED_RESULT: ObservationSubmittedResultPayload;
+  OBSERVATION_RECORDED: ObservationRecordedPayload;
+  INTERFERENCE_START_REQUESTED: EmptyPayload;
+  INTERFERENCE_START_REQUESTED_RESULT: InterferenceStartResultPayload;
+  INTERFERENCE_STARTED: InterferenceStartedPayload;
+  INTERFERENCE_CLEARED: InterferenceClearedPayload;
+  INTERFERENCE_REMOVAL_PRESENTED: EmptyPayload;
+  INTERFERENCE_REMOVAL_PRESENTED_RESULT: InterferenceRemovalPresentedResultPayload;
+  INTERFERENCE_COMPLETED: InterferenceCompletedPayload;
+  INTERFERENCE_ALL_TEAMS_COMPLETED: InterferenceAllTeamsCompletedPayload;
+  FINAL_PUZZLE_UNLOCKED: FinalPuzzleUnlockedPayload;
+  FINAL_PUZZLE_COMPLETED: FinalPuzzleEmptyPayload;
+  FINAL_PUZZLE_COMPLETED_RESULT: FinalPuzzleCompletedResultPayload;
+  FINAL_PUZZLE_COMPLETION_CONFIRMED: FinalPuzzleCompletionConfirmedPayload;
+  FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED: FinalPuzzleStepOverridePayload;
+  FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED_RESULT: FinalPuzzleStepOverrideResultPayload;
+  FINAL_PUZZLE_STEP_SET: FinalPuzzleStepSetPayload;
+  COORDINATES_SUBMITTED: CoordinatesSubmittedPayload;
+  COORDINATES_SUBMITTED_RESULT: CorrectResultPayload;
+  TEAM_READY: TeamReadyPayload;
+  FINAL_TRANSMISSION_REQUESTED: EmptyPayload;
+  FINAL_TRANSMISSION_REQUESTED_RESULT: FinalTransmissionResultPayload;
+  FINAL_TRANSMISSION_STARTED: FinalTransmissionStartedPayload;
+  STOP_WAVE_EFFECT_REQUESTED: EmptyPayload;
+  STOP_WAVE_EFFECT_REQUESTED_RESULT: StopWaveEffectResultPayload;
+  STOP_WAVE_EFFECT_STARTED: StopWaveEffectPayload;
+  GAME_CLEARED: GameClearedPayload;
+}
