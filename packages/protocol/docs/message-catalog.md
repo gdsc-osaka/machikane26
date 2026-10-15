@@ -527,7 +527,7 @@ Server → 送信元Participant Web:
 
 ### 6.1 FINAL_TRANSMISSION_REQUESTED / RESULT / STARTED
 
-Staffが全Participant Webを「停止波を送信」ボタンの表示画面へ遷移させるときに送ります。この操作ではAR・Hardwareの全体演出をまだ開始しません。全teamのreadyは画面遷移の必須条件にしません。
+Staffが対象sessionの全Participant Webを「停止波を送信」ボタンの表示画面へ遷移させるときに送ります。ARはphaseを反映して停止波演出の待機・準備へ移ります。全teamのreadyは画面遷移の必須条件にしません。
 
 Staff Web → Server:
 
@@ -550,7 +550,7 @@ Server → 送信元Staff Web:
 }
 ```
 
-Server → 全Participant Web / Staff Web:
+Server → 対象sessionの全Participant Web / 対象sessionのStaff Web / 対象sessionに割り当て済みの全AR:
 
 ```json
 {
@@ -561,11 +561,17 @@ Server → 全Participant Web / Staff Web:
 }
 ```
 
-`FINAL_TRANSMISSION_STARTED`を受け取ったParticipant Webは停止波送信ボタンを表示します。参加者が押したときの反応はWeb内だけの演出とし、ServerやStaff Webへmessageを送りません。Staffは参加者がボタンを押す時間を取った後、別の `STOP_WAVE_EFFECT_REQUESTED` で全体演出を開始します。
+`FINAL_TRANSMISSION_STARTED` を受け取ったParticipant Webは停止波送信ボタンを表示し、ARはphaseを反映して停止波演出の待機・準備状態へ移ります。この時点では停止波演出を開始しません。共有Hardware（session・team割り当てなし）へはこの信号を送らず、Hardware側も演出を開始しません。
+
+参加者がボタンを押したときの反応はWeb内だけのローカル演出とし、ServerやStaff Webへmessageを送りません。Staffは参加者がボタンを押す時間を取った後、別の `STOP_WAVE_EFFECT_REQUESTED` で全体演出を開始します。実際の停止波演出の同時再生は、後続の `STOP_WAVE_EFFECT_STARTED` の `startedAt` / `endsAt` を対象sessionの全Web・対象sessionに割り当て済みの全AR・共有Hardware共通の基準時刻として行います。ARの再接続時は `STATE_SYNC` の現在の `phase`、`stopWaveEffectStarted`、`stopWaveEffectStartedAt`、`stopWaveEffectEndsAt` に従って状態を復元します。
 
 ### 6.2 STOP_WAVE_EFFECT_REQUESTED / RESULT / STARTED
 
 Staffが運営上よいタイミングで全体演出を開始するときに送ります。参加者ボタンの押下状態は開始条件にしません。
+
+`STOP_WAVE_EFFECT_STARTED` は、受信した瞬間に演出を即時再生する通知ではなく、少し未来の共通開始時刻 `startedAt` を予約・確定して一斉開始するためのeventです。今回はServer指定の絶対時刻方式を採用します。Serverは配信時点より少し未来の共通絶対開始時刻 `startedAt` と終了時刻 `endsAt` を確定・保存し、`STOP_WAVE_EFFECT_REQUESTED_RESULT` と `STOP_WAVE_EFFECT_STARTED` で同一の `startedAt` / `endsAt` を返します。requestの受信瞬間や各クライアントのイベント受信時刻を開始時刻としません。配信から `startedAt` までの準備猶予時間（ms）や許容誤差の具体値は固定せず、通信遅延、時計差、演出の準備時間を含め、実際の開始時刻差が許容範囲に収まるかをスマートフォン（Web）、iPad（AR）、Hardwareを用いた実機試験で確認して決定します。
+
+各端末ではOS等の自動時刻同期が有効であり、Serverとの時計差が十分に小さいことを運用上の前提とします。この前提が許容できるかは実機試験で確認します。現行protocolにServerとの時計差の測定・補正は定義されておらず、本PRでもclock offset推定や新たな時刻同期messageを追加しません。時計差が許容できない場合は、受信から一定時間後に開始する方式やServerとの時刻補正を別途比較検討し、今回は代替方式を実装・確定しません。
 
 Staff Web → Server:
 
@@ -590,7 +596,7 @@ Server → 送信元Staff Web:
 }
 ```
 
-Server → 全Participant Web / Staff Web / 対象sessionの全AR / Hardware:
+Server → 対象sessionの全Participant Web / 対象sessionのStaff Web / 対象sessionに割り当て済みの全AR、および共有Hardware:
 
 ```json
 {
@@ -603,7 +609,24 @@ Server → 全Participant Web / Staff Web / 対象sessionの全AR / Hardware:
 }
 ```
 
-各クライアントは `startedAt` と `endsAt` を基準に演出を同期します。
+`endsAt` は `startedAt` と同じ共通タイムライン上の終了時刻です。遅延受信や再接続を理由に開始・終了時刻をずらしません。Web / AR / Hardwareは各自の端末時計でServer指定の `startedAt` / `endsAt` を判断して共通タイムラインを扱います。要件はWeb / AR / Hardwareが同じタイミングで再生・出力を開始することであり、厳密なフレーム同期は要求しません。
+
+配信範囲とEnvelope: WebとARは対象sessionに限定して配信し、他sessionのWebやARへは配信しません。共有Hardwareはsession・teamへ割り当てない共通演出端末です。Envelopeの `sessionId` は対象session、`teamId` は `null` とします。
+
+通常接続時、Web / AR / Hardwareは次のように動作します。
+
+- **開始前（端末現在時刻 < startedAt）**: Web、AR、Hardwareは即時再生・出力せず、`startedAt` が訪れるまで待機して同時に一斉開始（または出力・演出モード切替）します。eventの `started: true` だけを見て即時開始しません。
+- **開始後（startedAt <= 端末現在時刻）**: 遅延受信時は、受信時点の共通タイムライン（演出中または終了後）に応じて状態や出力を切り替えます。Hardwareにアニメーションの途中位置へのシークを一律に要求しません。
+
+Web / ARの表示・再生は次のルールで扱い、再接続時は既存の `STATE_SYNC` で復元します。
+
+- **開始前（端末現在時刻 < startedAt）**: 即時再生せず、`startedAt` が訪れるまで待機して一斉開始します。
+- **開始後かつ終了前（startedAt <= 端末現在時刻 < endsAt）**: 遅延受信時や再接続復元時は、`startedAt` からの経過時間に応じたタイムライン再生位置へシーク・復元して途中合流します。最初から再生し直しません。
+- **終了後（端末現在時刻 >= endsAt）**: 演出完了状態へ直接復元し、演出を再生しません。
+
+ARは再接続時に `STATE_SYNC` の既存項目（`phase`、`stopWaveEffectStarted`、`stopWaveEffectStartedAt`、`stopWaveEffectEndsAt`）を使用し、復元した共通開始・終了時刻に上記のWeb/AR向けルールを適用します。`stopWaveEffectStarted: true` だけで即時再生を開始せず、共通開始時刻が未来であれば待機します。
+
+共有Hardwareの再接続復元の詳細（何を復元し、どの出力状態を維持するか）は本PRでは確定せず、別途検討します。Hardware向け `STATE_SYNC` の既存の `activeEffects` 構造を維持し、個別effectのschemaは未決のままとします。継続中の演出だけを同期し、一度限りの演出は再接続だけを理由に自動再実行しない既存方針も維持します。この未決事項はHardwareの通常同期開始には影響せず、Hardwareも同じ `startedAt` を基準に演出を開始、または状態を切り替えます。
 
 ### 6.3 GAME_CLEARED
 
