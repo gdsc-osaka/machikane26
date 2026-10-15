@@ -1,10 +1,9 @@
 import type { Metadata } from "next";
-import { StatusStrip } from "@/app/(participant)/_components/blocks";
 import { MissionTimer } from "@/app/(participant)/_components/mission-timer";
 import { Card, PageHeading } from "@/app/(participant)/_components/ui";
-import { answers } from "@/content/participant/answers";
 import { teamRoutes } from "@/content/participant/routes";
 import { SwipeSend } from "./swipe-send";
+import { TargetStrip } from "./target-strip";
 
 const screen = {
   eyebrow: "FINAL TRANSMISSION",
@@ -15,7 +14,7 @@ const screen = {
     hint: "下から上へスワイプ",
     done: "STOP SIGNAL",
   },
-  note: "研究室の合図で、全チームいっせいに送信します。",
+  note: "送信した停止波は、研究室の合図で全チームいっせいに発射されます。",
   energy: { label: "STOP SIGNAL ENERGY  全チーム合計", percent: 42 },
 } as const;
 
@@ -40,13 +39,7 @@ export default async function StopSignalPage({
         description={[...screen.description]}
       />
 
-      <StatusStrip
-        items={[
-          { key: "TARGET", value: "PROXIMA b", tone: "success" as const },
-          { key: "AZ", value: `${answers.target.az}°` },
-          { key: "EL", value: `${answers.target.el}°` },
-        ]}
-      />
+      <TargetStrip />
 
       <Card className="pad-card px-4">
         <div className="flex items-baseline justify-between gap-3">

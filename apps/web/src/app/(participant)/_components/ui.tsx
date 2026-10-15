@@ -21,12 +21,15 @@ export function Card({
 export function SunkenPanel({
   children,
   className = "",
+  role,
 }: {
   children: ReactNode;
   className?: string;
+  role?: "status" | "alert";
 }) {
   return (
     <div
+      role={role}
       className={`rounded-chip border border-line-sunken bg-surface-sunken ${className}`}
     >
       {children}

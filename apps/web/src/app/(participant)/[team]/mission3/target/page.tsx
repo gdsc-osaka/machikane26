@@ -20,7 +20,7 @@ const screen = {
     state: "IDENTIFIED",
   },
   action: "照準を固定する",
-  note: "観測端末が読み上げた AZ（方位）と EL（仰角）を入力してください。両方が正しいと TARGET LOCKED になります。",
+  note: "観測端末に表示された RA（赤経）と DEC（赤緯）を入力してください。両方が正しいと TARGET LOCKED になります。",
 } as const;
 
 export const metadata: Metadata = {
@@ -59,8 +59,7 @@ export default async function TargetInputPage({
 
         <AntennaControls
           action={screen.action}
-          successHref={routes.mission3StopSignal}
-          failureHref={routes.mission3TargetMismatch}
+          mismatchHref={routes.mission3TargetMismatch}
         />
       </Card>
 

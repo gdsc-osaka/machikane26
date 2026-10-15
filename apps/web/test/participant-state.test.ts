@@ -1,0 +1,109 @@
+// 参加者の状態反映（state.ts）と段階の判定（stage.ts）のテスト。
+//   npm test --workspace @machikane26/web
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { Message, ParticipantStateSyncPayload } from "@machikane26/ts-contracts";
+import { applyServerMessage, initialParticipantState } from "../src/features/participant/state.ts";
+import { allowedRoutes, resolveStage } from "../src/features/participant/stage.ts";
+
+const base: ParticipantStateSyncPayload = {
+  role: "PARTICIPANT_WEB",
+  sessionStatus: "ACTIVE",
+  phase: "OBSERVATION",
+  teamId: "A",
+  wavelength: null,
+  sync: null,
+  interferenceCleared: false,
+  finalPuzzleUnlocked: false,
+  coordinatesRevealed: false,
+  ready: false,
+  stopWaveEffectStarted: false,
+  stopWaveEffectStartedAt: null,
+  stopWaveEffectEndsAt: null,
+  gameClearedAt: null,
+  result: null,
+  afterStoryAvailableUntil: "2027-01-01T00:00:00+09:00",
+};
+
+let version = 0;
+function message(type: string, payload: object, extra: object = {}): Message {
+  version += 1;
+  return {
+    protocolVersion: "0.1",
+    type,
+    sessionId: "s1",
+    teamId: "A",
+    timestamp: "2026-10-16T00:00:00.000Z",
+    stateVersion: version,
+    payload,
+    ...extra,
+  } as Message;
+}
+
+const synced = (snapshot: Partial<ParticipantStateSyncPayload> = {}) =>
+  applyServerMessage(initialParticipantState, message("STATE_SYNC", { ...base, ...snapshot }));
+
+test("STATE_SYNC 前のイベントでは進行を確定しない", () => {
+  const state = applyServerMessage(initialParticipantState, message("INTERFERENCE_STARTED", { phase: "INTERFERENCE" }));
+  assert.equal(state.snapshot, null);
+  assert.equal(resolveStage(state.snapshot), "connecting");
+});
+
+test("STATE_SYNC で snapshot と sessionId を受け取る", () => {
+  const state = synced({ phase: "ANALYSIS" });
+  assert.equal(state.sessionId, "s1");
+  assert.equal(resolveStage(state.snapshot), "analysis");
+});
+
+test("未知信号 → 大謎解放 → 大謎完了 → 座標正解 の順に段階が進む", () => {
+  let state = synced({ phase: "ANALYSIS" });
+  state = applyServerMessage(state, message("INTERFERENCE_STARTED", { phase: "INTERFERENCE" }, { teamId: null }));
+  assert.equal(resolveStage(state.snapshot), "mission2");
+  state = applyServerMessage(state, message("FINAL_PUZZLE_UNLOCKED", { unlocked: true }));
+  assert.equal(resolveStage(state.snapshot), "mission3");
+  assert.equal(state.snapshot?.interferenceCleared, true);
+  state = applyServerMessage(state, message("FINAL_PUZZLE_COMPLETION_CONFIRMED", { coordinatesRevealed: true }));
+  assert.equal(resolveStage(state.snapshot), "target");
+  state = applyServerMessage(state, message("TEAM_READY", { ready: true }));
+  assert.equal(state.snapshot?.ready, true);
+});
+
+test("停止波が始まったら演出画面だけを開ける", () => {
+  let state = synced({ phase: "INTERFERENCE", finalPuzzleUnlocked: true, coordinatesRevealed: true });
+  state = applyServerMessage(state, message("FINAL_TRANSMISSION_STARTED", { phase: "FINAL_TRANSMISSION" }, { teamId: null }));
+  assert.equal(resolveStage(state.snapshot), "transmission");
+  assert.deepEqual(allowedRoutes("transmission", state.snapshot), ["mission3StopSignal", "mission3StopSignalWaiting"]);
+
+  state = applyServerMessage(state, message("STOP_WAVE_EFFECT_STARTED", {
+    started: true,
+    startedAt: "2026-10-16T00:00:03.000Z",
+    endsAt: "2026-10-16T00:00:18.000Z",
+  }, { teamId: null }));
+  assert.deepEqual(allowedRoutes("transmission", state.snapshot), ["mission3StopSignalWaiting"]);
+
+  state = applyServerMessage(state, message("GAME_CLEARED", { clearedAt: "2026-10-16T00:00:18.000Z" }, { teamId: null }));
+  assert.equal(resolveStage(state.snapshot), "clear");
+});
+
+test("OBSERVATION_RECORDED は全チーム分をためて、同じ id は重ねない", () => {
+  let state = synced();
+  const recorded = message("OBSERVATION_RECORDED", {
+    observationId: "o1", teamId: "B", pointId: "B-1", color: "RED", pattern: "オリオン座", submittedAt: "2026-10-16T00:00:00.000Z",
+  });
+  state = applyServerMessage(state, recorded);
+  state = applyServerMessage(state, recorded);
+  assert.equal(state.observations.length, 1);
+});
+
+test("別 session の STATE_SYNC が来たら、前の回の手元情報を捨てる", () => {
+  let state = synced();
+  state = { ...state, submittedCoordinates: { ra: 1, dec: 2 } };
+  state = applyServerMessage(state, message("STATE_SYNC", base, { sessionId: "s2" }));
+  assert.equal(state.sessionId, "s2");
+  assert.equal(state.submittedCoordinates, null);
+});
+
+test("待機中・終了後の段階", () => {
+  assert.equal(resolveStage({ ...base, sessionStatus: "WAITING" }), "standby");
+  assert.equal(resolveStage({ ...base, sessionStatus: "FINISHED" }), "clear");
+});

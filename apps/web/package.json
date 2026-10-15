@@ -7,9 +7,11 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/participant-state.test.ts"
   },
   "dependencies": {
+    "@machikane26/ts-contracts": "^0.1.0",
     "next": "16.3.5",
     "react": "19.2.8",
     "react-dom": "19.2.8"

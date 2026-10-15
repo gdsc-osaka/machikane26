@@ -19,7 +19,7 @@ import {
   isSetupComplete,
   storageKeys,
   type SetupInput,
-} from "@/content/participant/answers";
+} from "@/content/participant/inputs";
 import { teamRoutes, teamSegment, type TeamId } from "@/content/participant/routes";
 
 export function SetupForm({

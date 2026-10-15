@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { AnalysisMeter } from "@/app/(participant)/_components/analysis-meter";
 import {
   NoteBox,
   SectionHeading,
@@ -14,9 +13,7 @@ import {
   SubButton,
 } from "@/app/(participant)/_components/ui";
 import { parseTeamSegment, teamRoutes } from "@/content/participant/routes";
-
-/** 解析状態。観測端末と同期する想定の仮の値。 */
-const ANALYSIS_PERCENT = 35;
+import { LiveAnalysisMeter } from "../live-analysis";
 
 function buildScreen(teamId: string) {
   return {
@@ -67,7 +64,7 @@ export default async function Mission3GuidePage({
         description={[...screen.description]}
       />
 
-      <AnalysisMeter percent={ANALYSIS_PERCENT} />
+      <LiveAnalysisMeter />
 
       <Card className="pad-card px-4">
         <SectionHeading icon={<BookIcon className="h-[17px] w-[19px]" />}>

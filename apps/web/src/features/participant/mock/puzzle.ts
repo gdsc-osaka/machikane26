@@ -1,0 +1,14 @@
+/**
+ * モック Server だけが使う正解。
+ *
+ * 本物の正解は Game Server の D1（team_puzzle_configs）にだけあり、参加者 Web には届かない。
+ * ここは画面の通し確認のための仮の値。座標は AR（iOS）のモックと同じ RA 12 / DEC 35 にしている。
+ */
+export const mockPuzzle = {
+  /** 中謎の観測波長（nm） */
+  wavelength: "470",
+  /** 中謎のもう一方の値。protocol の field 名は sync、画面上の名前は「感度」 */
+  sync: "感度 3",
+  /** 大謎の座標 */
+  coordinates: { ra: 12, dec: 35 },
+} as const;

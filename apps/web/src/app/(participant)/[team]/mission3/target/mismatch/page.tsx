@@ -15,10 +15,9 @@ const screen = {
   },
   rejected: {
     en: "TARGET MISMATCH",
-    jp: "発信源と一致しません。座標を確認しよう",
+    jp: "発信源と一致しません。観測端末の座標をもう一度確かめよう",
   },
   action: "照準を固定する",
-  note: "緑の「確定」が付いた項目は合っています。赤い項目だけ調整してください。",
 } as const;
 
 export const metadata: Metadata = {
@@ -58,8 +57,7 @@ export default async function TargetMismatchPage({
         <AntennaControls
           mode="mismatch"
           action={screen.action}
-          successHref={routes.mission3StopSignal}
-          failureHref={routes.mission3TargetMismatch}
+          mismatchHref={routes.mission3TargetMismatch}
         />
       </Card>
 

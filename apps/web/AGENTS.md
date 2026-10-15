@@ -50,3 +50,13 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 ## 確認
 
 変更後は `npm run typecheck` / `npm run lint` / `npm run build` を通し、スマホ幅（Pixel 412×915 / iPhone 393×759）で実際の表示を確認する。
+
+## Game Server との通信
+
+設計と未確定事項は [`docs/game-server-connection.md`](docs/game-server-connection.md) を読む。
+
+- 画面は `@/features/participant` の hooks（`useParticipantState` / `useParticipantClient`）だけを使う。WebSocket やモックを画面から直接触らない。
+- **参加者 Web に正解を書かない。** 正誤は Game Server が判定する。モックの正解は `features/participant/mock/puzzle.ts` だけに置く。
+- **画面遷移を `router.push` で進めない。** 段階は Server の状態で決まり、`StageGuard` が切り替える。同じ段階の中の移動（説明 ⇔ ガイド、座標入力 → 不一致、送信 → 待機など）だけ画面側で行う。
+- 通信の型は `@machikane26/ts-contracts`（protocol の JSON Schema から生成）を使い、手で書かない。
+- protocol にない message を本物の通信に足さない。`packages/protocol` を先に更新する。

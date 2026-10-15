@@ -1,46 +1,64 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { ArrowRightIcon, CheckIcon } from "@/app/(participant)/_components/icons";
 import { SelectableGrid } from "@/app/(participant)/_components/selectable";
 import { useSessionState } from "@/app/(participant)/_components/session-state";
 import { useTeamSegment } from "@/app/(participant)/_components/use-team";
-import { teamRoutes } from "@/content/participant/routes";
 import {
   Card,
   buttonDisabledClass,
   buttonSavedClass,
   primaryButtonClass,
 } from "@/app/(participant)/_components/ui";
+import { useParticipantClient, useParticipantState } from "@/features/participant";
 import {
   constellationOptions,
   emptyObservation,
-  isObservationCorrect,
+  observationPayload,
   teamStorageKey,
   type ObservationInput,
-} from "@/content/participant/answers";
+} from "@/content/participant/inputs";
 
+type SendState =
+  | { kind: "idle" }
+  | { kind: "sending" }
+  | { kind: "sent"; constellation: string }
+  | { kind: "error"; message: string };
+
+/**
+ * 見えた星座を選んで送る（OBSERVATION_SUBMITTED）。
+ *
+ * Server は観測結果を記録して全チームへ共有するだけで、正誤は判定しない。
+ * 送り直すと新しい結果として記録され、最新のものが使われる。
+ */
 export function ObservationForm({ heading }: { heading: string }) {
   const team = useTeamSegment();
-  const router = useRouter();
-  const routes = teamRoutes(team);
-  const [saved, setSaved] = useState(false);
-  const [rejected, setRejected] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(
-    () => () => {
-      if (timer.current) clearTimeout(timer.current);
-    },
-    [],
-  );
+  const client = useParticipantClient();
+  const { snapshot } = useParticipantState();
   const [input, setInput] = useSessionState<ObservationInput>(
     teamStorageKey(team, "observation"),
     emptyObservation,
   );
+  const [send, setSend] = useState<SendState>({ kind: "idle" });
 
   const selected = Boolean(input.constellation);
+  const alreadySent = send.kind === "sent" && send.constellation === input.constellation;
+  const disabled = !selected || !snapshot || send.kind === "sending" || alreadySent;
+
+  const submit = async () => {
+    if (!snapshot) return;
+    setSend({ kind: "sending" });
+    try {
+      await client.submitObservation(observationPayload(snapshot.teamId, input));
+      setSend({ kind: "sent", constellation: input.constellation });
+    } catch (error) {
+      setSend({
+        kind: "error",
+        message: error instanceof Error ? error.message : "送信できませんでした",
+      });
+    }
+  };
 
   return (
     <>
@@ -53,43 +71,31 @@ export function ObservationForm({ heading }: { heading: string }) {
           label={heading}
           columns={2}
           value={input.constellation}
-          onChange={(next) => {
-            setRejected(false);
-            setInput({ ...input, constellation: next });
-          }}
+          onChange={(next) => setInput({ ...input, constellation: next })}
           options={constellationOptions.map((label) => ({ label }))}
         />
 
-        {rejected ? (
-          <p
-            role="alert"
-            className="text-center text-caption font-bold text-danger-soft"
-          >
-            観測結果と一致しません。もう一度模様を確かめよう。
+        {send.kind === "error" ? (
+          <p role="alert" className="text-center text-caption font-bold text-danger-soft">
+            {send.message}
+          </p>
+        ) : send.kind === "sent" ? (
+          <p role="status" className="text-center text-caption font-bold text-success">
+            研究室に記録しました。選び直して送り直すこともできます。
           </p>
         ) : null}
       </Card>
 
       <button
         type="button"
-        disabled={!selected || saved}
+        disabled={disabled}
         aria-live="polite"
-        onClick={() => {
-          if (!isObservationCorrect(input)) {
-            setRejected(true);
-            return;
-          }
-          // 押したことが伝わる間を置いてから解析結果へ送る
-          setSaved(true);
-          timer.current = setTimeout(() => {
-            router.push(routes.mission1Summary);
-          }, 900);
-        }}
-        className={`${saved ? buttonSavedClass : primaryButtonClass} mx-auto w-full max-w-[300px] ${
-          selected || saved ? "" : buttonDisabledClass
+        onClick={submit}
+        className={`${alreadySent ? buttonSavedClass : primaryButtonClass} mx-auto w-full max-w-[300px] ${
+          disabled && !alreadySent ? buttonDisabledClass : ""
         }`}
       >
-        {saved ? (
+        {alreadySent ? (
           <>
             <CheckIcon className="h-4 w-4 shrink-0 animate-select-pop" />
             <span className="flex-1 text-center">送信しました</span>
@@ -97,7 +103,11 @@ export function ObservationForm({ heading }: { heading: string }) {
         ) : (
           <>
             <span className="flex-1 text-center">
-              {selected ? "観測結果を送信する" : "見えた星座を選んでください"}
+              {send.kind === "sending"
+                ? "送信中…"
+                : selected
+                  ? "観測結果を送信する"
+                  : "見えた星座を選んでください"}
             </span>
             <ArrowRightIcon className="h-[10px] w-3 shrink-0" />
           </>
