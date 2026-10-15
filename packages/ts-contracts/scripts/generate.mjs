@@ -252,7 +252,11 @@ if (!checkOnly) mkdirSync(outDir, { recursive: true });
 for (const [name, content] of Object.entries(outputs)) {
   const path = join(outDir, name);
   if (checkOnly) {
-    if (!existsSync(path) || readFileSync(path, "utf8") !== content) stale.push(name);
+    // Windows で checkout すると改行が CRLF になるので、比較は LF にそろえてから行う
+    const current = existsSync(path)
+      ? readFileSync(path, "utf8").replace(/\r\n/g, "\n")
+      : null;
+    if (current !== content) stale.push(name);
   } else {
     writeFileSync(path, content);
   }
