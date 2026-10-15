@@ -25,11 +25,11 @@ import {
 
 export function SettingsForm({
   wavelength,
-  sync,
+  sensitivity,
   waitTitle,
 }: {
   wavelength: { heading: string; marks: readonly string[]; note: string };
-  sync: { heading: string; options: readonly { label: string }[] };
+  sensitivity: { heading: string; options: readonly { label: string }[] };
   waitTitle: string;
 }) {
   const team = useTeamSegment();
@@ -49,7 +49,7 @@ export function SettingsForm({
     emptyInterference,
   );
 
-  const bothSet = Boolean(input.wavelength && input.sync);
+  const bothSet = Boolean(input.wavelength && input.sensitivity);
 
   return (
     <>
@@ -61,9 +61,9 @@ export function SettingsForm({
             tone: input.wavelength ? "default" : "muted",
           },
           {
-            key: "同期",
-            value: input.sync || "未設定",
-            tone: input.sync ? "default" : "muted",
+            key: "感度",
+            value: input.sensitivity || "未設定",
+            tone: input.sensitivity ? "default" : "muted",
           },
           { key: "干渉", value: "継続中", tone: "danger" },
         ]}
@@ -84,16 +84,16 @@ export function SettingsForm({
         />
 
         <h2 className="mt-1 text-header font-bold tracking-[0.06em] text-text-strong">
-          {sync.heading}
+          {sensitivity.heading}
         </h2>
 
         <SelectableGrid
-          label={sync.heading}
-          options={sync.options}
+          label={sensitivity.heading}
+          options={sensitivity.options}
           columns={2}
           allowDeselect
-          value={input.sync}
-          onChange={(next) => setInput({ ...input, sync: next })}
+          value={input.sensitivity}
+          onChange={(next) => setInput({ ...input, sensitivity: next })}
         />
 
         <SunkenPanel className="flex items-center gap-2.5 px-3 py-2">
@@ -107,10 +107,10 @@ export function SettingsForm({
         disabled={!bothSet || saved}
         aria-live="polite"
         onClick={() => {
-          // 押したことが伝わる間を置いてから再観測画面へ送る
+          // 押したことが伝わる間を置いてから、そのまま大謎へ進める
           setSaved(true);
           timer.current = setTimeout(() => {
-            router.push(routes.mission2Complete);
+            router.push(routes.mission3);
           }, 900);
         }}
         className={`${saved ? buttonSavedClass : primaryButtonClass} mx-auto w-full max-w-[300px] ${
@@ -125,7 +125,7 @@ export function SettingsForm({
         ) : (
           <>
             <span className="flex-1 text-center">
-              {bothSet ? "設定を保存して再観測へ" : "波長と同期を選んでください"}
+              {bothSet ? "設定を保存する" : "波長と感度を選んでください"}
             </span>
             <ArrowRightIcon className="h-[10px] w-3 shrink-0" />
           </>

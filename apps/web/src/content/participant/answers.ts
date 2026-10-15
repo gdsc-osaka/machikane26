@@ -3,19 +3,19 @@
  *
  * ここだけ書き換えれば、判定・不一致画面・完了画面すべてに反映される。
  * 座標 (x, y, z) はデザインに記載がなかったため仮の値。実際の謎に合わせて差し替えること。
+ * 星座の正解・感度の選択肢も仮の値（企画側のドキュメント更新待ち）。
  */
 export const answers = {
-  /** Mission 1 · 観測結果 */
+  /** Mission 1 · 観測結果（表面に見えた星座） */
   observation: {
-    color: "RED",
-    angle: "浅い角度",
+    constellation: "ケンタウルス座",
   },
-  /** Mission 2 · 干渉の同期条件 */
+  /** Mission 2 · 干渉を抑える観測条件 */
   interference: {
     wavelength: "470",
-    sync: "SYNC 3",
+    sensitivity: "感度 3",
   },
-  /** Mission 3 · 停止波の送信先（ARの逆探知結果） */
+  /** Mission 3 · 停止波の送信先（観測端末の逆探知結果） */
   target: {
     az: 214,
     el: 38,
@@ -37,46 +37,52 @@ export function teamStorageKey(
   return `machikane26:${segment || "team?"}:${name}`;
 }
 
+/** Mission 1 の選択肢。実在する星座から4つ。 */
+export const constellationOptions = [
+  "オリオン座",
+  "ケンタウルス座",
+  "さそり座",
+  "カシオペヤ座",
+] as const;
+
 export type ObservationInput = {
-  color: string;
-  angle: string;
-  patternConfirmed: boolean;
+  constellation: string;
 };
 
 export type InterferenceInput = {
   wavelength: string;
-  sync: string;
+  sensitivity: string;
 };
 
+/** 手打ちの途中（空欄など）も保持できるよう、文字列のまま持つ */
 export type TargetInput = {
-  az: number;
-  el: number;
+  az: string;
+  el: string;
 };
 
 export const emptyObservation: ObservationInput = {
-  color: "",
-  angle: "",
-  patternConfirmed: false,
+  constellation: "",
 };
 
 export const emptyInterference: InterferenceInput = {
   wavelength: "",
-  sync: "",
+  sensitivity: "",
 };
 
-export const initialTarget: TargetInput = { az: 0, el: 0 };
+export const initialTarget: TargetInput = { az: "", el: "" };
 
 export function isObservationCorrect(input: ObservationInput) {
-  return (
-    input.color === answers.observation.color &&
-    input.angle === answers.observation.angle
-  );
+  return input.constellation === answers.observation.constellation;
+}
+
+function sameNumber(input: string, answer: number) {
+  return /^\d+$/.test(input) && Number(input) === answer;
 }
 
 export function targetMatches(input: TargetInput) {
   return {
-    az: input.az === answers.target.az,
-    el: input.el === answers.target.el,
+    az: sameNumber(String(input.az), answers.target.az),
+    el: sameNumber(String(input.el), answers.target.el),
   };
 }
 

@@ -12,24 +12,25 @@ const screen = {
     sub: "未知信号による干渉が発生中",
   },
   tag: "Mission 2 · 観測設定",
-  title: "観測波長と同期を設定",
+  title: "観測波長と感度を設定",
   description: ["研究資料から導いた値を選んでください。"],
   wavelength: {
     heading: "観測波長",
     marks: ["400", "470", "530", "620"],
     note: "選ぶとすぐに研究室システムへ反映されます",
   },
-  sync: {
-    heading: "同期タイミング",
+  // 選択肢は仮。企画側のドキュメント更新後に差し替える
+  sensitivity: {
+    heading: "感度",
     options: [
-      { label: "SYNC 1" },
-      { label: "SYNC 2" },
-      { label: "SYNC 3" },
-      { label: "SYNC 4" },
+      { label: "感度 1" },
+      { label: "感度 2" },
+      { label: "感度 3" },
+      { label: "感度 4" },
     ],
   },
-  waitTitle: "信号との同期を確認中",
-  waitText: "波長と同期タイミングが信号と一致すると、干渉が解除されます。",
+  waitTitle: "信号との一致を確認中",
+  waitText: "波長と感度が信号と一致すると、干渉が解除されます。",
 } as const;
 
 export const metadata: Metadata = {
@@ -57,7 +58,7 @@ export default async function Mission2SettingsPage({
 
       <SettingsForm
         wavelength={screen.wavelength}
-        sync={screen.sync}
+        sensitivity={screen.sensitivity}
         waitTitle={screen.waitTitle}
       />
 

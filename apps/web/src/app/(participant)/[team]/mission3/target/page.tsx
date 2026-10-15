@@ -20,7 +20,7 @@ const screen = {
     state: "IDENTIFIED",
   },
   action: "照準を固定する",
-  note: "AR端末が読み上げた AZ（方位）と EL（仰角）を入力してください。両方が正しいと TARGET LOCKED になります。",
+  note: "観測端末が読み上げた AZ（方位）と EL（仰角）を入力してください。両方が正しいと TARGET LOCKED になります。",
 } as const;
 
 export const metadata: Metadata = {

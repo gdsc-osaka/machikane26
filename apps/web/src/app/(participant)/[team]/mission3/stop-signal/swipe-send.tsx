@@ -3,13 +3,22 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowRightIcon } from "@/app/(participant)/_components/icons";
+import { stopMissionTimer } from "@/app/(participant)/_components/mission-timer";
 
 /** スワイプ完了とみなす縦の移動量 */
 const TRAVEL = 150;
 
+/** 引き上げた割合に応じて、赤（未送信）から橙・黄を経て緑（送信）へ色を移す。
+ * oklch で混ぜると色相が回るので、中間がくすまない。 */
+function signalColor(progress: number, alpha = 100) {
+  const mixed = `color-mix(in oklch, var(--color-success) ${Math.round(progress * 100)}%, var(--color-danger))`;
+  return alpha >= 100 ? mixed : `color-mix(in oklch, ${mixed} ${alpha}%, transparent)`;
+}
+
 /**
  * 下から上へスワイプすると停止波を送信する操作。
  * 途中で離すと戻り、最後まで引き上げると完了して次の画面へ進む。
+ * 引き上げるほど赤から緑へ変わり、送信に近づいていることを色で伝える。
  */
 export function SwipeSend({
   label,
@@ -28,11 +37,10 @@ export function SwipeSend({
   const startY = useRef<number | null>(null);
 
   const finish = useCallback(() => {
+    stopMissionTimer();
     setSent(true);
     setProgress(1);
-    const id = setTimeout(() => router.push(nextHref), 900);
-    return () => clearTimeout(id);
-  }, [nextHref, router]);
+  }, []);
 
   useEffect(() => {
     if (!sent) return;
@@ -83,24 +91,28 @@ export function SwipeSend({
             finish();
           }
         }}
-        className={`relative flex h-[168px] w-[180px] select-none flex-col items-center justify-start overflow-hidden rounded-[2rem] border-2 pt-4 transition-colors focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-danger ${
-          sent
-            ? "border-success bg-success/15"
-            : "border-danger-soft bg-gradient-to-b from-[#2a0f1c] to-[#180a12]"
-        }`}
-        style={{ touchAction: "none" }}
+        className="relative flex h-[168px] w-[180px] select-none flex-col items-center justify-start overflow-hidden rounded-[2rem] border-2 pt-4 transition-colors focus-visible:outline-2 focus-visible:outline-offset-4"
+        style={{
+          touchAction: "none",
+          borderColor: signalColor(progress),
+          outlineColor: signalColor(progress),
+          backgroundImage: `linear-gradient(to bottom, ${signalColor(progress, 16)}, ${signalColor(progress, 6)}), linear-gradient(to bottom, #1d1018, #120b10)`,
+        }}
       >
         <span
           aria-hidden
-          className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-danger to-danger-soft/70 transition-[height] duration-150"
-          style={{ height: `${progress * 100}%` }}
+          className="absolute inset-x-0 bottom-0 transition-[height] duration-150"
+          style={{
+            height: `${progress * 100}%`,
+            backgroundImage: `linear-gradient(to top, ${signalColor(progress)}, ${signalColor(progress, 55)})`,
+          }}
         />
 
         <span className="relative px-3 text-center">
           <span className="block whitespace-nowrap text-header font-extrabold text-white">
             {sent ? doneLabel : label}
           </span>
-          <span className="mt-0.5 block whitespace-nowrap text-caption font-bold text-[#ffe0e6]">
+          <span className="mt-0.5 block whitespace-nowrap text-caption font-bold text-white/85">
             {sent ? "送信完了" : hint}
           </span>
         </span>
@@ -115,9 +127,7 @@ export function SwipeSend({
           }}
         >
           <span
-            className={`flex h-9 w-9 rotate-[-90deg] items-center justify-center rounded-full border-2 bg-black/30 text-white ${
-              sent ? "border-success" : "border-white/70"
-            }`}
+            className="flex h-9 w-9 rotate-[-90deg] items-center justify-center rounded-full border-2 border-white/70 bg-black/30 text-white"
           >
             <ArrowRightIcon className="h-3 w-4" />
           </span>
@@ -133,10 +143,11 @@ export function SwipeSend({
         aria-label={label}
       >
         <div
-          className={`h-full rounded-full transition-[width] duration-150 ${
-            sent ? "bg-success" : "bg-gradient-to-r from-danger to-danger-soft"
-          }`}
-          style={{ width: `${progress * 100}%` }}
+          className="h-full rounded-full transition-[width] duration-150"
+          style={{
+            width: `${progress * 100}%`,
+            backgroundColor: signalColor(progress),
+          }}
         />
       </div>
     </div>

@@ -46,12 +46,10 @@ export function teamRoutes(segment: string) {
 
     /** 4 未知信号受信（Mission2開始） */
     mission2: `${base}/mission2`,
-    /** 5a Mission2 波長・同期の入力 */
+    /** 5a Mission2 波長・感度の入力 */
     mission2Settings: `${base}/mission2/settings`,
     /** 5b Mission2 観測装置使用ガイド */
     mission2Guide: `${base}/mission2/guide`,
-    /** 6 Mission2完了 */
-    mission2Complete: `${base}/mission2/complete`,
 
     /** 7a Mission3 説明 */
     mission3: `${base}/mission3`,
@@ -63,6 +61,8 @@ export function teamRoutes(segment: string) {
     mission3TargetMismatch: `${base}/mission3/target/mismatch`,
     /** 7d 停止波送信 */
     mission3StopSignal: `${base}/mission3/stop-signal`,
+    /** 7d' 停止波送信後、他チームを待つ */
+    mission3StopSignalWaiting: `${base}/mission3/stop-signal/waiting`,
 
     /** 7e 未知信号停止・クリア */
     complete: `${base}/complete`,
@@ -92,10 +92,10 @@ export const screenFlow: readonly {
   { key: "mission2", adminOnly: true },
   { key: "mission2Settings" },
   { key: "mission2Guide" },
-  { key: "mission2Complete" },
   { key: "mission3", adminOnly: true },
   { key: "mission3Guide" },
   { key: "mission3Target" },
   { key: "mission3StopSignal" },
+  { key: "mission3StopSignalWaiting" },
   { key: "complete" },
 ];

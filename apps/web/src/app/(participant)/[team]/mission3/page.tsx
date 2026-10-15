@@ -6,7 +6,7 @@ import { MissionTimer } from "@/app/(participant)/_components/mission-timer";
 import { ActionArea, Card, PageHeading, SubButton } from "@/app/(participant)/_components/ui";
 import { parseTeamSegment, teamRoutes } from "@/content/participant/routes";
 
-/** 解析状態。AR端末と同期する想定の仮の値。 */
+/** 解析状態。観測端末と同期する想定の仮の値。 */
 const ANALYSIS_PERCENT = 35;
 
 function buildScreen(teamId: string) {
@@ -19,15 +19,8 @@ function buildScreen(teamId: string) {
       `研究資料から観測方向を割り出し、その方角・角度から観測孔 ${teamId} を観測する。`,
       "観測FILTERを変え、星の模様が一番鮮明になる条件を探す。",
     ],
-    role: "机のメンバーが方向を割り出し、AR担当に「どこから・どの角度で」を伝えよう。",
     meterHint: "解析状態が 100% になると、発信源の座標を入力できます。",
-    stageLabel: "捕捉ログ",
-    stages: [
-      { no: "STAGE 1", filter: "BLUE", pct: "35%", state: "捕捉中" },
-      { no: "STAGE 2", filter: "—", pct: "—", state: "未捕捉" },
-      { no: "STAGE 3", filter: "—", pct: "—", state: "未捕捉" },
-    ],
-    interference: "干渉を受けると解析状態が少しずつ減る。減り切る前に別の条件で捕まえ直そう。",
+    interference: "干渉を受けると解析状態が少しずつ下がる。下がり始めたら、FILTERや角度を変えて、模様が鮮明に見える条件を探し直そう。",
   } as const;
 }
 
@@ -82,43 +75,6 @@ export default async function Mission3Page({
             </li>
           ))}
         </ol>
-
-        <NoteBox>{screen.role}</NoteBox>
-
-        <div>
-          <p className="text-caption font-bold tracking-[0.1em] text-accent">
-            {screen.stageLabel}
-          </p>
-          <div className="mt-1 grid grid-cols-3 gap-2">
-            {screen.stages.map((stage) => {
-              const active = stage.state === "捕捉中";
-              return (
-                <div
-                  key={stage.no}
-                  className={`rounded-chip border px-2 py-1 text-center ${
-                    active
-                      ? "border-success/50 bg-success/10"
-                      : "border-line-sunken bg-surface-sunken"
-                  }`}
-                >
-                  <p className="text-label font-bold tracking-[0.08em] text-text-muted">
-                    {stage.no}
-                  </p>
-                  <p className="text-sub font-bold text-text-strong">
-                    {stage.filter}
-                  </p>
-                  <p
-                    className={`text-label font-bold ${
-                      active ? "text-success" : "text-text-faint"
-                    }`}
-                  >
-                    {stage.pct}
-                  </p>
-                </div>
-              );
-            })}
-          </div>
-        </div>
 
         <NoteBox tone="warning">{screen.interference}</NoteBox>
       </Card>

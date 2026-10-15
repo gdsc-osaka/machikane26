@@ -77,7 +77,7 @@ export default async function StopSignalPage({
           label={screen.button.label}
           hint={screen.button.hint}
           doneLabel={screen.button.done}
-          nextHref={routes.complete}
+          nextHref={routes.mission3StopSignalWaiting}
         />
         <p className="text-center text-caption text-text-muted">{screen.note}</p>
       </Card>

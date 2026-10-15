@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { NoteBox, SectionHeading } from "@/app/(participant)/_components/blocks";
+import { SectionHeading } from "@/app/(participant)/_components/blocks";
 import { BookIcon, TargetIcon } from "@/app/(participant)/_components/icons";
 import { MissionTimer } from "@/app/(participant)/_components/mission-timer";
 import {
@@ -10,20 +10,19 @@ import {
   SunkenPanel,
 } from "@/app/(participant)/_components/ui";
 import { parseTeamSegment, teamRoutes } from "@/content/participant/routes";
+import { ObservationForm } from "./observation-form";
 
 function buildScreen(teamId: string) {
   return {
     tag: "Mission 1 · 初回観測",
     title: "現在の調査状況",
-    description: ["研究室システムからの指示を確認しよう。"],
     taskHeading: "いまやること",
     taskLines: [
-      `担当の観測孔 ${teamId} をAR端末で観測し、未知物質の反応色を確かめよう。`,
-      "反応色に対応する観測FILTERをスキャンすると、表面の模様が見えるようになる。",
-      "端末の角度を変えながら、模様が一番はっきり見える条件を探そう。",
+      `観測孔 ${teamId} を観測端末で観測し、反応色に対応する観測FILTERをスキャンしよう。`,
+      "表面の模様がどの星座か確かめよう。",
     ],
     point: { label: "担当観測孔", name: teamId },
-    note: "観測結果はAR端末側に記録されます。このページで入力する必要はありません。",
+    answerHeading: "見えた星座を選ぼう",
   } as const;
 }
 
@@ -36,7 +35,7 @@ export async function generateMetadata({
   const screen = buildScreen(parseTeamSegment(team) ?? "A");
   return {
     title: screen.title,
-    description: screen.description.join(""),
+    description: screen.taskLines.join(""),
   };
 }
 
@@ -79,7 +78,6 @@ export default async function Mission1Page({
       <PageHeading
         tag={screen.tag}
         title={screen.title}
-        description={[...screen.description]}
       />
 
       <Card className="stack-card pad-card flex flex-col px-4">
@@ -113,7 +111,7 @@ export default async function Mission1Page({
         </ol>
       </Card>
 
-      <NoteBox>{screen.note}</NoteBox>
+      <ObservationForm heading={screen.answerHeading} />
 
       <ActionArea>
         <SubButton
