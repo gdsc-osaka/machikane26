@@ -2,6 +2,8 @@
 
 # AR Vertical Slice 実装・検証記録
 
+> 2026-10-16更新: 以下の再確認手順は、新しい正解角度（Yaw 90°／135°／210°、Elevation全Step45°）に更新しました。冒頭の過去のCI・実機合格報告は旧角度の実績であり、新しい角度での合格を示しません。変更後のGate B／C再確認が必要です。
+
 作成日: 2026-10-07
 対象リポジトリ: `TITANdayo/machikaneAR_TITANdayo`
 作業ブランチ: `codex/ar-standalone-vertical-slice` (Base SHA: `7073279383c11fff5155d89d777f0b88d5887a4d`)
@@ -63,9 +65,9 @@
 
   | Step | Filter | Target Yaw | Target Elevation | 許容範囲 |
   |---|---|---:|---:|---|
-  | 1 | BLUE | 0° | 35° | Yaw ±15° / Elevation ±12° |
-  | 2 | RED | 60° | 40° | Yaw ±15° / Elevation ±12° |
-  | 3 | PURPLE | -60° | 50° | Yaw ±15° / Elevation ±12° |
+  | 1 | BLUE | 90° | 45° | Yaw ±15° / Elevation ±12° |
+  | 2 | RED | 135° | 45° | Yaw ±15° / Elevation ±12° |
+  | 3 | PURPLE | 210°（計測表示−150°） | 45° | Yaw ±15° / Elevation ±12° |
 
   Yaw/Elevationはアンカーローカル（マーカーローカル）の角度で、Yawの0°は+Z、正のYawは+X方向、正のElevationは物質を見下ろす位置です。許容範囲の境界値は含み、距離はSCAN判定に使いません。Blenderの45°・1.1mは制作確認用です。
 - [ ] **B-1. 角度HUD & クロスヘア表示**: 大謎解禁後、画面中央に照準クロスヘア、下部に `YAW`, `ELEV`, `DIST` および `[ SCAN ]` ボタンが表示されること。
@@ -75,9 +77,9 @@
 - [ ] **B-5. 総当たり防止**: 対象StepのTarget Yaw/Elevationからそれぞれ±15°/±12°を超えた状態で `[ SCAN ]` を押してもStepが進行せず、「SCAN MISALIGNED」または「NEED BLUE」等の警告ステータスが表示されること。境界値ちょうどは成功扱いとする。
 
 ### Gate C: 3 Step ローカル進行 ＆ 模様剥離
-- [ ] **C-1. Step 1 (BLUE)**: BLUEフィルターカードを適用し、Yaw 0° ±15° / Elevation 35° ±12°の範囲で `[ SCAN ]` を押す。スキャン成功し、外側表面バンドOverlay Aが剥離して進捗が35%になり、スリップ表示が開始すること。
-- [ ] **C-2. Step 2 (RED)**: REDフィルターに交換し、Yaw 60° ±15° / Elevation 40° ±12°の範囲で `[ SCAN ]` を押す。スキャン成功し、外側表面バンドOverlay Bが剥離して進捗が65%になること。
-- [ ] **C-3. Step 3 (PURPLE)**: BLUE+REDの混色でPURPLEフィルターにし、Yaw -60° ±15° / Elevation 50° ±12°の範囲で `[ SCAN ]` を押す。スキャン成功し、星座星プレースホルダーが拡大発光し、進捗が100%になること。
+- [ ] **C-1. Step 1 (BLUE)**: BLUEフィルターカードを適用し、Yaw 90° ±15° / Elevation 45° ±12°の範囲で `[ SCAN ]` を押す。スキャン成功し、外側表面バンドOverlay Aが剥離して進捗が35%になり、スリップ表示が開始すること。
+- [ ] **C-2. Step 2 (RED)**: REDフィルターに交換し、Yaw 135° ±15° / Elevation 45° ±12°の範囲で `[ SCAN ]` を押す。スキャン成功し、外側表面バンドOverlay Bが剥離して進捗が65%になること。
+- [ ] **C-3. Step 3 (PURPLE)**: BLUE+REDの混色でPURPLEフィルターにし、Yaw -150°（210°と等価）±15° / Elevation 45° ±12°の範囲で `[ SCAN ]` を押す。スキャン成功し、星座星プレースホルダーが拡大発光し、進捗が100%になること。
 - [ ] **C-4. 座標提示 & 二重送信防止**: `FINAL_PUZZLE_COMPLETED` がMockへ送られ、`RA 12h / DEC +35°` の座標バナーが表示されること。完了後にもう一度 `[ SCAN ]` を押しても追加イベントが送信されないこと。
 
 ### Gate D: 全体通し、Staff強制復旧、フィナーレ ＆ リセット

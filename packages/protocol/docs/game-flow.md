@@ -90,11 +90,15 @@ Participant Webでwavelengthとsensitivity（感度）を操作します。ど�
 
 wavelength は単位を nm とし、4択の候補値を `450`、`420`、`590`、`640` とします。色の目安は `450` = 青、`420` = 紫〜青、`590` = 黄〜橙、`640` = 赤です。sensitivity は「感度」を表す項目で、4択の候補値を `Low`、`Mid`、`High`、`Max` とします。
 
+中謎の正解は全team共通で `wavelength: 590`（590 nm）、`sensitivity: High` です。選択肢は引き続き4択とし、Serverが正解設定と照合します。
+
 ## 7. 大謎
 
 大謎はteamごとに順番固定の3 Stepです。物理フィルターは赤・青・緑・黄色の4種類を用意します。紫は物理フィルターではなく、赤と青を組み合わせて作る状態です。正解順はStep 1が青、Step 2が赤、Step 3が紫です。各Stepのfilter・角度の正誤判定、途中Step、妨害線を消す演出はAR内で完結させます。通常進行では各StepをServerへ送りません。
 
-現行AR実装のローカル角度判定は、Step 1が`Yaw 0° / Elevation 35°`、Step 2が`Yaw 60° / Elevation 40°`、Step 3が`Yaw -60° / Elevation 50°`です。全Step共通の許容範囲は`Yaw ±15° / Elevation ±12°`で、境界値を含みます。Yaw/Elevationはマーカーローカル座標の値であり、距離はSCANの正誤判定に使いません。これらはAR内だけで使うため、Serverへの通信payloadや共通スキーマには含めません。
+大謎の正解角度は、Step 1が`Yaw 90° / Elevation 45°`、Step 2が`Yaw 135° / Elevation 45°`、Step 3が`Yaw 210° / Elevation 45°`です。仰角の目標は全Stepで45°に固定します。全Step共通の許容範囲は従来の`Yaw ±15° / Elevation ±12°`を維持し、境界値を含みます。
+
+水平方向の角度はマーカーローカルの方位角（Yaw）であり、最終座標の赤経（RA）とは別です。Yawの0°はマーカーローカルの+Z方向、正方向は+X側です。計測・HUDは−180°〜180°なので、Step 3の210°は−150°と同じ向きとして判定します。地理的なコンパス方位ではなく、距離もSCANの正誤判定に使いません。角度設定はAR内だけで使うため、Serverへの通信payloadや共通スキーマには含めません。最終入力用の本番RA・DECは引き続き別途確定します。
 
 1. 参加者がAR上でfilterと角度を合わせてスキャンする。
 2. ARが現在Stepの正解と比較し、正解なら妨害線を1段階消す。

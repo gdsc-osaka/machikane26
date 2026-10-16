@@ -207,6 +207,8 @@ Serverだけが参照するsession・teamごとの正解設定。
 
 `correct_sensitivity` は中謎の「感度」の4択の正解を表し、値は `Low`、`Mid`、`High`、`Max` のいずれかです。
 
+現在の本番正解は全session・全team共通で `correct_wavelength = 590`、`correct_sensitivity = 'High'` とします。問題設定を登録するときはこの組み合わせを使用します。選択肢のenum・CHECK制約は4択のままとし、正解1種類には狭めません。本番の `correct_ra`・`correct_dec` は別途確定するため、Mockの12／35を本番値として登録しません。
+
 制約:
 
 ```sql

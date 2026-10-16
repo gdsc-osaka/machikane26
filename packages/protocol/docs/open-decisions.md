@@ -33,11 +33,6 @@ Status: Open
 
 ### 2.3 wavelength・sensitivity（感度）
 
-- 値の型、範囲、刻み幅
-- `wavelength` は単位を nm とし、候補値を `450`、`420`、`590`、`640` とする
-- 色の目安は `450` = 青、`420` = 紫〜青、`590` = 黄〜橙、`640` = 赤
-- `sensitivity` は感度を表す項目とし、画面上は「感度」と表示する
-- `sensitivity` の候補値は `Low`、`Mid`、`High`、`Max` とする
 - 両方正解後に操作をロックするか
 - Participant Webへ「正解・AR確認待ち」をどう表示するか
 - request / resultの最終payload
@@ -58,6 +53,13 @@ Status: Open
 - `SESSION_SWITCH_REQUESTED`、result、`SESSION_FINISHED`、`SESSION_ASSIGNED` の最終payload
 
 現在の推奨は、次sessionをStaffが明示し、AR割り当てをStaff画面で事前設定することです。
+
+### 2.6 最終入力座標・AR実機調整
+
+- ARへ表示しParticipant Webへ入力する、本番RA・DECの値（現在の12h／+35°はMock）
+- 確定した大謎の正解角度に対する、会場・本番モデルでの結像と許容幅の検証
+
+大謎の目標角度（Yaw 90° → 135° → 210°、Elevation全Step45°）と中謎の正解（590 nm／High）は決定済みです。角度の許容幅は従来のYaw ±15°／Elevation ±12°を維持し、実機検証の完了とは分けて扱います。
 
 ## 3. Hardware
 

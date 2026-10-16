@@ -3,7 +3,7 @@
 このドキュメントは、現行のiPad版（`MachikaneAR.swiftpm`）のゲームロジックを別プラットフォームへ移す際の**参照資料**です。特定のAndroidライブラリや実装方式は推薦しません。根拠は実ソースの読み取りで、Swift Playgrounds / RealityKit / iPad実機での動作確認を意味しません（[README](../README.md)の検証状況を参照）。
 
 > [!IMPORTANT]
-> 暫定の角度・許容誤差・RA/DEC座標は**Mock／暫定値**で、本番の正解ではありません。BlenderのElevation 45°・距離1.1mは3Dモデル制作確認用の基準で、ゲームの正解角度ではありません（[`FinalPuzzleConfig`](../MachikaneAR.swiftpm/Sources/Game/FinalPuzzleConfig.swift)で明示的に分離）。
+> 2026-10-16に大謎の正解をYaw 90° → 135° → 210°、Elevation全Step45°へ決定し、[`FinalPuzzleConfig`](../MachikaneAR.swiftpm/Sources/Game/FinalPuzzleConfig.swift)へ反映しました。許容幅は従来のYaw ±15°／Elevation ±12°を維持します。本番RA/DECは未確定、12h／+35°はMock値です。Blenderの45°・距離1.1mは別の制作基準で、ゲームの仰角が45°になっても制作座標とゲーム座標を同一視しません。
 
 ## 1. 構成と移植しやすさ
 
@@ -35,16 +35,16 @@
 - 距離 = `|diff|`。HUD表示用に保持されるだけで、**判定には使われない**（§5）。
 - 差分は`angleDifferenceDegrees`: `(a-b)`を360で剰余し、±180へ折り返して絶対値を取る（179°と-179°は2°差）。
 
-### 2.3 現行実装のStep設定（暫定）
+### 2.3 現行実装のStep設定
 [`FinalPuzzleConfig.defaultSteps`](../MachikaneAR.swiftpm/Sources/Game/FinalPuzzleConfig.swift)
 
 | Step | 必要Filter | Yaw | Elevation | 許容 Yaw / Elev |
 |---|---|---:|---:|---|
-| 1 | BLUE | 0° | 35° | ±15° / ±12° |
-| 2 | RED | 60° | 40° | ±15° / ±12° |
-| 3 | PURPLE | -60° | 50° | ±15° / ±12° |
+| 1 | BLUE | 90° | 45° | ±15° / ±12° |
+| 2 | RED | 135° | 45° | ±15° / ±12° |
+| 3 | PURPLE | 210°（計測値−150°） | 45° | ±15° / ±12° |
 
-現行のvertical sliceは上表の値で判定します。許容範囲は`target ± tolerance`の境界値を含みます。これらは実装上の暫定値であり、本番会場での最終正解角度・許容誤差・座標は別途確定します。Blenderの45°・1.1mは制作確認用で、上表のゲーム判定値とは別物です。
+現行実装は上表の決定済み角度で判定します。許容範囲は`target ± tolerance`の境界値を含み、210°は−150°と同じ向きとして最短角差で比較します。水平方向はマーカーローカルのYawであり、RAでも地理的なコンパス方位でもありません。本番モデル・会場での結像と許容幅の検証、本番RA/DECの確定は引き続き必要です。
 
 ### 2.4 Filter混色
 [`GameState.detectFilter`](../MachikaneAR.swiftpm/Sources/Game/GameState.swift)がカード認識ごとのプロンプトを管理します。
