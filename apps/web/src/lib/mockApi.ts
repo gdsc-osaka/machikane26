@@ -37,7 +37,6 @@ import {
   ObservationPointId,
   PuzzleConfig,
   TEAM_IDS,
-  OBSERVATION_POINT_IDS,
 } from "@machikane/core";
 
 function nowIso() {
@@ -162,7 +161,7 @@ export const puzzleConfig: PuzzleConfig = {
   ],
 };
 
-let connections: ConnectionStatus[] = [
+const connections: ConnectionStatus[] = [
   ...TEAM_IDS.map((t) => ({
     clientType: "PARTICIPANT_WEB" as const,
     teamId: t,
@@ -221,6 +220,8 @@ function emitChange() {
 
 export function subscribe(listener: Listener): () => void {
   listeners.add(listener);
+  // 購読した直後に1回配る（GameApi の約束）
+  listener();
   return () => listeners.delete(listener);
 }
 

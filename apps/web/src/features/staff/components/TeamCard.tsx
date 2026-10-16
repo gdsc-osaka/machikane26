@@ -3,8 +3,6 @@
 import { useState } from "react";
 import {
   Team,
-  FilterColor,
-  ObservationAngle,
   ForceableProgress,
   Wavelength,
   Sensitivity,
@@ -13,7 +11,6 @@ import {
 } from "@machikane/core";
 import {
   ANGLE_LABEL,
-  ANGLE_OPTIONS,
   PROGRESS_LABEL,
   PROGRESS_TONE,
   SENSITIVITY_LABEL,
@@ -39,11 +36,6 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
   const [forceValue, setForceValue] = useState<ForceableProgress>("interference_cleared");
   const puzzle = teamPuzzle(session, team.teamId);
   const points = teamPointConfigs(session, team.teamId);
-  // 代理登録はほぼ正解を入れる作業なので、正解を初期値にしておく
-  const [obsFilter, setObsFilter] = useState<FilterColor>(points[0]?.correctFilter ?? "BLUE");
-  const [obsAngle, setObsAngle] = useState<ObservationAngle | null>(
-    points[0]?.correctAngle ?? "SHALLOW"
-  );
   // 小謎は1チーム1地点（2026-10-06 変更）。
   const observations = observationByPoint(session).filter(
     (r) => teamOfPoint(session, r.pointId) === team.teamId
@@ -189,59 +181,15 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
 
           {recoveryOpen && (
             <div className="space-y-3 border-t border-base-line px-3 py-3">
-              {/* 参加者が解けているのに入力できない時。値を書くだけで進行は動かない */}
+              {/*
+                参加者が解けているのに入力できない時。値を書くだけで進行は動かない。
+                小謎はここに無い。参加者Webではなく AR端末に記録されるため
+                （参加者Web Mission 1「観測結果はAR端末側に記録されます」）
+              */}
               <div className="border-b border-base-line pb-1 text-xs font-medium text-white">
                 答えを代わりに入れる
               </div>
 
-              <div>
-                <div className="mb-1 text-xs text-signal-dim">小謎（フィルター・角度）</div>
-                {observations.map(({ pointId }) => (
-                  <div key={pointId} className="flex items-end gap-2">
-                    <label className="flex flex-1 flex-col gap-1 text-xs text-signal-dim">
-                      フィルター
-                      <select
-                        value={obsFilter ?? ""}
-                        onChange={(e) => setObsFilter((e.target.value || null) as FilterColor)}
-                        className="rounded border border-base-line bg-base-panel2 px-2 py-1 font-mono text-xs text-white"
-                      >
-                        <option value="">なし</option>
-                        <option value="BLUE">BLUE</option>
-                        <option value="RED">RED</option>
-                        <option value="PURPLE">PURPLE</option>
-                      </select>
-                    </label>
-                    <label className="flex flex-1 flex-col gap-1 text-xs text-signal-dim">
-                      観測角度
-                      <select
-                        value={obsAngle ?? ""}
-                        onChange={(e) =>
-                          setObsAngle((e.target.value || null) as ObservationAngle | null)
-                        }
-                        className="rounded border border-base-line bg-base-panel2 px-2 py-1 font-mono text-xs text-white"
-                      >
-                        <option value="">—</option>
-                        {ANGLE_OPTIONS.map((a) => (
-                          <option key={a} value={a}>
-                            {ANGLE_LABEL[a]}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <button
-                      onClick={() =>
-                        run(() =>
-                          api.submitObservation({ pointId, filter: obsFilter, angle: obsAngle })
-                        )
-                      }
-                      disabled={blocked}
-                      className="rounded border border-base-line bg-base-panel2 px-3 py-1.5 text-xs text-white transition hover:border-signal-amber disabled:opacity-50"
-                    >
-                      上書き
-                    </button>
-                  </div>
-                ))}
-              </div>
 
               {/* 中謎：どちらも4択なのでセレクトで選ぶ */}
               <div>

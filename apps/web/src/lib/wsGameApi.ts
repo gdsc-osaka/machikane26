@@ -72,6 +72,9 @@ export function createWsGameApi(opts: {
 
     subscribe(listener) {
       listeners.add(listener);
+      // 購読した直後に1回配る（GameApi の約束）。まだ STATE_SYNC が来て
+      // いなければ getSnapshot が失敗するので、画面は「切れている」と出す
+      listener();
       return () => listeners.delete(listener);
     },
 

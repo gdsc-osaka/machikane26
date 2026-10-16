@@ -47,39 +47,41 @@ export function HoldButton({
     setProgress(0);
   }, []);
 
-  const tick = useCallback(() => {
-    if (startedAt.current === null) return;
-    const p = Math.min((performance.now() - startedAt.current) / HOLD_MS, 1);
-    setProgress(p);
-    if (p < 1) {
-      frame.current = requestAnimationFrame(tick);
-      return;
-    }
-    const fired = held.current;
-    cancel();
-    if (!fired) return;
-
-    setSending(true);
-    fired
-      .fire()
-      .then(() => {
-        try {
-          navigator.vibrate?.([40, 60, 120]);
-        } catch {
-          // 非対応端末では何もしない
-        }
-        setResult({ label: fired.label, ok: true });
-      })
-      .catch(() => setResult({ label: fired.label, ok: false }))
-      .finally(() => setSending(false));
-  }, [cancel]);
-
   const start = useCallback(() => {
     if (disabled || sending) return;
     held.current = { label, fire: onFire };
     startedAt.current = performance.now();
-    frame.current = requestAnimationFrame(tick);
-  }, [disabled, sending, label, onFire, tick]);
+
+    // 進み具合の更新。押している間だけ回り、離すと cancel が止める
+    const step = () => {
+      if (startedAt.current === null) return;
+      const p = Math.min((performance.now() - startedAt.current) / HOLD_MS, 1);
+      setProgress(p);
+      if (p < 1) {
+        frame.current = requestAnimationFrame(step);
+        return;
+      }
+      const fired = held.current;
+      cancel();
+      if (!fired) return;
+
+      setSending(true);
+      fired
+        .fire()
+        .then(() => {
+          try {
+            navigator.vibrate?.([40, 60, 120]);
+          } catch {
+            // 非対応端末では何もしない
+          }
+          setResult({ label: fired.label, ok: true });
+        })
+        .catch(() => setResult({ label: fired.label, ok: false }))
+        .finally(() => setSending(false));
+    };
+
+    frame.current = requestAnimationFrame(step);
+  }, [disabled, sending, label, onFire, cancel]);
 
   // 結果の表示は短く消す。押した痕跡を画面に残さない
   useEffect(() => {

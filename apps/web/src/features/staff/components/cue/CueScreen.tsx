@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { GameSession } from "@machikane/core";
 import {
   canStartAnalysis,
@@ -13,6 +13,7 @@ import {
 import { api, isMock } from "@/lib/api";
 import { formatTime } from "@/features/staff/labels";
 import { useWakeLock } from "@/features/staff/hooks/useWakeLock";
+import { useStealth } from "@/features/staff/hooks/useStealth";
 import { HoldButton } from "./HoldButton";
 
 type Cue = {
@@ -85,7 +86,7 @@ function cueList(session: GameSession): Cue[] {
  * 合図が飛ぶ。stale の間はボタンを止める。
  */
 export function CueScreen({ session, stale }: { session: GameSession; stale: boolean }) {
-  const [stealth, setStealth] = useState(false);
+  const [stealth, toggleStealth] = useStealth();
   const [allVisible, setAllVisible] = useState(false);
   // 押すとボタンが次の役割へ変わるので、何を送ったかが画面から消える。
   // 後から確認できるよう直前の1件だけ残す。
@@ -93,25 +94,6 @@ export function CueScreen({ session, stale }: { session: GameSession; stale: boo
 
   useWakeLock(true);
 
-  // 暗い会場だと画面の光が一番目立つ。選択は端末ごとに覚えておく
-  useEffect(() => {
-    try {
-      setStealth(localStorage.getItem("cue-stealth") === "1");
-    } catch {
-      // プライベートウィンドウなどでは既定（通常表示）のまま
-    }
-  }, []);
-
-  function toggleStealth() {
-    setStealth((v) => {
-      try {
-        localStorage.setItem("cue-stealth", v ? "0" : "1");
-      } catch {
-        // 保存できなくても画面は動く
-      }
-      return !v;
-    });
-  }
 
   function withRecord(cue: Cue): () => Promise<void> {
     return async () => {

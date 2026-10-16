@@ -29,10 +29,8 @@ export function useGameState() {
     }
   }, []);
 
-  useEffect(() => {
-    refresh();
-    return api.subscribe(refresh);
-  }, [refresh]);
+  // 購読すると直後に1回届くので、初回の取得をここで別に呼ぶ必要はない
+  useEffect(() => api.subscribe(refresh), [refresh]);
 
   return { session, stale, refresh };
 }

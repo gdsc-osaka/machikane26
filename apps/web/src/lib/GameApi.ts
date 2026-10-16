@@ -20,7 +20,12 @@ export interface GameApi {
   /** セッション状態を丸ごと取得する。差分は扱わない（設計 02） */
   getSnapshot(): Promise<GameSession>;
 
-  /** 状態が変わったら呼ばれる。戻り値で購読を解除する */
+  /**
+   * 状態が変わったら呼ばれる。戻り値で購読を解除する。
+   *
+   * 購読した直後に必ず1回呼ぶ。画面側が初回の取得だけ別扱いにしなくて済む
+   * （React の effect の中で直接 setState しないため）。
+   */
   subscribe(listener: () => void): () => void;
 
   // ---- 通常運用 ----
