@@ -773,24 +773,65 @@
   },
   {
     "effectId": "E37",
-    "title": "地球→Proxima b 停止波伝播",
+    "title": "衛星集結と停止波 — フィナーレ",
     "phase": "PHASE4_FINALE",
     "owner": "AR",
     "artifactKind": "BROWSER_PROTOTYPE",
-    "previewStatus": "NOT_STARTED",
+    "previewStatus": "PREVIEW_PASS",
     "targetStatus": "NOT_TESTED",
-    "meaning": "地球からProxima bへ光の線・波が走る",
+    "meaning": "衛星が曲線軌道で集結し、3段リングへ送電。射撃ゲートを貫く高密度プラズマを追跡し、細い光糸と残り火の余韻で締めくくる15秒の停止波フィナーレ。",
     "condition": "共有タイムライン中",
-    "module": null,
-    "media": [],
-    "fixtures": [
-      "beam-propagate"
+    "module": "/e37/v7/modules/E37-v7-ready.js",
+    "media": [
+      {
+        "type": "video",
+        "url": "/e37/v7/evidence/web-once.webm",
+        "title": "スマホ構図・15秒完成版（無音）"
+      },
+      {
+        "type": "video",
+        "url": "/e37/v7/evidence/ar-once.webm",
+        "title": "AR構図・15秒完成版（実機ARではありません）"
+      },
+      {
+        "type": "image",
+        "url": "/e37/v7/evidence/web-contact-sheet.png",
+        "title": "完成版・時系列"
+      }
     ],
-    "durationMs": 4000,
-    "loopHoldMs": 1000,
-    "implementationRef": null,
-    "knownDifferences": "ビーム伝播アニメーション",
-    "scores": null
+    "fixtures": [
+      "web-aim-launch",
+      "ar-aim-launch",
+      "timeline-compare",
+      "reduced-motion-check"
+    ],
+    "durationMs": 15000,
+    "loopHoldMs": 2000,
+    "implementationRef": "E37 final2026-10-17 browser prototype; native port remains pending.",
+    "knownDifferences": "完成した15秒・無音のCanvas2D制作プレビュー。スマホは下→上、AR構図は左→右と右側コンパス。事前レンダーBlender機体を使用。iPad/RealityKit/HW/実Server同期は未実装・未検証。",
+    "scores": {
+      "meaning": 4,
+      "composition": 4,
+      "timing": 4,
+      "consistency": 4,
+      "restraint": 4
+    },
+    "version": "E37-v7-final-20261017",
+    "reviewRef": "/reviews/E37-final-20261017.json",
+    "approved": {
+      "version": "E37-v7-final-20261017",
+      "previewStatus": "PREVIEW_PASS",
+      "module": "/e37/v7/modules/E37-v7-ready.js",
+      "reviewRef": "/reviews/E37-final-20261017.json",
+      "fixtures": [
+        "web-aim-launch",
+        "ar-aim-launch",
+        "timeline-compare",
+        "reduced-motion-check"
+      ],
+      "durationMs": 15000,
+      "loopHoldMs": 2000
+    }
   },
   {
     "effectId": "E38",

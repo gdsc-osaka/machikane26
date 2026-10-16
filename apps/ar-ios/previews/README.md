@@ -3,3 +3,8 @@
 [effects/](effects/) は42件の制作管理用ギャラリーで、制作中のE01/E09/E33と未作成の枠を含みます。本番ARやAndroidの実装ではありません。
 
 全体repoルートから `python -m http.server 5173 --directory apps/ar-ios/previews/effects` を実行し、`http://localhost:5173/working/` を開きます。ルート相対URLを使うため、指定ディレクトリをHTTPルートにしてください。静的検証と視覚・実機合格を区別します。SitesのGit/配備設定は含めません。
+
+
+## E37 15秒完成版（2026-10-17）
+
+[E37専用スタジオ](effects/e37/v7/preview/index.html)と[引き継ぎ](../docs/effects/E37_FINAL_2026-10-17.md)を追加。Webは上部、ARは右側のコンパス。無音のCanvas2D制作プレビューで、本体AR実装ではありません。他41演出の登録内容は保持しています。
