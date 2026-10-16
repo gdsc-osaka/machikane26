@@ -201,11 +201,13 @@ public enum PortalGeometry {
             tintColor = UIColor(red: 0.15, green: 0.55, blue: 1.0, alpha: 0.9)
         case .red:
             tintColor = UIColor(red: 1.0, green: 0.25, blue: 0.25, alpha: 0.9)
+        case .green:
+            tintColor = UIColor(red: 0.2, green: 0.85, blue: 0.35, alpha: 0.9)
+        case .yellow:
+            tintColor = UIColor(red: 1.0, green: 0.85, blue: 0.2, alpha: 0.9)
         case .purple:
             // Step 3 Purple tint
             tintColor = UIColor(red: 0.90, green: 0.25, blue: 1.0, alpha: 1.0)
-        case .yellow:
-            tintColor = UIColor(red: 1.0, green: 0.85, blue: 0.2, alpha: 0.9)
         }
 
         // Cache UnlitMaterial
