@@ -1,0 +1,225 @@
+// WebSocket の接続・再接続と STATE_SYNC の受信。
+//
+// 形が違うので変換が要る。protocol は通信のための形、GameSession は画面が
+// 読みやすい形。とくに次の3つは STATE_SYNC に含まれないので、こちらで補う。
+//
+//   puzzle       謎の正解。参加者へ漏らさないため別経路で取る（取り方は未決）
+//   connections  接続一覧。protocol に定義が無い
+//   events       イベントログ。サーバーがD1へ記録し、画面には配信されない
+
+import type { StaffStateSyncPayload, StaffTeamState } from "@machikane/ts-contracts";
+import type {
+  ConnectionStatus,
+  GameSession,
+  PuzzleConfig,
+  Sensitivity,
+  Team,
+  Wavelength,
+} from "@machikane/core";
+import { SENSITIVITIES, WAVELENGTHS } from "@machikane/core";
+
+/**
+ * protocol の measurementValue は string | number | null（型が未確定のため）。
+ * こちらは4択で確定しているので、選択肢に無い値は null として扱う。
+ */
+function toWavelength(v: string | number | null): Wavelength | null {
+  const n = typeof v === "string" ? Number(v) : v;
+  return WAVELENGTHS.includes(n as Wavelength) ? (n as Wavelength) : null;
+}
+
+function toSensitivity(v: string | number | null): Sensitivity | null {
+  const s = typeof v === "string" ? v.toUpperCase() : null;
+  return SENSITIVITIES.includes(s as Sensitivity) ? (s as Sensitivity) : null;
+}
+
+function toTeam(t: StaffTeamState, updatedAt: string): Team {
+  return {
+    teamId: t.teamId,
+    // protocol はチーム名を持たない。画面の見出し用にIDから作る
+    teamName: `チーム${t.teamId}`,
+    interferenceCleared: t.interferenceCleared,
+    finalPuzzleUnlocked: t.finalPuzzleUnlocked,
+    coordinatesRevealed: t.coordinatesRevealed,
+    ready: t.ready,
+    result: t.result,
+    wavelength: toWavelength(t.wavelength),
+    // protocol 側はまだ sync という名前。2026-10-16 に感度へ差し替わったので、
+    // スキーマが追いつくまではこの対応で読む
+    sensitivity: toSensitivity(t.sync),
+    // 参加者が入力した座標は STATE_SYNC に含まれない。
+    // coordinatesRevealed が true でも、値そのものは届かない。
+    ra: null,
+    dec: null,
+    updatedAt,
+  };
+}
+
+/**
+ * STATE_SYNC から GameSession を組み立てる。
+ *
+ * puzzle と connections は別経路のものなので、呼び出し側が渡す。
+ * 届いていなければ前回の値を使い回す。
+ */
+export function toGameSession(
+  payload: StaffStateSyncPayload,
+  extras: {
+    sessionId: string;
+    puzzle: PuzzleConfig;
+    connections: ConnectionStatus[];
+    receivedAt?: string;
+  }
+): GameSession {
+  const updatedAt = extras.receivedAt ?? new Date().toISOString();
+  return {
+    global: {
+      phase: payload.phase,
+      sessionId: extras.sessionId,
+      // 観測データの中身は STATE_SYNC に無い。件数だけ別途受け取る形になる
+      sharedObservations: [],
+    },
+    teams: payload.teams.map((t) => toTeam(t, updatedAt)),
+    events: [],
+    connections: extras.connections,
+    puzzle: extras.puzzle,
+  };
+}
+
+
+// ---------- 接続と再接続 ----------
+
+/** 接続の状態。画面は stale を見てボタンを止める */
+export type SocketStatus = "connecting" | "open" | "closed";
+
+export interface SocketHandlers {
+  onStateSync: (payload: StaffStateSyncPayload, stateVersion: number) => void;
+  onStatusChange: (status: SocketStatus) => void;
+}
+
+/** サーバーが返すエラー。ERROR メッセージの payload */
+export interface ProtocolError {
+  code: string;
+  message: string;
+}
+
+/**
+ * スタッフ画面の WebSocket。
+ *
+ * 切れたら自動で張り直す。間隔は 1秒から始めて倍々で最大30秒まで伸ばす。
+ * 繋がらないサーバーへ毎秒叩き続けないようにするため。
+ *
+ * 取り逃したイベントを推測して再生しない（protocol-design 4節）。
+ * 再接続したら STATE_SYNC が丸ごと届くので、それで現在の状態に戻る。
+ */
+export function connect(url: string, handlers: SocketHandlers) {
+  let ws: WebSocket | null = null;
+  let retryMs = 1000;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let closedByUs = false;
+  // 古い STATE_SYNC で画面を巻き戻さないための番号
+  let lastVersion = -1;
+  // 送った要求の requestId と、返事を待っている人の対応表
+  const pending = new Map<
+    string,
+    { resolve: (payload: unknown) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> }
+  >();
+
+  function settle(requestId: string, fn: (p: (typeof pending) extends Map<string, infer V> ? V : never) => void) {
+    const waiter = pending.get(requestId);
+    if (!waiter) return;
+    clearTimeout(waiter.timer);
+    pending.delete(requestId);
+    fn(waiter);
+  }
+
+  function open() {
+    handlers.onStatusChange("connecting");
+    ws = new WebSocket(url);
+
+    ws.onopen = () => {
+      retryMs = 1000;
+      handlers.onStatusChange("open");
+    };
+
+    ws.onmessage = (e) => {
+      let msg: { type?: string; stateVersion?: number; payload?: unknown };
+      try {
+        msg = JSON.parse(e.data as string);
+      } catch {
+        // 壊れた JSON は捨てる。画面を落とさない
+        return;
+      }
+      if (msg.type === "STATE_SYNC") {
+        const version = msg.stateVersion ?? 0;
+        if (version < lastVersion) return; // 古い状態なので無視
+        lastVersion = version;
+        handlers.onStateSync(msg.payload as StaffStateSyncPayload, version);
+        return;
+      }
+
+      // 要求への返事。requestId で、どの要求に対するものかを見分ける
+      const requestId = (msg as { requestId?: string }).requestId;
+      if (!requestId) return;
+
+      if (msg.type === "ERROR") {
+        const err = msg.payload as ProtocolError;
+        settle(requestId, (w) =>
+          w.reject(new Error(err?.message ?? err?.code ?? "サーバーが要求を拒否しました"))
+        );
+        return;
+      }
+
+      // _RESULT で終わる型はすべて要求への返事
+      if (typeof msg.type === "string" && msg.type.endsWith("_RESULT")) {
+        settle(requestId, (w) => w.resolve(msg.payload));
+      }
+    };
+
+    ws.onclose = () => {
+      handlers.onStatusChange("closed");
+      if (closedByUs) return;
+      timer = setTimeout(open, retryMs);
+      retryMs = Math.min(retryMs * 2, 30_000);
+    };
+
+    // onerror のあとは必ず onclose が来るので、再接続はそちらに任せる
+    ws.onerror = () => ws?.close();
+  }
+
+  open();
+
+  return {
+    /**
+     * 要求を送って返事を待つ。
+     *
+     * 返事が来ないまま時間が過ぎたら落とす。押しっぱなしで止まるより、
+     * 届かなかったと分かるほうが当日は動ける。
+     */
+    request(message: { requestId?: string }, timeoutMs = 10_000): Promise<unknown> {
+      if (ws?.readyState !== WebSocket.OPEN) {
+        return Promise.reject(new Error("接続が切れています。"));
+      }
+      const requestId = message.requestId;
+      if (!requestId) {
+        return Promise.reject(new Error("requestId のない要求は送れません。"));
+      }
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          pending.delete(requestId);
+          reject(new Error("サーバーから返事がありません。"));
+        }, timeoutMs);
+        pending.set(requestId, { resolve, reject, timer });
+        ws!.send(JSON.stringify(message));
+      });
+    },
+    close() {
+      closedByUs = true;
+      if (timer) clearTimeout(timer);
+      pending.forEach((w) => {
+        clearTimeout(w.timer);
+        w.reject(new Error("接続を閉じました。"));
+      });
+      pending.clear();
+      ws?.close();
+    },
+  };
+}
