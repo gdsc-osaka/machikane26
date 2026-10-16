@@ -1,0 +1,53 @@
+{
+  "effectId": "E37",
+  "version": "v7-final-20261017",
+  "reviewer": "Argon (Marvel-Film Creative Director Persona)",
+  "durationMs": 15000,
+  "previewStatus": "PREVIEW_PASS",
+  "technicalStatus": "PASS (All 28 Web/AR/Compare capture checks, exact-duration ~14.96s WebM recordings [390x844 & 1024x768 without 10s tail], requestVideoFrameCallback verification of exactly 1 white flash frame at 5.00s, <video> element 10-frame decodes, real 5-loop playback, offscreen pause/resume, 3-viewport layout no-overflow, and idempotent dispose passed in e37/v7/evidence/verification-report.json)",
+  "humanAestheticAcceptance": "USER_DECLARED_COMPLETE_2026-10-17",
+  "targetStatus": "NOT_TESTED",
+  "governingFeedback": {
+    "userRequestV7": "e37/reference/user-request-v7.txt",
+    "userArCompassCorrection": "e37/reference/user-ar-compass-correction.txt",
+    "userFinalPolishConfirmation": [
+      "1. 発射前の「グググ…！」という溜め（3.6s〜5.0s：最大±7.8pxの加速度的画面シェイク ＋ 発射口へ+7.8%寄るズームイン引き絞り ➔ 5.0s発射で一気に解放）",
+      "2. ビームが細い時間を長く維持（8.0s〜12.4sの約4.4秒間かけて中太 ➔ 細く鋭い高輝度レーザー光糸 ➔ 針のように細く長い尻尾が下から上へ流れて画面外へ抜け切る二段階収束）",
+      "3. 全体尺を15.0秒（15000ms）に延長し、ビーム退出後の深い「余韻」（11.5s〜15.0s：68個の明滅する光の残り火［エンバー微粒子］＋淡いプラズマ残光の霞＋カメラの微小慣性ドリフト）を追加"
+    ]
+  },
+  "scores": {
+    "meaning": 4,
+    "composition": 4,
+    "timing": 4,
+    "consistency": 4,
+    "restraint": 4
+  },
+  "total": 20,
+  "inspectedImages": [
+    "e37/v7/evidence/web-contact-sheet.png",
+    "e37/v7/evidence/ar-contact-sheet.png",
+    "e37/v7/evidence/web-04920ms.png",
+    "e37/v7/evidence/web-08600ms.png",
+    "e37/v7/evidence/web-09800ms.png",
+    "e37/v7/evidence/web-11000ms.png",
+    "e37/v7/evidence/web-13200ms.png",
+    "e37/v7/evidence/ar-13200ms.png",
+    "e37/v7/evidence/web-video-decoded-frames.png",
+    "e37/v7/evidence/ar-video-decoded-frames.png"
+  ],
+  "deliveryRevision": "2026-10-17",
+  "nativeARImplemented": false,
+  "protocolReferenceCommit": "820df53b4a012008c311f3b4286309ca86cb8487",
+  "codexFreshRealFiveLoops": {
+    "count": 5,
+    "elapsedMs": 85120,
+    "canvasCount": 1,
+    "durationMs": 15000,
+    "holdMs": 2000
+  },
+  "notes": [
+    "The DSH lifecycle file predates the15s revision; fresh Codex85s loop evidence is included separately.",
+    "Still/frame and video evidence belongs to final15s revision. Device/HW remain unverified."
+  ]
+}
