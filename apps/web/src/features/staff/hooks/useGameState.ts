@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
-import { api } from "@/lib/api";
+import { api, isConnected } from "@/lib/api";
 import { GameSession } from "@machikane/core";
 
 /**
@@ -11,9 +11,9 @@ import { GameSession } from "@machikane/core";
  * （アーキテクチャ設計 02）。本物の Game Server に繋ぐ段階では、この
  * フックの中身を STATE_SYNC の受信に差し替えるだけでよい。
  *
- * stale は「いま画面に出ている状態が信用できるか」。取得に失敗した時点で
- * true になる。演出画面はこれを見てボタンを止める。接続が切れたまま古い
- * 状態を信じて押すと、意図しない合図が飛ぶため。
+ * stale は「いま画面に出ている状態が信用できるか」。取得に失敗したときと、
+ * WebSocket が切れている間は true になる。演出画面はこれを見てボタンを
+ * 止める。接続が切れたまま古い状態を信じて押すと、意図しない合図が飛ぶため。
  */
 export function useGameState() {
   const [session, setSession] = useState<GameSession | null>(null);
@@ -22,9 +22,9 @@ export function useGameState() {
   const refresh = useCallback(async () => {
     try {
       setSession(await api.getSnapshot());
-      setStale(false);
+      // 届いた状態は残したまま、信用できないことだけを伝える
+      setStale(!isConnected());
     } catch {
-      // 本物の実装では WebSocket の切断もここに入れる
       setStale(true);
     }
   }, []);

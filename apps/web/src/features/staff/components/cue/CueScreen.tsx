@@ -10,8 +10,8 @@ import {
   observationProgress,
   readyTeamIds,
 } from "@machikane/core";
-import { api } from "@/lib/api";
-import { formatTime } from "@/lib/labels";
+import { api, isMock } from "@/lib/api";
+import { formatTime } from "@/features/staff/labels";
 import { useWakeLock } from "@/features/staff/hooks/useWakeLock";
 import { HoldButton } from "./HoldButton";
 
@@ -144,6 +144,13 @@ export function CueScreen({ session, stale }: { session: GameSession; stale: boo
       {stale && (
         <p className="mx-5 rounded border border-signal-red/50 bg-signal-red/10 px-3 py-2 text-center text-xs text-signal-red">
           接続が切れています。画面の状態が古い可能性があるため、送信を止めています
+        </p>
+      )}
+
+      {/* 本番と取り違えると、押したのに何も起きない事故になる */}
+      {isMock && !stealth && (
+        <p className="mx-5 mt-2 rounded border border-signal-amber/50 bg-signal-amber/10 px-3 py-2 text-center text-xs text-signal-amber">
+          モックで動いています。合図はどこにも届きません
         </p>
       )}
 

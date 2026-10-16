@@ -6,7 +6,7 @@
 // - Team.observationData は Observation テーブルと役割が重複するため持たない
 //   （必要な観測データは observations 配列から都度参照する）
 // - Observation に teamId を追加（元の8章の箇条書きに抜けていた）
-// - teamId / phase / wavelength / sync / filter / floorHoleId は
+// - teamId / phase / wavelength / sensitivity / filter / pointId は
 //   AR班・ハードウェア班と共有する「外部固定語彙」なので名前を変えない
 // ============================================================
 
@@ -50,10 +50,13 @@ export type GlobalPhase =
 /**
  * AR端末で使うフィルター。
  *
- * PURPLE は BLUE と RED を重ねた複合フィルターで、大謎の3段階目で使う。
- * null はフィルターを掛けていない状態。
+ * 物理のフィルターカードは赤・青・緑・黄の4種類。紫はカードが無く、赤と青を
+ * 重ねて作る（大謎のStep 3で使う）。null はフィルターを掛けていない状態。
  */
-export type FilterColor = "BLUE" | "RED" | "PURPLE" | null;
+export type FilterColor = "BLUE" | "RED" | "GREEN" | "YELLOW" | "PURPLE" | null;
+
+/** 物理カードとして存在する色。紫はこれに含まれない */
+export const PHYSICAL_FILTERS: FilterColor[] = ["RED", "BLUE", "GREEN", "YELLOW"];
 
 /** 床観測孔ID。命名規則はAR班と共有の固定リスト（config参照） */
 /**
@@ -64,6 +67,20 @@ export type FilterColor = "BLUE" | "RED" | "PURPLE" | null;
  * ここで覚えたルールが最後まで効く。
  */
 export type ObservationAngle = "SHALLOW" | "DIAGONAL" | "OVERHEAD";
+
+/**
+ * 中謎で選ぶ波長（nm）。2026-10-16 に4択で確定。
+ */
+export type Wavelength = 450 | 420 | 590 | 640;
+
+export const WAVELENGTHS: Wavelength[] = [450, 420, 590, 640];
+
+/**
+ * 中謎で選ぶ感度。2026-10-16 に同期タイミングから差し替わった。
+ */
+export type Sensitivity = "LOW" | "MID" | "HIGH" | "MAX";
+
+export const SENSITIVITIES: Sensitivity[] = ["LOW", "MID", "HIGH", "MAX"];
 
 /**
  * 観測地点のID。protocol の pointId と同じ扱い。
@@ -90,10 +107,10 @@ export interface Team {
   coordinatesRevealed: boolean;
   ready: boolean;
   result: TeamResult;
-  /** 現在設定されている波長。AR端末へ同期される */
-  wavelength: number | null;
-  /** 現在設定されている同期タイミング。AR端末へ同期される */
-  sync: number | null;
+  /** 中謎で選んだ波長。AR端末へ同期される */
+  wavelength: Wavelength | null;
+  /** 中謎で選んだ感度。AR端末へ同期される */
+  sensitivity: Sensitivity | null;
   /**
    * 大謎で参加者が入力する座標。停止波の送信先になる。
    *
@@ -130,6 +147,7 @@ export type EventType =
   | "STAR_PATTERN_OBSERVED"
   | "FINAL_SIGNAL_DECODED"
   | "FINAL_PUZZLE_STEP_SET"
+  | "FINAL_PUZZLE_COMPLETION_CONFIRMED"
   | "FINAL_TRANSMISSION_STARTED"
   | "STOP_SIGNAL_RECEIVED"
   | "SESSION_RESET"
@@ -145,11 +163,11 @@ export interface Observation {
   teamId: TeamId;
   pointId: ObservationPointId;
   /**
-   * 小謎（Phase 1）の登録時点では波長・同期タイミングはまだ登場しないため null。
+   * 小謎の登録時点では波長・感度はまだ登場しないため null。
    * 中謎以降に記録された観測では値が入る。
    */
-  wavelength: number | null;
-  sync: number | null;
+  wavelength: Wavelength | null;
+  sensitivity: Sensitivity | null;
   filter: FilterColor;
   /** 観測した角度。未設定は null */
   angle: ObservationAngle | null;
@@ -186,9 +204,9 @@ export interface ObservationPointConfig {
 /** チームごとの謎の設定 */
 export interface TeamPuzzleConfig {
   teamId: TeamId;
-  /** 中謎の正解。4択の具体値が未確定のため暫定で null を許す */
-  correctWavelength: number | null;
-  correctSync: number | null;
+  /** 中謎の正解。2026-10-16 に確定（全チーム共通で 590nm / HIGH） */
+  correctWavelength: Wavelength;
+  correctSensitivity: Sensitivity;
   /** 大謎で入力させる赤経・赤緯の正解。具体値が未確定のため null を許す */
   correctRa: number | null;
   correctDec: number | null;

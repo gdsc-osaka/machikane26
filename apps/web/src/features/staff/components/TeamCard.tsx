@@ -1,8 +1,23 @@
 "use client";
 
 import { useState } from "react";
-import { Team, FilterColor, ObservationAngle, ForceableProgress } from "@machikane/core";
-import { ANGLE_LABEL, ANGLE_OPTIONS, PROGRESS_LABEL, PROGRESS_TONE } from "@/lib/labels";
+import {
+  Team,
+  FilterColor,
+  ObservationAngle,
+  ForceableProgress,
+  Wavelength,
+  Sensitivity,
+  WAVELENGTHS,
+  SENSITIVITIES,
+} from "@machikane/core";
+import {
+  ANGLE_LABEL,
+  ANGLE_OPTIONS,
+  PROGRESS_LABEL,
+  PROGRESS_TONE,
+  SENSITIVITY_LABEL,
+} from "@/features/staff/labels";
 import {
   teamPuzzle,
   teamPointConfigs,
@@ -16,9 +31,11 @@ import {
 import { GameSession } from "@machikane/core";
 import { Badge } from "@/components/ui/Badge";
 import { api } from "@/lib/api";
+import { useAction } from "@/features/staff/hooks/useAction";
 
 export function TeamCard({ team, session }: { team: Team; session: GameSession }) {
   const [recoveryOpen, setRecoveryOpen] = useState(false);
+  const { run, error, busy } = useAction();
   const [forceValue, setForceValue] = useState<ForceableProgress>("interference_cleared");
   const puzzle = teamPuzzle(session, team.teamId);
   const points = teamPointConfigs(session, team.teamId);
@@ -33,9 +50,24 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
   );
   // Step指定だけは接続中のARへ直接送る指示なので、未接続なら押せないようにする
   const arConnected = isArConnected(session, team.teamId);
+  /**
+   * 代理操作はARか参加者端末へ必ず伝わる必要があるので、ARが落ちている間は
+   * 一切受け付けない。押せてしまうと、通ったのか通らなかったのか分からない
+   * 状態のまま進んでしまう
+   */
+  const blocked = busy || !arConnected;
+  const blockedReason = !arConnected
+    ? "対象チームのAR端末が接続していません。接続後に押し直してください"
+    : undefined;
   // 表示は進行管理側と同じ桁数に揃える。生の浮動小数点をそのまま出すと読めない
-  const [wavelengthInput, setWavelengthInput] = useState(team.wavelength?.toFixed(1) ?? "");
-  const [syncInput, setSyncInput] = useState(team.sync?.toString() ?? "");
+  const [wavelengthInput, setWavelengthInput] = useState(team.wavelength?.toString() ?? "");
+  const [sensitivityInput, setSensitivityInput] = useState(team.sensitivity ?? "");
+  // 中謎の正解は全チーム共通。両方合っていなければ不一致
+  const midMismatch =
+    puzzle !== null &&
+    (team.wavelength !== null || team.sensitivity !== null) &&
+    (team.wavelength !== puzzle.correctWavelength ||
+      team.sensitivity !== puzzle.correctSensitivity);
   const [raInput, setRaInput] = useState(team.ra?.toString() ?? "");
   const [decInput, setDecInput] = useState(team.dec?.toString() ?? "");
 
@@ -96,13 +128,18 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
           <div className="space-y-0.5 font-mono text-xs">
             <div className="flex flex-wrap items-baseline gap-x-2">
               <span className="w-10 text-signal-dim">入力</span>
-              <span className="text-white">波長 {team.wavelength?.toFixed(1) ?? "—"}</span>
-              <span className="text-white">sync {team.sync ?? "—"}</span>
+              <span className="text-white">波長 {team.wavelength ?? "—"}</span>
+              <span className="text-white">
+                感度 {team.sensitivity ? SENSITIVITY_LABEL[team.sensitivity] : "—"}
+              </span>
+              {midMismatch && <span className="text-signal-red">正解と不一致</span>}
             </div>
             <div className="flex flex-wrap items-baseline gap-x-2 text-signal-dim">
               <span className="w-10">正解</span>
-              <span>波長 {puzzle?.correctWavelength ?? "未確定"}</span>
-              <span>sync {puzzle?.correctSync ?? "未確定"}</span>
+              <span>波長 {puzzle?.correctWavelength ?? "—"}</span>
+              <span>
+                感度 {puzzle ? SENSITIVITY_LABEL[puzzle.correctSensitivity] : "—"}
+              </span>
             </div>
           </div>
         </div>
@@ -136,6 +173,19 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
             <span>進行が止まった場合の対応</span>
             <span>{recoveryOpen ? "閉じる ▲" : "開く ▼"}</span>
           </button>
+
+          {!arConnected && (
+            <div className="border-t border-signal-red/40 bg-signal-red/10 px-3 py-2 text-xs text-signal-red">
+              AR未接続。代理操作はすべて止めています
+            </div>
+          )}
+
+          {/* 押したのに何も起きない、を防ぐ。拒否された理由をそのまま出す */}
+          {error && (
+            <div className="border-t border-signal-red/40 bg-signal-red/10 px-3 py-2 text-xs text-signal-red">
+              {error}
+            </div>
+          )}
 
           {recoveryOpen && (
             <div className="space-y-3 border-t border-base-line px-3 py-3">
@@ -180,9 +230,12 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
                     </label>
                     <button
                       onClick={() =>
-                        api.submitObservation({ pointId, filter: obsFilter, angle: obsAngle })
+                        run(() =>
+                          api.submitObservation({ pointId, filter: obsFilter, angle: obsAngle })
+                        )
                       }
-                      className="rounded border border-base-line bg-base-panel2 px-3 py-1.5 text-xs text-white transition hover:border-signal-amber"
+                      disabled={blocked}
+                      className="rounded border border-base-line bg-base-panel2 px-3 py-1.5 text-xs text-white transition hover:border-signal-amber disabled:opacity-50"
                     >
                       上書き
                     </button>
@@ -190,40 +243,53 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
                 ))}
               </div>
 
-              {/* 中謎：ARへ同期される波長・syncを直接入れる */}
+              {/* 中謎：どちらも4択なのでセレクトで選ぶ */}
               <div>
-                <div className="mb-1 text-xs text-signal-dim">
-                  中謎（波長・sync）
-                </div>
+                <div className="mb-1 text-xs text-signal-dim">中謎（波長・感度）</div>
                 <div className="flex items-end gap-2">
                   <label className="flex flex-1 flex-col gap-1 text-xs text-signal-dim">
-                    wavelength
-                    <input
+                    波長 nm
+                    <select
                       value={wavelengthInput}
                       onChange={(e) => setWavelengthInput(e.target.value)}
-                      inputMode="decimal"
-                      placeholder={team.wavelength?.toFixed(1) ?? "—"}
                       className="rounded border border-base-line bg-base-panel2 px-2 py-1 font-mono text-xs text-white"
-                    />
+                    >
+                      <option value="">—</option>
+                      {WAVELENGTHS.map((w) => (
+                        <option key={w} value={w}>
+                          {w}
+                        </option>
+                      ))}
+                    </select>
                   </label>
                   <label className="flex flex-1 flex-col gap-1 text-xs text-signal-dim">
-                    sync
-                    <input
-                      value={syncInput}
-                      onChange={(e) => setSyncInput(e.target.value)}
-                      inputMode="numeric"
-                      placeholder={team.sync?.toString() ?? "—"}
+                    感度
+                    <select
+                      value={sensitivityInput}
+                      onChange={(e) => setSensitivityInput(e.target.value)}
                       className="rounded border border-base-line bg-base-panel2 px-2 py-1 font-mono text-xs text-white"
-                    />
+                    >
+                      <option value="">—</option>
+                      {SENSITIVITIES.map((v) => (
+                        <option key={v} value={v}>
+                          {SENSITIVITY_LABEL[v]}
+                        </option>
+                      ))}
+                    </select>
                   </label>
                   <button
                     onClick={() =>
-                      api.updateSettings(team.teamId, {
-                        wavelength: wavelengthInput === "" ? null : Number(wavelengthInput),
-                        sync: syncInput === "" ? null : Number(syncInput),
-                      })
+                      run(() =>
+                        api.updateSettings(team.teamId, {
+                          wavelength:
+                            wavelengthInput === "" ? null : (Number(wavelengthInput) as Wavelength),
+                          sensitivity:
+                            sensitivityInput === "" ? null : (sensitivityInput as Sensitivity),
+                        })
+                      )
                     }
-                    className="rounded border border-base-line bg-base-panel2 px-3 py-1.5 text-xs text-white transition hover:border-signal-amber"
+                    disabled={blocked}
+                    className="rounded border border-base-line bg-base-panel2 px-3 py-1.5 text-xs text-white transition hover:border-signal-amber disabled:opacity-50"
                   >
                     上書き
                   </button>
@@ -261,12 +327,15 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
                   </label>
                   <button
                     onClick={() =>
-                      api.updateSettings(team.teamId, {
-                        ra: raInput === "" ? null : Number(raInput),
-                        dec: decInput === "" ? null : Number(decInput),
-                      })
+                      run(() =>
+                        api.updateSettings(team.teamId, {
+                          ra: raInput === "" ? null : Number(raInput),
+                          dec: decInput === "" ? null : Number(decInput),
+                        })
+                      )
                     }
-                    className="rounded border border-base-line bg-base-panel2 px-3 py-1.5 text-xs text-white transition hover:border-signal-amber"
+                    disabled={blocked}
+                    className="rounded border border-base-line bg-base-panel2 px-3 py-1.5 text-xs text-white transition hover:border-signal-amber disabled:opacity-50"
                   >
                     上書き
                   </button>
@@ -285,8 +354,9 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
                     中謎（突破扱いにして大謎を解放する）
                   </div>
                   <button
-                    onClick={() => api.sendArEventOnBehalf(team.teamId, "STAR_PATTERN_OBSERVED")}
-                    className="w-full rounded border border-signal-cyan/40 bg-signal-cyan/10 px-2 py-1.5 text-xs text-signal-cyan transition hover:bg-signal-cyan/20"
+                    onClick={() => run(() => api.sendArEventOnBehalf(team.teamId, "STAR_PATTERN_OBSERVED"))}
+                    disabled={blocked}
+                    className="w-full rounded border border-signal-cyan/40 bg-signal-cyan/10 px-2 py-1.5 text-xs text-signal-cyan transition hover:bg-signal-cyan/20 disabled:opacity-50"
                   >
                     中謎クリア扱いにする
                   </button>
@@ -295,22 +365,18 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
                 <div>
                   <div className="mb-1 text-xs text-signal-dim">
                     大謎（完了済みStep数を指定してARへ戻す）
-                    {!arConnected && (
-                      <span className="ml-2 text-signal-red">AR未接続のため送れません</span>
-                    )}
                   </div>
                   <div className="flex gap-2">
                     {([1, 2, 3] as const).map((step) => (
                       <button
                         key={step}
-                        onClick={() => api.setFinalPuzzleStep(team.teamId, step)}
-                        disabled={!arConnected}
+                        onClick={() => run(() => api.setFinalPuzzleStep(team.teamId, step))}
+                        disabled={blocked}
                         title={
-                          !arConnected
-                            ? "対象チームのAR端末が接続していません。接続後に押し直してください"
-                            : step === 3
-                              ? "3Step完了。ARに座標が出た状態まで進める"
-                              : `Step ${step} まで完了した状態に戻す`
+                          blockedReason ??
+                          (step === 3
+                            ? "3Step完了。ARに座標が出た状態まで進める"
+                            : `Step ${step} まで完了した状態に戻す`)
                         }
                         className="flex-1 rounded border border-signal-cyan/40 bg-signal-cyan/10 px-2 py-1.5 text-xs text-signal-cyan transition hover:bg-signal-cyan/20 disabled:cursor-not-allowed disabled:opacity-30"
                       >
@@ -328,8 +394,9 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
                     座標入力（正解扱いにしてREADYまで進める）
                   </div>
                   <button
-                    onClick={() => api.acceptCoordinates(team.teamId)}
-                    className="w-full rounded border border-signal-green/40 bg-signal-green/10 px-2 py-1.5 text-xs text-signal-green transition hover:bg-signal-green/20"
+                    onClick={() => run(() => api.acceptCoordinates(team.teamId))}
+                    disabled={blocked}
+                    className="w-full rounded border border-signal-green/40 bg-signal-green/10 px-2 py-1.5 text-xs text-signal-green transition hover:bg-signal-green/20 disabled:opacity-50"
                   >
                     READYにする
                   </button>
@@ -359,8 +426,9 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
                     ))}
                   </select>
                   <button
-                    onClick={() => api.setTeamProgress(team.teamId, forceValue)}
-                    className="rounded border border-base-line bg-base-panel2 px-3 py-1.5 text-xs text-white transition hover:border-signal-amber"
+                    onClick={() => run(() => api.setTeamProgress(team.teamId, forceValue))}
+                    disabled={blocked}
+                    className="rounded border border-base-line bg-base-panel2 px-3 py-1.5 text-xs text-white transition hover:border-signal-amber disabled:opacity-50"
                   >
                     適用
                   </button>
@@ -369,8 +437,9 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
 
               {/* 個別リセット */}
               <button
-                onClick={() => api.resetTeam(team.teamId)}
-                className="w-full rounded border border-signal-red/40 bg-signal-red/10 px-2 py-1.5 text-xs text-signal-red hover:bg-signal-red/20"
+                onClick={() => run(() => api.resetTeam(team.teamId))}
+                disabled={blocked}
+                className="w-full rounded border border-signal-red/40 bg-signal-red/10 px-2 py-1.5 text-xs text-signal-red hover:bg-signal-red/20 disabled:opacity-50"
               >
                 このチームだけリセット
               </button>

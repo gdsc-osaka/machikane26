@@ -31,6 +31,8 @@ import {
   EventType,
   Observation,
   ObservationAngle,
+  Wavelength,
+  Sensitivity,
   ForceableProgress,
   ObservationPointId,
   PuzzleConfig,
@@ -70,7 +72,7 @@ function mkTeam(id: TeamId, name: string, progress: Partial<Team> = {}): Team {
     ready: false,
     result: null,
     wavelength: null,
-    sync: null,
+    sensitivity: null,
     ra: null,
     dec: null,
     updatedAt: nowIso(),
@@ -85,17 +87,17 @@ function mkTeam(id: TeamId, name: string, progress: Partial<Team> = {}): Team {
  * （全4件揃うこと）を画面上で確認できるようにするための仮置き。
  */
 function mkInitialObservations(): Observation[] {
-  const seed: Array<[string, number, number, FilterColor, ObservationAngle]> = [
-    ["A", 470, 1, "BLUE", "SHALLOW"],
-    ["B", 530, 1, "PURPLE", "OVERHEAD"],
-    ["C", 470, 3, "BLUE", "DIAGONAL"],
+  const seed: Array<[string, Wavelength, Sensitivity, FilterColor, ObservationAngle]> = [
+    ["A", 590, "HIGH", "BLUE", "SHALLOW"],
+    ["B", 590, "HIGH", "PURPLE", "OVERHEAD"],
+    ["C", 590, "HIGH", "BLUE", "DIAGONAL"],
   ];
-  return seed.map(([pointId, wavelength, sync, filter, angle]) => ({
+  return seed.map(([pointId, wavelength, sensitivity, filter, angle]) => ({
     observationId: uid(),
     teamId: pointId as TeamId,
     pointId: pointId as Observation["pointId"],
     wavelength,
-    sync,
+    sensitivity,
     filter,
     angle,
     observedAt: nowIso(),
@@ -110,7 +112,13 @@ function mkInitialObservations(): Observation[] {
  *
  * 観測孔の正解は孔に対して固定で、1チームにつき1孔ぶん存在する。
  */
-const puzzle: PuzzleConfig = {
+/**
+ * 謎の正解。本番では D1 のテーブルにある。
+ *
+ * STATE_SYNC に含まれないので、本物に繋ぐときもここを使い回す。
+ * 取り方が決まったら差し替える。
+ */
+export const puzzleConfig: PuzzleConfig = {
   points: [
     { pointId: "A", teamId: "A", correctFilter: "BLUE", correctAngle: "SHALLOW" },
     { pointId: "B", teamId: "B", correctFilter: "PURPLE", correctAngle: "OVERHEAD" },
@@ -120,33 +128,32 @@ const puzzle: PuzzleConfig = {
   teams: [
     {
       teamId: "A",
-      // 波長・同期タイミングの4択は未確定のため空にしてある
-      correctWavelength: null,
-      correctSync: null,
+      correctWavelength: 590,
+      correctSensitivity: "HIGH",
       // 赤経・赤緯の具体値は未確定
       correctRa: null,
       correctDec: null,
     },
     {
       teamId: "B",
-      correctWavelength: null,
-      correctSync: null,
+      correctWavelength: 590,
+      correctSensitivity: "HIGH",
       // 赤経・赤緯の具体値は未確定
       correctRa: null,
       correctDec: null,
     },
     {
       teamId: "C",
-      correctWavelength: null,
-      correctSync: null,
+      correctWavelength: 590,
+      correctSensitivity: "HIGH",
       // 赤経・赤緯の具体値は未確定
       correctRa: null,
       correctDec: null,
     },
     {
       teamId: "D",
-      correctWavelength: null,
-      correctSync: null,
+      correctWavelength: 590,
+      correctSensitivity: "HIGH",
       // HARD は2組を求める
       // 赤経・赤緯の具体値は未確定
       correctRa: null,
@@ -229,7 +236,7 @@ function snapshot(): GameSession {
     teams: TEAM_IDS.map((id) => teams[id]),
     events: [...events].reverse().slice(0, 50),
     connections,
-    puzzle,
+    puzzle: puzzleConfig,
   };
 }
 
@@ -360,7 +367,7 @@ export async function resetSession(): Promise<void> {
  */
 export async function resetTeam(teamId: TeamId): Promise<void> {
   const from = teamProgress(snapshot(), teams[teamId]);
-  const ownPoints = puzzle.points.filter((p) => p.teamId === teamId).map((p) => p.pointId);
+  const ownPoints = puzzleConfig.points.filter((p) => p.teamId === teamId).map((p) => p.pointId);
   globalState = {
     ...globalState,
     sharedObservations: globalState.sharedObservations.filter(
@@ -419,8 +426,20 @@ export async function sendArEventOnBehalf(
  */
 export async function setFinalPuzzleStep(teamId: TeamId, step: 1 | 2 | 3): Promise<void> {
   events.push(mkEvent("FINAL_PUZZLE_STEP_SET", teamId, { step, source: "staff-override" }));
+
   if (step === 3) {
-    teams[teamId] = { ...teams[teamId], coordinatesRevealed: true, updatedAt: nowIso() };
+    // Step 3 は大謎完了そのもの。手前のフラグも立てないと、解放されていない
+    // のに座標が出ている、という順番の矛盾した状態になる。
+    teams[teamId] = {
+      ...teams[teamId],
+      interferenceCleared: true,
+      finalPuzzleUnlocked: true,
+      coordinatesRevealed: true,
+      updatedAt: nowIso(),
+    };
+    // 「通常完了と同じ通知」を送る決まり（protocol の 5.4）。参加者Webから
+    // 見て、強制だったか自力だったかが分からないようにする。
+    events.push(mkEvent("FINAL_PUZZLE_COMPLETION_CONFIRMED", teamId, {}));
   }
   emitChange();
 }
@@ -433,10 +452,10 @@ export async function acceptCoordinates(teamId: TeamId): Promise<void> {
   emitChange();
 }
 
-/** wavelength/sync/filterの手動書き換え（AR側にうまく反映されていない疑いがある時の応急処置） */
+/** wavelength/感度/座標の手動書き換え（AR側にうまく反映されていない疑いがある時の応急処置） */
 export async function updateSettings(
   teamId: TeamId,
-  patch: Partial<Pick<Team, "wavelength" | "sync" | "ra" | "dec">>
+  patch: Partial<Pick<Team, "wavelength" | "sensitivity" | "ra" | "dec">>
 ): Promise<void> {
   teams[teamId] = { ...teams[teamId], ...patch, updatedAt: nowIso() };
   events.push(mkEvent("SETTINGS_OVERRIDDEN", teamId, { ...patch, source: "staff-override" }));
@@ -468,7 +487,7 @@ export async function submitObservation(input: {
     pointId: input.pointId,
     // 小謎の時点では波長・同期タイミングはまだ登場しない
     wavelength: null,
-    sync: null,
+    sensitivity: null,
     filter: input.filter,
     angle: input.angle,
     observedAt: nowIso(),

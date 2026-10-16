@@ -78,7 +78,7 @@ export interface GameApi {
   acceptCoordinates(teamId: TeamId): Promise<void>;
   updateSettings(
     teamId: TeamId,
-    patch: Partial<Pick<Team, "wavelength" | "sync" | "ra" | "dec">>
+    patch: Partial<Pick<Team, "wavelength" | "sensitivity" | "ra" | "dec">>
   ): Promise<void>;
   resetTeam(teamId: TeamId): Promise<void>;
   resetSession(): Promise<void>;

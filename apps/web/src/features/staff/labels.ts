@@ -1,4 +1,10 @@
-import { TeamProgress, GlobalPhase, ClientType, ObservationAngle } from "@machikane/core";
+import {
+  TeamProgress,
+  GlobalPhase,
+  ClientType,
+  ObservationAngle,
+  Sensitivity,
+} from "@machikane/core";
 
 /**
  * 接続中のクライアントの表示名。
@@ -46,6 +52,14 @@ export const ANGLE_LABEL: Record<ObservationAngle, string> = {
   SHALLOW: "浅い角度",
   DIAGONAL: "斜め",
   OVERHEAD: "真上",
+};
+
+/** 中謎で選ぶ感度の表示名 */
+export const SENSITIVITY_LABEL: Record<Sensitivity, string> = {
+  LOW: "Low",
+  MID: "Mid",
+  HIGH: "High",
+  MAX: "Max",
 };
 
 export const ANGLE_OPTIONS: ObservationAngle[] = ["SHALLOW", "DIAGONAL", "OVERHEAD"];

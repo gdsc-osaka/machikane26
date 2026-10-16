@@ -1,6 +1,6 @@
 import { ConnectionStatus } from "@machikane/core";
 import { Badge } from "@/components/ui/Badge";
-import { CLIENT_LABEL, STAFF_SCREEN_LABEL, formatTime } from "@/lib/labels";
+import { CLIENT_LABEL, STAFF_SCREEN_LABEL, formatTime } from "@/features/staff/labels";
 
 export function ConnectionPanel({ connections }: { connections: ConnectionStatus[] }) {
   const disconnected = connections.filter((c) => !c.connected);

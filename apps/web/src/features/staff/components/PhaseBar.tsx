@@ -3,9 +3,10 @@
 import { useState } from "react";
 import { GameSession } from "@machikane/core";
 import { observationProgress, readyTeamIds } from "@machikane/core";
-import { PHASE_LABEL, PHASE_TONE } from "@/lib/labels";
+import { PHASE_LABEL, PHASE_TONE } from "@/features/staff/labels";
 import { Badge } from "@/components/ui/Badge";
 import { api } from "@/lib/api";
+import { useAction } from "@/features/staff/hooks/useAction";
 
 /**
  * 進行確認用のヘッダー。
@@ -15,6 +16,7 @@ import { api } from "@/lib/api";
  */
 export function PhaseBar({ session }: { session: GameSession }) {
   const [confirmReset, setConfirmReset] = useState(false);
+  const { run, error, busy } = useAction();
 
   const globalState = session.global;
   const { done: observedCount, total: observationTotal } = observationProgress(session);
@@ -69,11 +71,12 @@ export function PhaseBar({ session }: { session: GameSession }) {
                 全チームを参加前に戻します。観測データも消えます。よいですか？
               </span>
               <button
-                onClick={() => {
-                  api.resetSession();
+                onClick={async () => {
+                  await run(() => api.resetSession());
                   setConfirmReset(false);
                 }}
-                className="rounded bg-signal-amber px-2 py-0.5 text-xs font-semibold text-base-bg"
+                disabled={busy}
+                className="rounded bg-signal-amber px-2 py-0.5 text-xs font-semibold text-base-bg disabled:opacity-50"
               >
                 実行
               </button>
@@ -87,6 +90,13 @@ export function PhaseBar({ session }: { session: GameSession }) {
           )}
         </div>
       </div>
+
+      {/* 押したのに何も起きない、を防ぐ */}
+      {error && (
+        <div className="border-t border-signal-red/40 bg-signal-red/10 px-6 py-2 text-xs text-signal-red">
+          {error}
+        </div>
+      )}
     </header>
   );
 }
