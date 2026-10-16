@@ -6,11 +6,18 @@
     "deploy": "wrangler deploy",
     "dev": "wrangler dev",
     "start": "wrangler dev",
-    "cf-typegen": "wrangler types"
+    "cf-typegen": "wrangler types",
+    "typecheck": "tsc --noEmit",
+    "test": "node --require ./tests/register-typescript.cjs --test tests/auth.test.cjs",
+    "dev:a1-test": "wrangler dev --config tests/wrangler.jsonc --port 8788 --persist-to .wrangler/a1-test",
+    "test:a1-signal": "node scripts/test-a1-signal.mjs",
+    "test:connection": "node scripts/test-signal.mjs --connection-only",
+    "test:signal": "node scripts/test-signal.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.3",
     "typescript": "^5.5.2",
-    "wrangler": "^4.145.0"
+    "wrangler": "^4.145.0",
+    "ws": "^8.21.0"
   }
 }
