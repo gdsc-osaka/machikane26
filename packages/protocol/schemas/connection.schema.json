@@ -482,7 +482,6 @@
         "interferenceCleared",
         "finalPuzzleUnlocked",
         "coordinatesRevealed",
-        "revealedCoordinates",
         "stopWaveEffectStarted",
         "stopWaveEffectStartedAt",
         "stopWaveEffectEndsAt",
@@ -506,9 +505,6 @@
         },
         "coordinatesRevealed": {
           "type": "boolean"
-        },
-        "revealedCoordinates": {
-          "$ref": "./common.schema.json#/$defs/nullableCoordinates"
         },
         "stopWaveEffectStarted": {
           "type": "boolean"
@@ -534,7 +530,6 @@
         "interferenceCleared",
         "finalPuzzleUnlocked",
         "coordinatesRevealed",
-        "revealedCoordinates",
         "stopWaveEffectStarted",
         "stopWaveEffectStartedAt",
         "stopWaveEffectEndsAt",
@@ -557,9 +552,6 @@
           "type": "null"
         },
         "coordinatesRevealed": {
-          "type": "null"
-        },
-        "revealedCoordinates": {
           "type": "null"
         },
         "stopWaveEffectStarted": {

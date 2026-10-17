@@ -170,7 +170,6 @@ Staff Web向け:
     "interferenceCleared": true,
     "finalPuzzleUnlocked": true,
     "coordinatesRevealed": false,
-    "revealedCoordinates": null,
     "stopWaveEffectStarted": false,
     "stopWaveEffectStartedAt": null,
     "stopWaveEffectEndsAt": null,
@@ -179,7 +178,7 @@ Staff Web向け:
 }
 ```
 
-ARは `coordinatesRevealed: true` なら完了状態と座標を復元します。未完了の場合、通信再接続ではメモリ内の途中Stepを維持し、アプリ終了・再起動ではStep 0からやり直します。過去のStaff強制指示はsnapshotに含めず、途中進行へ再適用しません。
+ARは `coordinatesRevealed: true` なら完了・表示解禁状態を復元し、初めから保持している固定RA・DECを表示します。`false` または未割り当ての `null` では表示しません。snapshotに座標値は含めません。未完了の場合、通信再接続ではメモリ内の途中Stepを維持し、アプリ終了・再起動ではStep 0からやり直します。過去のStaff強制指示はsnapshotに含めず、途中進行へ再適用しません。
 
 未割り当てAR向け:
 
@@ -193,7 +192,6 @@ ARは `coordinatesRevealed: true` なら完了状態と座標を復元します�
     "interferenceCleared": null,
     "finalPuzzleUnlocked": null,
     "coordinatesRevealed": null,
-    "revealedCoordinates": null,
     "stopWaveEffectStarted": null,
     "stopWaveEffectStartedAt": null,
     "stopWaveEffectEndsAt": null,
@@ -404,7 +402,7 @@ AR → Server:
 }
 ```
 
-Serverは該当teamの大謎完了と座標表示可能状態を保存し、ARへ表示する座標を返します。
+Serverは該当teamの大謎完了と座標表示可能状態を保存し、ARへ `accepted: true` を返します。ARは受理後に初めから保持している固定RA・DECを表示します。座標値は返しません。
 
 Server → 送信元AR:
 
@@ -412,11 +410,7 @@ Server → 送信元AR:
 {
   "type": "FINAL_PUZZLE_COMPLETED_RESULT",
   "payload": {
-    "accepted": true,
-    "coordinates": {
-      "ra": 12,
-      "dec": 35
-    }
+    "accepted": true
   }
 }
 ```
@@ -469,18 +463,14 @@ Server → 送信元Staff Web:
 
 Staffのrequest処理を永続化した後、Serverから対象teamへ割り当てられた接続中のARへ一度送ります。`overrideRequestId` は元のStaff requestの `requestId` です。ARは同じIDの指示を一度だけ適用し、適用済みIDをsession・teamごとにメモリ内へ保持します。その後に通常進行で進めたStepを、同じ指示の重複受信で巻き戻しません。
 
-`step`は完了済みStep数です。`step: 3`の場合だけ、ARで表示する座標も含めます。ServerはStep 3の受理時にParticipant WebとStaff Webへ `FINAL_PUZZLE_COMPLETION_CONFIRMED` も送ります。過去の強制指示は再接続時の `STATE_SYNC` で再配信しません。
+`step`は完了済みStep数です。`step: 3` は完了・座標表示解禁を意味し、ARは保持済みの固定RA・DECを表示します。Step 1・2を含め、payloadに座標値は含めません。ServerはStep 3の受理時にParticipant WebとStaff Webへ `FINAL_PUZZLE_COMPLETION_CONFIRMED` も送ります。過去の強制指示は再接続時の `STATE_SYNC` で再配信しません。
 
 ```json
 {
   "type": "FINAL_PUZZLE_STEP_SET",
   "payload": {
     "overrideRequestId": "123e4567-e89b-42d3-a456-426614174004",
-    "step": 3,
-    "coordinates": {
-      "ra": 12,
-      "dec": 35
-    }
+    "step": 3
   }
 }
 ```

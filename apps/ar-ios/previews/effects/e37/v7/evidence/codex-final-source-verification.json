@@ -1,0 +1,28 @@
+{
+  "status": "PASS",
+  "errors": [],
+  "views": [
+    {
+      "fixture": "web-aim-launch",
+      "timeMs": 14500,
+      "view": "web"
+    },
+    {
+      "fixture": "ar-aim-launch",
+      "timeMs": 14500,
+      "view": "ar"
+    },
+    {
+      "fixture": "timeline-compare",
+      "timeMs": 14500,
+      "view": "compare"
+    }
+  ],
+  "realFiveLoops": {
+    "count": 5,
+    "elapsedMs": 85107,
+    "canvasCount": 1,
+    "durationMs": 15000,
+    "holdMs": 2000
+  }
+}

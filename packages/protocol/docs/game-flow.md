@@ -103,14 +103,14 @@ wavelength は単位を nm とし、4択の候補値を `450`、`420`、`590`、
 1. 参加者がAR上でfilterと角度を合わせてスキャンする。
 2. ARが現在Stepの正解と比較し、正解なら妨害線を1段階消す。
 3. 3 Stepすべてに成功したら、ARが `FINAL_PUZZLE_COMPLETED` をServerへ1回送る。
-4. Serverが大謎完了と座標表示可能状態を保存し、正解座標をARへ返す。
-5. ARが共通の星座演出と座標を表示する。座標はParticipant Webへ直接送らない。
+4. Serverが大謎完了と座標表示可能状態を保存し、ARへ完了受理を返す。座標値は送らない。
+5. ARが共通の星座演出と、アプリに初めから保持している固定のRA・DECを表示する。完了受理前は座標を表示せず、Participant Webへ直接送らない。
 
-ARは通常進行の途中Stepをアプリのメモリ内で管理します。通信だけが切れた場合は途中進行を維持し、再接続で最初からやり直しません。アプリが終了・再起動した場合、未完了の大謎はStep 0からやり直します。Serverが完了を受理済みなら、再起動後も `STATE_SYNC` から完了状態と座標を復元します。
+ARは通常進行の途中Stepをアプリのメモリ内で管理します。通信だけが切れた場合は途中進行を維持し、再接続で最初からやり直しません。アプリが終了・再起動した場合、未完了の大謎はStep 0からやり直します。Serverが完了を受理済みなら、再起動後も `STATE_SYNC` の `coordinatesRevealed` から完了・表示解禁状態を復元し、AR内の固定座標を表示します。
 
 やり直しが難しいteamは、Staffが対象teamを選んで接続中のARへ `FINAL_PUZZLE_STEP_SET` を送り、進捗を戻します。指定するStepは完了済みStep数で、1は35%まで完了、2は65%まで完了、3は100%完了・座標表示を意味します。Step 1指定後はStep 2の謎から再開します。同じ指示は一度だけ適用し、その後進めた進捗を巻き戻しません。過去の強制指示を再接続時に自動適用せず、ARが未接続ならStaff操作を拒否し、接続後に再操作します。
 
-Step 3への強制遷移では、Serverも大謎完了と座標表示可能状態を確定し、Participant WebとStaff Webへ通常完了と同じ通知を送ります。
+Step 3への強制遷移では、ARは保持済みの固定座標を表示します。Serverは座標値を送らず、大謎完了と座標表示可能状態を確定し、Participant WebとStaff Webへ通常完了と同じ通知を送ります。
 
 参加者がARに表示されたRA・DECをParticipant Webへ入力し、`COORDINATES_SUBMITTED` で送ります。Serverが正解と判定するとteamをreadyにし、`TEAM_READY` をParticipant WebとStaff Webへ送ります。
 

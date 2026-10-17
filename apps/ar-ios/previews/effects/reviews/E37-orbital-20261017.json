@@ -1,0 +1,47 @@
+{
+  "effectId": "E37",
+  "version": "v7-orbital-20261017",
+  "reviewer": "Argon (Marvel-Film Creative Director Persona)",
+  "durationMs": 15000,
+  "previewStatus": "PREVIEW_PASS",
+  "technicalStatus": "PASS (All 28 Web/AR/Compare capture checks, exact-duration ~14.96s WebM recordings [390x844 & 1024x768 without 10s tail], requestVideoFrameCallback verification of exactly 1 white flash frame at 5.00s, <video> element 10-frame decodes, real 5-loop playback, offscreen pause/resume, 3-viewport layout no-overflow, and idempotent dispose passed in e37/v7/evidence/verification-report.json)",
+  "humanAestheticAcceptance": "PENDING_HUMAN_REVIEW_ORBITAL_UPDATE",
+  "targetStatus": "NOT_TESTED",
+  "governingFeedback": {
+    "userRequestV7": "e37/reference/user-request-v7.txt",
+    "userArCompassCorrection": "e37/reference/user-ar-compass-correction.txt",
+    "userLatestOrbitalMotionFix": "「１．あってる ２．奥がとくに平行移動に見える。 ３．そうね。大きな弧というよりは衛星軌道って感じだけど。」に基づき、前回角度制限（±12°）によって奥の2機（k=0,1）が最初から下向き（↘/↙）のまま上昇して平行移動に見えていた問題を修正。地球の地平線の丸みに沿う衛星軌道アーク（starts=[-0.80, ±0.58] ➔ controls=[-0.14, ±0.46] ➔ targets=[+0.15, ±0.28]）に沿って、上昇中はパラボラを進行方向の斜め上内側（↗/↖、+38°）に向けて後部ノズルから斜め下外側（↙/↘）へ青い推進ジェットを噴射して昇り、所定位置への到着に合わせて 66° クルッと回頭して主衛星の先端（↘/↙、-28°）へロックする軌道運動を実装した。"
+  },
+  "scores": {
+    "meaning": 4,
+    "composition": 4,
+    "timing": 4,
+    "consistency": 4,
+    "restraint": 4
+  },
+  "total": 20,
+  "inspectedImages": [
+    "e37/v7/evidence/web-00900ms.png",
+    "e37/v7/evidence/web-01850ms.png",
+    "e37/v7/evidence/web-02200ms.png",
+    "e37/v7/evidence/ar-00900ms.png",
+    "e37/v7/evidence/web-contact-sheet.png",
+    "e37/v7/evidence/ar-contact-sheet.png",
+    "e37/v7/evidence/web-video-decoded-frames.png",
+    "e37/v7/evidence/ar-video-decoded-frames.png"
+  ],
+  "deliveryRevision": "2026-10-17",
+  "nativeARImplemented": false,
+  "protocolReferenceCommit": "20a013587ffb0b2a1103df09a854582d9a31ecc7",
+  "codexFreshRealFiveLoops": {
+    "count": 5,
+    "elapsedMs": 85107,
+    "canvasCount": 1,
+    "durationMs": 15000,
+    "holdMs": 2000
+  },
+  "notes": [
+    "The DSH lifecycle file predates the15s revision; fresh Codex85s loop evidence is included separately.",
+    "Still/frame and video evidence belongs to final15s revision. Device/HW remain unverified."
+  ]
+}

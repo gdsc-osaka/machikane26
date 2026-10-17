@@ -1,12 +1,18 @@
 /**
- * For more details on how to configure Wrangler, refer to:
- * https://developers.cloudflare.com/workers/wrangler/configuration/
+ * Standalone local development and game-server type generation only.
+ * Production deployment uses ../../wrangler.jsonc (machikane26).
  */
 {
-	"$schema": "node_modules/wrangler/config-schema.json",
+	"$schema": "../../node_modules/wrangler/config-schema.json",
 	"name": "machikane26-game-server",
 	"main": "src/index.ts",
 	"compatibility_date": "2026-09-26",
+	"workers_dev": true,
+	"preview_urls": false,
+	"routes": [],
+	"vars": {
+		"APP_ENV": "production"
+	},
 	"migrations": [
 		{
 			"new_sqlite_classes": [

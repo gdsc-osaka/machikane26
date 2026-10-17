@@ -6,6 +6,8 @@
 - 移譲準備で確認した全体repoのmain: `4ef8ef100220c07e266c086a00c4a0b165ac1961`
 - 共通protocol（正本）: [`packages/protocol`](../../packages/protocol/docs/message-catalog.md)（このREADMEから `../../packages/protocol/docs/message-catalog.md`）。ローカルのMock・型はwire正式版ではありません。
 
+実通信の実装は [AR接続ガイド](../game-server/docs/real-ar-integration.md) から始めてください。接続先・今回の実装範囲・送受信JSON例・実機確認手順をまとめています。アプリ本体は同梱されていますが、実WebSocket・HELLO・状態同期の実装は未完了です。Mockでの動作確認と実Serverとの結合確認は区別します。
+
 ## 検証状況（混同しないこと）
 
 | 状態 | 内容 |
@@ -25,13 +27,13 @@
 | アセット | `assets/unknown_substance/draft02`〜`draft07`（[ASSET_PIPELINE](docs/ASSET_PIPELINE.md)）。`final`・`draft01`は含まない |
 | 印刷物 | `archive/Experiments/Printables`（床・Filterの実寸PDFと生成スクリプト。[MARKERS](docs/MARKERS.md)） |
 | プレビュー | [previews/effects](previews/README.md)（共通controller・素材込みのブラウザ試作品） |
-| 演出 | `assets/effects/E01/v1/`、`docs/effects/`（参考成果。本体実装ではない） |
+| 演出 | `assets/effects/E01/v1/`、[E37完成素材](assets/effects/E37/README.md)、`docs/effects/`（制作プレビュー。本体実装ではない） |
 | Android移植 | [docs/ANDROID_PORTING.md](docs/ANDROID_PORTING.md) |
 | 資産・書出し | [docs/ASSET_PIPELINE.md](docs/ASSET_PIPELINE.md) |
 | マーカー・印刷 | [docs/MARKERS.md](docs/MARKERS.md) |
 | 通信差分 | [docs/PROTOCOL_GAP.md](docs/PROTOCOL_GAP.md) |
 
-同梱ファイルは[SHA256付き一覧](HANDOFF_MANIFEST.json)を参照。WebPreviewと旧PoCアプリは今回含めません。
+初回移譲時のファイルは[SHA256付き一覧](HANDOFF_MANIFEST.json)を参照。2026-10-17のE37完成素材追加は[専用資料](docs/effects/E37_FINAL_2026-10-17.md)と[追加分manifest](assets/effects/E37/HANDOFF_MANIFEST.json)を参照。WebPreviewと旧PoCアプリは今回含めません。
 
 ## 実行コマンド
 
@@ -90,7 +92,7 @@ cd apps/ar-ios
 - 通常は**3 Stepを完了した時だけ**サーバーへ通知する（途中Stepでは通知しない）。現状はMockでのみ実装。
 - 途中Stepは**メモリ内**で保持し、通信の再接続時に維持する。再接続処理は未実装。
 - 未完了のままアプリを再起動すると**Step 0**から始まる（永続化なし）。
-- サーバーが受理済みの完了・座標は`STATE_SYNC`で復元する。**未実装**（`STATE_SYNC`は現状無処理）。
+- 固定RA・DECはARに事前保持し、通常完了・StaffのStep 3指定・`STATE_SYNC`では座標値を受信しない。サーバーが受理済みの完了・表示解禁状態は`STATE_SYNC`の`coordinatesRevealed`で復元し、保持済みの座標を表示する。**未実装**（`STATE_SYNC`は現状無処理）。
 - Staffの過去の指示は`STATE_SYNC`で再配信しない。実通信は未実装。
 
 ---
@@ -103,3 +105,5 @@ cd apps/ar-ios
 - [過去のCI検証記録](docs/AR_CI_VERIFICATION.md)
 - [Gate A〜D](docs/AR_VERTICAL_SLICE_VERIFICATION.md)
 - [準備の検証結果](docs/HANDOFF_PREPARATION.md)
+
+E26〜E28の採用素材は[同期資料](docs/effects/E26_E28_SYNC_2026-10-17.md)、E37の最新版は[軌道改修差分](docs/effects/E37_ORBITAL_UPDATE_2026-10-17.md)を参照。

@@ -12,7 +12,7 @@ WebSocketメッセージ等の言語非依存なJSON Schemaを置きます。
 - 仕様を変更するときは、各班の実装を先に個別変更せず、このSchemaと関連ドキュメントを先に更新する。
 - Observation・Interference・Final Puzzle・Final Transmissionのゲーム進行messageでは、`sessionId`に非nullのIDを必須とする。未割り当てARやHardwareを扱うConnection系messageだけは、message typeに応じて`null`を許可する。
 
-たとえばARが大謎の3 Stepを完了したときは、`FINAL_PUZZLE_COMPLETED`として [`final-puzzle.schema.json`](./final-puzzle.schema.json) に定義された形式でServerへ送ります。Serverも同じファイルにある `FINAL_PUZZLE_COMPLETED_RESULT` の形式で座標を返します。途中のスキャンはAR内で完結するため、このSchemaでは扱いません。
+たとえばARが大謎の3 Stepを完了したときは、`FINAL_PUZZLE_COMPLETED`として [`final-puzzle.schema.json`](./final-puzzle.schema.json) に定義された形式でServerへ送ります。Serverも同じファイルにある `FINAL_PUZZLE_COMPLETED_RESULT` の形式で完了受理（`accepted: true`）を返します。ARは初めから保持している固定RA・DECの表示を解禁し、Serverは座標値を返しません。StaffのStep 3指定と `STATE_SYNC` も完了・表示解禁状態だけを通知します。途中のスキャンはAR内で完結するため、このSchemaでは扱いません。
 
 Schemaが決めるのは、実際に通信へ流すJSONの形です。確定済み信号の「いつ送るか」「誰へ配信するか」「受信後に何が起きるか」は [`../docs/message-catalog.md`](../docs/message-catalog.md)、ゲーム全体の流れは [`../docs/game-flow.md`](../docs/game-flow.md)、追加判断が必要な項目は [`../docs/open-decisions.md`](../docs/open-decisions.md)、通信の横断ルールは [`../docs/protocol-design.md`](../docs/protocol-design.md) を参照してください。
 
@@ -35,7 +35,7 @@ Schemaが決めるのは、実際に通信へ流すJSONの形です。確定済�
 | `STOP_WAVE_EFFECT_REQUESTED`、そのRESULT・開始通知 | [`final-transmission.schema.json`](./final-transmission.schema.json) |
 | `GAME_CLEARED` | [`final-transmission.schema.json`](./final-transmission.schema.json) |
 
-[`common.schema.json`](./common.schema.json) は単独で送信する信号ではありません。各messageから共通利用するID、日時、座標などの部品を定義しています。たとえば `nullableCoordinates` は「`ra`・`dec`を持つ座標、または未判明を表す `null`」という共通型です。
+[`common.schema.json`](./common.schema.json) は単独で送信する信号ではありません。各messageから共通利用するID、日時、座標などの部品を定義しています。たとえば `coordinates` はParticipant Webの `COORDINATES_SUBMITTED` で使う、`ra`・`dec`を持つ座標の共通型です。
 
 ## 現在のたたき台
 

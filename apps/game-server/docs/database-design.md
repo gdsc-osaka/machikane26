@@ -111,7 +111,7 @@ session内の各teamの実行時状態。
 | `result` | TEXT | `CLEARED` / `NOT_CLEARED` / NULL |
 | `updated_at` | TEXT | NOT NULL |
 
-通常進行の大謎3 StepはARのメモリ内で管理し、DO Storageへ保存しない。Staffの強制遷移も現在状態として保存せず、処理済みrequestと監査ログに記録する。過去の指定StepをAR再接続時に返さない。正解のRA・DECはTeamStateへ保存しない。`coordinates_revealed` がtrueの場合にARへ再送できる座標は、D1のTeamPuzzleConfigから取得する。
+通常進行の大謎3 StepはARのメモリ内で管理し、DO Storageへ保存しない。Staffの強制遷移も現在状態として保存せず、処理済みrequestと監査ログに記録する。過去の指定StepをAR再接続時に返さない。正解のRA・DECはTeamStateへ保存しない。ARは表示用の固定RA・DECを初めから保持し、Serverは `coordinates_revealed` に対応する完了・表示解禁状態だけを通知する。D1のTeamPuzzleConfigの正解座標はParticipant Webからの入力判定に使用し、ARへ送らない。
 
 `team_id` は `A`〜`D` に限定する。
 
@@ -185,7 +185,7 @@ Observation、TeamPuzzleConfig、ParticipantJoinCode、ParticipantAccessはこ�
 
 ### 4.4 team_puzzle_configs
 
-Serverだけが参照するsession・teamごとの正解設定。
+Serverだけが参照するsession・teamごとの正解設定。`correct_ra`・`correct_dec` はParticipant Webからの入力判定に使用し、ARに事前保持する表示用固定RA・DECと一致させます。座標値はARへ送信しません。
 
 | column | type | constraint / meaning |
 |---|---|---|
@@ -403,16 +403,16 @@ Observationそのものはゲーム入力データなので、D1へのINSERT成�
 
 1. ServerはDO Storageの `final_puzzle_unlocked` を確認する。
 2. `coordinates_revealed`をtrueにし、stateVersion、processed requestと同じDO Storage transactionで更新する。同じrequestIdの再送では二重更新しない。
-3. 永続化成功後、`team_puzzle_configs` から取得した座標を `FINAL_PUZZLE_COMPLETED_RESULT` で送信元ARへ返す。
+3. 永続化成功後、`FINAL_PUZZLE_COMPLETED_RESULT` の `accepted: true` を送信元ARへ返す。ARは保持済みの固定RA・DECを表示する。座標値は返さない。
 4. 該当teamのParticipant WebとStaff Webへ `FINAL_PUZZLE_COMPLETION_CONFIRMED` を送る。
 
 Staffが `FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED` を送った場合は、対象teamに割り当てられたARが認証済み・接続中であることを確認する。未接続なら `INVALID_STATE` を返し、座標公開などのゲーム状態を変更しない。接続後にStaffが新しいrequestIdで再操作する。
 
 指定値は完了済みStep数で、1 / 2 / 3は35% / 65% / 100%を意味する。処理済みrequestを永続化した後に、元requestIdを `overrideRequestId` として付けた `FINAL_PUZZLE_STEP_SET` を対象ARへ一度送る。強制指示をTeamStateや `STATE_SYNC` へ保存しない。同じrequestIdの再送は保存済みresultだけを返し、ARへの指示を再送しない。
 
-Step 3を指定した場合は、同じtransactionで `coordinates_revealed` もtrueにする。永続化成功後にARへ座標を送り、Participant WebとStaff Webへ `FINAL_PUZZLE_COMPLETION_CONFIRMED` を送る。`coordinates_revealed` がすでにtrueなら完了状態を巻き戻す強制遷移は許可しない。
+Step 3を指定した場合は、同じtransactionで `coordinates_revealed` もtrueにする。永続化成功後にARへ `FINAL_PUZZLE_STEP_SET` の `step: 3` を送り、保持済みの固定座標の表示を解禁する。座標値は送らず、Participant WebとStaff Webへ `FINAL_PUZZLE_COMPLETION_CONFIRMED` を送る。`coordinates_revealed` がすでにtrueなら完了状態を巻き戻す強制遷移は許可しない。
 
-Staff向けresultはServerが指示を送る処理を受理した結果であり、ARの表示完了を保証しない。接続確認後の切断で指示を取り逃した場合は、再接続後にStaffが表示を確認して再操作する。Step 3の完了をServerが受理済みなら、ARは再接続時の `STATE_SYNC` から完了状態と座標を復元する。
+Staff向けresultはServerが指示を送る処理を受理した結果であり、ARの表示完了を保証しない。接続確認後の切断で指示を取り逃した場合は、再接続後にStaffが表示を確認して再操作する。Step 3の完了をServerが受理済みなら、ARは再接続時の `STATE_SYNC` の `coordinatesRevealed` から完了・表示解禁状態を復元し、AR内の固定座標を表示する。
 
 大謎3 Stepのfilter・角度の正解設定、通常の途中Step、全team・全session共通の星座演出データはARアプリ側に置き、D1・DO Storageには保存しない。
 
