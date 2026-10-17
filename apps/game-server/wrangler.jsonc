@@ -1,6 +1,6 @@
 /**
- * For more details on how to configure Wrangler, refer to:
- * https://developers.cloudflare.com/workers/wrangler/configuration/
+ * Standalone local development and game-server type generation only.
+ * Production deployment uses ../../wrangler.jsonc (machikane26).
  */
 {
 	"$schema": "../../node_modules/wrangler/config-schema.json",

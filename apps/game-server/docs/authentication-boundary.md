@@ -10,7 +10,7 @@ Web BE・後続Server実装者向け。通信JSONの正本は [protocol](../../.
 | WebSocket | `wss://machi26.gdgoc-osaka.jp/ws` | `ws://localhost:8787/ws` |
 | 認証HTTPの予約prefix | `/api/auth/`（handler未実装） | 同左 |
 
-ARの現在のworkers.dev接続先は [AR接続ガイド](./real-ar-integration.md) を参照。WebのCookie契約とARのdeviceToken認証は別です。独自ドメインのDNS／routeは未設定です。
+現在の公開状況は [運用手順](./cloud-deployment.md)、統合先の設定は [統合Workerの手順](../../../cloudflare/README.md) を参照。WebのCookie契約とARのdeviceToken認証は別です。独自ドメインの統合設定はルートのWranglerで定義しますが、公開確認は別途必要です。
 
 設定の正本は `src/config/connection.ts`。`APP_ENV=development` の場合だけlocalhost／127.0.0.1の開発Originを許可し、未指定・未知値は本番Originだけを許可します。本番Cookieはhost-only、`Path=/; HttpOnly; SameSite=Lax; Secure`。ローカルのみSecureなしです。発行側は `WEB_COOKIE_NAMES`・`sessionCookieAttributes()` を使い、期限と削除時のPathを合わせます。
 

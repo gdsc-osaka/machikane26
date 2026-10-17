@@ -4,7 +4,7 @@ const { readFileSync } = require("node:fs");
 const { resolve } = require("node:path");
 const ts = require("typescript");
 
-test("development and production use one Worker with the existing D1 binding and no public test HTTP trigger", () => {
+test("standalone local config preserves bindings; deployment delegates to the unified Worker", () => {
   const { config, error } = ts.parseConfigFileTextToJson("wrangler.jsonc", readFileSync(resolve(__dirname, "../wrangler.jsonc"), "utf8"));
   assert.equal(error, undefined);
   assert.equal(config.env, undefined);
@@ -20,7 +20,8 @@ test("development and production use one Worker with the existing D1 binding and
   assert.deepEqual(config.durable_objects.bindings, [{ name: "GAME_STATE", class_name: "GameState" }]);
   assert.deepEqual(config.migrations, [{ new_sqlite_classes: ["GameState"], tag: "v1" }]);
   const scripts = JSON.parse(readFileSync(resolve(__dirname, "../package.json"), "utf8")).scripts;
-  assert.equal(scripts.deploy, "wrangler deploy --secrets-file .wrangler/game-server.secrets.json");
+  assert.equal(scripts.deploy, "npm --prefix ../.. run deploy:cloudflare");
+  assert.equal(Object.hasOwn(scripts, "prepare:cloud"), false);
   const fixture = ts.parseConfigFileTextToJson("tests/wrangler.jsonc", readFileSync(resolve(__dirname, "wrangler.jsonc"), "utf8"));
   assert.equal(fixture.error, undefined);
   assert.equal(fixture.config.main, "worker-entry.ts");

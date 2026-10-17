@@ -47,7 +47,7 @@ WebSocketの接続・検証・配信は通信基盤、`INTERFERENCE_START_REQUES
 
 | 領域 | 実装されているもの | 本番に向けて残るもの |
 |---|---|---|
-| Wrangler | Worker、D1、SQLite-backed DOのbindingとDO class migration | 単一Workerでの試験session管理、適用状況確認、運用手順 |
+| Wrangler | ルートの統合Worker設定、既存D1、SQLite-backed DOのbindingとDO class migration。`cloudflare/worker.ts` がWeb／`/ws`を振り分ける | 統合先 `machikane26` のSecret登録・ビルド設定・公開確認。手順は `cloudflare/README.md` |
 | D1 | `migrations/0000_create_initial_schema.sql` に設計上の10テーブルとindex | ローカル／remote適用確認、repository、制約・永続化テスト。現在の `src/index.ts` はD1を使用していない |
 | DO Storage | `storage.get/put` でsession・teamを最小保存 | 設計書のSQLテーブル、全項目、transaction、処理済みrequest、二重処理防止 |
 | WebSocket | `/ws`、Hibernation API、attachment、AR／HardwareのHELLO、Web検証関数の差し替え、Schema・role／対象検証 | 実AR結合、D1に基づく端末認証・割り当て、Web本番認証との結合、共有Hardwareの本番経路 |
