@@ -1,6 +1,8 @@
-# AR / Hardware WebSocket検証
+# 模擬クライアントによるWebSocket回帰試験
 
 対象はNodeのAR／Hardware模擬クライアント。実アプリ・実機演出は対象外。`scripts/test-signal.mjs` から実WebSocket接続を使用する。
+
+**現在の最優先は [実ARとの最小WebSocket結合](./real-ar-integration.md)。本書のスクリプトは実ARの代わりに送受信する補助試験であり、実AR接続の起動手順でも、結合合格の証拠でもない。実ARからは通常のServer入口へ直接接続する。**
 
 Webも含めたA-1のテスト用identity・接続試験は [認証とWebSocketの接続境界](./authentication-boundary.md#5-テスト用identityと確認方法) を参照してください。通常entryにはWeb BEの検証関数はまだ接続していません。
 
@@ -16,6 +18,12 @@ AR／Hardware → STATE_SYNC_REQUESTED → DO → STATE_SYNC
 ```
 
 このmodeはテスト用HTTP操作APIを呼ばず、ゲームphaseも変更しない。`AR_DEVICE_TOKEN`・`HARDWARE_DEVICE_TOKEN` は必要、`TEST_SIGNAL_ENABLED`・`TEST_SIGNAL_TOKEN` は不要。WebSocket開始時のHTTP Upgrade／101はWebSocketの接続手順に含む。
+
+## A-2の異常系検証
+
+`npm run dev:a1-test` でテスト用Worker（8788）を起動し、別processで `npm run test:a2-signal`。実WebSocketでSchema・バージョン・role・team・sessionの拒否と状態非更新、サイズ超過（64 KiB）・HELLO未送信（10秒）・未認証操作の切断を検証する。サーバーの返信も生成validatorで検証する。接続監視用の新しい信号は使用しない。
+
+ローカルworkerdでは、Alarm起点のCloseフレームは期限時に届く一方、TCP終了・クライアントのcloseイベントまで遅延する挙動を観測した。試験はERRORを15秒以内、closeイベントを追加35秒以内で待つ。HELLO期限を延長したわけではない。本番での切断完了時間は実機結合時にも確認する。
 
 ## 信号配信テストの起動
 

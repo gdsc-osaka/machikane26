@@ -1,4 +1,4 @@
-# A-1: 認証・接続の実装契約
+# 認証・WebSocket接続仕様
 
 更新日: 2026-10-17
 
@@ -80,11 +80,15 @@ WebのURL契約:
 |---|---|
 | Web接続 | `index.ts` → `worker.ts:createWorker().fetch()` → `auth/web-session.ts:authenticateWebConnection()` → 注入した `WebSessionVerifier` → `websocket/connection.ts:requestForDurableObject()` → `GAME_STATE.getByName(sessionId).fetch()` → `durable-objects/game-state.ts:GameState.fetch()` → `readWebConnection()` → `acceptWebSocket()`・`serializeAttachment()` → `sendStateSync()` |
 | AR／Hardware接続 | `index.ts` → `worker.ts:fetch()` → `requestForDurableObject()` → session DOの `GameState.fetch()` → 未認証attachmentで `acceptWebSocket()` |
-| AR／HardwareのHELLO | Cloudflare → `GameState.webSocketMessage()` → `decodeMessage()` → `handleClientHello()` → 環境変数token照合 → `initialize()`／`initializeTeam()` → `serializeAttachment()` → `CLIENT_HELLO_RESULT`・`sendStateSync()` |
+| AR／HardwareのHELLO | Cloudflare → `GameState.webSocketMessage()` → `protocol/transport.ts:parseMessage()` → `protocol/permissions.ts:authorizeMessage()` → `handleClientHello()` → 環境変数token照合 → `serializeAttachment()` → `initialize()`／`initializeTeam()` → `CLIENT_HELLO_RESULT`・`sendStateSync()` |
 | 再同期request | Cloudflare → `GameState.webSocketMessage()` → identity期限確認 → `sendStateSync()` → `sendJson()` → `socket.send()` |
 | テスト信号開始 | HTTP `POST /_test/sessions/:id/interference/start` → `worker.ts:fetch()` → flag・token確認 → DO内部fetch → `GameState.fetch()` → `triggerInterferenceTest()` → `storage.put()` → `receivesSessionEvent()` → `sendJson()` |
 
 WebSocket確立後のmessageはDOの `webSocketMessage()` が受ける。通常の `worker.ts:fetch()` をmessageごとに再通過しない。外向きeventはDOが保持するsocketへ `socket.send()` する。
+
+全受信はサイズ・JSON・Schema・role・対象照合を通してから処理する。全送信は `protocol/transport.ts:sendJson()` でSchemaとServer→Client方向を検証する。未知typeは `UNKNOWN_TYPE`、既知だが未実装のゲーム操作は `INVALID_STATE`。不正なrequestIdはERRORへ転載しない。STATE_SYNCはrequestIdを持たない。
+
+運用値: `src/config/transport.ts`（64 KiB、HELLO 10秒、再接続1〜30秒）。HELLO期限はattachmentへ保存し、DO Alarmで切断する。無通信監視の方式は未確定。将来ゲーム用Alarmを追加するときはHELLO期限と同一schedulerに統合する。
 
 内部headerは `x-machikane-web-connection`。`requestForDurableObject()` は外部値と生Cookieを削除し、検証済みcontextだけを書き込む。署名付きtokenではないため、privateなDO binding外で再利用しない。DO内部pathを外部へ公開する汎用proxyを追加しない。
 
@@ -100,9 +104,13 @@ Web期限はmessage受信時に確認し、期限切れはERROR＋close。配信
 
 単体試験: `npm test`、`npm run typecheck`。
 
+Schema変更時: `npm run protocol:generate`。`src/protocol/generated/` は生成物としてcommitする。`npm run protocol:check` は差分を書き込まず同期を検査し、`npm test` でも実行する。型生成はtype条件を展開し、実行時検証は元のDraft 2020-12 Schema全体を使用する。Worker内で `eval`／`new Function` は使用しない。
+
 AR／HardwareのWebSocket往復のみ: 通常Worker（8787）を起動して `npm run test:connection`。HELLO／RESULT、初回STATE_SYNC、WebSocketによるSTATE_SYNC_REQUESTED／STATE_SYNCを確認し、テスト用HTTP操作APIは呼ばない。`TEST_SIGNAL_ENABLED`・`TEST_SIGNAL_TOKEN` は不要。実端末の代わりにNodeの模擬クライアントを使用する。
 
 疎通試験: `npm run dev:a1-test`（8788）を起動し、別processで `npm run test:a1-signal`。
+
+A-2異常系試験: 同じWorkerに `npm run test:a2-signal`。Schema・バージョン・権限・対象の拒否、状態非更新、サイズ超過と未認証／HELLOタイムアウトの切断を確認する。
 
 テストentry: `tests/worker-entry.ts` → `createWorker(verifyFixtureSession)`。設定: `tests/wrangler.jsonc`、状態: `.wrangler/a1-test`。fixture Cookieをidentityへ変換し、D1照合を置換する。通常entryからテストentryをimportしない。テストentryをデプロイしない。
 
@@ -114,7 +122,7 @@ AR／HardwareのWebSocket往復のみ: 通常Worker（8787）を起動して `np
 |---|---|---|
 | Web認証 | 通常entryは503、テストentryはfixture認証 | ログイン／QR交換によるCookie発行、D1検証関数の接続 |
 | AR／Hardware認証 | role共通の環境変数token、URLによる接続先DO・ARのteam指定 | D1の端末別credential・割り当て、未割り当てAR・共有Hardwareの接続経路（A-3／A-5） |
-| message処理 | HELLOと再同期。認証後の他typeは `UNKNOWN_TYPE` | Schema検証・role権限・各ゲームhandler（A-2／A-7／B） |
+| message処理 | 全Schema検証・role／対象照合、HELLOと再同期。許可済み・未実装の操作は `INVALID_STATE` | 各ゲームhandler・phase条件（A-7／B）、接続監視方式の確定 |
 | 中謎開始 | テストHTTPから `triggerInterferenceTest()` | Staffの `INTERFERENCE_START_REQUESTED` から状態更新・result・event配信（B） |
 | 保存 | DOのkey/value。処理済みrequest補助関数はゲーム処理に未統合 | DO SQL transaction・二重処理防止、D1設定・入力・監査ログ（A-4／A-5） |
 | 状態同期 | 停止波・座標・activeEffects等に固定値あり | 保存状態からの完全なrole別snapshot（A-6） |

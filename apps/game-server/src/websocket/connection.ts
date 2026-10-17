@@ -12,6 +12,7 @@ export interface ConnectionAttachment {
 	readonly sessionId: string;
 	readonly requestedTeamId: TeamId | null;
 	readonly identity: AuthenticatedIdentity | null;
+	readonly helloDeadline?: number;
 }
 
 export function readWebConnection(request: Request): AuthenticatedWebConnection | null {
@@ -38,11 +39,18 @@ export function requestForDurableObject(request: Request, connection?: Authentic
 }
 
 export function getAttachment(socket: WebSocket): ConnectionAttachment | null {
-	const attachment: unknown = socket.deserializeAttachment();
+	let attachment: unknown;
+	try { attachment = socket.deserializeAttachment(); }
+	catch { return null; }
 	if (!isRecord(attachment) || !isId(attachment.sessionId)) return null;
 	if (attachment.requestedTeamId !== null && !isTeamId(attachment.requestedTeamId)) return null;
 	if (attachment.identity !== null && !isAuthenticatedIdentity(attachment.identity)) return null;
+	if (attachment.helloDeadline !== undefined && (typeof attachment.helloDeadline !== "number" || !Number.isFinite(attachment.helloDeadline))) return null;
 	return attachment as unknown as ConnectionAttachment;
+}
+
+export function helloExpired(attachment: ConnectionAttachment, now = Date.now()): boolean {
+	return attachment.identity === null && (attachment.helloDeadline === undefined || now >= attachment.helloDeadline);
 }
 
 export function receivesSessionEvent(

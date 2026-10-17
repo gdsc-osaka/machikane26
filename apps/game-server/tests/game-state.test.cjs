@@ -1,0 +1,143 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const Module = require("node:module");
+const { randomUUID } = require("node:crypto");
+const { isMessage } = require("../src/protocol/transport.ts");
+
+// The runtime integration script separately exercises the real workerd class.
+const originalLoad = Module._load;
+Module._load = function (id, ...args) {
+  if (id === "cloudflare:workers") return { DurableObject: class {
+    constructor(ctx, env) { this.ctx = ctx; this.env = env; }
+  } };
+  return originalLoad.call(this, id, ...args);
+};
+let GameState;
+try { ({ GameState } = require("../src/durable-objects/game-state.ts")); }
+finally { Module._load = originalLoad; }
+
+function setup(identity = null, deadline = Date.now() + 10_000) {
+  const values = new Map();
+  let alarm = null;
+  const socket = {
+    readyState: 1, sent: [], closed: [],
+    attachment: { sessionId: "session-01", requestedTeamId: "A", identity, helloDeadline: deadline },
+    deserializeAttachment() { return this.attachment; },
+    serializeAttachment(value) { this.attachment = value; },
+    send(raw) { const message = JSON.parse(raw); assert.equal(isMessage(message), true); this.sent.push(message); },
+    close(code, reason) { this.closed.push({ code, reason }); this.readyState = 3; },
+  };
+  const ctx = {
+    getWebSockets: () => [socket],
+    storage: {
+      get: async (key) => values.get(key), put: async (key, value) => values.set(key, value),
+      getAlarm: async () => alarm, setAlarm: async (deadline) => { alarm = deadline; },
+    },
+  };
+  return { state: new GameState(ctx, { AR_DEVICE_TOKEN: "ar-token", HARDWARE_DEVICE_TOKEN: "hw-token" }), socket, values, ctx, alarm: () => alarm };
+}
+const message = (type = "CLIENT_HELLO", changes = {}) => ({
+  protocolVersion: "0.1", type, requestId: randomUUID(), sessionId: null, teamId: null,
+  timestamp: "2026-10-17T00:00:00Z",
+  payload: { role: "AR", clientId: "ar-01", clientVersion: "test", deviceToken: "ar-token" }, ...changes,
+});
+const participant = { role: "PARTICIPANT_WEB", participantAccessId: "access-01", sessionId: "session-01", teamId: "A", expiresAt: "2099-01-01T00:00:00Z" };
+
+test("DO rejects invalid/unauthenticated messages before creating game state", async () => {
+  for (const input of ["{", JSON.stringify(message(undefined, { requestId: "bad" })), JSON.stringify(message("FINAL_PUZZLE_COMPLETED", { sessionId: "session-01", teamId: "A", payload: {} }))]) {
+    const { state, socket, values } = setup();
+    await state.webSocketMessage(socket, input);
+    assert.equal(socket.sent[0].type, "ERROR");
+    assert.equal(values.size, 0);
+  }
+});
+
+test("DO HELLO result echoes requestId; STATE_SYNC has stateVersion but no requestId", async () => {
+  const { state, socket, values } = setup();
+  const hello = message();
+  await state.webSocketMessage(socket, JSON.stringify(hello));
+  assert.equal(socket.sent[0].type, "CLIENT_HELLO_RESULT");
+  assert.equal(socket.sent[0].requestId, hello.requestId);
+  assert.equal(socket.sent[1].type, "STATE_SYNC");
+  assert.equal(socket.sent[1].stateVersion, 0);
+  assert.equal(Object.hasOwn(socket.sent[1], "requestId"), false);
+  assert.equal(values.size, 2);
+  await state.webSocketMessage(socket, JSON.stringify(message("STATE_SYNC_REQUESTED", { sessionId: "session-01", teamId: "A", payload: {} })));
+  assert.equal(socket.sent.at(-1).type, "STATE_SYNC");
+});
+
+test("DO authentication failures and HELLO timeouts close without writing game state", async () => {
+  const invalid = setup();
+  await invalid.state.webSocketMessage(invalid.socket, JSON.stringify(message(undefined, { payload: { ...message().payload, deviceToken: "wrong" } })));
+  assert.equal(invalid.socket.sent[0].payload.code, "UNAUTHENTICATED");
+  assert.equal(invalid.socket.closed[0].code, 1008);
+  assert.equal(invalid.values.size, 0);
+  const expired = setup(null, Date.now() - 1);
+  await expired.state.webSocketMessage(expired.socket, JSON.stringify(message()));
+  assert.equal(expired.socket.closed[0].code, 1008);
+  assert.equal(expired.values.size, 0);
+});
+
+test("DO ignores already-queued messages after a connection starts closing", async () => {
+  const { state, socket, values } = setup();
+  socket.readyState = 2;
+  await state.webSocketMessage(socket, JSON.stringify(message()));
+  assert.equal(values.size, 0);
+  assert.equal(socket.sent.length, 0);
+  assert.equal(socket.attachment.identity, null);
+});
+
+test("DO alarm closes expired pending sockets and reschedules the next pending deadline", async () => {
+  const expired = setup(null, Date.now() - 1);
+  await expired.state.alarm();
+  assert.equal(expired.socket.closed[0].code, 1008);
+  assert.equal(expired.values.size, 0);
+  const pending = setup();
+  await pending.state.alarm();
+  assert.equal(pending.alarm(), pending.socket.attachment.helloDeadline);
+  assert.equal(pending.socket.closed.length, 0);
+  const authenticated = setup(participant, Date.now() - 1);
+  await authenticated.state.alarm();
+  assert.equal(authenticated.socket.closed.length, 0);
+});
+
+test("DO distinguishes bad JSON, unknown types, versions, roles, targets and unavailable handlers", async () => {
+  const cases = [
+    ["{", "INVALID_JSON"],
+    [message("UNKNOWN"), "UNKNOWN_TYPE"],
+    [message("STATE_SYNC_REQUESTED", { protocolVersion: "0.2", payload: {} }), "UNSUPPORTED_VERSION"],
+    [message("STATE_SYNC_REQUESTED", { sessionId: "session-01", teamId: "A", payload: { extra: 1 } }), "INVALID_MESSAGE"],
+    [message("INTERFERENCE_START_REQUESTED", { sessionId: "session-01", payload: {} }), "FORBIDDEN"],
+    [message("OBSERVATION_SUBMITTED", { sessionId: "other", teamId: "A", payload: { pointId: "A-1", color: "RED", pattern: "STRIPED" } }), "FORBIDDEN"],
+    [message("COORDINATES_SUBMITTED", { sessionId: "session-01", teamId: "B", payload: { coordinates: { ra: 12, dec: 45 } } }), "FORBIDDEN"],
+    [message("COORDINATES_SUBMITTED", { sessionId: "session-01", teamId: "A", payload: { coordinates: { ra: 12, dec: 45 } } }), "INVALID_STATE"],
+  ];
+  for (const [input, expected] of cases) {
+    const { state, socket, values } = setup(participant);
+    await state.webSocketMessage(socket, typeof input === "string" ? input : JSON.stringify(input));
+    assert.equal(socket.sent[0].payload.code, expected);
+    if (typeof input !== "string") assert.equal(socket.sent[0].requestId, input.requestId);
+    assert.equal(values.size, 0);
+  }
+});
+
+test("DO size limit and expired Web identity close before state mutation", async () => {
+  const large = setup(participant);
+  await large.state.webSocketMessage(large.socket, "a".repeat(65537));
+  assert.equal(large.socket.closed[0].code, 1009);
+  assert.equal(large.values.size, 0);
+  const expired = setup({ ...participant, expiresAt: "2020-01-01T00:00:00Z" });
+  await expired.state.webSocketMessage(expired.socket, JSON.stringify(message("STATE_SYNC_REQUESTED", { sessionId: "session-01", teamId: "A", payload: {} })));
+  assert.equal(expired.socket.closed[0].code, 1008);
+  assert.equal(expired.values.size, 0);
+});
+
+test("DO converts storage failures to retryable INTERNAL_ERROR without leaking exception text", async () => {
+  const { state, socket, ctx } = setup(participant);
+  ctx.storage.get = async () => { throw new Error("database-password-secret"); };
+  await state.webSocketMessage(socket, JSON.stringify(message("STATE_SYNC_REQUESTED", { sessionId: "session-01", teamId: "A", payload: {} })));
+  assert.equal(socket.sent[0].payload.code, "INTERNAL_ERROR");
+  assert.equal(socket.sent[0].payload.retryable, true);
+  assert.equal(JSON.stringify(socket.sent).includes("database-password-secret"), false);
+  assert.equal(socket.closed[0].code, 1011);
+});

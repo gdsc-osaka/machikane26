@@ -1,5 +1,7 @@
 # game-server
 
+現在の最優先は [実ARとの最小WebSocket結合](./docs/real-ar-integration.md) です。実ARのHELLO・再同期で双方向通信を確認し、全信号・D1本実装・Hardware結合はその合格の前提にしません。`test-a1-signal.mjs` 等は模擬クライアントによる回帰試験で、実ARを接続するために実行するものではありません。
+
 ゲーム全体の状態・進行と、Web / AR / HardwareとのWebSocket通信を担うバックエンドの配置先です。
 
 使用技術はTypeScript、Cloudflare Workers、Durable Objects、WebSocket、D1です。現在はWrangler設定、D1の初期migration、DO Storageへの最小保存処理、AR／Hardwareの模擬クライアントによる信号テストがあります。本番の通信・永続化・ゲーム進行は実装途中です。
@@ -16,6 +18,7 @@ src/
   worker.ts           HTTP/WebSocket入口と検証関数の受け渡し
   auth/               サーバー内部identityとWeb接続認証の契約
   config/             Cookie・Origin・接続URL
+  protocol/           Schema生成型・validator、送受信検証・role権限
   domain/             共通ID。ゲーム状態・ルールは今後分離
   websocket/          接続情報・DOへの受け渡し・配信先選別
   durable-objects/    現在の状態保存とWebSocket接続の管理
