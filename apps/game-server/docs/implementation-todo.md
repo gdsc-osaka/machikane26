@@ -2,19 +2,21 @@
 
 更新日: 2026-10-17
 
-確認対象: `feat/connection-auth-boundary` の作業ツリー（A-2の未コミット変更を含む）。ARについては `origin/main` の `820df53` も参照。
+確認対象: `feat/ar-websocket-integration` の `e7dc041` とCloudflare公開・Worker統一の作業ツリー。ARについては `origin/main` の `820df53` も参照。
 
 ## 0. 現在の最優先目標: 実ARとの最小結合
 
 **実AR → Server、Server → 実ARのWebSocket通信を確認する。全信号・全ゲーム進行・Hardwareの完成は今回の合格条件ではない。**
 
-作業順と担当別TODO、接続条件、合格条件は [実ARとの最小WebSocket結合計画](./real-ar-integration.md) を正本とする。
+AR向けの実装範囲・JSON例・R-0〜R-3のチェックリストは [最小WebSocket接続ガイド](./real-ar-integration.md)、Server担当のマージ・公開状況・Secret管理は [公開・運用手順](./cloud-deployment.md) を正本とする。本書はゲーム全体の後続TODOを扱う。
 
 1. **R-0**: 実ARの端末・アプリ・対象ブランチと接続環境を決める。
 2. **R-1／R-2**: 既存Serverを実端末から到達可能にし、AR担当がMockではないWebSocket通信を最小実装する。
 3. **R-3**: 実ARで `CLIENT_HELLO` → `CLIENT_HELLO_RESULT`・初回 `STATE_SYNC`、続いて `STATE_SYNC_REQUESTED` → 追加 `STATE_SYNC` を通し、実機の送受信記録を残す。
 
 Serverの必要な受付・返信処理は実装済み。次は実ARとの接続作業を優先し、A-3〜A-7の全実装を前提にしない。模擬クライアントのPASSと実AR結合のPASSは区別する。Server起点event・演出の確認は追加項目とし、最小結合の前提にしない。
+
+Cloudflareの単一Workerへ公開済みで、Nodeの予備確認は成功。実AR端末との結合は未確認。URL・公開版の記録は上記の文書へ集約する。
 
 ## 1. 目的と今回の範囲
 
@@ -45,7 +47,7 @@ WebSocketの接続・検証・配信は通信基盤、`INTERFERENCE_START_REQUES
 
 | 領域 | 実装されているもの | 本番に向けて残るもの |
 |---|---|---|
-| Wrangler | Worker、D1、SQLite-backed DOのbindingとDO class migration | 開発・本番の分離、適用状況確認、運用手順 |
+| Wrangler | Worker、D1、SQLite-backed DOのbindingとDO class migration | 単一Workerでの試験session管理、適用状況確認、運用手順 |
 | D1 | `migrations/0000_create_initial_schema.sql` に設計上の10テーブルとindex | ローカル／remote適用確認、repository、制約・永続化テスト。現在の `src/index.ts` はD1を使用していない |
 | DO Storage | `storage.get/put` でsession、team、処理済みrequestを保存する補助メソッド | 設計書のSQLテーブル、全項目、transaction、呼び出し元との統合。補助メソッドがあることと二重処理防止が機能することは別 |
 | WebSocket | `/ws`、Hibernation API、attachment、AR／HardwareのHELLO、Web検証関数の差し替え、Schema・role／対象検証 | 実AR結合、D1に基づく端末認証・割り当て、Web本番認証との結合、共有Hardwareの本番経路 |
@@ -164,7 +166,7 @@ HELLO期限はattachmentへ保存し、DO Alarmで無通信の未認証接続も
 - [ ] D1保存後の停止、監査ログ失敗、WebSocket配信失敗、DO再起動、Alarm再実行の復旧を検証する。
 - [ ] 既存の [信号テスト](./local-signal-test.md) を複数イベント・再接続へ拡張し、送受信JSON全体もSchemaで確認する。
 - [ ] テスト用HTTP入口は明示的なテスト環境だけで有効にする。現実装はlocal専用判定ではなく `TEST_SIGNAL_ENABLED` とtokenで制御しているため、文書の説明も実態へ合わせる。
-- [ ] Wranglerで開発・本番のD1、DO namespace、secret、許可Originを分離し、binding変更後の型生成を手順化する。
+- [ ] Cloudflare Workerは単一とし、試験用session IDを通常運用と分ける。コード・secret・binding変更は全sessionへ影響する前提で確認し、binding変更後の型生成を手順化する。ローカル開発はWranglerのlocal storageを使う。
 - [ ] workspaceの依存関係・lockfile管理と検証commandを統一する。game-serverのtypecheck／testがルートからも実行されるようにする。
 - [ ] requestId・sessionId・stateVersionで追える構造化ログと、接続・配信・保存・Alarm失敗を調べる手順を用意する。
 - [ ] README／DB設計の「実装なし」「migrationなし」など、実装に追いついていない記述を更新する。
