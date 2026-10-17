@@ -15,7 +15,6 @@ import {
   canStartAnalysis,
   canRequestFinalTransmission,
   teamProgress,
-  flagsForProgress,
   canStartStopWaveEffect,
   canStartInterference,
   readyTeamIds,
@@ -33,7 +32,6 @@ import {
   ObservationAngle,
   Wavelength,
   Sensitivity,
-  ForceableProgress,
   ObservationPointId,
   PuzzleConfig,
   TEAM_IDS,
@@ -388,15 +386,6 @@ export async function resetTeam(teamId: TeamId): Promise<void> {
  * 通常の遷移ルールを無視する操作なので、必ず source: "staff-override"
  * として記録する。後から「どこで人が介入したか」を追えるようにするため。
  */
-export async function setTeamProgress(
-  teamId: TeamId,
-  progress: ForceableProgress
-): Promise<void> {
-  const from = teamProgress(snapshot(), teams[teamId]);
-  teams[teamId] = { ...teams[teamId], ...flagsForProgress(progress), updatedAt: nowIso() };
-  events.push(mkEvent("STAGE_FORCED", teamId, { from, to: progress, source: "staff-override" }));
-  emitChange();
-}
 
 /**
  * 本命：AR端末が送るはずだったイベントをスタッフが代理送信する。
@@ -521,7 +510,6 @@ export const mockGameApi: GameApi = {
   startInterference,
   requestFinalTransmission,
   startStopWaveEffect,
-  setTeamProgress,
   sendArEventOnBehalf,
   setFinalPuzzleStep,
   acceptCoordinates,

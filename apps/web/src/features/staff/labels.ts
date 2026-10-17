@@ -19,7 +19,7 @@ export const CLIENT_LABEL: Record<ClientType, string> = {
   HARDWARE: "ハードウェア（音・LED）",
 };
 
-/** 小謎で観測する角度の表示名 */
+/** チームの進み具合の表示名 */
 export const PROGRESS_LABEL: Record<TeamProgress, string> = {
   observing: "小謎を観測中",
   observation_done: "小謎の入力済み",

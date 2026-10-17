@@ -3,7 +3,6 @@
 import { useState } from "react";
 import {
   Team,
-  ForceableProgress,
   ObservationAngle,
   Wavelength,
   Sensitivity,
@@ -23,7 +22,6 @@ import {
   isArConnected,
   teamOfPoint,
   teamProgress,
-  FORCEABLE_PROGRESS,
 } from "@machikane/core";
 import { GameSession } from "@machikane/core";
 import { Badge } from "@/components/ui/Badge";
@@ -33,7 +31,6 @@ import { useAction } from "@/features/staff/hooks/useAction";
 export function TeamCard({ team, session }: { team: Team; session: GameSession }) {
   const [recoveryOpen, setRecoveryOpen] = useState(false);
   const { run, error, busy } = useAction();
-  const [forceValue, setForceValue] = useState<ForceableProgress>("interference_cleared");
   const puzzle = teamPuzzle(session, team.teamId);
   // 小謎は1チーム1地点（2026-10-06 変更）。
   const observations = observationByPoint(session).filter(
@@ -389,35 +386,12 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
               </div>
 
 
-              {/* 上のどれでも直らない時。取り返しがつかないので最後に置く */}
+              {/*
+                上のどれでも直らない時。全部を初期値へ戻すだけなので、途中状態を
+                任意に書き換える操作（進み具合の直接変更）は置かない
+              */}
               <div className="border-b border-base-line pb-1 text-xs font-medium text-white">
                 応急処置
-              </div>
-
-              <div>
-                <div className="mb-1 text-xs text-signal-dim">
-                  進み具合を直接変更（上記が使えない時のみ）
-                </div>
-                <div className="flex gap-2">
-                  <select
-                    value={forceValue}
-                    onChange={(e) => setForceValue(e.target.value as ForceableProgress)}
-                    className="flex-1 rounded border border-base-line bg-base-panel2 px-2 py-1 text-xs text-white"
-                  >
-                    {FORCEABLE_PROGRESS.map((p) => (
-                      <option key={p} value={p}>
-                        {PROGRESS_LABEL[p]}
-                      </option>
-                    ))}
-                  </select>
-                  <button
-                    onClick={() => run(() => api.setTeamProgress(team.teamId, forceValue))}
-                    disabled={blocked}
-                    className="shrink-0 whitespace-nowrap rounded border border-base-line bg-base-panel2 px-3 py-1.5 text-xs text-white transition hover:border-signal-amber disabled:opacity-50"
-                  >
-                    適用
-                  </button>
-                </div>
               </div>
 
               {/* 個別リセット */}

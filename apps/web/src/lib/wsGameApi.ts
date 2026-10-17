@@ -114,9 +114,6 @@ export function createWsGameApi(opts: {
     async acceptCoordinates() {
       notInProtocol("座標の正解扱い");
     },
-    async setTeamProgress() {
-      notInProtocol("進み具合の直接変更");
-    },
     async resetTeam() {
       notInProtocol("チームのリセット");
     },

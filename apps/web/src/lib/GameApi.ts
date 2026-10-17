@@ -6,7 +6,6 @@
 // ============================================================
 
 import {
-  ForceableProgress,
   GameSession,
   TeamId,
   EventType,
@@ -60,12 +59,6 @@ export interface GameApi {
   startStopWaveEffect(): Promise<void>;
 
   // ---- 復旧操作（スタッフのみ。source: "staff-override" として記録される） ----
-  /**
-   * 進み具合のフラグを直接立て下げする。最後の手段。
-   *
-   * 本来は謎を解くかAR判定の代理送信で進む。ここは上のどれでも直らない時だけ。
-   */
-  setTeamProgress(teamId: TeamId, progress: ForceableProgress): Promise<void>;
   /** 中謎の突破をスタッフが代理で成立させる */
   sendArEventOnBehalf(
     teamId: TeamId,
