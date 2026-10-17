@@ -27,13 +27,13 @@
 | アセット | `assets/unknown_substance/draft02`〜`draft07`（[ASSET_PIPELINE](docs/ASSET_PIPELINE.md)）。`final`・`draft01`は含まない |
 | 印刷物 | `archive/Experiments/Printables`（床・Filterの実寸PDFと生成スクリプト。[MARKERS](docs/MARKERS.md)） |
 | プレビュー | [previews/effects](previews/README.md)（共通controller・素材込みのブラウザ試作品） |
-| 演出 | `assets/effects/E01/v1/`、`docs/effects/`（参考成果。本体実装ではない） |
+| 演出 | `assets/effects/E01/v1/`、[E37完成素材](assets/effects/E37/README.md)、`docs/effects/`（制作プレビュー。本体実装ではない） |
 | Android移植 | [docs/ANDROID_PORTING.md](docs/ANDROID_PORTING.md) |
 | 資産・書出し | [docs/ASSET_PIPELINE.md](docs/ASSET_PIPELINE.md) |
 | マーカー・印刷 | [docs/MARKERS.md](docs/MARKERS.md) |
 | 通信差分 | [docs/PROTOCOL_GAP.md](docs/PROTOCOL_GAP.md) |
 
-同梱ファイルは[SHA256付き一覧](HANDOFF_MANIFEST.json)を参照。WebPreviewと旧PoCアプリは今回含めません。
+初回移譲時のファイルは[SHA256付き一覧](HANDOFF_MANIFEST.json)を参照。2026-10-17のE37完成素材追加は[専用資料](docs/effects/E37_FINAL_2026-10-17.md)と[追加分manifest](assets/effects/E37/HANDOFF_MANIFEST.json)を参照。WebPreviewと旧PoCアプリは今回含めません。
 
 ## 実行コマンド
 
@@ -105,3 +105,5 @@ cd apps/ar-ios
 - [過去のCI検証記録](docs/AR_CI_VERIFICATION.md)
 - [Gate A〜D](docs/AR_VERTICAL_SLICE_VERIFICATION.md)
 - [準備の検証結果](docs/HANDOFF_PREPARATION.md)
+
+E26〜E28の採用素材は[同期資料](docs/effects/E26_E28_SYNC_2026-10-17.md)、E37の最新版は[軌道改修差分](docs/effects/E37_ORBITAL_UPDATE_2026-10-17.md)を参照。
