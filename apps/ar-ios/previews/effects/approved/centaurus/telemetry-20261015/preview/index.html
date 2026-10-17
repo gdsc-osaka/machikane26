@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ケンタウルス座 Phase 3 発信源同定 — Machikane AR</title>
+  <link rel="stylesheet" href="style.css?v=20261015c">
+</head>
+<body>
+
+  <!-- Top System Header -->
+  <header>
+    <div class="brand">
+      <h1>CENTAURUS / 科学観測レビュー</h1>
+      <span class="brand-badge">Phase 3 · 発信源同定</span>
+    </div>
+    <div class="warning-banner">
+      <span>⚠️</span>
+      <span>静止版は承認済み。走査・同定のWeb確認用です。iPad・RealityKit・距離補正は未検証です。</span>
+    </div>
+  </header>
+
+  <!-- Error Notification Area -->
+  <div id="error-display"></div>
+
+  <!-- Main Split Work Area -->
+  <main>
+    <!-- Left Pane: 3D Mineral Overlay Viewport -->
+    <section class="viewport-panel" id="mineral-panel">
+      <div class="canvas-container" id="webgl-container">
+        <!-- 3D WebGL2 Background (Mineral mesh + Base Color texture) -->
+        <canvas id="webgl-canvas"></canvas>
+        <!-- 2D Overlay (Surface Stars & Fixed Plane Artwork Projection) -->
+        <canvas id="overlay-canvas" style="position: absolute; top: 0; left: 0; pointer-events: auto;"></canvas>
+        <div id="scan-status" class="scan-status" role="status">観測UI · 100%</div>
+        <div id="target-coordinates" class="target-coordinates" hidden></div>
+
+        <!-- Viewport HUD Information -->
+        <div class="viewport-hud" id="camera-hud">
+          <div>視点モード: <strong>基準 (45° / 1.1m)</strong></div>
+          <div>カメラ座標: [0.000, -0.778, 0.528] m</div>
+          <div>中心距離: 1.100 m</div>
+        </div>
+      </div>
+
+      <!-- Controls Toolbar -->
+      <div class="controls-bar">
+        <div class="scan-controls">
+          <button id="identify-play" class="btn-primary">同定シークエンスを再生</button><button id="identify-reset">表示をリセット</button>
+          <div class="btn-group"><button data-scene="locked">LOCKED</button><button data-scene="scan">SCAN</button><button data-scene="matched">MATCHED</button><button data-scene="proxima">PROXIMA</button><button data-scene="planet">PLANET b</button></div>
+        </div>
+        <div class="scan-controls">
+          <button type="button" id="scan-play" class="btn-primary">1秒スキャンを再生</button>
+          <label>走査 <input id="scan-progress" type="range" min="0" max="100" step="1" value="100" aria-label="走査進行"></label>
+          <div class="btn-group"><button data-scan="0">0%</button><button data-scan="0.25">25%</button><button data-scan="0.5">50%</button><button data-scan="0.75">75%</button><button data-scan="1">100%</button></div>
+        </div>
+        <div class="btn-group">
+          <button type="button" class="btn-primary active" data-preset="reference">基準 (45° / 1.1m)</button>
+          <button type="button" data-preset="yaw-minus15">水平 -15°</button>
+          <button type="button" data-preset="yaw-plus15">水平 +15°</button>
+          <button type="button" data-preset="dist-08">距離 0.8m <span class="note-tag">※未補正</span></button>
+          <button type="button" data-preset="dist-15">距離 1.5m <span class="note-tag">※未補正</span></button>
+          <button type="button" data-preset="placement-side">斜めから素材を見る</button>
+        </div>
+        <label class="toggle-label">表示拡大
+          <input id="display-zoom" type="range" min="1" max="3" step="0.1" value="2.4" aria-label="表示拡大">
+        </label>
+
+        <label class="toggle-label">素材 <select id="material-mode"><option value="black">黒ビスマス</option><option value="before">Before：旧虹色素材</option></select></label>
+        <label class="toggle-label">発光 <select id="filter-mode"><option value="SCIENCE">WHITE / CYAN</option><option>BLUE</option><option>RED</option><option>PURPLE</option></select></label>
+        <label class="toggle-label">
+          <input type="checkbox" id="toggle-constellation" checked>
+          <span>星座線・星</span>
+        </label>
+        <label class="toggle-label">
+          <input type="checkbox" id="toggle-labels" checked>
+          <span>観測UI</span>
+        </label>
+        <label class="toggle-label">
+          <input type="checkbox" id="toggle-proxima">
+          <span>Proxima位置確認</span>
+        </label>
+        <label class="toggle-label">
+          <input type="checkbox" id="toggle-wireframe">
+          <span>鉱石ワイヤー</span>
+        </label>
+      </div>
+    </section>
+
+    <!-- Right Pane: 2D Planar Metric Chart & Anatomical Map -->
+    <section class="viewport-panel right-panel" id="chart-panel">
+      <div class="canvas-container">
+        <canvas id="planar-canvas"></canvas>
+      </div>
+
+      <div class="controls-bar" style="justify-content: space-between;">
+        <span style="font-size: 11px; color: var(--text-dim);">
+          J2000 / 17 HIP · 同じ投影式による比較星図
+        </span>
+        <button type="button" class="btn-primary" data-preset="reference">基準視点に復帰</button>
+      </div>
+    </section>
+
+    <!-- Right-most Collapsible Specifications & Legend Sidebar -->
+    <aside class="sidebar">
+      <div class="sidebar-section">
+        <h2>観測対象</h2><p>17 HIP / 16結線。レティクルとラベルは恒星の位置に追従。</p><p>星座照合後にProxima HIP70890を特定。惑星bの軌道は演出用の模式図です。</p><p>天体表示のRA/DECはJ2000。ゲームの送信先RA/DECは本体の現行値を維持し、このプレビューから送信しません。</p>
+      </div>
+
+      <div class="sidebar-section">
+        <h2>投影・観測仕様</h2>
+        <table class="info-table">
+          <tr>
+            <th>投影方式</th>
+            <td>平面正距円筒近似 (-ra*cos49°, dec)</td>
+          </tr>
+          <tr>
+            <th>基準距離</th>
+            <td>1.100 m (モデル中心から)</td>
+          </tr>
+          <tr>
+            <th>基準仰角</th>
+            <td>45.0° (負Y側より見下ろし)</td>
+          </tr>
+          <tr>
+            <th>カメラ焦点</th>
+            <td>32 mm (36mmセンサー換算)</td>
+          </tr>
+          <tr>
+            <th>目標中心</th>
+            <td>[0.0, 0.0, -0.25] m</td>
+          </tr>
+          <tr>
+            <th>鉱石寸法</th>
+            <td>直径48cm / 3,352三角形 (Draft04)</td>
+          </tr>
+        </table>
+      </div>
+
+      <div class="sidebar-section">
+        <h2>データ出典</h2>
+        <ul class="legend-list" style="font-size: 10.5px; color: var(--text-dim);">
+          <li>・<strong>SIMBAD (CDS):</strong> 17星 J2000 位置天文学座標、Proxima Centauri (2026-10-14取得)</li>
+          <li>・<strong>Stellarium:</strong> Western sky culture (CON western Cen lines)</li>
+          <li>・<strong>ESO/IAU:</strong> CEN official constellation reference</li>
+        </ul>
+      </div>
+
+      <div class="sidebar-section" style="border-bottom: none; font-size: 11px; color: #a0aec0;">
+        <p><strong>操作ヘルプ:</strong></p>
+        <p>左画面をドラッグすると自由視点で鉱石を観察できます。基準視点以外では鉱石表面の凹凸による視差ずれが確認できます。「基準 (45° / 1.1m)」ボタンを押すと制作基準視点に戻ります。</p>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Application Entry Script (ES Module) -->
+  <script type="module" src="preview.js?v=20261015c"></script>
+</body>
+</html>
