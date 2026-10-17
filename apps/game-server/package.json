@@ -3,7 +3,9 @@
   "version": "0.0.0",
   "private": true,
   "scripts": {
-    "deploy": "wrangler deploy",
+    "deploy": "wrangler deploy --secrets-file .wrangler/game-server.secrets.json",
+    "prepare:cloud": "node scripts/prepare-cloud.mjs",
+    "tail": "wrangler tail",
     "dev": "wrangler dev",
     "start": "wrangler dev",
     "cf-typegen": "wrangler types",
