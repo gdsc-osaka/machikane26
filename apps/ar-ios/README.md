@@ -6,6 +6,8 @@
 - 移譲準備で確認した全体repoのmain: `4ef8ef100220c07e266c086a00c4a0b165ac1961`
 - 共通protocol（正本）: [`packages/protocol`](../../packages/protocol/docs/message-catalog.md)（このREADMEから `../../packages/protocol/docs/message-catalog.md`）。ローカルのMock・型はwire正式版ではありません。
 
+実通信の実装は [AR接続ガイド](../game-server/docs/real-ar-integration.md) から始めてください。接続先・今回の実装範囲・送受信JSON例・実機確認手順をまとめています。アプリ本体は同梱されていますが、実WebSocket・HELLO・状態同期の実装は未完了です。Mockでの動作確認と実Serverとの結合確認は区別します。
+
 ## 検証状況（混同しないこと）
 
 | 状態 | 内容 |

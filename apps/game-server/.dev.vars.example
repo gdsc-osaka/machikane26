@@ -1,0 +1,3 @@
+APP_ENV=development
+AR_DEVICE_TOKEN=local-ar-token
+HARDWARE_DEVICE_TOKEN=local-hardware-token

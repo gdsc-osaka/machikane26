@@ -3,10 +3,16 @@
  * https://developers.cloudflare.com/workers/wrangler/configuration/
  */
 {
-	"$schema": "node_modules/wrangler/config-schema.json",
+	"$schema": "../../node_modules/wrangler/config-schema.json",
 	"name": "machikane26-game-server",
 	"main": "src/index.ts",
 	"compatibility_date": "2026-09-26",
+	"workers_dev": true,
+	"preview_urls": false,
+	"routes": [],
+	"vars": {
+		"APP_ENV": "production"
+	},
 	"migrations": [
 		{
 			"new_sqlite_classes": [
