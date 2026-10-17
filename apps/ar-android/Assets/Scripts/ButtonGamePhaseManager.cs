@@ -20,6 +20,9 @@ public class ButtonGamePhaseManager : MonoBehaviour
     [SerializeField]
     private Button resetButton;
 
+    [SerializeField]
+    private Button syncButton;
+
     public void Init(GameManagerScript gameManagerScript)
     {
         gameManager = gameManagerScript;
@@ -61,6 +64,16 @@ public class ButtonGamePhaseManager : MonoBehaviour
         {
             resetButton.onClick.AddListener(OnResetClicked);
         }
+
+        if (syncButton != null)
+        {
+            syncButton.onClick.AddListener(OnSyncClicked);
+        }
+    }
+
+    public void OnSyncClicked()
+    {
+        gameManager?.PhaseManager?.RequestStateSync();
     }
 
     /// <summary>
@@ -101,12 +114,8 @@ public class ButtonGamePhaseManager : MonoBehaviour
                 else if (state.FinalPuzzleStep < 3)
                 {
                     // 大謎 Step 進行 (Step 2, Step 3)
+                    // Step 3 到達時は自動的に初めから保持している固定座標の表示が解禁される
                     gameManager.SetFinalPuzzleStep(state.FinalPuzzleStep + 1);
-                    if (state.FinalPuzzleStep + 1 == 3)
-                    {
-                        // Step 3 完了時の正解座標
-                        gameManager.RevealCoordinates(new Coordinates(180.5f, 45.2f));
-                    }
                 }
                 else
                 {

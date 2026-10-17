@@ -1,61 +1,199 @@
+using System;
 using UnityEngine;
+using GameState;
+using Network;
 
-public class GamePhaseManager
+public class GamePhaseManager : MonoBehaviour
 {
-    private readonly GameManagerScript gameManager;
+    [Header("Server Connection Settings (real-ar-integration.md)")]
+    [Tooltip("WebSocket 接続先ベース URL")]
+    [SerializeField]
+    private string serverBaseUrl = "wss://machikane26-game-server.gdsc-osaka.workers.dev/ws";
 
-    public GamePhaseManager(GameManagerScript gameManagerScript)
+    [Tooltip("セッション ID（URL クエリ暫定用）")]
+    [SerializeField]
+    private string sessionId = "ar-integration-001";
+
+    [Tooltip("チーム ID（URL クエリ暫定用: A〜D）")]
+    [SerializeField]
+    private string teamId = "A";
+
+    [Tooltip("クライアント識別子")]
+    [SerializeField]
+    private string clientId = "ar-android-001";
+
+    [Tooltip("クライアントバージョン")]
+    [SerializeField]
+    private string clientVersion = "0.1.0";
+
+    [Tooltip("サーバー担当から個別共有されたデバイストークン（Git・ログ・PR には出力しない）")]
+    [SerializeField]
+    private string deviceToken = "";
+
+    [Tooltip("起動時に自動的に接続を開始するか")]
+    [SerializeField]
+    private bool autoConnect = true;
+
+    [Header("References")]
+    [SerializeField]
+    private GameManagerScript gameManager;
+
+    private readonly GameServerClient client = new();
+
+    public GameServerClient Client => client;
+    public WebSocketConnectionState ConnectionState => client.State;
+
+    public void Init(GameManagerScript gameManagerScript)
     {
         gameManager = gameManagerScript;
+        BindGameManagerEvents();
+    }
 
+    private void Awake()
+    {
+        if (gameManager == null)
+        {
+            gameManager = FindAnyObjectByType<GameManagerScript>();
+        }
+        RegisterClientEvents();
+    }
+
+    private void Start()
+    {
+        BindGameManagerEvents();
+
+        if (autoConnect && !string.IsNullOrEmpty(serverBaseUrl))
+        {
+            Connect();
+        }
+    }
+
+    private void Update()
+    {
+        client.Tick();
+    }
+
+    private void OnDestroy()
+    {
+        UnbindGameManagerEvents();
+        client.Dispose();
+    }
+
+    public void Connect()
+    {
+        if (string.IsNullOrWhiteSpace(deviceToken))
+        {
+            Debug.LogWarning("[GamePhaseManager] deviceToken is empty. Please set the privately shared deviceToken in the GamePhaseManager Inspector before connecting.");
+        }
+        _ = client.ConnectAsync(serverBaseUrl, sessionId, teamId, clientId, clientVersion, deviceToken);
+    }
+
+    public void Disconnect()
+    {
+        _ = client.DisconnectAsync();
+    }
+
+    public void RequestStateSync()
+    {
+        _ = client.SendStateSyncRequestedAsync();
+    }
+
+    private void BindGameManagerEvents()
+    {
         if (gameManager != null)
         {
+            gameManager.InterferenceRemovalPresented -= OnLocalInterferenceRemovalPresented;
             gameManager.InterferenceRemovalPresented += OnLocalInterferenceRemovalPresented;
+
+            gameManager.FinalPuzzleCompleted -= OnLocalFinalPuzzleCompleted;
             gameManager.FinalPuzzleCompleted += OnLocalFinalPuzzleCompleted;
         }
     }
 
-    #region Inbound Event Handlers (From Game Server)
-
-    /// <summary>
-    /// CLIENT_HELLO_RESULT 受信時
-    /// </summary>
-    public void OnClientHelloResult(bool ok, string sessionId, string teamId)
+    private void UnbindGameManagerEvents()
     {
-        if (ok && gameManager != null)
+        if (gameManager != null)
         {
-            gameManager.ResetForNewSession(sessionId, teamId);
+            gameManager.InterferenceRemovalPresented -= OnLocalInterferenceRemovalPresented;
+            gameManager.FinalPuzzleCompleted -= OnLocalFinalPuzzleCompleted;
         }
     }
 
-    /// <summary>
-    /// STATE_SYNC 受信時: サーバーの最新スナップショットを反映
-    /// </summary>
-    public void OnStateSync(GameState.ArGameState syncState)
+    private void RegisterClientEvents()
     {
-        gameManager?.ApplyState(syncState);
+        client.ClientHelloResultReceived += OnClientHelloResult;
+        client.StateSyncReceived += OnStateSync;
+        client.InterferenceStartedReceived += OnInterferenceStarted;
+        client.InterferenceClearedReceived += OnInterferenceCleared;
+        client.InterferenceRemovalPresentedResultReceived += OnInterferenceRemovalPresentedResult;
+        client.FinalPuzzleStepSetReceived += OnFinalPuzzleStepSet;
+        client.FinalPuzzleCompletedResultReceived += OnFinalPuzzleCompletedResult;
+        client.FinalTransmissionStartedReceived += OnFinalTransmissionStarted;
+        client.StopWaveEffectStartedReceived += OnStopWaveEffectStarted;
+        client.ErrorReceived += OnErrorReceived;
     }
 
-    /// <summary>
-    /// INTERFERENCE_STARTED 受信時: 未知信号・ノイズ開始
-    /// </summary>
-    public void OnInterferenceStarted()
+    #region Inbound Event Handlers (From Game Server)
+
+    private void OnClientHelloResult(bool ok, string assignedSessionId, string assignedTeamId)
+    {
+        if (ok && gameManager != null)
+        {
+            gameManager.ResetForNewSession(assignedSessionId, assignedTeamId);
+        }
+    }
+
+    private void OnStateSync(StateSyncPayload payload, int stateVersion)
+    {
+        if (gameManager == null || payload == null) return;
+
+        var syncState = new ArGameState
+        {
+            Assigned = payload.assigned,
+            SessionId = client.AssignedSessionId,
+            TeamId = client.AssignedTeamId,
+            Phase = ParseGamePhase(payload.phase),
+            InterferenceCleared = payload.interferenceCleared,
+            FinalPuzzleUnlocked = payload.finalPuzzleUnlocked,
+            CoordinatesRevealed = payload.coordinatesRevealed,
+            StopWaveEffectStarted = payload.stopWaveEffectStarted,
+            StopWaveEffectStartedAt = payload.stopWaveEffectStartedAt,
+            StopWaveEffectEndsAt = payload.stopWaveEffectEndsAt,
+            GameClearedAt = payload.gameClearedAt,
+
+            // 大謎が未完了の場合は、メモリ内の途中 Step を維持（protocol-integration.md §3）
+            FinalPuzzleStep = payload.coordinatesRevealed ? 3 : gameManager.CurrentState.FinalPuzzleStep
+        };
+
+        gameManager.ApplyState(syncState);
+    }
+
+    private static GamePhase ParseGamePhase(string phaseStr)
+    {
+        if (string.IsNullOrEmpty(phaseStr)) return GamePhase.None;
+
+        return phaseStr.ToUpperInvariant() switch
+        {
+            "OBSERVATION" => GamePhase.Observation,
+            "ANALYSIS" => GamePhase.Analysis,
+            "INTERFERENCE" => GamePhase.Interference,
+            "FINAL_TRANSMISSION" => GamePhase.FinalTransmission,
+            "FINISHED" => GamePhase.Finished,
+            _ => GamePhase.None
+        };
+    }
+
+    private void OnInterferenceStarted()
     {
         gameManager?.StartInterference();
     }
 
-    /// <summary>
-    /// INTERFERENCE_CLEARED 受信時: 中謎クリア・ノイズ除去演出開始
-    /// </summary>
-    public void OnInterferenceCleared()
+    private void OnInterferenceCleared()
     {
         gameManager?.ClearInterference();
     }
 
-    /// <summary>
-    /// INTERFERENCE_REMOVAL_PRESENTED_RESULT 受信時: 大謎解放
-    /// </summary>
-    public void OnInterferenceRemovalPresentedResult(bool ok, bool finalPuzzleUnlocked)
+    private void OnInterferenceRemovalPresentedResult(bool ok, bool finalPuzzleUnlocked)
     {
         if (ok)
         {
@@ -63,40 +201,25 @@ public class GamePhaseManager
         }
     }
 
-    /// <summary>
-    /// FINAL_PUZZLE_STEP_SET 受信時: Staff による進捗強制変更
-    /// </summary>
-    public void OnFinalPuzzleStepSet(int step, GameState.Coordinates? coordinates, string overrideRequestId)
+    private void OnFinalPuzzleStepSet(int step, string overrideRequestId)
     {
-        gameManager?.SetFinalPuzzleStep(step, coordinates, overrideRequestId);
+        gameManager?.SetFinalPuzzleStep(step, overrideRequestId);
     }
 
-    /// <summary>
-    /// FINAL_PUZZLE_COMPLETED_RESULT 受信時: 正解座標の受信
-    /// </summary>
-    public void OnFinalPuzzleCompletedResult(bool accepted, GameState.Coordinates coordinates)
+    private void OnFinalPuzzleCompletedResult(bool accepted)
     {
         if (accepted)
         {
-            gameManager?.RevealCoordinates(coordinates);
+            gameManager?.RevealCoordinates();
         }
     }
 
-    /// <summary>
-    /// FINAL_TRANSMISSION_STARTED 受信時:
-    /// Staff が最終送信画面へ遷移した通知。AR は phase を FINAL_TRANSMISSION にし、停止波演出の待機・準備状態へ入る。
-    /// この時点では停止波演出を開始しない。
-    /// </summary>
-    public void OnFinalTransmissionStarted()
+    private void OnFinalTransmissionStarted()
     {
         gameManager?.PrepareFinalTransmission();
     }
 
-    /// <summary>
-    /// STOP_WAVE_EFFECT_STARTED 受信時:
-    /// Staff が全体演出を開始した通知。Server 指定の共通絶対時刻 startedAt / endsAt に基づいて待機・シーク・復元を制御する。
-    /// </summary>
-    public void OnStopWaveEffectStarted(bool started, string startedAt, string endsAt)
+    private void OnStopWaveEffectStarted(bool started, string startedAt, string endsAt)
     {
         if (started)
         {
@@ -104,18 +227,23 @@ public class GamePhaseManager
         }
     }
 
+    private void OnErrorReceived(string code, string message, bool retryable)
+    {
+        Debug.LogWarning($"[GamePhaseManager] Received Server Error: {code} - {message} (retryable={retryable})");
+    }
+
     #endregion
 
-    #region Outbound Event Triggers (To Game Server)
+    #region Outbound Event Handlers (From Local GameManager)
 
     private void OnLocalInterferenceRemovalPresented()
     {
-        // TODO: WebSocket 送信 (INTERFERENCE_REMOVAL_PRESENTED)
+        _ = client.SendInterferenceRemovalPresentedAsync();
     }
 
     private void OnLocalFinalPuzzleCompleted()
     {
-        // TODO: WebSocket 送信 (FINAL_PUZZLE_COMPLETED)
+        _ = client.SendFinalPuzzleCompletedAsync();
     }
 
     #endregion

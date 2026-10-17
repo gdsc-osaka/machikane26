@@ -18,14 +18,16 @@ docs/
 ├─ design/                        … どう作るか（設計）
 │  ├─ architecture.md             … 全体構成・初期化順・イベントの流れ
 │  ├─ game-state-design.md        … ゲーム状態の持ち方と強制変更への対応
-│  ├─ ar-tracking-design.md       … ハイブリッド・トラッキングの詳細設計（中心）
+│  ├─ ar-tracking-design.md       … AR トラッキング詳細設計（ARTrackedImage 子要素方式）
 │  ├─ ar-content-management.md    … コンテンツの生成・切り替え・表示ポリシー
 │  └─ diagnostics.md              … 診断 HUD・ログ・実機テスト手順
 └─ experiments/                   … 試行錯誤の記録（時系列）
    ├─ README.md                   … 記録のルールとテンプレート
    ├─ 2026-10-09-ios-poc08-hybrid-tracking.md
    ├─ 2026-10-09-arcore-drift-outlier-lock.md
-   └─ 2026-10-09-first-ar-field-test-plan.md
+   ├─ 2026-10-09-first-ar-field-test-plan.md
+   ├─ 2026-10-17-arcore-initial-offset-lock.md
+   └─ 2026-10-17-return-to-tracked-image-child.md
 ```
 
 ## 読む順番

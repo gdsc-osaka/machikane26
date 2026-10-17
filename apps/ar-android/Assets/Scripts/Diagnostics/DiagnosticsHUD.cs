@@ -60,10 +60,12 @@ namespace Diagnostics
         {
             sb.Clear();
 
-            // 1. Session Info
+            // 1. Session & WebSocket Info
             string sessionState = ARSession.state.ToString();
             string notTrackingReason = ARSession.notTrackingReason.ToString();
-            sb.AppendLine($"[Session] {sessionState} (Reason: {notTrackingReason})");
+            var gpm = FindAnyObjectByType<GamePhaseManager>();
+            string wsState = gpm != null ? gpm.ConnectionState.ToString() : "N/A";
+            sb.AppendLine($"[Session] {sessionState} | [WS] {wsState}");
 
             // 2. Camera Info
             if (targetCamera != null && trackingImagesManager != null && trackingImagesManager.CameraMotion != null)

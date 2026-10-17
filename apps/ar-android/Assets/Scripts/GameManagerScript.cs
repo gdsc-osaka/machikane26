@@ -6,6 +6,7 @@ using Tracking;
 
 public class GameManagerScript : MonoBehaviour
 {
+    [SerializeField]
     private GamePhaseManager gamePhaseManager;
 
     [SerializeField]
@@ -27,6 +28,7 @@ public class GameManagerScript : MonoBehaviour
     public ArGameState CurrentState => currentState.Clone();
     public TrackingImagesManager TrackingImages => trackingImagesManager;
     public ARContentsManager ContentsManager => arContentsManager;
+    public GamePhaseManager PhaseManager => gamePhaseManager;
 
     // イベント
     public event Action InterferenceRemovalPresented;
@@ -53,16 +55,59 @@ public class GameManagerScript : MonoBehaviour
             arContentsManager.Init(this, trackingImagesManager);
         }
 
+        if (gamePhaseManager == null)
+        {
+            gamePhaseManager = FindAnyObjectByType<GamePhaseManager>();
+            if (gamePhaseManager == null)
+            {
+                gamePhaseManager = gameObject.AddComponent<GamePhaseManager>();
+            }
+        }
+
+        if (gamePhaseManager != null)
+        {
+            gamePhaseManager.Init(this);
+        }
+
         if (buttonGamePhaseManager != null)
         {
             buttonGamePhaseManager.Init(this);
         }
 
-        // 通信マネージャー（通信機能を除く最初のテストではオプション）
-        // gamePhaseManager = new GamePhaseManager(this);
-
         // 初期状態を適用
         ApplyState(currentState);
+    }
+
+    [Header("Preloaded Coordinates (Fixed RA/DEC per Team)")]
+    [Tooltip("チームごとの固定座標（ARアプリ事前保持用）")]
+    [SerializeField]
+    private List<TeamCoordinateEntry> preloadedCoordinates = new()
+    {
+        new() { teamId = "A", coordinates = new Coordinates(12.5f, 35.0f) },
+        new() { teamId = "B", coordinates = new Coordinates(15.2f, -10.4f) },
+        new() { teamId = "C", coordinates = new Coordinates(18.0f, 42.1f) },
+        new() { teamId = "D", coordinates = new Coordinates(21.3f, -25.6f) },
+    };
+
+    [Serializable]
+    public class TeamCoordinateEntry
+    {
+        public string teamId;
+        public Coordinates coordinates;
+    }
+
+    public Coordinates GetPreloadedCoordinates(string teamId)
+    {
+        if (string.IsNullOrEmpty(teamId)) return preloadedCoordinates[0].coordinates;
+
+        for (int i = 0; i < preloadedCoordinates.Count; i++)
+        {
+            if (preloadedCoordinates[i].teamId.Equals(teamId, StringComparison.OrdinalIgnoreCase))
+            {
+                return preloadedCoordinates[i].coordinates;
+            }
+        }
+        return preloadedCoordinates[0].coordinates;
     }
 
     /// <summary>
@@ -74,6 +119,16 @@ public class GameManagerScript : MonoBehaviour
 
         ArGameState prev = currentState;
         currentState = target.Clone();
+
+        // 固定座標の契約: CoordinatesRevealed が true の場合、保持済みの固定座標をセット
+        if (currentState.CoordinatesRevealed)
+        {
+            currentState.RevealedCoordinates = GetPreloadedCoordinates(currentState.TeamId);
+        }
+        else
+        {
+            currentState.RevealedCoordinates = null;
+        }
 
         // セッションまたはチームの変更時はローカル状態をリセット
         if (prev.SessionId != currentState.SessionId || prev.TeamId != currentState.TeamId)
@@ -143,7 +198,7 @@ public class GameManagerScript : MonoBehaviour
         ApplyState(target);
     }
 
-    public void SetFinalPuzzleStep(int step, Coordinates? coords = null, string overrideRequestId = null)
+    public void SetFinalPuzzleStep(int step, string overrideRequestId = null)
     {
         if (!string.IsNullOrEmpty(overrideRequestId))
         {
@@ -157,10 +212,6 @@ public class GameManagerScript : MonoBehaviour
         if (target.FinalPuzzleStep == 3)
         {
             target.CoordinatesRevealed = true;
-            if (coords.HasValue)
-            {
-                target.RevealedCoordinates = coords.Value;
-            }
         }
 
         ApplyState(target);
@@ -172,12 +223,26 @@ public class GameManagerScript : MonoBehaviour
         }
     }
 
-    public void RevealCoordinates(Coordinates coords)
+    // 後方互換性オーバーロード
+    public void SetFinalPuzzleStep(int step, Coordinates? coords, string overrideRequestId = null)
+    {
+        SetFinalPuzzleStep(step, overrideRequestId);
+    }
+
+    /// <summary>
+    /// 大謎完了時、保持済みの固定座標の表示を解禁する
+    /// </summary>
+    public void RevealCoordinates()
     {
         var target = currentState.Clone();
         target.CoordinatesRevealed = true;
-        target.RevealedCoordinates = coords;
         ApplyState(target);
+    }
+
+    // 後方互換性オーバーロード
+    public void RevealCoordinates(Coordinates coords)
+    {
+        RevealCoordinates();
     }
 
     public void PrepareFinalTransmission()

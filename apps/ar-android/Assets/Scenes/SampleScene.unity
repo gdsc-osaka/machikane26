@@ -924,6 +924,73 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!21 &868664695
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: LiberationSans SDF Material (Instance)
+  m_Shader: {fileID: 4800000, guid: fe393ace9b354375a9cb14cdbbc28be4, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 1
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _MainTex:
+        m_Texture: {fileID: 28684132378477856, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _ColorMask: 15
+    - _CullMode: 0
+    - _FaceDilate: 0
+    - _GradientScale: 10
+    - _MaskSoftnessX: 0
+    - _MaskSoftnessY: 0
+    - _OutlineSoftness: 0
+    - _OutlineWidth: 0
+    - _PerspectiveFilter: 0.875
+    - _ScaleRatioA: 0.9
+    - _ScaleRatioB: 1
+    - _ScaleRatioC: 0.73125
+    - _ScaleX: 1
+    - _ScaleY: 1
+    - _ShaderFlags: 0
+    - _Sharpness: 0
+    - _Stencil: 0
+    - _StencilComp: 8
+    - _StencilOp: 0
+    - _StencilReadMask: 255
+    - _StencilWriteMask: 255
+    - _TextureHeight: 1024
+    - _TextureWidth: 1024
+    - _UnderlayDilate: 0
+    - _UnderlayOffsetX: 0
+    - _UnderlayOffsetY: 0
+    - _UnderlaySoftness: 0
+    - _VertexOffsetX: 0
+    - _VertexOffsetY: 0
+    - _WeightBold: 0.75
+    - _WeightNormal: 0
+    m_Colors:
+    - _ClipRect: {r: -32767, g: -32767, b: 32767, a: 32767}
+    - _FaceColor: {r: 1, g: 1, b: 1, a: 1}
+    - _OutlineColor: {r: 0, g: 0, b: 0, a: 1}
+    - _UnderlayColor: {r: 0, g: 0, b: 0, a: 0.5}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1
 --- !u!1 &975970246
 GameObject:
   m_ObjectHideFlags: 0
@@ -1041,6 +1108,7 @@ GameObject:
   - component: {fileID: 1059514406}
   - component: {fileID: 1059514405}
   - component: {fileID: 1059514404}
+  - component: {fileID: 1059514407}
   m_Layer: 0
   m_Name: Game Manager Object
   m_TagString: Untagged
@@ -1138,6 +1206,7 @@ MonoBehaviour:
   clearInterferenceButton: {fileID: 0}
   toggleLogButton: {fileID: 0}
   resetButton: {fileID: 0}
+  syncButton: {fileID: 0}
 --- !u!114 &1059514405
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1166,10 +1235,48 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c0495b15dd9bef147849174c469e9f82, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::GameManagerScript
+  gamePhaseManager: {fileID: 0}
   buttonGamePhaseManager: {fileID: 1059514404}
   arContentsManager: {fileID: 11400000, guid: ee29e5859bcd08447ba47937e91b4754, type: 2}
   trackingImagesManager: {fileID: 1059514403}
   uiManager: {fileID: 1059514405}
+  preloadedCoordinates:
+  - teamId: A
+    coordinates:
+      RightAscension: 12.5
+      Declination: 35
+  - teamId: B
+    coordinates:
+      RightAscension: 15.2
+      Declination: -10.4
+  - teamId: C
+    coordinates:
+      RightAscension: 18
+      Declination: 42.1
+  - teamId: D
+    coordinates:
+      RightAscension: 21.3
+      Declination: -25.6
+--- !u!114 &1059514407
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1059514401}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e502934e9dfaff54cb1831d23eda3c90, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::GamePhaseManager
+  serverBaseUrl: wss://machikane26-game-server.gdsc-osaka.workers.dev/ws
+  sessionId: ar-integration-001
+  teamId: A
+  clientId: ar-android-001
+  clientVersion: 0.1.0
+  deviceToken: 
+  autoConnect: 1
+  gameManager: {fileID: 0}
 --- !u!1 &1062653605
 GameObject:
   m_ObjectHideFlags: 0
@@ -1369,10 +1476,12 @@ MonoBehaviour:
   m_text: Change Material
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
-  m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
-  m_fontSharedMaterials: []
-  m_fontMaterial: {fileID: 0}
-  m_fontMaterials: []
+  m_sharedMaterial: {fileID: 868664695}
+  m_fontSharedMaterials:
+  - {fileID: 868664695}
+  m_fontMaterial: {fileID: 868664695}
+  m_fontMaterials:
+  - {fileID: 868664695}
   m_fontColor32:
     serializedVersion: 2
     rgba: 4281479730

@@ -27,8 +27,8 @@ public sealed class ArGameState
     public bool InterferenceRemovalPresented; // 除去演出を見せ終わった（ローカル）
     public bool FinalPuzzleUnlocked;
     public int  FinalPuzzleStep;          // 完了済み Step 数 0〜3（ローカル。メモリ内のみ）
-    public bool CoordinatesRevealed;
-    public Coordinates? RevealedCoordinates;
+    public bool CoordinatesRevealed;      // Server から受信。true なら初めから保持している固定座標を表示解禁
+    public Coordinates? RevealedCoordinates; // AR 内部で事前保持している固定座標（Server からは受信しない）
 
     public bool StopWaveEffectStarted;
     public DateTimeOffset? StopWaveEffectStartedAt;
@@ -39,7 +39,8 @@ public sealed class ArGameState
 }
 ```
 
-- サーバーが正本の項目（`Phase`, `InterferenceCleared`, `FinalPuzzleUnlocked`, `CoordinatesRevealed`, `StopWaveEffectStarted` など）と、AR ローカルの項目（`FinalPuzzleStep` など）を分けてコメントしておく。
+- サーバーが正本の項目（`Phase`, `InterferenceCleared`, `FinalPuzzleUnlocked`, `CoordinatesRevealed`, `StopWaveEffectStarted` など）と、AR ローカルの項目（`FinalPuzzleStep`, `RevealedCoordinates` など）を分けてコメントしておく。
+- 固定 RA・DEC は AR が初めから保持する。Server は通常完了・StaffのStep 3指定・STATE_SYNCのいずれでも座標値を送らず、`CoordinatesRevealed: true` のみで解禁状態を同期する。
 - 適用済みの `overrideRequestId` は `ArGameState` とは別に、session・team ごとの `HashSet<string>` で持つ。
 
 ## 3. GameManagerScript の API（案）
@@ -52,8 +53,8 @@ public sealed class ArGameState
 | `void SetPhase(GamePhase phase)` | |
 | `void StartInterference()` | `Phase = Interference` |
 | `void ClearInterference()` | `InterferenceCleared = true`（除去演出を開始） |
-| `void SetFinalPuzzleStep(int step, Coordinates? coords, string overrideRequestId = null)` | §6 |
-| `void RevealCoordinates(Coordinates coords)` | `FINAL_PUZZLE_COMPLETED_RESULT` を受けたとき |
+| `void SetFinalPuzzleStep(int step, string overrideRequestId = null)` | §6。Step 3 の場合は保持座標の表示を解禁 |
+| `void RevealCoordinates()` | `FINAL_PUZZLE_COMPLETED_RESULT` を受けたとき、保持座標の表示を解禁 |
 | `void PrepareFinalTransmission()` | `Phase = FinalTransmission`（演出リソースをプリロード・待機。演出は開始しない） |
 | `void ScheduleStopWave(DateTimeOffset startedAt, DateTimeOffset endsAt)` | 共通絶対時刻に基づき演出をスケジュール。待機・シーク途中合流・完了状態直接復元を制御 |
 | `void ResetForNewSession(string sessionId, string teamId)` | ローカル状態・適用済み ID・アンカーを破棄 |

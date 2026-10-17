@@ -86,12 +86,10 @@ flowchart TD
 
 ## 4. 既存スクリプトとの差分（実装時の注意）
 
-| スクリプト | 現状 | 設計上の変更点 |
-|---|---|---|
-| `GameManagerScript` | 古いイベント名（`UNKNOWN_SIGNAL_RECEIVED` など）の空メソッド | 現在のメッセージカタログに合わせた API に置き換える |
-| `GamePhaseManager` | 古い送信イベント名（`FILTER_CHANGED` など）の空メソッド。`new` で生成 | WebSocket 実装を追加。受信は別スレッドなのでメインスレッドに戻す仕組みが必要 |
-| `ButtonGamePhaseManager` | `Init` のみ | ボタンから `GameManagerScript` の API を呼ぶ |
-| `ARContentsManager` | 画像の Transform の子に Prefab を直接生成 | どのコンテンツを出すかの決定に専念。チームごとのアセット切り替えに対応。生成先は `TrackingImagesManager` のマーカールート |
-| `TrackingImagesManager` | 画像の子にコンテンツを置き、`Tracking` 以外で非表示 | アンカー + マーカールート + 補正の方式に変更。物理フィルター（動く画像）と固定マーカーを両立 |
-| `UIManager` | `Init` のみ | 文字演出・診断 HUD（teamId入力UIは作らない） |
-| `ARLightEstimator` | 光の推定を `Directional Light` に反映 | 変更なし（上の階層図には含めない独立した部品） |
+| `GameManagerScript` | 状態管理の頂点 | `ApplyState` による冪等な状態反映、固定座標（Preloaded Coordinates）の管理、イベント集約 |
+| `GamePhaseManager` | WebSocket 実通信担当 | `Network.GameServerClient` による生 WebSocket 接続、HELLO 認証、状態同期、イベント中継 |
+| `ButtonGamePhaseManager` | デバッグ用ボタン UI | ボタンから `GameManagerScript` API および手動再同期（Sync）を呼ぶ |
+| `ARContentsManager` | ScriptableObject による Prefab 管理 | チームごとのアセット切り替えに対応、ゲーム進行に応じた Prefab の決定 |
+| `TrackingImagesManager` | ARTrackedImage 子要素方式 | AR Foundation 生成の Transform 直下にマーカールートを配置。画像トラッキング中のみ表示 |
+| `UIManager` | 画面演出・診断表示 | 文字演出・診断 HUD（ARSession, カメラ, マーカー, WebSocket 状態の表示） |
+| `ARLightEstimator` | 環境光の推定 | 光の推定を `Directional Light` に反映 |
