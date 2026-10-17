@@ -92,29 +92,29 @@ namespace Tracking
 
         [Header("Spike & Stability")]
         [Tooltip("バッファ中央値からこれ以上離れたらスパイク候補 (m)")]
-        public float spikeThreshold = 0.08f;
+        public float spikeThreshold = 0.20f;
 
         [Tooltip("候補バッファを破棄するまでの時間 (秒)")]
-        public float candidateTimeout = 0.5f;
+        public float candidateTimeout = 1.2f;
 
         [Tooltip("安定判定の最小件数")]
-        public int stableMinSamples = 8;
+        public int stableMinSamples = 6;
 
         [Tooltip("安定判定の最小時間 (秒)")]
-        public float stableMinDuration = 0.3f;
+        public float stableMinDuration = 0.25f;
 
         [Tooltip("安定とみなす位置のばらつき (m)")]
-        public float stableRadius = 0.03f;
+        public float stableRadius = 0.06f;
 
         [Tooltip("安定とみなす Yaw のばらつき (度)")]
-        public float stableYawRange = 5.0f;
+        public float stableYawRange = 8.0f;
 
         [Header("Plane Snap")]
         [Tooltip("スナップ採用の深度差 (m)")]
-        public float snapMaxDepthDiff = 0.25f;
+        public float snapMaxDepthDiff = 0.20f;
 
         [Tooltip("スナップ採用の深度差 (距離に対する比率)")]
-        public float snapMaxDepthRatio = 0.3f;
+        public float snapMaxDepthRatio = 0.25f;
 
         [Tooltip("スナップ採用の高さ差 (m)")]
         public float snapMaxHeightDiff = 0.15f;
@@ -127,17 +127,17 @@ namespace Tracking
         public float deadbandYaw = 0.5f;
 
         [Tooltip("これ以上は置き直しの対象 (m)")]
-        public float relocateThreshold = 0.12f;
+        public float relocateThreshold = 0.15f;
 
         [Tooltip("これ以上は置き直しの対象 (度)")]
         public float relocateYawThreshold = 15.0f;
 
         [Tooltip("これ以上はアンカーを作り直す (m)")]
-        public float reanchorThreshold = 0.30f;
+        public float reanchorThreshold = 0.25f;
 
         [Header("Relocation")]
         [Tooltip("置き直す前に安定が続く時間 (秒)")]
-        public float relocateStableTime = 0.5f;
+        public float relocateStableTime = 0.3f;
 
         [Tooltip("端末が静止していても置き直すまでの時間 (秒)")]
         public float relocateMaxWait = 1.0f;
@@ -170,7 +170,7 @@ namespace Tracking
 
         [Header("Speed Limits")]
         [Tooltip("通常補正の速度上限 (m/s)")]
-        public float maxCorrectionSpeed = 0.15f;
+        public float maxCorrectionSpeed = 0.20f;
 
         [Tooltip("通常補正の回転速度上限 (deg/s)")]
         public float maxCorrectionYawSpeed = 30.0f;

@@ -31,15 +31,15 @@ public sealed class ArGameState
     public Coordinates? RevealedCoordinates;
 
     public bool StopWaveEffectStarted;
-    public DateTimeOffset? StopWaveStartedAt;
-    public DateTimeOffset? StopWaveEndsAt;
+    public DateTimeOffset? StopWaveEffectStartedAt;
+    public DateTimeOffset? StopWaveEffectEndsAt;
     public DateTimeOffset? GameClearedAt;
 
     public ArGameState Clone();
 }
 ```
 
-- サーバーが正本の項目（`Phase`, `InterferenceCleared`, `FinalPuzzleUnlocked`, `CoordinatesRevealed` など）と、AR ローカルの項目（`FinalPuzzleStep` など）を分けてコメントしておく。
+- サーバーが正本の項目（`Phase`, `InterferenceCleared`, `FinalPuzzleUnlocked`, `CoordinatesRevealed`, `StopWaveEffectStarted` など）と、AR ローカルの項目（`FinalPuzzleStep` など）を分けてコメントしておく。
 - 適用済みの `overrideRequestId` は `ArGameState` とは別に、session・team ごとの `HashSet<string>` で持つ。
 
 ## 3. GameManagerScript の API（案）
@@ -54,7 +54,8 @@ public sealed class ArGameState
 | `void ClearInterference()` | `InterferenceCleared = true`（除去演出を開始） |
 | `void SetFinalPuzzleStep(int step, Coordinates? coords, string overrideRequestId = null)` | §6 |
 | `void RevealCoordinates(Coordinates coords)` | `FINAL_PUZZLE_COMPLETED_RESULT` を受けたとき |
-| `void StartStopWave(DateTimeOffset startedAt, DateTimeOffset endsAt)` | |
+| `void PrepareFinalTransmission()` | `Phase = FinalTransmission`（演出リソースをプリロード・待機。演出は開始しない） |
+| `void ScheduleStopWave(DateTimeOffset startedAt, DateTimeOffset endsAt)` | 共通絶対時刻に基づき演出をスケジュール。待機・シーク途中合流・完了状態直接復元を制御 |
 | `void ResetForNewSession(string sessionId, string teamId)` | ローカル状態・適用済み ID・アンカーを破棄 |
 | `event Action InterferenceRemovalPresented` | `GamePhaseManager` が購読して送信 |
 | `event Action FinalPuzzleCompleted` | 同上（1 回だけ発火させる） |
@@ -80,6 +81,10 @@ if !prev.InterferenceCleared and current.InterferenceCleared and !isFromReconnec
 - 表示は **今の状態だけから決める**（何度呼んでも同じ結果になる）。これで強制的な巻き戻しや飛ばしも同じ処理で済む。
 - 「一度きりの演出」は前の状態との差分で判断し、再接続時の `STATE_SYNC` ではアニメーションを省略して最終状態だけ出す（正本の「再接続だけを理由に再実行しない」に従う）。
 - `stateVersion` が手元より古いメッセージは `GamePhaseManager` 側で捨てる。
+- **停止波演出の同期と復元**: `current.StopWaveEffectStarted` が true の場合、Server 指定の `StopWaveEffectStartedAt` と `StopWaveEffectEndsAt` を端末現在時刻と比較して動作を決定する。
+  - 開始前（`now < startedAt`）: 演出を即時再生せず、`startedAt` までタイマー/待機して一斉開始する。
+  - 演出中（`startedAt <= now < endsAt`）: `now - startedAt` の経過時間を算出し、その再生位置へシークして途中合流する（最初から再生し直さない）。
+  - 終了後（`now >= endsAt`）: アニメーション演出をスキップし、演出完了状態へ直接復元する。
 
 ## 5. STATE_SYNC とローカルの途中 Step
 

@@ -21,8 +21,9 @@ flowchart TD
     F --> G["大謎 3 Step (AR 内で判定・妨害線を消す)"]
     G --> H["FINAL_PUZZLE_COMPLETED を送信"]
     H --> I["座標 (RA/DEC) と星座演出を表示"]
-    I --> J["STOP_WAVE_EFFECT_STARTED: 停止波演出"]
-    J --> K["次 session へ割り当て直し (ローカル状態を破棄)"]
+    I --> J1["FINAL_TRANSMISSION_STARTED: 停止波準備・待機"]
+    J1 --> J2["STOP_WAVE_EFFECT_STARTED: 停止波演出 (startedAt に合わせて一斉開始)"]
+    J2 --> K["次 session へ割り当て直し (ローカル状態を破棄)"]
 ```
 
 ## 3. AR の責務（正本 protocol-design.md より）

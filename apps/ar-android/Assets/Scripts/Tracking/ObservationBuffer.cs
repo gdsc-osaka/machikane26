@@ -9,12 +9,14 @@ namespace Tracking
         public struct Sample
         {
             public Vector3 Position;
+            public Quaternion Rotation;
             public float Yaw;
             public float Timestamp;
 
-            public Sample(Vector3 pos, float yaw, float time)
+            public Sample(Vector3 pos, Quaternion rot, float yaw, float time)
             {
                 Position = pos;
+                Rotation = rot;
                 Yaw = yaw;
                 Timestamp = time;
             }
@@ -50,9 +52,19 @@ namespace Tracking
             minRequiredSamples = parameters.minSamples;
 
             float yaw = snappedPose.rotation.eulerAngles.y;
-            Sample newSample = new Sample(snappedPose.position, yaw, currentTime);
+            Sample newSample = new Sample(snappedPose.position, snappedPose.rotation, yaw, currentTime);
 
             PruneOldSamples(currentTime, parameters);
+
+            // バッファが古くなって減少し、候補が存在する場合は速やかに候補を採用
+            if (buffer.Count < parameters.minSamples && candidates.Count >= parameters.minSamples)
+            {
+                buffer.Clear();
+                buffer.AddRange(candidates);
+                candidates.Clear();
+                UpdateTarget(parameters);
+                return;
+            }
 
             if (buffer.Count >= parameters.minSamples)
             {
@@ -65,9 +77,10 @@ namespace Tracking
                     SpikeDiscardCount++;
                     candidates.Add(newSample);
 
-                    if (CheckStability(candidates, parameters))
+                    // 候補バッファが安定、または候補が minSamples 件以上一貫してまとまっている場合
+                    if (CheckStability(candidates, parameters) || (candidates.Count >= parameters.minSamples && CheckCandidateConsistency(candidates, parameters)))
                     {
-                        // 候補バッファが安定したため、観測全体が跳んだと判定してバッファを置き換える
+                        // 観測全体がシフトした（再ローカライズや初期推定収束）と判定してバッファを置き換える
                         buffer.Clear();
                         buffer.AddRange(candidates);
                         candidates.Clear();
@@ -116,9 +129,9 @@ namespace Tracking
             }
 
             Vector3 medianPos = CalculateMedianPosition(buffer);
-            float targetYaw = CalculateCircularMeanYaw(buffer);
+            Quaternion meanRot = CalculateMeanRotation(buffer);
 
-            TargetPose = new Pose(medianPos, Quaternion.Euler(0f, targetYaw, 0f));
+            TargetPose = new Pose(medianPos, meanRot);
             IsTargetStable = CheckStability(buffer, parameters);
         }
 
@@ -149,6 +162,32 @@ namespace Tracking
             return new Vector3(medX, medY, medZ);
         }
 
+        private Quaternion CalculateMeanRotation(List<Sample> list)
+        {
+            if (list.Count == 0) return Quaternion.identity;
+
+            // 最新の姿勢を基準として、Forward と Up ベクトルの平均を求める
+            Vector3 avgForward = Vector3.zero;
+            Vector3 avgUp = Vector3.zero;
+
+            for (int i = 0; i < list.Count; i++)
+            {
+                avgForward += list[i].Rotation * Vector3.forward;
+                avgUp += list[i].Rotation * Vector3.up;
+            }
+
+            avgForward.Normalize();
+            avgUp.Normalize();
+
+            if (avgForward.sqrMagnitude < 0.001f || avgUp.sqrMagnitude < 0.001f)
+            {
+                float targetYaw = CalculateCircularMeanYaw(list);
+                return Quaternion.Euler(0f, targetYaw, 0f);
+            }
+
+            return Quaternion.LookRotation(avgForward, avgUp);
+        }
+
         private float CalculateCircularMeanYaw(List<Sample> list)
         {
             if (list.Count == 0) return 0f;
@@ -167,6 +206,22 @@ namespace Tracking
             float deg = meanRad * Mathf.Rad2Deg;
             if (deg < 0f) deg += 360f;
             return deg;
+        }
+
+        private bool CheckCandidateConsistency(List<Sample> list, TrackingParameters parameters)
+        {
+            // 候補同士のばらつきが十分小さいか (手持ちでのシフト受け入れ判定)
+            Vector3 candidateMedian = CalculateMedianPosition(list);
+            float maxAllowedDist = parameters.stableRadius * 1.5f;
+
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (Vector3.Distance(list[i].Position, candidateMedian) > maxAllowedDist)
+                {
+                    return false;
+                }
+            }
+            return true;
         }
 
         public bool CheckStability(List<Sample> list, TrackingParameters parameters)

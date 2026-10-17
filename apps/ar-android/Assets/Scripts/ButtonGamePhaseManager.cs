@@ -65,7 +65,9 @@ public class ButtonGamePhaseManager : MonoBehaviour
 
     /// <summary>
     /// メインデバッグボタン: 押すたびに状態を前進させる
-    /// None -> Observation -> Interference (Noise) -> InterferenceCleared -> FinalPuzzle (Step 1 -> 2 -> 3) -> Reset
+    /// None -> Observation -> Interference (Noise) -> InterferenceCleared (Noise Removed)
+    /// -> FinalPuzzle (Step 1 -> 2 -> 3: Coordinates Revealed)
+    /// -> FinalTransmission (Prepare/Wait) -> StopWaveEffect (Started/Synced) -> Finished -> Reset
     /// </summary>
     public void OnNextStepClicked()
     {
@@ -86,24 +88,47 @@ public class ButtonGamePhaseManager : MonoBehaviour
             case GamePhase.Interference:
                 if (!state.InterferenceCleared)
                 {
+                    // 中謎正解・ノイズ除去演出開始
                     gameManager.ClearInterference();
+                }
+                else if (!state.FinalPuzzleUnlocked)
+                {
+                    // ノイズ除去完了通知・大謎解放・Step 1 開始
+                    gameManager.NotifyInterferenceRemovalPresented();
+                    gameManager.SetFinalPuzzleUnlocked(true);
+                    gameManager.SetFinalPuzzleStep(1);
+                }
+                else if (state.FinalPuzzleStep < 3)
+                {
+                    // 大謎 Step 進行 (Step 2, Step 3)
+                    gameManager.SetFinalPuzzleStep(state.FinalPuzzleStep + 1);
+                    if (state.FinalPuzzleStep + 1 == 3)
+                    {
+                        // Step 3 完了時の正解座標
+                        gameManager.RevealCoordinates(new Coordinates(180.5f, 45.2f));
+                    }
                 }
                 else
                 {
-                    gameManager.SetPhase(GamePhase.FinalTransmission);
-                    gameManager.SetFinalPuzzleUnlocked(true);
-                    gameManager.SetFinalPuzzleStep(1);
+                    // 大謎完了・全チーム準備完了後に Staff が最終送信へ切り替え
+                    // AR は phase を FINAL_TRANSMISSION にし停止波演出の待機・準備へ移行
+                    gameManager.PrepareFinalTransmission();
                 }
                 break;
 
             case GamePhase.FinalTransmission:
-                if (state.FinalPuzzleStep < 3)
+                if (!state.StopWaveEffectStarted)
                 {
-                    gameManager.SetFinalPuzzleStep(state.FinalPuzzleStep + 1);
+                    // Staff が全体演出を開始: 1秒後を開始時刻とする共通タイムラインで予約
+                    var now = System.DateTimeOffset.UtcNow;
+                    gameManager.ScheduleStopWave(
+                        now.AddSeconds(1.0).ToString("o"),
+                        now.AddSeconds(6.0).ToString("o")
+                    );
                 }
                 else
                 {
-                    gameManager.RevealCoordinates(new Coordinates(180.5f, 45.2f));
+                    // 演出終了後、クリア画面へ遷移
                     gameManager.SetPhase(GamePhase.Finished);
                 }
                 break;
@@ -141,9 +166,20 @@ public class ButtonGamePhaseManager : MonoBehaviour
         if (text == null) return;
 
         var state = gameManager.CurrentState;
-        text.text = $"[Next] Current: {state.Phase}" +
-                    (state.Phase == GamePhase.Interference ? (state.InterferenceCleared ? " (Cleared)" : " (Noise)") : "") +
-                    (state.FinalPuzzleUnlocked ? $" Step:{state.FinalPuzzleStep}" : "");
+        string detail = "";
+
+        if (state.Phase == GamePhase.Interference)
+        {
+            if (!state.InterferenceCleared) detail = " (Noise)";
+            else if (!state.FinalPuzzleUnlocked) detail = " (Noise Cleared)";
+            else detail = $" (Puzzle Step:{state.FinalPuzzleStep})";
+        }
+        else if (state.Phase == GamePhase.FinalTransmission)
+        {
+            detail = state.StopWaveEffectStarted ? " (StopWave Active)" : " (Waiting StopWave)";
+        }
+
+        text.text = $"[Next] {state.Phase}{detail}";
     }
 
     private void OnDestroy()

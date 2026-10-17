@@ -31,8 +31,14 @@ public class GameManagerScript : MonoBehaviour
     // イベント
     public event Action InterferenceRemovalPresented;
     public event Action FinalPuzzleCompleted;
+    public event Action FinalTransmissionPrepared;
+    public event Action<DateTimeOffset> StopWaveScheduled;
+    public event Action<double> StopWaveStarted;
+    public event Action StopWaveCompleted;
     public event Action<string, MarkerMode, MarkerEventType> MarkerStateChanged;
     public event Action<ArGameState> StateChanged;
+
+    private Coroutine stopWaveWaitCoroutine;
 
     private void Start()
     {
@@ -85,9 +91,15 @@ public class GameManagerScript : MonoBehaviour
             arContentsManager.ApplyPresentation(currentState);
         }
 
-        if (uiManager != null)
+        // 停止波演出の同期と復元
+        if (currentState.StopWaveEffectStarted)
         {
-            uiManager.ApplyState(currentState);
+            HandleStopWaveState(currentState);
+        }
+        else if (stopWaveWaitCoroutine != null)
+        {
+            StopCoroutine(stopWaveWaitCoroutine);
+            stopWaveWaitCoroutine = null;
         }
 
         StateChanged?.Invoke(currentState);
@@ -168,17 +180,98 @@ public class GameManagerScript : MonoBehaviour
         ApplyState(target);
     }
 
-    public void StartStopWave(string startedAt, string endsAt)
+    public void PrepareFinalTransmission()
+    {
+        var target = currentState.Clone();
+        target.Phase = GamePhase.FinalTransmission;
+        ApplyState(target);
+        FinalTransmissionPrepared?.Invoke();
+    }
+
+    public void ScheduleStopWave(string startedAt, string endsAt)
     {
         var target = currentState.Clone();
         target.StopWaveEffectStarted = true;
-        target.StopWaveStartedAt = startedAt;
-        target.StopWaveEndsAt = endsAt;
+        target.StopWaveEffectStartedAt = startedAt;
+        target.StopWaveEffectEndsAt = endsAt;
         ApplyState(target);
+    }
+
+    public void StartStopWave(string startedAt, string endsAt) => ScheduleStopWave(startedAt, endsAt);
+
+    private void HandleStopWaveState(ArGameState state)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var status = state.GetStopWaveStatus(now, out double seekSeconds);
+
+        if (status == StopWaveStatus.Pending)
+        {
+            if (DateTimeOffset.TryParse(state.StopWaveEffectStartedAt, out var startedAt))
+            {
+                if (stopWaveWaitCoroutine != null)
+                {
+                    StopCoroutine(stopWaveWaitCoroutine);
+                }
+                stopWaveWaitCoroutine = StartCoroutine(WaitAndPlayStopWave(startedAt, state.StopWaveEffectEndsAt));
+                StopWaveScheduled?.Invoke(startedAt);
+            }
+        }
+        else if (status == StopWaveStatus.Playing)
+        {
+            if (stopWaveWaitCoroutine != null)
+            {
+                StopCoroutine(stopWaveWaitCoroutine);
+                stopWaveWaitCoroutine = null;
+            }
+            StopWaveStarted?.Invoke(seekSeconds);
+        }
+        else if (status == StopWaveStatus.Completed)
+        {
+            if (stopWaveWaitCoroutine != null)
+            {
+                StopCoroutine(stopWaveWaitCoroutine);
+                stopWaveWaitCoroutine = null;
+            }
+            StopWaveCompleted?.Invoke();
+        }
+    }
+
+    private System.Collections.IEnumerator WaitAndPlayStopWave(DateTimeOffset startedAt, string endsAtStr)
+    {
+        while (DateTimeOffset.UtcNow < startedAt)
+        {
+            double remainingSeconds = (startedAt - DateTimeOffset.UtcNow).TotalSeconds;
+            if (remainingSeconds > 0.05)
+            {
+                yield return new WaitForSecondsRealtime((float)Mathf.Clamp((float)remainingSeconds, 0.01f, 0.5f));
+            }
+            else
+            {
+                yield return null;
+            }
+        }
+
+        stopWaveWaitCoroutine = null;
+        StopWaveStarted?.Invoke(0.0);
+
+        if (DateTimeOffset.TryParse(endsAtStr, out var endsAt))
+        {
+            while (DateTimeOffset.UtcNow < endsAt)
+            {
+                yield return new WaitForSecondsRealtime(0.1f);
+            }
+            StopWaveCompleted?.Invoke();
+        }
     }
 
     public void ResetForNewSession(string sessionId, string teamId)
     {
+        if (stopWaveWaitCoroutine != null)
+        {
+            StopCoroutine(stopWaveWaitCoroutine);
+            stopWaveWaitCoroutine = null;
+        }
+
         var target = new ArGameState
         {
             Assigned = true,
@@ -206,7 +299,7 @@ public class GameManagerScript : MonoBehaviour
     public void OnInterferenceCleared() => ClearInterference();
     public void OnSectionIncorrect() { }
     public void OnSectionCorrect() { }
-    public void OnFinalTransmission() => SetPhase(GamePhase.FinalTransmission);
+    public void OnFinalTransmission() => PrepareFinalTransmission();
     public void OnSessionReset() => ResetForNewSession("", "");
     public void OnObservationPointObserved() { }
     public void OnSectionObserved() { }

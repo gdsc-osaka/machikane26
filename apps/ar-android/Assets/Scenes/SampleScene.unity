@@ -1084,21 +1084,21 @@ MonoBehaviour:
     bufferWindow: 0.5
     bufferSize: 30
     minSamples: 5
-    spikeThreshold: 0.08
-    candidateTimeout: 0.5
-    stableMinSamples: 8
-    stableMinDuration: 0.3
-    stableRadius: 0.03
-    stableYawRange: 5
-    snapMaxDepthDiff: 0.25
-    snapMaxDepthRatio: 0.3
+    spikeThreshold: 0.2
+    candidateTimeout: 1.2
+    stableMinSamples: 6
+    stableMinDuration: 0.25
+    stableRadius: 0.06
+    stableYawRange: 8
+    snapMaxDepthDiff: 0.2
+    snapMaxDepthRatio: 0.25
     snapMaxHeightDiff: 0.15
     deadbandPos: 0.005
     deadbandYaw: 0.5
-    relocateThreshold: 0.12
+    relocateThreshold: 0.15
     relocateYawThreshold: 15
-    reanchorThreshold: 0.3
-    relocateStableTime: 0.5
+    reanchorThreshold: 0.25
+    relocateStableTime: 0.3
     relocateMaxWait: 1
     relocateDoneThreshold: 0.01
     tauVisible: 0.3
@@ -1108,7 +1108,7 @@ MonoBehaviour:
     wMin: 10
     wFull: 60
     emaTime: 0.15
-    maxCorrectionSpeed: 0.15
+    maxCorrectionSpeed: 0.2
     maxCorrectionYawSpeed: 30
     staticCreepSpeed: 0
     staticCreepMinError: 0.02

@@ -28,6 +28,14 @@ namespace GameState
         public override string ToString() => $"RA: {RightAscension:F2}, DEC: {Declination:F2}";
     }
 
+    public enum StopWaveStatus
+    {
+        NotStarted,
+        Pending,   // 共通開始時刻まで待機 (now < startedAt)
+        Playing,   // 演出再生中 (startedAt <= now < endsAt)
+        Completed  // 演出終了済み (now >= endsAt)
+    }
+
     [Serializable]
     public sealed class ArGameState
     {
@@ -51,9 +59,56 @@ namespace GameState
 
         // 停止波・クリア演出
         public bool StopWaveEffectStarted = false;
-        public string StopWaveStartedAt = "";
-        public string StopWaveEndsAt = "";
+        public string StopWaveEffectStartedAt = "";
+        public string StopWaveEffectEndsAt = "";
         public string GameClearedAt = "";
+
+        // 後方互換プロパティ
+        public string StopWaveStartedAt
+        {
+            get => StopWaveEffectStartedAt;
+            set => StopWaveEffectStartedAt = value;
+        }
+
+        public string StopWaveEndsAt
+        {
+            get => StopWaveEffectEndsAt;
+            set => StopWaveEffectEndsAt = value;
+        }
+
+        /// <summary>
+        /// 現在時刻から停止波演出の進行状況（待機中/再生中/完了）とシーク位置（秒）を計算する
+        /// </summary>
+        public StopWaveStatus GetStopWaveStatus(DateTimeOffset now, out double seekSeconds)
+        {
+            seekSeconds = 0.0;
+            if (!StopWaveEffectStarted)
+            {
+                return StopWaveStatus.NotStarted;
+            }
+
+            if (!DateTimeOffset.TryParse(StopWaveEffectStartedAt, out var startedAt))
+            {
+                // 時刻が取得できない場合はフォールバックとして Playing
+                return StopWaveStatus.Playing;
+            }
+
+            if (now < startedAt)
+            {
+                // 開始前: startedAt まで待機
+                return StopWaveStatus.Pending;
+            }
+
+            if (DateTimeOffset.TryParse(StopWaveEffectEndsAt, out var endsAt) && now >= endsAt)
+            {
+                // 終了後: 演出スキップ
+                return StopWaveStatus.Completed;
+            }
+
+            // 演出中: 途中合流用のシーク時間を算出
+            seekSeconds = (now - startedAt).TotalSeconds;
+            return StopWaveStatus.Playing;
+        }
 
         public ArGameState Clone()
         {
@@ -70,8 +125,8 @@ namespace GameState
                 CoordinatesRevealed = this.CoordinatesRevealed,
                 RevealedCoordinates = this.RevealedCoordinates,
                 StopWaveEffectStarted = this.StopWaveEffectStarted,
-                StopWaveStartedAt = this.StopWaveStartedAt,
-                StopWaveEndsAt = this.StopWaveEndsAt,
+                StopWaveEffectStartedAt = this.StopWaveEffectStartedAt,
+                StopWaveEffectEndsAt = this.StopWaveEffectEndsAt,
                 GameClearedAt = this.GameClearedAt
             };
         }

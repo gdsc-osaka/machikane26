@@ -1,45 +1,38 @@
-# AR トラッキング詳細設計（ハイブリッド方式）
+# AR トラッキング詳細設計
 
-Status: Draft
+Status: Fixed（実機検証を経て、ARTrackedImage 子要素方式を正式採用）
 担当スクリプト: `TrackingImagesManager`（＋マーカーごとの補助クラス `MarkerTracker`）
 
-## 1. 方針
+## 1. 採用方式: ARTrackedImage 直接子要素方式（Direct Hierarchy）
 
-> 画像マーカーで場所を特定し、検出した水平面で深度を拘束し、アンカーで保持しつつ、
-> マーカーが見えている間だけ画像との差を補正する。
-> 外れ値は「観測値どうし」で判定し、大きなずれは「置き直し」で解消する。
+> 実機検証の結果（[記録](../experiments/2026-10-17-return-to-tracked-image-child.md)）、ARCore のワールドアンカーとオドメトリ（SLAM）の座標系乖離、および平滑化・運動マスキングによる追従遅延が原因で、Cube がマーカーからドリフトして離れていく問題が確認されたため、**当初の実装である「AR Foundation が生成する ARTrackedImage の Transform 直下にコンテンツを配置する方式」を正式採用** しました。
 
-iPad 版 POC08 で効果があった方式（[記録](../experiments/2026-10-09-ios-poc08-hybrid-tracking.md)）を土台にして、ARCore で起きた「ずれたまま固まる」問題（[記録](../experiments/2026-10-09-arcore-drift-outlier-lock.md)）を防ぐ仕組みを足したものです。
-
-| 弱点 | 補う仕組み |
+| 項目 | 動作・仕様 |
 |---|---|
-| 画像の推定はブレる・深度がずれる | 観測バッファの中央値 + 床面 Raycast（§5） |
-| 画像は画面外で使えない | アンカーで保持（§7） |
-| ワールド座標がドリフトする | 見えている間の継続補正（§6.3） |
-| 補正で静止中に動いて見える | 運動マスキング（§6.3） |
-| ずれが大きいと補正が止まる | 観測値どうしの外れ値判定（§5.4）+ 置き直し（§6.4） |
+| 基準オブジェクト | AR Foundation が自動生成・追従する `ARTrackedImage` |
+| 追従方式 | `ARTrackedImage` の Transform 直下に `MarkerRoot` を配置（`MarkerRoot.SetParent(img.transform, false)`） |
+| 位置・回転の同期 | AR Foundation がカメラ画像に基づいて毎フレーム直接更新するため、ドリフトや追従遅延が構造的にゼロ |
+| 表示制御 | `ARTrackedImage.trackingState == TrackingState.Tracking` の間だけ表示。画面外に出た際は非表示 |
+| 大謎の角度計測 | マーカーのローカル座標系におけるカメラ位置を `img.transform.InverseTransformPoint(camPos)` で直接計測可能 |
 
-## 2. 用語
-
-| 用語 | 意味 |
-|---|---|
-| 生観測 | `ARTrackedImage` の姿勢（`trackingState == Tracking` のときだけ使う） |
-| スナップ観測 | 生観測を床面 Raycast で補正した姿勢 |
-| 目標姿勢 | 観測バッファから求めた、マーカーの推定姿勢（ワールド座標） |
-| アンカー | `ARAnchor`。ARCore の地図の補正に追従する |
-| マーカールート | アンカーの子にある Transform だけの GameObject。コンテンツの親 |
-| 誤差 `e` | 目標姿勢 − マーカールートの現在姿勢（アンカーのローカル座標で計算） |
-
-## 3. 階層と座標
+### 階層と座標
 
 ```text
-ARAnchor            … ワールド上の基準。原則として動かさない（ARCore が補正する）
-└─ MarkerRoot       … localPosition / localRotation を補正で少しずつ動かす
-   └─ Content       … ARContentsManager が指定した Prefab のインスタンス
+ARTrackedImage (AR Foundation が毎フレーム画像に合わせて追従)
+└─ MarkerRoot (localPosition = Vector3.zero, localRotation = identity)
+   └─ Content (ARContentsManager が指定した Prefab のインスタンス)
 ```
 
-- `ARTrackedImage` は +Y が画像の法線、画像は XZ 平面上にある（AR Foundation の仕様）。コンテンツもこの向きに合わせて作る。
-- 補正は **位置（3 軸）と Yaw（法線まわりの回転）だけ**。傾き（Pitch / Roll）は床の法線で決め、画像の推定値は使わない（傾きの推定はブレやすいため）。
+---
+
+## 2. （参考）ハイブリッド方式の検討・実機評価の経緯
+
+画像マーカーで場所を特定し、検出した水平面で深度を拘束し、アンカーで保持しつつ、マーカーが見えている間だけ画像との差を補正するハイブリッド方式（iPad POC08 ベース）を開発・検証しました。
+しかし、ARCore 実機においてはオドメトリ空間と画像認識の乖離、手ブレ時の運動マスキングによる停止、時定数による追従遅延が重なり、マーカー認識直後に Cube が離れていってしまう問題が判明しました。
+詳細は以下の実験記録を参照してください。
+- [ARCore でずれたまま補正が止まる](../experiments/2026-10-09-arcore-drift-outlier-lock.md)
+- [初期トラッキング位置の大幅な奥ずれと置き直しロックの検証](../experiments/2026-10-17-arcore-initial-offset-lock.md)
+- [ハイブリッド方式の実機評価と当初の ARTrackedImage 子要素方式への回帰](../experiments/2026-10-17-return-to-tracked-image-child.md)
 
 ## 4. マーカーごとの状態
 
@@ -90,32 +83,38 @@ flowchart LR
 
 ### 5.2 床面スナップ（Plane Snapping）
 
-画像認識の深度誤差（斜めから見ると床より手前に浮く）を、「画像が見えている方向」と「検出した床面」の交点で置き換えます。
+画像認識の深度誤差（斜めから見ると床より手前に浮く）を、「画像が見えている方向」と「検出した床面」の交点、またはマーカー直下の水平面への投影で補正します。
 
 ```text
 camPos  = Camera.main.transform.position
 dir     = normalize(rawPos - camPos)
 ray     = Ray(camPos, dir)
+
+// 1. ポリゴン内ヒット (PlaneWithinPolygon) を優先
 hits    = ARRaycastManager.Raycast(ray, TrackableType.PlaneWithinPolygon)
-          （無ければ PlaneWithinInfinity で再試行）
+// ※ PlaneWithinInfinity は浅い角度で交点が発散するため、見下ろし角が十分（例: 20°以上）な場合のみ限定的に使用
+
 hit     = hits のうち plane.alignment == HorizontalUp で、距離が |rawPos - camPos| に最も近いもの
 
 採用条件:
   | hit.distance - |rawPos - camPos| | <= max(snapMaxDepthDiff, snapMaxDepthRatio * |rawPos - camPos|)
   | hit.pose.position.y - rawPos.y |  <= snapMaxHeightDiff
 
-採用時:
+採用時 (スナップ成功):
   up      = hit.pose.up（床の法線）
   forward = normalize(ProjectOnPlane(rawRot * Vector3.forward, up))
   snapped = Pose(hit.pose.position, LookRotation(forward, up))
+
+垂直投影スナップ (Raycast が外れたが、マーカー直下に水平面が存在する場合):
+  マーカー位置 (rawPos.x, rawPos.z) を維持し、高さ y だけ床面ポリゴンの高さに合わせる。
+
 不採用時:
   snapped = Pose(rawPos, LookRotation(ProjectOnPlane(rawForward, worldUp), worldUp))
   （傾きだけ捨てて、深度はそのまま使う）
 ```
 
 - 平面がまだ無い起動直後は不採用になり、生観測で仮置きする。後で平面が見つかると観測値が変わるが、§6 の補正（大きければ置き直し）で吸収される。
-- `ARPlaneManager.requestedDetectionMode` は **Horizontal のみ** にする（現在は Everything）。
-- 代案: `ARRaycastManager` を使わず、床とみなす `ARPlane` から `UnityEngine.Plane` を作って `Plane.Raycast` で交点を求めてもよい（軽く、結果が決まりやすい）。どの平面を床とみなすかは「マーカーの直下にある最も大きい HorizontalUp の平面」とする。
+- `ARPlaneManager.requestedDetectionMode` は **Horizontal のみ** にする。
 - 床と違う平面（机・段差）に当たる誤りに注意。採用条件の高さ差で弾く。採用／不採用と当たった平面の ID は診断 HUD に出す。
 
 ### 5.3 観測バッファと目標姿勢
@@ -240,21 +239,21 @@ markerRoot.localRotation  = AngleAxis(stepYaw, up) * markerRoot.localRotation
 | `bufferWindow` | 0.5 s | 観測バッファの時間幅 | — |
 | `bufferSize` | 30 | 観測バッファの最大件数 | — |
 | `minSamples` | 5 | 目標姿勢を出す最小件数 | — |
-| `spikeThreshold` | 0.08 m | バッファ中央値からこれ以上離れたらスパイク候補 | （35cm を対コンテンツで判定） |
-| `candidateTimeout` | 0.5 s | 候補バッファを捨てるまでの時間 | — |
-| `stableMinSamples` | 8 | 安定判定の最小件数 | — |
-| `stableMinDuration` | 0.3 s | 安定判定の最小時間 | — |
-| `stableRadius` | 0.03 m | 安定とみなす位置のばらつき | — |
-| `stableYawRange` | 5° | 安定とみなす Yaw のばらつき | — |
-| `snapMaxDepthDiff` | 0.25 m | スナップ採用の深度差（絶対） | — |
-| `snapMaxDepthRatio` | 0.3 | スナップ採用の深度差（距離に対する比） | — |
+| `spikeThreshold` | 0.20 m | バッファ中央値からこれ以上離れたらスパイク候補 | （35cm を対コンテンツで判定） |
+| `candidateTimeout` | 1.2 s | 候補バッファを捨てるまでの時間 | — |
+| `stableMinSamples` | 6 | 安定判定の最小件数 | — |
+| `stableMinDuration` | 0.25 s | 安定判定の最小時間 | — |
+| `stableRadius` | 0.06 m | 安定とみなす位置のばらつき（手持ち許容） | — |
+| `stableYawRange` | 8° | 安定とみなす Yaw のばらつき | — |
+| `snapMaxDepthDiff` | 0.20 m | スナップ採用の深度差（絶対） | — |
+| `snapMaxDepthRatio` | 0.25 | スナップ採用の深度差（距離に対する比） | — |
 | `snapMaxHeightDiff` | 0.15 m | スナップ採用の高さ差 | — |
 | `deadbandPos` | 0.005 m | これ未満の位置誤差は無視 | — |
 | `deadbandYaw` | 0.5° | これ未満の Yaw 誤差は無視 | — |
-| `relocateThreshold` | 0.12 m | これ以上は置き直しの対象 | — |
+| `relocateThreshold` | 0.15 m | これ以上は置き直しの対象 | — |
 | `relocateYawThreshold` | 15° | 同上（Yaw） | — |
-| `reanchorThreshold` | 0.30 m | これ以上はアンカーを作り直す | — |
-| `relocateStableTime` | 0.5 s | 置き直す前に安定が続く時間 | — |
+| `reanchorThreshold` | 0.25 m | これ以上はアンカーを作り直す | — |
+| `relocateStableTime` | 0.3 s | 置き直す前に安定が続く時間 | — |
 | `relocateMaxWait` | 1.0 s | 端末が静止していても置き直すまでの時間 | — |
 | `relocateDoneThreshold` | 0.01 m | 速い補正を終える誤差 | — |
 | `tauVisible` | 0.3 s | 通常補正の時定数 | 約 0.41 s（4%/frame） |
@@ -262,7 +261,7 @@ markerRoot.localRotation  = AngleAxis(stepYaw, up) * markerRoot.localRotation
 | `vMin` / `vFull` | 0.04 / 0.30 m/s | 運動マスキング（移動） | 4cm/s 未満で停止 |
 | `wMin` / `wFull` | 10 / 60 deg/s | 運動マスキング（回転） | — |
 | `emaTime` | 0.15 s | カメラ速度の平滑化 | — |
-| `maxCorrectionSpeed` | 0.15 m/s | 通常補正の速度上限 | あり（値不明） |
+| `maxCorrectionSpeed` | 0.20 m/s | 通常補正の速度上限 | あり（値不明） |
 | `maxCorrectionYawSpeed` | 30 deg/s | 通常補正の回転速度上限 | — |
 | `staticCreepSpeed` | 0 m/s | 静止中のゆっくり補正（0 で無効） | なし |
 | `staticCreepMinError` | 0.02 m | 静止中補正を始める誤差 | — |

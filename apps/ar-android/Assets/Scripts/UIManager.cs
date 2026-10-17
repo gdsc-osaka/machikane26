@@ -71,6 +71,25 @@ public class UIManager : MonoBehaviour
         {
             info += state.InterferenceCleared ? "[Interference Cleared]\n" : "[Interference Active!]\n";
         }
+        else if (state.Phase == GamePhase.FinalTransmission)
+        {
+            var status = state.GetStopWaveStatus(System.DateTimeOffset.UtcNow, out double seekSec);
+            switch (status)
+            {
+                case StopWaveStatus.Pending:
+                    info += "[Final Transmission: Waiting for StopWave start]\n";
+                    break;
+                case StopWaveStatus.Playing:
+                    info += $"[StopWave Active: {seekSec:F1}s]\n";
+                    break;
+                case StopWaveStatus.Completed:
+                    info += "[StopWave Completed]\n";
+                    break;
+                default:
+                    info += "[Final Transmission: Standby]\n";
+                    break;
+            }
+        }
         else if (state.FinalPuzzleUnlocked)
         {
             info += $"Final Puzzle Step: {state.FinalPuzzleStep}/3\n";

@@ -72,11 +72,10 @@ flowchart TD
 
 - トラッキング画像の発見。
   - 床や壁に固定された通常マーカーだけでなく、大謎で参加者が手持ちで動かす **物理フィルターカード** の画像認識も担当する。
-- 必要に応じて Anchor を置く・消す（固定マーカーはアンカーで保持。動くフィルターカードはアンカー固定せず追従）。
-- 画像に追従する、**Transform だけを持つ GameObject**（以下「マーカールート」）の生成。
-- ローパスフィルタ・外れ値処理・床面への Raycast などの位置補正。
+- AR Foundation が生成する **`ARTrackedImage.transform` の直下の子要素** としてマーカールートを配置・追従させる（実機検証により当初方式を正式採用）。
 - 画像をトラッキングしていないときも、しているときも、`ARContentsManager` からの **表示コンテンツの変更を受け付ける**。
   - マーカールートがまだ無いときに受けた指示は保留し、マーカールートができたときに反映する。
+  - 画像認識中（`Tracking`）のみコンテンツを表示し、画面外では非表示とする。
 - 詳細は [ar-tracking-design.md](../design/ar-tracking-design.md) と [ar-content-management.md](../design/ar-content-management.md)。
 
 #### 3.1.2 UIManager（[UIManager.cs](../../Assets/Scripts/UIManager.cs)）

@@ -332,9 +332,9 @@ public class TrackingImagesManager : MonoBehaviour
         if (binding.Instance == null)
         {
             binding.Instance = Instantiate(binding.Prefab, tracker.MarkerRoot);
-            binding.Instance.transform.localPosition = Vector3.zero;
-            binding.Instance.transform.localRotation = Quaternion.identity;
-            binding.Instance.transform.localScale = Vector3.one;
+            binding.Instance.transform.localPosition = binding.Prefab.transform.localPosition;
+            binding.Instance.transform.localRotation = binding.Prefab.transform.localRotation;
+            binding.Instance.transform.localScale = binding.Prefab.transform.localScale;
 
             // 保留されていたアクションを実行
             for (int i = 0; i < binding.PendingActions.Count; i++)
@@ -357,16 +357,10 @@ public class TrackingImagesManager : MonoBehaviour
         switch (binding.Policy)
         {
             case VisibilityPolicy.WhenAnchored:
-                // Searching / Acquiring では非表示、Visible / Holding / Lost では表示
-                shouldBeVisible = tracker.Mode == MarkerMode.Visible || tracker.Mode == MarkerMode.Holding || tracker.Mode == MarkerMode.Lost;
-                break;
-
             case VisibilityPolicy.WhileImageTracked:
-                shouldBeVisible = tracker.Mode == MarkerMode.Visible;
-                break;
-
             case VisibilityPolicy.AnchoredExceptLost:
-                shouldBeVisible = tracker.Mode == MarkerMode.Visible || tracker.Mode == MarkerMode.Holding;
+                // 当初の実装方針: AR Foundation が生成する ARTrackedImage の子要素として、画像認識中 (Visible) のみマーカー上に表示
+                shouldBeVisible = tracker.Mode == MarkerMode.Visible;
                 break;
 
             case VisibilityPolicy.Hidden:
