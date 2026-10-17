@@ -3,23 +3,20 @@ import { identityTeamId, isIdentityExpired, type DeviceIdentity } from "../auth/
 import { WEBSOCKET_PATH } from "../config/connection";
 import { isId, isTeamId, type TeamId } from "../domain/ids";
 import type { RuntimeEnv } from "../env";
+import { TRANSPORT_POLICY } from "../config/transport";
+import { authorizeMessage } from "../protocol/permissions";
+import { parseMessage, requestIdOf, safeClose, sendJson, PROTOCOL_VERSION, type ErrorCode, type WebSocketMessage } from "../protocol/transport";
+import type { ParticipantStateSyncPayload, StaffStateSyncPayload } from "../protocol/generated/messages";
 import {
-	getAttachment, INTERNAL_WEB_CONNECTION_HEADER, readWebConnection, receivesSessionEvent,
+	getAttachment, helloExpired, INTERNAL_WEB_CONNECTION_HEADER, readWebConnection, receivesSessionEvent,
 	type ConnectionAttachment,
 } from "../websocket/connection";
 
-const PROTOCOL_VERSION = "0.1" as const;
 // Current protocol deadline; A-6 will read session metadata through the D1 repository.
 const AFTER_STORY_AVAILABLE_UNTIL = "2026-12-31T15:00:00.000Z";
 
-type GameStatus = "WAITING" | "ACTIVE" | "FINISHED";
-type DeviceRole = "AR" | "HARDWARE";
-type GamePhase =
-	| "OBSERVATION"
-	| "ANALYSIS"
-	| "INTERFERENCE"
-	| "FINAL_TRANSMISSION"
-	| "FINISHED";
+type GameStatus = ParticipantStateSyncPayload["sessionStatus"];
+type GamePhase = ParticipantStateSyncPayload["phase"];
 
 interface GameSessionState {
 	sessionId: string;
@@ -37,7 +34,7 @@ interface TeamState {
 	finalPuzzleUnlocked: boolean;
 	coordinatesRevealed: boolean;
 	ready: boolean;
-	result: "CLEARED" | "NOT_CLEARED" | null;
+	result: ParticipantStateSyncPayload["result"];
 	updatedAt: string;
 }
 
@@ -51,26 +48,9 @@ interface ProcessedRequest {
 	processedAt: string;
 }
 
-interface IncomingMessage {
-	protocolVersion?: unknown;
-	type?: unknown;
-	requestId?: unknown;
-	sessionId?: unknown;
-	teamId?: unknown;
-	payload?: unknown;
-}
-
 type TestSignalResult =
 	| { ok: true; state: GameSessionState }
 	| { ok: false; code: "INVALID_STATE"; message: string };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-	return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isDeviceRole(value: unknown): value is DeviceRole {
-	return value === "AR" || value === "HARDWARE";
-}
 
 function isSessionId(value: string | null): value is string {
 	return isId(value);
@@ -84,53 +64,18 @@ function now(): string {
 	return new Date().toISOString();
 }
 
-function createEnvelope(
-	type: string,
-	options: {
-		sessionId: string | null;
-		teamId: TeamId | null;
-		payload: Record<string, unknown>;
-		requestId?: string;
-		stateVersion?: number;
-	},
-): Record<string, unknown> {
-	const envelope: Record<string, unknown> = {
+type MessageOf<T extends WebSocketMessage["type"]> = Extract<WebSocketMessage, { type: T }>;
+
+function createEnvelope<T extends WebSocketMessage["type"]>(
+	type: T,
+	options: Omit<MessageOf<T>, "protocolVersion" | "type" | "timestamp">,
+): MessageOf<T> {
+	return {
 		protocolVersion: PROTOCOL_VERSION,
 		type,
-		sessionId: options.sessionId,
-		teamId: options.teamId,
 		timestamp: now(),
-		payload: options.payload,
-	};
-
-	if (options.requestId !== undefined) envelope.requestId = options.requestId;
-	if (options.stateVersion !== undefined) envelope.stateVersion = options.stateVersion;
-
-	return envelope;
-}
-
-function sendJson(socket: WebSocket, message: Record<string, unknown>): void {
-	socket.send(JSON.stringify(message));
-}
-
-function decodeMessage(raw: string | ArrayBuffer): IncomingMessage | null {
-	try {
-		const text = typeof raw === "string" ? raw : new TextDecoder().decode(raw);
-		const parsed: unknown = JSON.parse(text);
-		return isRecord(parsed) ? parsed : null;
-	} catch {
-		return null;
-	}
-}
-
-function getRequestId(message: IncomingMessage): string | undefined {
-	return typeof message.requestId === "string" && message.requestId.length > 0
-		? message.requestId
-		: undefined;
-}
-
-function getPayload(message: IncomingMessage): Record<string, unknown> | null {
-	return isRecord(message.payload) ? message.payload : null;
+		...options,
+	} as MessageOf<T>;
 }
 
 export class GameState extends DurableObject<RuntimeEnv> {
@@ -283,7 +228,9 @@ export class GameState extends DurableObject<RuntimeEnv> {
 				sessionId,
 				requestedTeamId: webConnection === null ? teamId : null,
 				identity: webConnection?.identity ?? null,
+				...(webConnection === null ? { helloDeadline: Date.now() + TRANSPORT_POLICY.helloTimeoutMs } : {}),
 			} satisfies ConnectionAttachment);
+			if (webConnection === null) await this.scheduleHelloAlarm();
 			if (webConnection !== null) await this.sendStateSync(server, getAttachment(server)!);
 
 			return new Response(null, { status: 101, webSocket: client });
@@ -306,65 +253,75 @@ export class GameState extends DurableObject<RuntimeEnv> {
 		return new Response("Not found", { status: 404 });
 	}
 
-	webSocketMessage(socket: WebSocket, raw: string | ArrayBuffer): void | Promise<void> {
+	async webSocketMessage(socket: WebSocket, raw: string | ArrayBuffer): Promise<void> {
+		if (socket.readyState !== 1) return;
 		const attachment = getAttachment(socket);
-		if (attachment === null) return;
-
-		const message = decodeMessage(raw);
-		if (message === null) {
-			this.sendError(socket, attachment, undefined, "INVALID_JSON", "Message must be valid JSON.", false);
+		if (attachment === null) { safeClose(socket, 1008, "Invalid connection"); return; }
+		if (helloExpired(attachment)) {
+			this.sendError(socket, attachment, undefined, "UNAUTHENTICATED", "CLIENT_HELLO timed out.", false);
+			safeClose(socket, 1008, "HELLO timeout");
 			return;
 		}
-
-		if (attachment.identity === null) {
-			return this.handleClientHello(socket, attachment, message);
-		}
-		if (isIdentityExpired(attachment.identity)) {
-			this.sendError(socket, attachment, getRequestId(message), "UNAUTHENTICATED", "The session has expired.", false);
-			socket.close(1008, "Expired session");
+		const parsed = parseMessage(raw);
+		if (!parsed.ok) {
+			this.sendError(socket, attachment, parsed.requestId, parsed.code, "Invalid protocol message.", false);
+			if (parsed.closeCode !== undefined) safeClose(socket, parsed.closeCode, "Message too large");
 			return;
 		}
-
-		if (message.type === "STATE_SYNC_REQUESTED") {
-			return this.sendStateSync(socket, attachment);
+		const message = parsed.message;
+		const denied = authorizeMessage(message, attachment);
+		if (denied !== null) {
+			this.sendError(socket, attachment, requestIdOf(message), denied, "Message is not allowed for this connection.", false);
+			if (denied === "UNAUTHENTICATED") safeClose(socket, 1008, "Unauthenticated connection");
+			return;
 		}
-
-		this.sendError(socket, attachment, getRequestId(message), "UNKNOWN_TYPE", "This message is not supported by the test slice.", false);
+		try {
+			if (message.type === "CLIENT_HELLO") return await this.handleClientHello(socket, attachment, message);
+			if (message.type === "STATE_SYNC_REQUESTED") return await this.sendStateSync(socket, attachment);
+			// Recognized and authorized, but game handlers belong to A-7 / Web BE.
+			this.sendError(socket, attachment, requestIdOf(message), "INVALID_STATE", "This operation is not available yet.", false);
+		} catch {
+			this.sendError(socket, attachment, requestIdOf(message), "INTERNAL_ERROR", "Request processing failed.", true);
+			safeClose(socket, 1011, "Request processing failed");
+		}
 	}
 
-	webSocketClose(): void {}
+	webSocketClose(socket: WebSocket, code: number): void { safeClose(socket, code, ""); }
+	webSocketError(socket: WebSocket): void { safeClose(socket, 1011, "WebSocket error"); }
+
+	private async scheduleHelloAlarm(): Promise<void> {
+		const deadlines = this.ctx.getWebSockets().flatMap((socket) => {
+			const attachment = getAttachment(socket);
+			return socket.readyState === 1 && attachment?.identity === null ? [attachment.helloDeadline ?? Date.now()] : [];
+		});
+		if (deadlines.length === 0) return;
+		const next = Math.min(...deadlines);
+		const existing = await this.ctx.storage.getAlarm();
+		if (existing === null || next < existing) await this.ctx.storage.setAlarm(next);
+	}
+
+	async alarm(): Promise<void> {
+		for (const socket of this.ctx.getWebSockets()) {
+			const attachment = getAttachment(socket);
+			if (socket.readyState !== 1 || attachment === null || !helloExpired(attachment)) continue;
+			this.sendError(socket, attachment, undefined, "UNAUTHENTICATED", "CLIENT_HELLO timed out.", false);
+			safeClose(socket, 1008, "HELLO timeout");
+		}
+		await this.scheduleHelloAlarm();
+	}
 
 	private async handleClientHello(
 		socket: WebSocket,
 		attachment: ConnectionAttachment,
-		message: IncomingMessage,
+		message: Extract<WebSocketMessage, { type: "CLIENT_HELLO" }>,
 	): Promise<void> {
-		const requestId = getRequestId(message);
-		const payload = getPayload(message);
-
-		if (
-			message.protocolVersion !== PROTOCOL_VERSION ||
-			message.type !== "CLIENT_HELLO" ||
-			requestId === undefined ||
-			message.sessionId !== null ||
-			message.teamId !== null ||
-			payload === null ||
-			!isDeviceRole(payload.role) ||
-			typeof payload.clientId !== "string" ||
-			payload.clientId.length === 0 ||
-			typeof payload.clientVersion !== "string" ||
-			typeof payload.deviceToken !== "string" ||
-			payload.deviceToken.length === 0
-		) {
-			this.sendError(socket, attachment, requestId, "INVALID_MESSAGE", "Invalid CLIENT_HELLO message.", false);
-			return;
-		}
+		const { requestId, payload } = message;
 
 		const role = payload.role;
 		const expectedToken = role === "AR" ? this.env.AR_DEVICE_TOKEN : this.env.HARDWARE_DEVICE_TOKEN;
 		if (expectedToken === undefined || payload.deviceToken !== expectedToken) {
 			this.sendError(socket, attachment, requestId, "UNAUTHENTICATED", "The device token is not accepted.", false);
-			socket.close(1008, "Unauthenticated device");
+			safeClose(socket, 1008, "Unauthenticated device");
 			return;
 		}
 
@@ -373,11 +330,11 @@ export class GameState extends DurableObject<RuntimeEnv> {
 			assignment: attachment.requestedTeamId === null ? null : { sessionId: attachment.sessionId, teamId: attachment.requestedTeamId },
 		} : { role, clientId: payload.clientId, expiresAt: null };
 		const authenticatedAttachment: ConnectionAttachment = { ...attachment, identity };
+		socket.serializeAttachment(authenticatedAttachment);
 		await this.initialize(attachment.sessionId);
 		const teamId = identityTeamId(identity);
 		if (teamId !== null) await this.initializeTeam(teamId);
 
-		socket.serializeAttachment(authenticatedAttachment);
 		const assignedSessionId = identity.role === "AR" ? identity.assignment?.sessionId ?? null : null;
 		const assignedTeamId = identityTeamId(identity);
 		sendJson(
@@ -403,9 +360,9 @@ export class GameState extends DurableObject<RuntimeEnv> {
 		const identity = attachment.identity;
 		if (identity === null || isIdentityExpired(identity)) return;
 		const state = (await this.getState()) ?? (await this.initialize(attachment.sessionId));
-		let payload: Record<string, unknown>;
+		let payload: MessageOf<"STATE_SYNC">["payload"];
 		const stopWave = {
-			stopWaveEffectStarted: false, stopWaveEffectStartedAt: null,
+			stopWaveEffectStarted: false as const, stopWaveEffectStartedAt: null,
 			stopWaveEffectEndsAt: null, gameClearedAt: null,
 		};
 		const teamId = identityTeamId(identity);
@@ -418,7 +375,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 			};
 		} else if (identity.role === "PARTICIPANT_WEB") {
 			payload = {
-				role: identity.role, sessionStatus: state.status, phase: state.phase, teamId,
+				role: identity.role, sessionStatus: state.status, phase: state.phase, teamId: identity.teamId,
 				wavelength: teamState?.wavelength ?? null, sync: teamState?.sync ?? null,
 				interferenceCleared: teamState?.interferenceCleared ?? false,
 				finalPuzzleUnlocked: teamState?.finalPuzzleUnlocked ?? false,
@@ -430,24 +387,25 @@ export class GameState extends DurableObject<RuntimeEnv> {
 			const teams = await Promise.all((["A", "B", "C", "D"] as const).map((id) => this.getTeamState(id)));
 			payload = {
 				role: identity.role, sessionStatus: state.status, phase: state.phase,
-				teams: teams.filter((team): team is TeamState => team !== null).map(({ updatedAt: _, ...team }) => team),
+				// Mapping the four fixed IDs can produce only 0..4 entries; runtime Schema
+				// validation also enforces maxItems before sending the snapshot.
+				teams: teams.filter((team): team is TeamState => team !== null).map(({ updatedAt: _, ...team }) => team) as StaffStateSyncPayload["teams"],
 				...stopWave,
 			};
-		} else {
-			const assigned = identity.assignment !== null;
-
+		} else if (identity.assignment === null) {
 			payload = {
-				role: "AR",
-				assigned,
-				phase: assigned ? state.phase : null,
-				interferenceCleared: assigned ? teamState?.interferenceCleared ?? false : null,
-				finalPuzzleUnlocked: assigned ? teamState?.finalPuzzleUnlocked ?? false : null,
-				coordinatesRevealed: assigned ? teamState?.coordinatesRevealed ?? false : null,
-				revealedCoordinates: null,
-				stopWaveEffectStarted: assigned ? false : null,
-				stopWaveEffectStartedAt: null,
-				stopWaveEffectEndsAt: null,
-				gameClearedAt: null,
+				role: "AR", assigned: false, phase: null, interferenceCleared: null,
+				finalPuzzleUnlocked: null, coordinatesRevealed: null, revealedCoordinates: null,
+				stopWaveEffectStarted: null, stopWaveEffectStartedAt: null,
+				stopWaveEffectEndsAt: null, gameClearedAt: null,
+			};
+		} else {
+			payload = {
+				role: "AR", assigned: true, phase: state.phase,
+				interferenceCleared: teamState?.interferenceCleared ?? false,
+				finalPuzzleUnlocked: teamState?.finalPuzzleUnlocked ?? false,
+				coordinatesRevealed: teamState?.coordinatesRevealed ?? false,
+				revealedCoordinates: null, ...stopWave,
 			};
 		}
 
@@ -466,7 +424,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 		socket: WebSocket,
 		attachment: ConnectionAttachment,
 		requestId: string | undefined,
-		code: string,
+		code: ErrorCode,
 		message: string,
 		retryable: boolean,
 	): void {

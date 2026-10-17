@@ -1,21 +1,37 @@
 # Game Server 実装TODO
 
-更新日: 2026-10-16  
-確認対象: `feat/add-d1` の作業ツリー（通信確認用の未コミット変更を含む）
+更新日: 2026-10-17
+
+確認対象: `feat/ar-websocket-integration` の `e7dc041` とCloudflare公開・Worker統一の作業ツリー。ARについては `origin/main` の `820df53` も参照。
+
+## 0. 現在の最優先目標: 実ARとの最小結合
+
+**実AR → Server、Server → 実ARのWebSocket通信を確認する。全信号・全ゲーム進行・Hardwareの完成は今回の合格条件ではない。**
+
+AR向けの実装範囲・JSON例・R-0〜R-3のチェックリストは [最小WebSocket接続ガイド](./real-ar-integration.md)、Server担当のマージ・公開状況・Secret管理は [公開・運用手順](./cloud-deployment.md) を正本とする。本書はゲーム全体の後続TODOを扱う。
+
+1. **R-0**: 実ARの端末・アプリ・対象ブランチと接続環境を決める。
+2. **R-1／R-2**: 既存Serverを実端末から到達可能にし、AR担当がMockではないWebSocket通信を最小実装する。
+3. **R-3**: 実ARで `CLIENT_HELLO` → `CLIENT_HELLO_RESULT`・初回 `STATE_SYNC`、続いて `STATE_SYNC_REQUESTED` → 追加 `STATE_SYNC` を通し、実機の送受信記録を残す。
+
+Serverの必要な受付・返信処理は実装済み。次は実ARとの接続作業を優先し、A-3〜A-7の全実装を前提にしない。模擬クライアントのPASSと実AR結合のPASSは区別する。Server起点event・演出の確認は追加項目とし、最小結合の前提にしない。
+
+Cloudflareの単一Workerへ公開済みで、Nodeの予備確認は成功。実AR端末との結合は未確認。URL・公開版の記録は上記の文書へ集約する。
 
 ## 1. 目的と今回の範囲
 
 完成までに必要な作業を、先に進める通信・永続化、WebのBE、クライアント連携、仕様決定に分ける。チェックは、この文書を作成した時点の実装状況を表す。クラウド上の適用状況や実機での動作を確認済みという意味ではない。
 
-今回の実装対象は、Web・AR・Hardwareとの双方向WebSocket通信基盤、Durable Object（DO）の接続・状態管理、DO Storage、D1の保存層、ARから受け取る確定済み通知の受理、および各クライアントへの結果・イベント配信とする。**WebのBEに当たるログイン・QR参加・管理HTTP API、Web入力の正誤判定・進行操作は別担当／後続作業**とする。この文書では全体完成に必要なため、それらもTODOとして記載する。
+最終的なサーバー実装対象は、Web・AR・Hardwareとの双方向WebSocket通信基盤、Durable Object（DO）の接続・状態管理、DO Storage、D1の保存層、ARから受け取る確定済み通知の受理、および各クライアントへの結果・イベント配信とする。直近は上記Rの実AR最小結合に絞る。**WebのBEに当たるログイン・QR参加・管理HTTP API、Web入力の正誤判定・進行操作は別担当／後続作業**とする。この文書では全体完成に必要なため、それらもTODOとして記載する。
 
 WebSocketの接続・検証・配信は通信基盤、`INTERFERENCE_START_REQUESTED` を受けてゲームを進める処理はゲーム機能、StaffがログインしてCookieを得る処理はWebのBE、という分担で考える。物理的にどのアプリへ置くかとは別の責務の区切りであり、WebのBEをすべて `apps/web` に置くと決めたものではない。
 
 | 区分 | 担当する内容 | 着手時期 |
 |---|---|---|
-| A: 今回先に実装 | 共通通信、DO／D1、端末認証、確定済みAR通知の受理 | 現在。テストクライアントで進める |
+| R: 現在の最優先 | 実ARのHELLO・再同期による最小双方向通信 | 現在。実ARと結合する |
+| A: 本番基盤 | 共通通信、DO／D1、端末認証、確定済みAR通知の受理 | A-1／A-2の必要部分は実装済み。残りはR達成後を基本とし、結合を妨げる不具合のみ先に直す |
 | B: Web BE・ゲーム機能 | ログイン、QR参加、管理API、Web入力判定、Staff進行操作 | 別担当／後続。Aとの接続契約は先に合わせる |
-| C: AR／Hardware連携 | 各アプリの接続、イベントからの演出、実機試験 | 最小の受信・ログ表示はAと並行。演出の調整は実機で行う |
+| C: AR／Hardware連携 | 各アプリの接続、イベントからの演出、実機試験 | ARの最小通信をRとして先行。Hardware・全演出は後続 |
 | D: 仕様確定 | 未定義message、共有Hardwareの接続経路、運用値 | 関係する実装の前に決める。全項目が決まるまでA全体を止めない |
 
 参照する正本:
@@ -31,21 +47,21 @@ WebSocketの接続・検証・配信は通信基盤、`INTERFERENCE_START_REQUES
 
 | 領域 | 実装されているもの | 本番に向けて残るもの |
 |---|---|---|
-| Wrangler | Worker、D1、SQLite-backed DOのbindingとDO class migration | 開発・本番の分離、適用状況確認、運用手順 |
+| Wrangler | Worker、D1、SQLite-backed DOのbindingとDO class migration | 単一Workerでの試験session管理、適用状況確認、運用手順 |
 | D1 | `migrations/0000_create_initial_schema.sql` に設計上の10テーブルとindex | ローカル／remote適用確認、repository、制約・永続化テスト。現在の `src/index.ts` はD1を使用していない |
 | DO Storage | `storage.get/put` でsession、team、処理済みrequestを保存する補助メソッド | 設計書のSQLテーブル、全項目、transaction、呼び出し元との統合。補助メソッドがあることと二重処理防止が機能することは別 |
-| WebSocket | `/ws?sessionId=...`、Hibernation API、attachment、AR／HardwareのHELLO | 完全なSchema検証、D1に基づく端末認証・割り当て、Web接続、配信範囲管理 |
+| WebSocket | `/ws`、Hibernation API、attachment、AR／HardwareのHELLO、Web検証関数の差し替え、Schema・role／対象検証 | 実AR結合、D1に基づく端末認証・割り当て、Web本番認証との結合、共有Hardwareの本番経路 |
 | 状態同期 | AR／Hardware向けの部分的な `STATE_SYNC` | 保存状態からの完全なsnapshot。現在は座標null、停止波未開始、`activeEffects: []` など固定値を含む |
-| 信号テスト | テスト用HTTP操作による `INTERFERENCE_STARTED` のAR／Hardware模擬クライアントへの配信 | 他message、失敗・再送・再接続・複数team・複数sessionの試験。実アプリや実機の演出確認は未実施 |
+| 信号テスト | 模擬クライアントのHELLO・再同期・ `INTERFERENCE_STARTED` 配信、Schema・権限・HELLO期限・サイズ上限の回帰試験 | Rでの実AR双方向通信。保存障害・全ゲーム信号・実機演出の確認は別途必要 |
 | Web | このブランチの `apps/web` はNext.jsの初期画面 | Staff／Participantの本番接続・画面。別ブランチの実装状況は含めない |
-| AR | iOS／Androidとも設計README | 実アプリ、接続、演出 |
+| AR | 作業ブランチはREADMEのみ。確認したorigin/mainにはiOS実アプリとアプリ内Mockがある | 対象ARの確定、実WebSocket／JSON codec／HELLO、Rの実機確認。Mockの単体動作と実接続は別 |
 | Hardware | C#の音源再生コード | WebSocket、protocolのeventとの対応、LED制御。現コードの `UNKNOWN_SIGNAL_RECEIVED` 等はprotocolのtype名と異なる |
 
-現在の端末tokenはroleごとの環境変数で照合し、session・teamはURLから受け取っている。これは疎通確認用であり、本番の端末別credential・Staff割り当ての代わりにはしない。未認証接続でも現在は状態を初期化するため、本番化時には初期化のタイミングも見直す。
+現在の端末tokenはroleごとの環境変数で照合し、session・teamはURLから受け取っている。これは疎通確認用であり、本番の端末別credential・Staff割り当ての代わりにはしない。端末のゲーム状態初期化はHELLO認証成功後に行う。存在するsessionのD1確認は未実装で、本番化時に追加する。
 
-## 3. A: 今回先に実装するTODO
+## 3. A: 本番基盤のTODO（Rの最小結合とは別）
 
-### A-1. 通信とWeb BEの受け渡しを決める（最優先）
+### A-1. 通信とWeb BEの受け渡しを決める
 
 - [x] 認証済み接続情報の共通型を定義する。role、client／access／staff session識別子、許可されたsession・teamを持たせ、クライアント申告値と分ける。
 - [x] Cookieの検証結果・失効・期限をWebSocket入口へ渡す契約を定義する。検証関数と内部DO bindingを使用し、外部から送られた認証用headerを信用しない。Web BEへの本物の検証処理の接続は後続作業。
@@ -53,19 +69,25 @@ WebSocketの接続・検証・配信は通信基盤、`INTERFERENCE_START_REQUES
 - [x] テストでは認証済みidentityを検証関数の差し替えで注入する。本番entryには認証迂回を追加せず、ローカル専用WorkerでWeb BEの完成を待たずに通信を検証する。
 - [x] `index.ts` からWorker入口、認証、接続情報、DOを切り出す。DOの最小保存処理はDOクラス内に保ち、SQL repositoryへの分離はA-4／A-5で行う。
 
-2026-10-17実装。接続契約・Cookie名・テスト手順・未実装範囲は [認証とWebSocketの接続境界](./authentication-boundary.md) を参照。単体テスト、型チェック、ローカルWorkerでのParticipant A/B・Staff・AR・Hardwareへの信号配信と別session非配信を確認した。Web BE担当による本番認証実装と結合、本番公開・実機演出は未完了。
+2026-10-17実装。接続契約・Cookie名・テスト手順・未実装範囲は [認証とWebSocketの接続境界](./authentication-boundary.md) を参照。単体テスト、型チェック、ローカルWorkerでのParticipant A/B・Staff・AR・Hardwareの模擬クライアントへの信号配信と別session非配信を確認した。実ARとの結合、Web BE担当による本番認証実装と結合、本番公開・実機演出は未完了。
 
 完了条件: Webのログイン実装がなくても、テストidentityでrole／team／sessionの配信試験ができ、後から本物の認証へ接続できる。
 
 ### A-2. JSON Schemaに基づく共通通信
 
-- [ ] protocolのJSON SchemaからTypeScript型を生成／同期し、必要な実行時validatorを用意する。JSON Schemaを正本とし、独立した手書き型を増やさない。
-- [ ] 受信・送信をSchema検証する。typeごとのEnvelope、payload、UUIDのrequestId、timestamp、protocolVersion、stateVersion、未知fieldも対象にする。
-- [ ] roleごとに送信可能なtypeを制限し、認証済みidentity・割り当てとmessageのsession・teamが一致することを検証する。
-- [ ] resultを元のrequestIdへ対応させ、共通 `ERROR` のcode・retryableをSchemaへ合わせる。未知type、不正JSON、権限不足、無効phaseを区別する。
-- [ ] HELLO未完了の接続を時間制限付きで管理し、認証前にゲーム状態を作成・更新・配信しないようにする。
-- [ ] 切断・送信失敗・不正messageを処理し、1接続への送信失敗で他の配信を止めない。
+- [x] protocolのJSON SchemaからTypeScript型を生成／同期し、必要な実行時validatorを用意する。JSON Schemaを正本とし、独立した手書き型を増やさない。
+- [x] 受信・送信をSchema検証する。typeごとのEnvelope、payload、UUIDのrequestId、timestamp、protocolVersion、stateVersion、未知fieldも対象にする。
+- [x] roleごとに送信可能なtypeを制限し、認証済みidentity・割り当てとmessageのsession・teamが一致することを検証する。
+- [x] resultを元のrequestIdへ対応させ、共通 `ERROR` のcode・retryableをSchemaへ合わせる。未知type、不正JSON、権限不足、無効phaseを区別する。
+- [x] HELLO未完了の接続を時間制限付きで管理し、認証前にゲーム状態を作成・更新・配信しないようにする。
+- [x] 切断・送信失敗・不正messageを処理し、1接続への送信失敗で他の配信を止めない。
 - [ ] messageサイズ、接続監視、再接続の推奨値を設定化し、Dの実機試験で調整できるようにする。
+
+2026-10-17: 33種類のmessage型と事前コンパイルvalidatorを生成し、`npm test` で生成物の同期を検査する。運用値は `src/config/transport.ts` に集約（64 KiB、HELLO 10秒、再接続1〜30秒＋jitter）。接続監視の方式・間隔・切断判定時間は未確定で、最後の項目は未完了。JSONのPING/PONGは追加していない。
+
+`CLIENT_HELLO_RESULT` は元requestId、`ERROR` は有効な元requestIdが取得できる場合だけ同じ値を返す。`STATE_SYNC` はSchemaどおりrequestIdを持たない。既知だが未実装のゲーム操作は `INVALID_STATE` で拒否し、成功resultを偽造しない。実際のゲームphase条件はA-7／Bのhandler実装時に追加する。
+
+HELLO期限はattachmentへ保存し、DO Alarmで無通信の未認証接続も切断する。今後ゲーム用Alarmを追加する際は同じ `alarm()` で期限を統合管理し、HELLO用Alarmを上書きしない。D1照合・端末割り当てはA-3以降。
 
 完了条件: 正常messageがSchemaを通り、他role・他team・他sessionの操作が状態変更前に拒否される。
 
@@ -144,7 +166,7 @@ WebSocketの接続・検証・配信は通信基盤、`INTERFERENCE_START_REQUES
 - [ ] D1保存後の停止、監査ログ失敗、WebSocket配信失敗、DO再起動、Alarm再実行の復旧を検証する。
 - [ ] 既存の [信号テスト](./local-signal-test.md) を複数イベント・再接続へ拡張し、送受信JSON全体もSchemaで確認する。
 - [ ] テスト用HTTP入口は明示的なテスト環境だけで有効にする。現実装はlocal専用判定ではなく `TEST_SIGNAL_ENABLED` とtokenで制御しているため、文書の説明も実態へ合わせる。
-- [ ] Wranglerで開発・本番のD1、DO namespace、secret、許可Originを分離し、binding変更後の型生成を手順化する。
+- [ ] Cloudflare Workerは単一とし、試験用session IDを通常運用と分ける。コード・secret・binding変更は全sessionへ影響する前提で確認し、binding変更後の型生成を手順化する。ローカル開発はWranglerのlocal storageを使う。
 - [ ] workspaceの依存関係・lockfile管理と検証commandを統一する。game-serverのtypecheck／testがルートからも実行されるようにする。
 - [ ] requestId・sessionId・stateVersionで追える構造化ログと、接続・配信・保存・Alarm失敗を調べる手順を用意する。
 - [ ] README／DB設計の「実装なし」「migrationなし」など、実装に追いついていない記述を更新する。
@@ -176,12 +198,13 @@ Participantの停止波ボタン押下はWeb内の演出であり、その押下
 
 ### C-1. 最小クライアントは先に作れる
 
-- [ ] AR担当: WebSocket接続、HELLO、STATE_SYNC、eventのログ表示、再接続を実装する。iOSを先行し、Androidも提供する場合は同じfixtureで互換性を確認する。
+- [ ] AR担当: R-0〜R-3に従い、対象の実ARでWebSocket接続、HELLO、STATE_SYNC_REQUESTED、STATE_SYNCの送受信ログを確認する。最小結合は全event対応や自動再接続を前提にしない。
+- [ ] 最小結合後、ARの自動再接続・完全STATE_SYNC適用・各eventの演出接続を進める。別OSのARを提供する場合は同じSchemaで互換性を確認する。
 - [ ] Hardware担当: C#のWebSocketクライアントでHELLO、STATE_SYNC、eventのログ表示、再接続を実装する。
 - [ ] 共通の接続URL・protocolVersion・Schemaに合うfixture・エラー例・credential設定方法を各担当へ共有する。
 - [ ] 通信層から `startInterference`、`playSuccessSound`、`dimLight` 等の演出処理を呼ぶ境界を作る。最初はログ、後から実演出へ接続できるようにする。
 
-完了条件: AR描画やLEDが完成する前に、実アプリから本物のWebSocketサーバーへ接続してログで受信を確認できる。
+直近の完了条件はR-3の実AR双方向通信。Hardware側の最小接続確認は別の後続チェックとし、AR結合の合格を待たせない。
 
 ### C-2. ARの演出・完了通知
 
@@ -226,13 +249,14 @@ Participantの停止波ボタン押下はWeb内の演出であり、その押下
 
 ## 7. 推奨順序と完成判定
 
-1. **A-1、Dの接続経路・契約整理**: Web BE担当と認証情報の境界を合わせ、共有Hardwareと未割り当てARの接続方式を決める。
-2. **A-2〜A-5**: 共通validator、配信基盤、DO SQLとtransaction、D1 repositoryを実装する。実機を待たずに進める。
-3. **A-6〜A-9**: snapshot、AR通知、全team完了、Alarm、障害・再送テストを完成させる。C-1の実クライアント接続を並行する。
+1. **R-0〜R-3（現在）**: 実ARの対象と接続先を決め、既存ServerのHELLO・再同期を実アプリから通して記録する。A-3〜A-7の全完成を待たない。
+2. **最小結合後にA-2残項目〜A-5**: 接続監視、端末別認証・本番接続経路、配信基盤、DO SQLとtransaction、D1 repositoryを実装する。共有Hardwareと未割り当てARの経路もここで整理する。
+3. **A-6〜A-9**: snapshot、AR通知、全team完了、Alarm、障害・再送テストを完成させる。Cの実クライアントで対応信号を順次結合する。
 4. **Bの結合**: 別担当のWeb認証・管理API・ゲーム入力／Staff操作を共通基盤へ接続する。テスト用HTTP操作に依存しない本番経路で通す。
 5. **C-2〜C-4とDの残項目**: 本物の演出・現地通信・session入れ替えを試験し、本番設定と運用を確定する。
 
-- [ ] 今回の担当範囲の完成: Web BEを除いたAの保存・通信・AR通知処理が、模擬クライアントとlocal D1／DOで検証済み。Bへ渡す契約と未実装範囲が明確になっている。
+- [ ] **現在の目標の完成**: R-3の実AR→Server／Server→実ARのWebSocket通信を、実アプリの送受信記録付きで確認した。模擬試験だけではチェックしない。
+- [ ] 本番基盤の担当範囲の完成: Web BEを除いたAの保存・通信・AR通知処理が、模擬クライアントとlocal D1／DOで検証済み。Bへ渡す契約と未実装範囲が明確になっている。Rの最小結合とは別の判定。
 - [ ] システム全体の完成: Bを含む本番経路、実AR、共有Hardware、4teamのゲーム進行、切断復旧、session切り替えが通り、本番環境でmigration・設定・運用手順を確認済み。
 
 ## 8. Cloudflare実装時の参照
