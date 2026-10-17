@@ -4,6 +4,7 @@ import { useState } from "react";
 import {
   Team,
   ForceableProgress,
+  ObservationAngle,
   Wavelength,
   Sensitivity,
   WAVELENGTHS,
@@ -11,15 +12,14 @@ import {
 } from "@machikane/core";
 import {
   ANGLE_LABEL,
+  ANGLE_OPTIONS,
   PROGRESS_LABEL,
   PROGRESS_TONE,
   SENSITIVITY_LABEL,
 } from "@/features/staff/labels";
 import {
   teamPuzzle,
-  teamPointConfigs,
   observationByPoint,
-  observationMatchesAnswer,
   isArConnected,
   teamOfPoint,
   teamProgress,
@@ -35,10 +35,13 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
   const { run, error, busy } = useAction();
   const [forceValue, setForceValue] = useState<ForceableProgress>("interference_cleared");
   const puzzle = teamPuzzle(session, team.teamId);
-  const points = teamPointConfigs(session, team.teamId);
   // 小謎は1チーム1地点（2026-10-06 変更）。
   const observations = observationByPoint(session).filter(
     (r) => teamOfPoint(session, r.pointId) === team.teamId
+  );
+  // 正誤を見ないので初期値に正解は入れない。いま入っている値から始める
+  const [obsAngle, setObsAngle] = useState<ObservationAngle | null>(
+    observations[0]?.observation?.angle ?? null
   );
   // Step指定だけは接続中のARへ直接送る指示なので、未接続なら押せないようにする
   const arConnected = isArConnected(session, team.teamId);
@@ -83,35 +86,26 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
 
         {/* ── 小謎 ───────────────────────────── */}
         <div className="rounded border border-base-line bg-base-panel2 p-2">
+          {/* 小謎は正誤を判定しない。入力されたかどうかだけ見る（2026-10-17） */}
           <div className="mb-1.5 text-xs font-medium text-white">小謎</div>
-          {observations.map(({ pointId, observation }) => {
-            const answer = points.find((p) => p.pointId === pointId);
-            const mismatch =
-              observation && observationMatchesAnswer(session, observation) === false;
-            return (
-              <div key={pointId} className="space-y-0.5 font-mono text-xs">
-                <div className="flex flex-wrap items-baseline gap-x-2">
-                  <span className="w-10 text-signal-dim">入力</span>
-                  {observation ? (
-                    <>
-                      <span className="text-white">{observation.filter ?? "—"}</span>
-                      <span className="text-white">
-                        {observation.angle ? ANGLE_LABEL[observation.angle] : "—"}
-                      </span>
-                      {mismatch && <span className="text-signal-red">不一致</span>}
-                    </>
-                  ) : (
-                    <span className="text-signal-amber">未登録</span>
-                  )}
-                </div>
-                <div className="flex flex-wrap items-baseline gap-x-2 text-signal-dim">
-                  <span className="w-10">正解</span>
-                  <span>{answer?.correctFilter ?? "—"}</span>
-                  <span>{answer?.correctAngle ? ANGLE_LABEL[answer.correctAngle] : "—"}</span>
-                </div>
+          {observations.map(({ pointId, observation }) => (
+            <div key={pointId} className="space-y-0.5 font-mono text-xs">
+              <div className="flex flex-wrap items-baseline gap-x-2">
+                <span className="w-10 text-signal-dim">入力</span>
+                {observation ? (
+                  <>
+                    <span className="text-signal-green">入力済み</span>
+                    <span className="text-white">{observation.filter ?? "—"}</span>
+                    <span className="text-white">
+                      {observation.angle ? ANGLE_LABEL[observation.angle] : "—"}
+                    </span>
+                  </>
+                ) : (
+                  <span className="text-signal-amber">未入力</span>
+                )}
               </div>
-            );
-          })}
+            </div>
+          ))}
         </div>
 
         {/* ── 中謎 ───────────────────────────── */}
@@ -181,13 +175,53 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
 
           {recoveryOpen && (
             <div className="space-y-3 border-t border-base-line px-3 py-3">
-              {/*
-                参加者が解けているのに入力できない時。値を書くだけで進行は動かない。
-                小謎はここに無い。参加者Webではなく AR端末に記録されるため
-                （参加者Web Mission 1「観測結果はAR端末側に記録されます」）
-              */}
+              {/* 参加者が解けているのに入力できない時。値を書くだけで進行は動かない */}
               <div className="border-b border-base-line pb-1 text-xs font-medium text-white">
                 答えを代わりに入れる
+              </div>
+
+              {/*
+                小謎で参加者が入れるのは角度だけ。フィルターはAR端末が認識するので
+                欄を出さない。上書きしてもフィルターは今の値のまま送る
+              */}
+              <div>
+                <div className="mb-1 text-xs text-signal-dim">小謎（観測角度）</div>
+                {observations.map(({ pointId, observation }) => (
+                  <div key={pointId} className="flex items-end gap-2">
+                    <label className="flex min-w-0 flex-1 flex-col gap-1 text-xs text-signal-dim">
+                      観測角度
+                      <select
+                        value={obsAngle ?? ""}
+                        onChange={(e) =>
+                          setObsAngle((e.target.value || null) as ObservationAngle | null)
+                        }
+                        className="w-full min-w-0 rounded border border-base-line bg-base-panel2 px-2 py-1 font-mono text-xs text-white"
+                      >
+                        <option value="">—</option>
+                        {ANGLE_OPTIONS.map((a) => (
+                          <option key={a} value={a}>
+                            {ANGLE_LABEL[a]}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <button
+                      onClick={() =>
+                        run(() =>
+                          api.submitObservation({
+                            pointId,
+                            filter: observation?.filter ?? null,
+                            angle: obsAngle,
+                          })
+                        )
+                      }
+                      disabled={blocked}
+                      className="shrink-0 whitespace-nowrap rounded border border-base-line bg-base-panel2 px-3 py-1.5 text-xs text-white transition hover:border-signal-amber disabled:opacity-50"
+                    >
+                      上書き
+                    </button>
+                  </div>
+                ))}
               </div>
 
 
@@ -195,12 +229,12 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
               <div>
                 <div className="mb-1 text-xs text-signal-dim">中謎（波長・感度）</div>
                 <div className="flex items-end gap-2">
-                  <label className="flex flex-1 flex-col gap-1 text-xs text-signal-dim">
+                  <label className="flex min-w-0 flex-1 flex-col gap-1 text-xs text-signal-dim">
                     波長 nm
                     <select
                       value={wavelengthInput}
                       onChange={(e) => setWavelengthInput(e.target.value)}
-                      className="rounded border border-base-line bg-base-panel2 px-2 py-1 font-mono text-xs text-white"
+                      className="w-full min-w-0 rounded border border-base-line bg-base-panel2 px-2 py-1 font-mono text-xs text-white"
                     >
                       <option value="">—</option>
                       {WAVELENGTHS.map((w) => (
@@ -210,12 +244,12 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
                       ))}
                     </select>
                   </label>
-                  <label className="flex flex-1 flex-col gap-1 text-xs text-signal-dim">
+                  <label className="flex min-w-0 flex-1 flex-col gap-1 text-xs text-signal-dim">
                     感度
                     <select
                       value={sensitivityInput}
                       onChange={(e) => setSensitivityInput(e.target.value)}
-                      className="rounded border border-base-line bg-base-panel2 px-2 py-1 font-mono text-xs text-white"
+                      className="w-full min-w-0 rounded border border-base-line bg-base-panel2 px-2 py-1 font-mono text-xs text-white"
                     >
                       <option value="">—</option>
                       {SENSITIVITIES.map((v) => (
@@ -237,7 +271,7 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
                       )
                     }
                     disabled={blocked}
-                    className="rounded border border-base-line bg-base-panel2 px-3 py-1.5 text-xs text-white transition hover:border-signal-amber disabled:opacity-50"
+                    className="shrink-0 whitespace-nowrap rounded border border-base-line bg-base-panel2 px-3 py-1.5 text-xs text-white transition hover:border-signal-amber disabled:opacity-50"
                   >
                     上書き
                   </button>
@@ -251,7 +285,7 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
                   大謎（赤経・赤緯）
                 </div>
                 <div className="flex items-end gap-2">
-                  <label className="flex flex-1 flex-col gap-1 text-xs text-signal-dim">
+                  <label className="flex min-w-0 flex-1 flex-col gap-1 text-xs text-signal-dim">
                     赤経 ra
                     <input
                       value={raInput}
@@ -259,10 +293,10 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
                       inputMode="numeric"
                       type="number"
                       placeholder={team.ra?.toString() ?? "—"}
-                      className="rounded border border-base-line bg-base-panel2 px-2 py-1 font-mono text-xs text-white"
+                      className="w-full min-w-0 rounded border border-base-line bg-base-panel2 px-2 py-1 font-mono text-xs text-white"
                     />
                   </label>
-                  <label className="flex flex-1 flex-col gap-1 text-xs text-signal-dim">
+                  <label className="flex min-w-0 flex-1 flex-col gap-1 text-xs text-signal-dim">
                     赤緯 dec
                     <input
                       value={decInput}
@@ -270,7 +304,7 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
                       inputMode="numeric"
                       type="number"
                       placeholder={team.dec?.toString() ?? "—"}
-                      className="rounded border border-base-line bg-base-panel2 px-2 py-1 font-mono text-xs text-white"
+                      className="w-full min-w-0 rounded border border-base-line bg-base-panel2 px-2 py-1 font-mono text-xs text-white"
                     />
                   </label>
                   <button
@@ -283,7 +317,7 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
                       )
                     }
                     disabled={blocked}
-                    className="rounded border border-base-line bg-base-panel2 px-3 py-1.5 text-xs text-white transition hover:border-signal-amber disabled:opacity-50"
+                    className="shrink-0 whitespace-nowrap rounded border border-base-line bg-base-panel2 px-3 py-1.5 text-xs text-white transition hover:border-signal-amber disabled:opacity-50"
                   >
                     上書き
                   </button>
@@ -376,7 +410,7 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
                   <button
                     onClick={() => run(() => api.setTeamProgress(team.teamId, forceValue))}
                     disabled={blocked}
-                    className="rounded border border-base-line bg-base-panel2 px-3 py-1.5 text-xs text-white transition hover:border-signal-amber disabled:opacity-50"
+                    className="shrink-0 whitespace-nowrap rounded border border-base-line bg-base-panel2 px-3 py-1.5 text-xs text-white transition hover:border-signal-amber disabled:opacity-50"
                   >
                     適用
                   </button>

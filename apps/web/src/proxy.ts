@@ -12,6 +12,8 @@ import { NextRequest, NextResponse } from "next/server";
  *
  * パスワードは STAFF_PASSWORD 環境変数から読む。リポジトリには置かない。
  * ユーザー名は検証しない（当日スタッフが任意の文字を入れて通れるようにするため）。
+ *
+ * 手元の開発中（next dev）は認証を飛ばす。公開版は従来どおり掛かる。
  */
 export const config = {
   matcher: ["/staff/:path*"],
@@ -33,6 +35,12 @@ const UNAUTHORIZED = {
 };
 
 export function proxy(req: NextRequest) {
+  // 手元の開発中は認証を飛ばす。通信テストのたびに入力するのが邪魔なため。
+  // next dev のときだけ true になるので、Vercel のビルドには効かない。
+  if (process.env.NODE_ENV === "development") {
+    return NextResponse.next();
+  }
+
   const expected = process.env.STAFF_PASSWORD;
 
   // 未設定なら通さない。設定漏れでスタッフ画面が開いてしまう事故を防ぐ。

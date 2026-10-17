@@ -152,20 +152,6 @@ export function teamPuzzle(s: GameSession, teamId: TeamId): TeamPuzzleConfig | n
   return s.puzzle.teams.find((t) => t.teamId === teamId) ?? null;
 }
 
-/**
- * 登録済みの観測が正解と一致しているか。
- *
- * スタッフが代理入力するとき、打ち間違いにその場で気づけるようにする。
- * 正解が未設定の孔は判定不能として null を返す。
- */
-export function observationMatchesAnswer(
-  s: GameSession,
-  observation: Observation
-): boolean | null {
-  const config = pointConfig(s, observation.pointId);
-  if (!config) return null;
-  return observation.filter === config.correctFilter && observation.angle === config.correctAngle;
-}
 
 
 /**

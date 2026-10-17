@@ -192,10 +192,12 @@ export interface ObservationPointConfig {
   /** この地点を担当するチーム。protocol の pointId は対応を持たないのでここで持つ */
   teamId: TeamId;
   /**
-   * 星の並びを浮かび上がらせる正しいフィルターと角度。
+   * 星の並びが浮かび上がる条件。AR端末の表示切り替えに使う。
    *
-   * 2026-10-05 の作り直しで模様は全孔共通の星の並び（ケンタウルス座）になり、
-   * 孔ごとに違うのはこの2つだけになった。両方合って初めて正解。
+   * 小謎は正誤を判定しない。参加者が入力したかどうかだけを見る（2026-10-17）。
+   * なのでこれは「正解」ではなく、ARが何を見せるかの設定。DB設計の
+   * observation_point_configs にも「ゲーム進行の最終正誤判定の正本ではない」
+   * と書かれている。
    */
   correctFilter: FilterColor;
   correctAngle: ObservationAngle | null;
