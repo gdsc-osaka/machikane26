@@ -10,7 +10,7 @@
 <fieldset><legend>DETERMINISTIC SETTINGS</legend><label>Seed <input id="seed" type="number" value="37" step="1"></label><label><input id="reduced" type="checkbox"> Reduced Motion</label></fieldset>
 <fieldset hidden aria-hidden="true"><legend>BROWSER USE EVIDENCE (LOCAL ONLY)</legend><div class="buttons"><button id="capture">Capture & Verify</button><button id="record">Record WebM (Once)</button></div><a id="download-webm" aria-disabled="true">Download WebM</a><small>Canvas only / VP9 / silent / 12.5s playback only; endpoint hold verified after stop. Results → v7/evidence.</small><pre id="harness-status">Idle — not yet verified</pre><details><summary>Recorded video decode verification</summary><video id="verify-video" muted playsinline controls preload="auto"></video><canvas id="decoded-frames" hidden></canvas></details></fieldset>
 <legend>LIVE TELEMETRY</legend><pre id="telemetry">Loading…</pre><p id="error" class="error" role="alert"></p></aside></section>
-<footer>E37完成版（2026-10-17）／15秒・無音のブラウザー制作プレビュー。ARは右側コンパス。実機AR・会場HW同期は未検証。<p><a href="../evidence/web-once.webm">スマホ構図の録画</a> · <a href="../evidence/ar-once.webm">AR構図の録画</a></p></footer></main>
+<footer>E37軌道改修版（2026-10-17）／15秒・無音のブラウザー制作プレビュー。ARは右側コンパス。実機AR・会場HW同期は未検証。<p><a href="../evidence/web-once.webm">スマホ構図の録画</a> · <a href="../evidence/ar-once.webm">AR構図の録画</a></p></footer></main>
 <script type="module">
 import {createEffectController} from '../../reference/core.js';
 import * as effect from '../modules/E37-v7.js';

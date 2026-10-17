@@ -1,0 +1,114 @@
+{
+  "status": "PASS",
+  "errors": [],
+  "checks": [
+    {
+      "id": "E26",
+      "width": 390,
+      "initial": "SIGNAL LOCKED · 100%",
+      "end": "PATTERN MATCHED : CENTAURUS SECTOR",
+      "lateRejoinAtEndpoint": true,
+      "webgl": {
+        "w": 345,
+        "h": 259
+      },
+      "noOverflow": true
+    },
+    {
+      "id": "E27",
+      "width": 390,
+      "initial": "PROXIMA CENTAURI",
+      "end": "PROXIMA CENTAURI b / TARGET LOCKED",
+      "lateRejoinAtEndpoint": true,
+      "webgl": {
+        "w": 345,
+        "h": 259
+      },
+      "noOverflow": true
+    },
+    {
+      "id": "E28",
+      "width": 390,
+      "initial": "PROXIMA CENTAURI b / SIGNAL SOURCE IDENTIFIED",
+      "end": "PROXIMA CENTAURI b / SIGNAL SOURCE IDENTIFIED",
+      "lateRejoinAtEndpoint": true,
+      "webgl": {
+        "w": 345,
+        "h": 259
+      },
+      "noOverflow": true
+    },
+    {
+      "id": "E26",
+      "width": 768,
+      "initial": "SIGNAL LOCKED · 100%",
+      "end": "PATTERN MATCHED : CENTAURUS SECTOR",
+      "lateRejoinAtEndpoint": true,
+      "webgl": {
+        "w": 717,
+        "h": 538
+      },
+      "noOverflow": true
+    },
+    {
+      "id": "E27",
+      "width": 768,
+      "initial": "PROXIMA CENTAURI",
+      "end": "PROXIMA CENTAURI b / TARGET LOCKED",
+      "lateRejoinAtEndpoint": true,
+      "webgl": {
+        "w": 717,
+        "h": 538
+      },
+      "noOverflow": true
+    },
+    {
+      "id": "E28",
+      "width": 768,
+      "initial": "PROXIMA CENTAURI b / SIGNAL SOURCE IDENTIFIED",
+      "end": "PROXIMA CENTAURI b / SIGNAL SOURCE IDENTIFIED",
+      "lateRejoinAtEndpoint": true,
+      "webgl": {
+        "w": 717,
+        "h": 538
+      },
+      "noOverflow": true
+    },
+    {
+      "id": "E26",
+      "width": 1365,
+      "initial": "SIGNAL LOCKED · 100%",
+      "end": "PATTERN MATCHED : CENTAURUS SECTOR",
+      "lateRejoinAtEndpoint": true,
+      "webgl": {
+        "w": 717,
+        "h": 538
+      },
+      "noOverflow": true
+    },
+    {
+      "id": "E27",
+      "width": 1365,
+      "initial": "PROXIMA CENTAURI",
+      "end": "PROXIMA CENTAURI b / TARGET LOCKED",
+      "lateRejoinAtEndpoint": true,
+      "webgl": {
+        "w": 717,
+        "h": 538
+      },
+      "noOverflow": true
+    },
+    {
+      "id": "E28",
+      "width": 1365,
+      "initial": "PROXIMA CENTAURI b / SIGNAL SOURCE IDENTIFIED",
+      "end": "PROXIMA CENTAURI b / SIGNAL SOURCE IDENTIFIED",
+      "lateRejoinAtEndpoint": true,
+      "webgl": {
+        "w": 717,
+        "h": 538
+      },
+      "noOverflow": true
+    }
+  ]
+}

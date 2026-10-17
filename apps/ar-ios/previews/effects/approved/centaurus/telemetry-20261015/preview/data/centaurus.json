@@ -1,0 +1,316 @@
+{
+  "constellation": "Centaurus",
+  "epoch": "J2000",
+  "coordinateSystem": "Planar equirectangular approximation centered at RA/Dec with local scale to meters",
+  "projection": {
+    "description": "Centaurus wide-angle planar projection: -ra * cos(49deg), dec normalized and scaled into meters.",
+    "formula": "x = (-ra * cos(49deg) - centerX) * scale; y = (dec - centerY) * scale",
+    "cos49": 0.6560590289905073,
+    "referenceCenterRaDec": [
+      199.24029438202203,
+      -49.69489486806074
+    ],
+    "boundsRaw": {
+      "minX": -147.47574131208034,
+      "maxX": -113.95104682402408,
+      "minY": -63.01983499360999,
+      "maxY": -36.369954742511496
+    },
+    "scaleMetersPerDegree": 0.0067542517378696475,
+    "targetWorldCenter": [
+      0,
+      0,
+      -0.25
+    ],
+    "targetWorldRight": [
+      1,
+      0,
+      0
+    ],
+    "targetWorldUp": [
+      0,
+      0.7071067811865476,
+      0.7071067811865476
+    ],
+    "referenceCameraPosition": [
+      0,
+      -0.777817459,
+      0.527817459
+    ],
+    "referenceCameraDistance": 1.1,
+    "referenceCameraElevationDeg": 45,
+    "referenceCameraLensMm": 32,
+    "referenceCameraSensorWidthMm": 36,
+    "note": "Due to the wide angle of Centaurus, this is an exact reproducible planar chart projection rather than a curved spherical arc, aligning with the adopted reference chart."
+  },
+  "stars": [
+    {
+      "id": 56480,
+      "name": "* A Cen",
+      "raDegrees": 173.69023485487747,
+      "decDegrees": -54.26409310423222,
+      "xy": [
+        0.11321711300375142,
+        -0.030861515127332102
+      ],
+      "vMagnitude": 4.607
+    },
+    {
+      "id": 56561,
+      "name": "* lam Cen",
+      "raDegrees": 173.94532537821,
+      "decDegrees": -63.01983499360999,
+      "xy": [
+        0.1120867589795019,
+        -0.09
+      ],
+      "vMagnitude": 3.14
+    },
+    {
+      "id": 59196,
+      "name": "* del Cen",
+      "raDegrees": 182.08957348875,
+      "decDegrees": -50.722427392777774,
+      "xy": [
+        0.0759980658129757,
+        -0.006940213340787597
+      ],
+      "vMagnitude": 2.52
+    },
+    {
+      "id": 60823,
+      "name": "* sig Cen",
+      "raDegrees": 187.00992548273499,
+      "decDegrees": -50.23063797449278,
+      "xy": [
+        0.05419506190492616,
+        -0.0036185438076702667
+      ],
+      "vMagnitude": 3.91
+    },
+    {
+      "id": 61932,
+      "name": "* gam Cen",
+      "raDegrees": 190.37933367081536,
+      "decDegrees": -48.959871515023295,
+      "xy": [
+        0.03926458132501287,
+        0.004964532759627959
+      ],
+      "vMagnitude": 2.17
+    },
+    {
+      "id": 65109,
+      "name": "* iot Cen",
+      "raDegrees": 200.14922006503957,
+      "decDegrees": -36.712304581225,
+      "xy": [
+        -0.00402762043105542,
+        0.08768768300690993
+      ],
+      "vMagnitude": 2.73
+    },
+    {
+      "id": 65936,
+      "name": "* d Cen",
+      "raDegrees": 202.76106914624998,
+      "decDegrees": -39.40730527555556,
+      "xy": [
+        -0.015601214311022023,
+        0.06948496988366784
+      ],
+      "vMagnitude": 3.88
+    },
+    {
+      "id": 66657,
+      "name": "* eps Cen",
+      "raDegrees": 204.97190723090242,
+      "decDegrees": -53.466391146088995,
+      "xy": [
+        -0.025397853140656235,
+        -0.02547363529024123
+      ],
+      "vMagnitude": 2.3
+    },
+    {
+      "id": 67464,
+      "name": "* nu. Cen",
+      "raDegrees": 207.37615211559708,
+      "decDegrees": -41.68770852979139,
+      "xy": [
+        -0.0360515138301736,
+        0.0540825522407019
+      ],
+      "vMagnitude": 3.386
+    },
+    {
+      "id": 67472,
+      "name": "* mu. Cen",
+      "raDegrees": 207.40411953020498,
+      "decDegrees": -42.47373340873611,
+      "xy": [
+        -0.03617544269760826,
+        0.04877354233608073
+      ],
+      "vMagnitude": 3.43
+    },
+    {
+      "id": 68002,
+      "name": "* zet Cen",
+      "raDegrees": 208.88494019857197,
+      "decDegrees": -47.28837451101241,
+      "xy": [
+        -0.04273723723161622,
+        0.01625424430381241
+      ],
+      "vMagnitude": 2.55
+    },
+    {
+      "id": 68282,
+      "name": "* ups01 Cen",
+      "raDegrees": 209.66978618791669,
+      "decDegrees": -44.80358582416666,
+      "xy": [
+        -0.04621503723328662,
+        0.03303713261017913
+      ],
+      "vMagnitude": 3.87
+    },
+    {
+      "id": 68702,
+      "name": "* bet Cen",
+      "raDegrees": 210.95585562281522,
+      "decDegrees": -60.373035161541594,
+      "xy": [
+        -0.05191385247036599,
+        -0.07212284763445895
+      ],
+      "vMagnitude": 0.58,
+      "properName": "HADAR"
+    },
+    {
+      "id": 68933,
+      "name": "* tet Cen",
+      "raDegrees": 211.670614682339,
+      "decDegrees": -36.369954742511496,
+      "xy": [
+        -0.05508108412110187,
+        0.09
+      ],
+      "vMagnitude": 2.05,
+      "properName": "MENKENT"
+    },
+    {
+      "id": 71352,
+      "name": "* eta Cen",
+      "raDegrees": 218.8767673375,
+      "decDegrees": -42.15782521722222,
+      "xy": [
+        -0.08701290011608517,
+        0.050907265787620684
+      ],
+      "vMagnitude": 2.31
+    },
+    {
+      "id": 71683,
+      "name": "* alf Cen A",
+      "raDegrees": 219.90205833170774,
+      "decDegrees": -60.83399268831004,
+      "xy": [
+        -0.09155615709870078,
+        -0.07523627081071882
+      ],
+      "vMagnitude": 0.01,
+      "properName": "RIGIL KENTAURUS"
+    },
+    {
+      "id": 73334,
+      "name": "* kap Cen",
+      "raDegrees": 224.79035390916664,
+      "decDegrees": -42.10419636638889,
+      "xy": [
+        -0.11321711300375162,
+        0.05126948854656164
+      ],
+      "vMagnitude": 3.11
+    }
+  ],
+  "edges": [
+    [
+      71683,
+      68702,
+      66657,
+      68002,
+      68282,
+      67472,
+      67464,
+      65936,
+      65109
+    ],
+    [
+      67464,
+      68933
+    ],
+    [
+      67472,
+      71352,
+      73334
+    ],
+    [
+      68002,
+      61932,
+      60823,
+      59196,
+      56480,
+      56561
+    ]
+  ],
+  "proxima": {
+    "id": 70890,
+    "name": "Proxima Centauri",
+    "catalog": "HIP 70890 / Gaia DR3 5853498713190525696 / * alf Cen C",
+    "raDegrees": 217.4289422216058,
+    "decDegrees": -62.67949018907556,
+    "xy": [
+      -0.08059731507285994,
+      -0.08770122551249841
+    ],
+    "epoch": "J2000 (ICRS ep=J2000,eq=2000)",
+    "note": "Proxima Centauri is kept strictly separate from the 17 constellation stars as an independent target marker (initial state: OFF)."
+  },
+  "sources": [
+    {
+      "name": "SIMBAD Astronomical Database (CDS Strasbourg)",
+      "url": "https://simbad.cds.unistra.fr/simbad/",
+      "description": "17 bright Centaurus stars ICRS coordinates and Proxima Centauri official astrometry",
+      "sourceFiles": [
+        "centaurus_stars.csv",
+        "proxima-simbad.txt"
+      ],
+      "retrievalDate": "2026-10-14"
+    },
+    {
+      "name": "Stellarium Sky Cultures (Western)",
+      "url": "https://github.com/Stellarium/stellarium-skycultures/blob/master/western/index.json",
+      "description": "Western constellation stick figures and anchor hips for Centaurus",
+      "sourceFiles": [
+        "stellarium-western.json"
+      ],
+      "retrievalDate": "2026-10-14"
+    },
+    {
+      "name": "IAU Constellation Reference",
+      "url": "https://iauarchive.eso.org/static/public/constellations/pdf/CEN.pdf",
+      "description": "Official constellation boundary map; not the source of the newly drawn figure"
+    },
+    {
+      "name": "SIMBAD V-band photometry",
+      "url": "https://simbad.cds.unistra.fr/simbad/sim-tap",
+      "retrievalDate": "2026-10-15",
+      "sourceFiles": [
+        "photometry-20261015.csv"
+      ],
+      "note": "V magnitudes for the existing HIP component. Alpha Cen A is +0.01, not combined system magnitude."
+    }
+  ]
+}

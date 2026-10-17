@@ -72,3 +72,6 @@
 - [マーカーと実寸印刷](MARKERS.md)
 - [通信の未実装差分](PROTOCOL_GAP.md)
 - [移譲準備の検証記録](HANDOFF_PREPARATION.md)
+
+- [E26〜E28採用プレビュー同期](effects/E26_E28_SYNC_2026-10-17.md)
+- [E37軌道改修版](effects/E37_ORBITAL_UPDATE_2026-10-17.md)

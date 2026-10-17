@@ -1,0 +1,18 @@
+{
+  "effectId": "E28",
+  "version": "E28-telemetry-20261015",
+  "previewStatus": "PREVIEW_PASS",
+  "targetStatus": "NOT_TESTED",
+  "mandatory": "PASS",
+  "individualCriteria": "PASS",
+  "notes": "全17星テレメトリ増量版。資料inventoryのE26/E27/E28境界で分割。Web単体時間軸は境界テスト合格。新描画のiPad実機負荷未測定。",
+  "unmet": [
+    "iPad実機の性能確認"
+  ],
+  "evidence": [
+    {
+      "url": "/approved/centaurus/telemetry-20261015/evidence/planet.png",
+      "label": "planet.png"
+    }
+  ]
+}
