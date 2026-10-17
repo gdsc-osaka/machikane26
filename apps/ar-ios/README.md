@@ -103,3 +103,5 @@ cd apps/ar-ios
 - [過去のCI検証記録](docs/AR_CI_VERIFICATION.md)
 - [Gate A〜D](docs/AR_VERTICAL_SLICE_VERIFICATION.md)
 - [準備の検証結果](docs/HANDOFF_PREPARATION.md)
+
+E26〜E28の採用素材は[同期資料](docs/effects/E26_E28_SYNC_2026-10-17.md)、E37の最新版は[軌道改修差分](docs/effects/E37_ORBITAL_UPDATE_2026-10-17.md)を参照。

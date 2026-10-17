@@ -20,7 +20,7 @@
   ],
   "realFiveLoops": {
     "count": 5,
-    "elapsedMs": 85120,
+    "elapsedMs": 85107,
     "canvasCount": 1,
     "durationMs": 15000,
     "holdMs": 2000

@@ -169,12 +169,11 @@ function earth(c,s,t,textures){const S=s.scale,r=s.earthRadius,reflection=smooth
 function meta(name){return manifest.assets.find(a=>a.file===name);}
 function sprite(c,name,size,uv,alpha=1){const img=images.get(name);if(!img)return;c.save();c.globalAlpha*=alpha;c.drawImage(img,-uv[0]*size,-uv[1]*size,size,size);c.restore();}
 function gasJet(c,x,y,angle,length,width,power){if(power<=0)return;c.save();c.translate(x,y);c.rotate(angle);c.globalAlpha*=power;const g=c.createLinearGradient(0,0,length,0);g.addColorStop(0,'#efffff');g.addColorStop(.2,'#83eaffbb');g.addColorStop(1,'#00bfff00');c.fillStyle=g;c.beginPath();c.moveTo(0,-width*.18);c.lineTo(length,-width);c.lineTo(length,width);c.lineTo(0,width*.18);c.closePath();c.fill();c.restore();}
-function propulsionJet(c,p,S,t,seed){
+function propulsionJet(c,p,S,t,seed,rx,ry,jetAngle){
  if(!p.thrusterJetActive||p.thrusterPower<=0)return;
- const power=p.thrusterPower,rearAngle=p.heading+Math.PI,nozzleOffset=S*.055*p.scale;
- const nx=p.x+Math.cos(rearAngle)*nozzleOffset,ny=p.y+Math.sin(rearAngle)*nozzleOffset;
+ const power=p.thrusterPower;
  const len=S*(.16+.06*Math.sin(t*.07+p.k))*p.scale*power,w=S*.024*p.scale*(.8+.2*power);
- c.save();c.translate(nx,ny);c.rotate(rearAngle);c.globalCompositeOperation='lighter';
+ c.save();c.translate(rx,ry);c.rotate(jetAngle);c.globalCompositeOperation='lighter';
  const gOuter=c.createLinearGradient(0,0,len,0);
  gOuter.addColorStop(0,'rgba(120,240,255,0.85)');gOuter.addColorStop(.28,'rgba(0,210,255,0.55)');gOuter.addColorStop(.68,'rgba(30,110,255,0.20)');gOuter.addColorStop(1,'rgba(10,40,180,0)');
  c.fillStyle=gOuter;c.beginPath();c.moveTo(0,-w*.28);c.quadraticCurveTo(len*.35,-w*1.15,len,0);c.quadraticCurveTo(len*.35,w*1.15,0,w*.28);c.closePath();c.fill();
@@ -272,12 +271,12 @@ function launchShock(c,s){
  for(let i=0;i<3;i++){const f=1-i*.10;shockVolume(c,0,0,Math.max(1,r*.25*f),Math.max(1,r*f),S,u,i%2===0,(1-u)**1.5*(i?.56:1));}
 }
 const wingMasks=[
- [{h:[.40,.47],p:[[.37,.34],[.62,.15],[.69,.32],[.41,.51]]},{h:[.21,.39],p:[[.135,.22],[.18,.22],[.23,.44],[.17,.43]]}],
- [{h:[.35,.56],p:[[.125,.51],[.34,.52],[.39,.63],[.13,.64]]},{h:[.49,.44],p:[[.44,.44],[.49,.31],[.56,.37],[.52,.46]]}],
- [{h:[.32,.48],p:[[.15,.31],[.18,.29],[.34,.47],[.30,.51]]},{h:[.45,.63],p:[[.43,.60],[.59,.68],[.68,.79],[.63,.82],[.43,.66]]}],
- [{h:[.68,.49],p:[[.66,.42],[.86,.27],[.91,.39],[.68,.53]]},{h:[.49,.39],p:[[.41,.31],[.46,.33],[.53,.39],[.48,.40]]}],
- [{h:[.73,.37],p:[[.70,.37],[.79,.16],[.82,.22],[.75,.41]]},{h:[.57,.55],p:[[.49,.54],[.64,.49],[.60,.67],[.44,.69]]}],
- [{h:[.65,.67],p:[[.64,.63],[.89,.66],[.91,.73],[.83,.79],[.59,.73]]},{h:[.56,.49],p:[[.52,.47],[.53,.42],[.62,.40],[.62,.51]]}]
+ [{h:[.33,.46],p:[[.08,.29],[.33,.36],[.33,.54],[.08,.45]]},{h:[.46,.39],p:[[.44,.36],[.52,.28],[.57,.36],[.50,.42]]}],
+ [{h:[.67,.46],p:[[.67,.36],[.92,.29],[.92,.45],[.67,.54]]},{h:[.54,.39],p:[[.48,.28],[.56,.36],[.50,.42],[.43,.36]]}],
+ [{h:[.32,.62],p:[[.11,.60],[.36,.58],[.40,.69],[.15,.74]]},{h:[.41,.46],p:[[.36,.36],[.46,.39],[.46,.48],[.36,.48]]}],
+ [{h:[.68,.62],p:[[.64,.58],[.89,.60],[.85,.74],[.60,.69]]},{h:[.59,.46],p:[[.54,.39],[.64,.36],[.64,.48],[.54,.48]]}],
+ [{h:[.30,.72],p:[[.08,.80],[.31,.69],[.43,.75],[.18,.93]]},{h:[.34,.51],p:[[.27,.46],[.39,.46],[.39,.55],[.29,.55]]}],
+ [{h:[.70,.72],p:[[.69,.69],[.92,.80],[.82,.93],[.57,.75]]},{h:[.66,.51],p:[[.61,.46],[.73,.46],[.71,.55],[.61,.55]]}]
 ];
 function podSprite(c,name,size,uv,k,deploy){if(deploy>=1){sprite(c,name,size,uv);return;}const masks=wingMasks[k],path=m=>{for(let j=0;j<m.p.length;j++){const p=m.p[j],x=(p[0]-uv[0])*size,y=(p[1]-uv[1])*size;if(j)c.lineTo(x,y);else c.moveTo(x,y);}c.closePath();};c.save();c.beginPath();c.rect(-uv[0]*size,-uv[1]*size,size,size);for(const m of masks)path(m);c.clip('evenodd');sprite(c,name,size,uv);c.restore();for(const m of masks){c.save();const hx=(m.h[0]-uv[0])*size,hy=(m.h[1]-uv[1])*size;c.translate(hx,hy);const f=.12+.88*deploy;c.scale(f,f);c.translate(-hx,-hy);c.beginPath();path(m);c.clip();sprite(c,name,size,uv);c.restore();}}
 function collectors(c,s,t,filter=null){
@@ -286,15 +285,19 @@ function collectors(c,s,t,filter=null){
   if(filter==='far'&&p.layer!=='far')continue;
   if(filter==='mid'&&p.layer!=='mid')continue;
   if(filter==='near'&&p.layer!=='near')continue;
-  const name=`sub_pod_${p.k}.png`,m=meta(name),size=S*.24*p.scale,uv=m.origin_uv,feed=m.feed_uv;
-  const native=Math.atan2(feed[1]-uv[1],feed[0]-uv[0]),angle=p.heading-native,co=Math.cos(angle),si=Math.sin(angle),dx=(feed[0]-uv[0])*size,dy=(feed[1]-uv[1])*size,fx=p.x+co*dx-si*dy,fy=p.y+si*dx+co*dy;
-  propulsionJet(c,p,S,t,s.seed);
-  c.save();c.translate(p.x,p.y);c.rotate(angle);podSprite(c,name,size,uv,p.k,smooth((t-(p.tLock-130))/260));c.restore();
-  const brake=p.u>=.74&&t<p.tLock+130?Math.sin(Math.PI*clamp((p.u-.74)/.26))+.22*(t>=p.tLock?1:0):0;
+  const assetIdx=p.assetIndex??p.k,name=`sub_pod_${assetIdx}.png`,m=meta(name),size=S*.24*p.scale,uv=m.origin_uv,feed=m.feed_uv,rear=m.rear_uv||[1-feed[0],1-feed[1]];
+  const native=Math.atan2(feed[1]-uv[1],feed[0]-uv[0]),angle=p.heading-native,co=Math.cos(angle),si=Math.sin(angle);
+  const fdx=(feed[0]-uv[0])*size,fdy=(feed[1]-uv[1])*size,fx=p.x+co*fdx-si*fdy,fy=p.y+si*fdx+co*fdy;
+  const rdx=(rear[0]-uv[0])*size,rdy=(rear[1]-uv[1])*size,rx=p.x+co*rdx-si*rdy,ry=p.y+si*rdx+co*rdy;
+  const jetAngle=Math.atan2(ry-fy,rx-fx);
+  propulsionJet(c,p,S,t,s.seed,rx,ry,jetAngle);
+  const deploy=smooth((t-(p.tLock-130))/260);
+  c.save();c.translate(p.x,p.y);c.rotate(angle);podSprite(c,name,size,uv,assetIdx,deploy);c.restore();
+  const brake=p.u>=.66&&t<p.tLock+130?Math.sin(Math.PI*clamp((p.u-.66)/.34))+.22*(t>=p.tLock?1:0):0;
   if(brake>0){
-   gasJet(c,p.x,p.y,p.travel,S*.13*p.scale,S*.018*p.scale,Math.min(1,brake));
+   gasJet(c,fx,fy,p.travel,S*.12*p.scale,S*.016*p.scale,Math.min(1,brake));
    const sideSign=p.k%2?1:-1;
-   gasJet(c,p.x,p.y,p.heading+sideSign*Math.PI/2,S*.075*p.scale,S*.011*p.scale,Math.min(1,brake*.75));
+   gasJet(c,p.x,p.y,p.heading+sideSign*Math.PI/2,S*.068*p.scale,S*.011*p.scale,Math.min(1,brake*.75));
   }
   const start=2400+p.k*140,connect=clamp((t-start)/120);
   if(connect>0){

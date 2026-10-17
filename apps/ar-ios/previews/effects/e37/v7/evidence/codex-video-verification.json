@@ -5,15 +5,15 @@
       "id": "web",
       "width": 390,
       "height": 844,
-      "durationSeconds": 14.965987,
+      "durationSeconds": 14.964122,
       "flashWindowFrames": [
         {
-          "mediaTime": 0.035,
+          "mediaTime": 0.033,
           "presentedFrames": 2,
           "whiteFraction": 0.00008138020833333333
         },
         {
-          "mediaTime": 0.068,
+          "mediaTime": 0.067,
           "presentedFrames": 3,
           "whiteFraction": 0.00008138020833333333
         },
@@ -23,7 +23,7 @@
           "whiteFraction": 0.00008138020833333333
         },
         {
-          "mediaTime": 0.133,
+          "mediaTime": 0.134,
           "presentedFrames": 5,
           "whiteFraction": 0.00008138020833333333
         },
@@ -40,778 +40,773 @@
         {
           "mediaTime": 0.235,
           "presentedFrames": 8,
-          "whiteFraction": 0.0001220703125
+          "whiteFraction": 0.00008138020833333333
         },
         {
-          "mediaTime": 0.268,
+          "mediaTime": 0.267,
           "presentedFrames": 9,
           "whiteFraction": 0.00008138020833333333
         },
         {
-          "mediaTime": 0.3,
+          "mediaTime": 0.299,
           "presentedFrames": 10,
           "whiteFraction": 0.00008138020833333333
         },
         {
-          "mediaTime": 0.336,
+          "mediaTime": 0.334,
           "presentedFrames": 11,
           "whiteFraction": 0.00008138020833333333
         },
         {
-          "mediaTime": 0.573,
+          "mediaTime": 0.602,
           "presentedFrames": 12,
-          "whiteFraction": 0.0001220703125
-        },
-        {
-          "mediaTime": 0.601,
-          "presentedFrames": 13,
           "whiteFraction": 0.00008138020833333333
         },
         {
-          "mediaTime": 0.635,
-          "presentedFrames": 14,
+          "mediaTime": 0.633,
+          "presentedFrames": 13,
           "whiteFraction": 0.00016276041666666666
         },
         {
           "mediaTime": 0.668,
+          "presentedFrames": 14,
+          "whiteFraction": 0.00008138020833333333
+        },
+        {
+          "mediaTime": 0.702,
           "presentedFrames": 15,
-          "whiteFraction": 0.00016276041666666666
+          "whiteFraction": 0.000244140625
         },
         {
-          "mediaTime": 0.7,
+          "mediaTime": 0.735,
           "presentedFrames": 16,
-          "whiteFraction": 0.0001220703125
+          "whiteFraction": 0.00008138020833333333
         },
         {
-          "mediaTime": 0.733,
+          "mediaTime": 0.767,
           "presentedFrames": 17,
-          "whiteFraction": 0.00016276041666666666
+          "whiteFraction": 0.000244140625
         },
         {
-          "mediaTime": 0.768,
+          "mediaTime": 0.801,
           "presentedFrames": 18,
-          "whiteFraction": 0.0001220703125
+          "whiteFraction": 0.00008138020833333333
         },
         {
-          "mediaTime": 0.803,
+          "mediaTime": 0.833,
           "presentedFrames": 19,
-          "whiteFraction": 0.0001220703125
-        },
-        {
-          "mediaTime": 0.835,
-          "presentedFrames": 20,
-          "whiteFraction": 0.0001220703125
-        },
-        {
-          "mediaTime": 0.869,
-          "presentedFrames": 21,
           "whiteFraction": 0.00016276041666666666
         },
         {
-          "mediaTime": 0.903,
+          "mediaTime": 0.867,
+          "presentedFrames": 20,
+          "whiteFraction": 0.00020345052083333334
+        },
+        {
+          "mediaTime": 0.9,
+          "presentedFrames": 21,
+          "whiteFraction": 0.00020345052083333334
+        },
+        {
+          "mediaTime": 0.935,
           "presentedFrames": 22,
           "whiteFraction": 0.00016276041666666666
         },
         {
-          "mediaTime": 0.935,
+          "mediaTime": 0.968,
           "presentedFrames": 23,
-          "whiteFraction": 0.00008138020833333333
+          "whiteFraction": 0.000244140625
         },
         {
-          "mediaTime": 0.97,
+          "mediaTime": 1.002,
           "presentedFrames": 24,
           "whiteFraction": 0.0001220703125
         },
         {
-          "mediaTime": 1.001,
+          "mediaTime": 1.035,
           "presentedFrames": 25,
-          "whiteFraction": 0.0001220703125
-        },
-        {
-          "mediaTime": 1.036,
-          "presentedFrames": 26,
           "whiteFraction": 0.00016276041666666666
         },
         {
           "mediaTime": 1.069,
-          "presentedFrames": 27,
+          "presentedFrames": 26,
           "whiteFraction": 0.00016276041666666666
         },
         {
-          "mediaTime": 1.101,
-          "presentedFrames": 28,
-          "whiteFraction": 0.00016276041666666666
+          "mediaTime": 1.102,
+          "presentedFrames": 27,
+          "whiteFraction": 0.0002848307291666667
         },
         {
           "mediaTime": 1.135,
-          "presentedFrames": 29,
+          "presentedFrames": 28,
           "whiteFraction": 0.00020345052083333334
         },
         {
-          "mediaTime": 1.168,
+          "mediaTime": 1.166,
+          "presentedFrames": 29,
+          "whiteFraction": 0.000244140625
+        },
+        {
+          "mediaTime": 1.2,
           "presentedFrames": 30,
-          "whiteFraction": 0.0001220703125
+          "whiteFraction": 0.000244140625
         },
         {
-          "mediaTime": 1.202,
+          "mediaTime": 1.233,
           "presentedFrames": 31,
-          "whiteFraction": 0.0001220703125
-        },
-        {
-          "mediaTime": 1.235,
-          "presentedFrames": 32,
-          "whiteFraction": 0.0001220703125
+          "whiteFraction": 0.00020345052083333334
         },
         {
           "mediaTime": 1.268,
-          "presentedFrames": 33,
+          "presentedFrames": 32,
           "whiteFraction": 0.00020345052083333334
         },
         {
-          "mediaTime": 1.3,
-          "presentedFrames": 34,
-          "whiteFraction": 0.00016276041666666666
+          "mediaTime": 1.301,
+          "presentedFrames": 33,
+          "whiteFraction": 0.0003255208333333333
         },
         {
-          "mediaTime": 1.336,
-          "presentedFrames": 35,
-          "whiteFraction": 0.0001220703125
+          "mediaTime": 1.335,
+          "presentedFrames": 34,
+          "whiteFraction": 0.00020345052083333334
         },
         {
           "mediaTime": 1.368,
+          "presentedFrames": 35,
+          "whiteFraction": 0.00008138020833333333
+        },
+        {
+          "mediaTime": 1.402,
           "presentedFrames": 36,
-          "whiteFraction": 0.00008138020833333333
+          "whiteFraction": 0.000244140625
         },
         {
-          "mediaTime": 1.401,
+          "mediaTime": 1.437,
           "presentedFrames": 37,
-          "whiteFraction": 0.00020345052083333334
-        },
-        {
-          "mediaTime": 1.434,
-          "presentedFrames": 38,
-          "whiteFraction": 0.00008138020833333333
-        },
-        {
-          "mediaTime": 1.467,
-          "presentedFrames": 39,
-          "whiteFraction": 0.00020345052083333334
-        },
-        {
-          "mediaTime": 1.5,
-          "presentedFrames": 40,
-          "whiteFraction": 0.0001220703125
-        },
-        {
-          "mediaTime": 1.534,
-          "presentedFrames": 41,
-          "whiteFraction": 0.00008138020833333333
-        },
-        {
-          "mediaTime": 1.569,
-          "presentedFrames": 42,
           "whiteFraction": 0.00016276041666666666
         },
         {
-          "mediaTime": 1.601,
+          "mediaTime": 1.469,
+          "presentedFrames": 38,
+          "whiteFraction": 0.00020345052083333334
+        },
+        {
+          "mediaTime": 1.501,
+          "presentedFrames": 39,
+          "whiteFraction": 0.00016276041666666666
+        },
+        {
+          "mediaTime": 1.535,
+          "presentedFrames": 40,
+          "whiteFraction": 0.00008138020833333333
+        },
+        {
+          "mediaTime": 1.568,
+          "presentedFrames": 41,
+          "whiteFraction": 0.00016276041666666666
+        },
+        {
+          "mediaTime": 1.603,
+          "presentedFrames": 42,
+          "whiteFraction": 0.00020345052083333334
+        },
+        {
+          "mediaTime": 1.635,
           "presentedFrames": 43,
           "whiteFraction": 0.0001220703125
         },
         {
-          "mediaTime": 1.636,
+          "mediaTime": 1.667,
           "presentedFrames": 44,
-          "whiteFraction": 0.00008138020833333333
-        },
-        {
-          "mediaTime": 1.668,
-          "presentedFrames": 45,
-          "whiteFraction": 0.00020345052083333334
+          "whiteFraction": 0.00016276041666666666
         },
         {
           "mediaTime": 1.701,
-          "presentedFrames": 46,
-          "whiteFraction": 0.00020345052083333334
+          "presentedFrames": 45,
+          "whiteFraction": 0.00008138020833333333
         },
         {
-          "mediaTime": 1.735,
+          "mediaTime": 1.734,
+          "presentedFrames": 46,
+          "whiteFraction": 0.00016276041666666666
+        },
+        {
+          "mediaTime": 1.768,
           "presentedFrames": 47,
           "whiteFraction": 0.00008138020833333333
         },
         {
-          "mediaTime": 1.769,
+          "mediaTime": 1.8,
           "presentedFrames": 48,
           "whiteFraction": 0.00008138020833333333
         },
         {
-          "mediaTime": 1.801,
+          "mediaTime": 1.833,
           "presentedFrames": 49,
-          "whiteFraction": 0.0001220703125
-        },
-        {
-          "mediaTime": 1.835,
-          "presentedFrames": 50,
           "whiteFraction": 0.00008138020833333333
         },
         {
           "mediaTime": 1.868,
-          "presentedFrames": 51,
+          "presentedFrames": 50,
           "whiteFraction": 0.00008138020833333333
         },
         {
-          "mediaTime": 1.9,
-          "presentedFrames": 52,
-          "whiteFraction": 0.00016276041666666666
-        },
-        {
-          "mediaTime": 1.935,
-          "presentedFrames": 53,
+          "mediaTime": 1.901,
+          "presentedFrames": 51,
           "whiteFraction": 0.0001220703125
         },
         {
-          "mediaTime": 1.969,
-          "presentedFrames": 54,
+          "mediaTime": 1.934,
+          "presentedFrames": 52,
+          "whiteFraction": 0.00008138020833333333
+        },
+        {
+          "mediaTime": 1.968,
+          "presentedFrames": 53,
           "whiteFraction": 0.00008138020833333333
         },
         {
           "mediaTime": 2.001,
-          "presentedFrames": 55,
-          "whiteFraction": 0.0001220703125
+          "presentedFrames": 54,
+          "whiteFraction": 0.00008138020833333333
         },
         {
-          "mediaTime": 2.035,
-          "presentedFrames": 56,
-          "whiteFraction": 0.0001220703125
+          "mediaTime": 2.034,
+          "presentedFrames": 55,
+          "whiteFraction": 0.00008138020833333333
         },
         {
           "mediaTime": 2.068,
+          "presentedFrames": 56,
+          "whiteFraction": 0.00008138020833333333
+        },
+        {
+          "mediaTime": 2.101,
           "presentedFrames": 57,
           "whiteFraction": 0.0001220703125
         },
         {
-          "mediaTime": 2.1,
+          "mediaTime": 2.133,
           "presentedFrames": 58,
-          "whiteFraction": 0.00020345052083333334
-        },
-        {
-          "mediaTime": 2.135,
-          "presentedFrames": 59,
-          "whiteFraction": 0.00016276041666666666
+          "whiteFraction": 0.0001220703125
         },
         {
           "mediaTime": 2.168,
-          "presentedFrames": 60,
-          "whiteFraction": 0.00020345052083333334
+          "presentedFrames": 59,
+          "whiteFraction": 0.0001220703125
         },
         {
-          "mediaTime": 2.2,
-          "presentedFrames": 61,
-          "whiteFraction": 0.00008138020833333333
+          "mediaTime": 2.201,
+          "presentedFrames": 60,
+          "whiteFraction": 0.000040690104166666664
         },
         {
           "mediaTime": 2.235,
-          "presentedFrames": 62,
-          "whiteFraction": 0.00008138020833333333
+          "presentedFrames": 61,
+          "whiteFraction": 0.000040690104166666664
         },
         {
-          "mediaTime": 2.268,
-          "presentedFrames": 63,
-          "whiteFraction": 0.00008138020833333333
+          "mediaTime": 2.267,
+          "presentedFrames": 62,
+          "whiteFraction": 0.000040690104166666664
         },
         {
           "mediaTime": 2.3,
-          "presentedFrames": 64,
-          "whiteFraction": 0.00008138020833333333
+          "presentedFrames": 63,
+          "whiteFraction": 0.000040690104166666664
         },
         {
           "mediaTime": 2.335,
-          "presentedFrames": 65,
-          "whiteFraction": 0.00008138020833333333
+          "presentedFrames": 64,
+          "whiteFraction": 0.000040690104166666664
         },
         {
           "mediaTime": 2.367,
+          "presentedFrames": 65,
+          "whiteFraction": 0.000040690104166666664
+        },
+        {
+          "mediaTime": 2.399,
           "presentedFrames": 66,
-          "whiteFraction": 0.00008138020833333333
+          "whiteFraction": 0.000040690104166666664
         },
         {
-          "mediaTime": 2.401,
+          "mediaTime": 2.433,
           "presentedFrames": 67,
-          "whiteFraction": 0.00008138020833333333
-        },
-        {
-          "mediaTime": 2.434,
-          "presentedFrames": 68,
-          "whiteFraction": 0.00008138020833333333
+          "whiteFraction": 0.000040690104166666664
         },
         {
           "mediaTime": 2.467,
+          "presentedFrames": 68,
+          "whiteFraction": 0.000040690104166666664
+        },
+        {
+          "mediaTime": 2.499,
           "presentedFrames": 69,
           "whiteFraction": 0.00008138020833333333
         },
         {
-          "mediaTime": 2.501,
+          "mediaTime": 2.533,
           "presentedFrames": 70,
           "whiteFraction": 0.0001220703125
         },
         {
-          "mediaTime": 2.535,
+          "mediaTime": 2.567,
           "presentedFrames": 71,
-          "whiteFraction": 0.00016276041666666666
+          "whiteFraction": 0.0001220703125
         },
         {
-          "mediaTime": 2.567,
+          "mediaTime": 2.6,
           "presentedFrames": 72,
           "whiteFraction": 0.00016276041666666666
         },
         {
-          "mediaTime": 2.6,
-          "presentedFrames": 73,
-          "whiteFraction": 0.00020345052083333334
-        },
-        {
           "mediaTime": 2.635,
-          "presentedFrames": 74,
-          "whiteFraction": 0.00020345052083333334
-        },
-        {
-          "mediaTime": 2.668,
-          "presentedFrames": 75,
+          "presentedFrames": 73,
           "whiteFraction": 0.00016276041666666666
         },
         {
-          "mediaTime": 2.701,
-          "presentedFrames": 76,
-          "whiteFraction": 0.000244140625
+          "mediaTime": 2.667,
+          "presentedFrames": 74,
+          "whiteFraction": 0.00008138020833333333
+        },
+        {
+          "mediaTime": 2.7,
+          "presentedFrames": 75,
+          "whiteFraction": 0.0001220703125
         },
         {
           "mediaTime": 2.734,
-          "presentedFrames": 77,
-          "whiteFraction": 0.00016276041666666666
+          "presentedFrames": 76,
+          "whiteFraction": 0.0001220703125
         },
         {
-          "mediaTime": 2.768,
+          "mediaTime": 2.767,
+          "presentedFrames": 77,
+          "whiteFraction": 0.0001220703125
+        },
+        {
+          "mediaTime": 2.8,
           "presentedFrames": 78,
           "whiteFraction": 0.00016276041666666666
         },
         {
-          "mediaTime": 2.802,
+          "mediaTime": 2.835,
           "presentedFrames": 79,
-          "whiteFraction": 0.00020345052083333334
+          "whiteFraction": 0.00016276041666666666
         },
         {
-          "mediaTime": 2.836,
+          "mediaTime": 2.867,
           "presentedFrames": 80,
-          "whiteFraction": 0.000244140625
+          "whiteFraction": 0.00016276041666666666
         },
         {
-          "mediaTime": 2.868,
+          "mediaTime": 2.9,
           "presentedFrames": 81,
           "whiteFraction": 0.00016276041666666666
         },
         {
-          "mediaTime": 2.901,
-          "presentedFrames": 82,
-          "whiteFraction": 0.000244140625
-        },
-        {
           "mediaTime": 2.935,
-          "presentedFrames": 83,
+          "presentedFrames": 82,
           "whiteFraction": 0.00020345052083333334
         },
         {
-          "mediaTime": 2.968,
-          "presentedFrames": 84,
-          "whiteFraction": 0.000244140625
+          "mediaTime": 2.967,
+          "presentedFrames": 83,
+          "whiteFraction": 0.0001220703125
         },
         {
           "mediaTime": 3.001,
-          "presentedFrames": 85,
-          "whiteFraction": 0.00020345052083333334
+          "presentedFrames": 84,
+          "whiteFraction": 0.0001220703125
         },
         {
           "mediaTime": 3.035,
-          "presentedFrames": 86,
-          "whiteFraction": 0.0002848307291666667
+          "presentedFrames": 85,
+          "whiteFraction": 0.00016276041666666666
         },
         {
-          "mediaTime": 3.069,
-          "presentedFrames": 87,
-          "whiteFraction": 0.0004475911458333333
+          "mediaTime": 3.067,
+          "presentedFrames": 86,
+          "whiteFraction": 0.0004069010416666667
         },
         {
           "mediaTime": 3.101,
+          "presentedFrames": 87,
+          "whiteFraction": 0.0002848307291666667
+        },
+        {
+          "mediaTime": 3.136,
           "presentedFrames": 88,
-          "whiteFraction": 0.00020345052083333334
-        },
-        {
-          "mediaTime": 3.134,
-          "presentedFrames": 89,
-          "whiteFraction": 0.0004069010416666667
-        },
-        {
-          "mediaTime": 3.169,
-          "presentedFrames": 90,
-          "whiteFraction": 0.0004475911458333333
-        },
-        {
-          "mediaTime": 3.202,
-          "presentedFrames": 91,
-          "whiteFraction": 0.0002848307291666667
-        },
-        {
-          "mediaTime": 3.237,
-          "presentedFrames": 92,
-          "whiteFraction": 0.0003255208333333333
-        },
-        {
-          "mediaTime": 3.27,
-          "presentedFrames": 93,
-          "whiteFraction": 0.0003662109375
-        },
-        {
-          "mediaTime": 3.303,
-          "presentedFrames": 94,
-          "whiteFraction": 0.0002848307291666667
-        },
-        {
-          "mediaTime": 3.335,
-          "presentedFrames": 95,
-          "whiteFraction": 0.0004475911458333333
-        },
-        {
-          "mediaTime": 3.37,
-          "presentedFrames": 96,
-          "whiteFraction": 0.0004069010416666667
-        },
-        {
-          "mediaTime": 3.403,
-          "presentedFrames": 97,
           "whiteFraction": 0.000244140625
         },
         {
-          "mediaTime": 3.435,
-          "presentedFrames": 98,
-          "whiteFraction": 0.0005696614583333334
+          "mediaTime": 3.17,
+          "presentedFrames": 89,
+          "whiteFraction": 0.0005289713541666666
         },
         {
-          "mediaTime": 3.47,
-          "presentedFrames": 99,
-          "whiteFraction": 0.00020345052083333334
+          "mediaTime": 3.204,
+          "presentedFrames": 90,
+          "whiteFraction": 0.000244140625
         },
         {
-          "mediaTime": 3.502,
-          "presentedFrames": 100,
-          "whiteFraction": 0.0003662109375
+          "mediaTime": 3.237,
+          "presentedFrames": 91,
+          "whiteFraction": 0.00016276041666666666
         },
         {
-          "mediaTime": 3.536,
-          "presentedFrames": 101,
-          "whiteFraction": 0.0002848307291666667
-        },
-        {
-          "mediaTime": 3.57,
-          "presentedFrames": 102,
-          "whiteFraction": 0.00048828125
-        },
-        {
-          "mediaTime": 3.602,
-          "presentedFrames": 103,
+          "mediaTime": 3.269,
+          "presentedFrames": 92,
           "whiteFraction": 0.0004069010416666667
         },
         {
-          "mediaTime": 3.638,
+          "mediaTime": 3.302,
+          "presentedFrames": 93,
+          "whiteFraction": 0.00020345052083333334
+        },
+        {
+          "mediaTime": 3.335,
+          "presentedFrames": 94,
+          "whiteFraction": 0.000244140625
+        },
+        {
+          "mediaTime": 3.371,
+          "presentedFrames": 95,
+          "whiteFraction": 0.0005289713541666666
+        },
+        {
+          "mediaTime": 3.402,
+          "presentedFrames": 96,
+          "whiteFraction": 0.00016276041666666666
+        },
+        {
+          "mediaTime": 3.436,
+          "presentedFrames": 97,
+          "whiteFraction": 0.0004069010416666667
+        },
+        {
+          "mediaTime": 3.47,
+          "presentedFrames": 98,
+          "whiteFraction": 0.0002848307291666667
+        },
+        {
+          "mediaTime": 3.502,
+          "presentedFrames": 99,
+          "whiteFraction": 0.0003255208333333333
+        },
+        {
+          "mediaTime": 3.535,
+          "presentedFrames": 100,
+          "whiteFraction": 0.0003255208333333333
+        },
+        {
+          "mediaTime": 3.568,
+          "presentedFrames": 101,
+          "whiteFraction": 0.0003662109375
+        },
+        {
+          "mediaTime": 3.601,
+          "presentedFrames": 102,
+          "whiteFraction": 0.0004069010416666667
+        },
+        {
+          "mediaTime": 3.636,
+          "presentedFrames": 103,
+          "whiteFraction": 0.000244140625
+        },
+        {
+          "mediaTime": 3.668,
           "presentedFrames": 104,
           "whiteFraction": 0.000244140625
         },
         {
-          "mediaTime": 3.67,
+          "mediaTime": 3.701,
           "presentedFrames": 105,
-          "whiteFraction": 0.0003255208333333333
+          "whiteFraction": 0.00020345052083333334
         },
         {
-          "mediaTime": 3.702,
+          "mediaTime": 3.735,
           "presentedFrames": 106,
+          "whiteFraction": 0.000244140625
+        },
+        {
+          "mediaTime": 3.77,
+          "presentedFrames": 107,
+          "whiteFraction": 0.0003662109375
+        },
+        {
+          "mediaTime": 3.803,
+          "presentedFrames": 108,
           "whiteFraction": 0.0004069010416666667
         },
         {
-          "mediaTime": 3.738,
-          "presentedFrames": 107,
-          "whiteFraction": 0.0004475911458333333
-        },
-        {
-          "mediaTime": 3.771,
-          "presentedFrames": 108,
-          "whiteFraction": 0.0005289713541666666
-        },
-        {
-          "mediaTime": 3.805,
+          "mediaTime": 3.836,
           "presentedFrames": 109,
-          "whiteFraction": 0.0006103515625
+          "whiteFraction": 0.00048828125
         },
         {
-          "mediaTime": 3.838,
+          "mediaTime": 3.868,
           "presentedFrames": 110,
-          "whiteFraction": 0.0005289713541666666
+          "whiteFraction": 0.0003662109375
         },
         {
-          "mediaTime": 3.872,
+          "mediaTime": 3.902,
           "presentedFrames": 111,
-          "whiteFraction": 0.0004475911458333333
+          "whiteFraction": 0.00020345052083333334
         },
         {
-          "mediaTime": 3.904,
+          "mediaTime": 3.935,
           "presentedFrames": 112,
-          "whiteFraction": 0.00016276041666666666
+          "whiteFraction": 0.0007731119791666666
         },
         {
-          "mediaTime": 3.939,
+          "mediaTime": 3.969,
           "presentedFrames": 113,
-          "whiteFraction": 0.0008138020833333334
-        },
-        {
-          "mediaTime": 3.971,
-          "presentedFrames": 114,
-          "whiteFraction": 0.0008951822916666666
+          "whiteFraction": 0.0010986328125
         },
         {
           "mediaTime": 4.004,
-          "presentedFrames": 115,
-          "whiteFraction": 0.0006917317708333334
+          "presentedFrames": 114,
+          "whiteFraction": 0.00048828125
         },
         {
           "mediaTime": 4.037,
-          "presentedFrames": 116,
-          "whiteFraction": 0.0004069010416666667
+          "presentedFrames": 115,
+          "whiteFraction": 0.00048828125
         },
         {
-          "mediaTime": 4.072,
-          "presentedFrames": 117,
+          "mediaTime": 4.071,
+          "presentedFrames": 116,
           "whiteFraction": 0.0005289713541666666
         },
         {
-          "mediaTime": 4.104,
-          "presentedFrames": 118,
-          "whiteFraction": 0.0011393229166666667
-        },
-        {
-          "mediaTime": 4.138,
-          "presentedFrames": 119,
-          "whiteFraction": 0.0004069010416666667
-        },
-        {
-          "mediaTime": 4.172,
-          "presentedFrames": 120,
+          "mediaTime": 4.103,
+          "presentedFrames": 117,
           "whiteFraction": 0.0008544921875
         },
         {
-          "mediaTime": 4.205,
+          "mediaTime": 4.137,
+          "presentedFrames": 118,
+          "whiteFraction": 0.0005289713541666666
+        },
+        {
+          "mediaTime": 4.17,
+          "presentedFrames": 119,
+          "whiteFraction": 0.0008138020833333334
+        },
+        {
+          "mediaTime": 4.204,
+          "presentedFrames": 120,
+          "whiteFraction": 0.0009765625
+        },
+        {
+          "mediaTime": 4.237,
           "presentedFrames": 121,
-          "whiteFraction": 0.000732421875
+          "whiteFraction": 0.0012613932291666667
         },
         {
-          "mediaTime": 4.239,
+          "mediaTime": 4.271,
           "presentedFrames": 122,
-          "whiteFraction": 0.0013834635416666667
-        },
-        {
-          "mediaTime": 4.272,
-          "presentedFrames": 123,
           "whiteFraction": 0.0010172526041666667
         },
         {
-          "mediaTime": 4.306,
+          "mediaTime": 4.304,
+          "presentedFrames": 123,
+          "whiteFraction": 0.0016682942708333333
+        },
+        {
+          "mediaTime": 4.336,
           "presentedFrames": 124,
-          "whiteFraction": 0.0019124348958333333
+          "whiteFraction": 0.0011393229166666667
         },
         {
-          "mediaTime": 4.339,
+          "mediaTime": 4.369,
           "presentedFrames": 125,
-          "whiteFraction": 0.0013020833333333333
-        },
-        {
-          "mediaTime": 4.373,
-          "presentedFrames": 126,
           "whiteFraction": 0.0015055338541666667
         },
         {
-          "mediaTime": 4.406,
+          "mediaTime": 4.402,
+          "presentedFrames": 126,
+          "whiteFraction": 0.0013020833333333333
+        },
+        {
+          "mediaTime": 4.437,
           "presentedFrames": 127,
-          "whiteFraction": 0.0013427734375
+          "whiteFraction": 0.0017496744791666667
         },
         {
-          "mediaTime": 4.441,
+          "mediaTime": 4.47,
           "presentedFrames": 128,
-          "whiteFraction": 0.0016276041666666667
+          "whiteFraction": 0.001708984375
         },
         {
-          "mediaTime": 4.474,
+          "mediaTime": 4.503,
           "presentedFrames": 129,
-          "whiteFraction": 0.0019124348958333333
+          "whiteFraction": 0.001708984375
         },
         {
-          "mediaTime": 4.506,
+          "mediaTime": 4.537,
           "presentedFrames": 130,
-          "whiteFraction": 0.0019938151041666665
+          "whiteFraction": 0.0015055338541666667
         },
         {
-          "mediaTime": 4.539,
+          "mediaTime": 4.569,
           "presentedFrames": 131,
           "whiteFraction": 0.0020751953125
         },
         {
-          "mediaTime": 4.573,
+          "mediaTime": 4.603,
           "presentedFrames": 132,
-          "whiteFraction": 0.0025634765625
+          "whiteFraction": 0.0022786458333333335
         },
         {
-          "mediaTime": 4.605,
+          "mediaTime": 4.638,
           "presentedFrames": 133,
           "whiteFraction": 0.0025227864583333335
         },
         {
-          "mediaTime": 4.639,
+          "mediaTime": 4.671,
           "presentedFrames": 134,
-          "whiteFraction": 0.0026448567708333335
+          "whiteFraction": 0.0017903645833333333
         },
         {
-          "mediaTime": 4.672,
+          "mediaTime": 4.704,
           "presentedFrames": 135,
-          "whiteFraction": 0.0019124348958333333
+          "whiteFraction": 0.0032552083333333335
         },
         {
-          "mediaTime": 4.706,
+          "mediaTime": 4.736,
           "presentedFrames": 136,
-          "whiteFraction": 0.00341796875
-        },
-        {
-          "mediaTime": 4.739,
-          "presentedFrames": 137,
           "whiteFraction": 0.0028076171875
         },
         {
-          "mediaTime": 4.772,
-          "presentedFrames": 138,
-          "whiteFraction": 0.003946940104166667
+          "mediaTime": 4.77,
+          "presentedFrames": 137,
+          "whiteFraction": 0.0034993489583333335
         },
         {
-          "mediaTime": 4.805,
+          "mediaTime": 4.803,
+          "presentedFrames": 138,
+          "whiteFraction": 0.0038248697916666665
+        },
+        {
+          "mediaTime": 4.838,
           "presentedFrames": 139,
+          "whiteFraction": 0.003662109375
+        },
+        {
+          "mediaTime": 4.87,
+          "presentedFrames": 140,
+          "whiteFraction": 0.004475911458333333
+        },
+        {
+          "mediaTime": 4.903,
+          "presentedFrames": 141,
+          "whiteFraction": 0.0040283203125
+        },
+        {
+          "mediaTime": 4.937,
+          "presentedFrames": 142,
           "whiteFraction": 0.004109700520833333
         },
         {
-          "mediaTime": 4.84,
-          "presentedFrames": 140,
-          "whiteFraction": 0.0038248697916666665
-        },
-        {
-          "mediaTime": 4.872,
-          "presentedFrames": 141,
-          "whiteFraction": 0.004557291666666667
-        },
-        {
-          "mediaTime": 4.905,
-          "presentedFrames": 142,
-          "whiteFraction": 0.0042724609375
-        },
-        {
-          "mediaTime": 4.939,
+          "mediaTime": 4.971,
           "presentedFrames": 143,
-          "whiteFraction": 0.0038248697916666665
+          "whiteFraction": 0.003946940104166667
         },
         {
-          "mediaTime": 4.972,
+          "mediaTime": 5.004,
           "presentedFrames": 144,
-          "whiteFraction": 0.0038655598958333335
-        },
-        {
-          "mediaTime": 5.005,
-          "presentedFrames": 145,
           "whiteFraction": 1
         },
         {
-          "mediaTime": 5.041,
-          "presentedFrames": 146,
-          "whiteFraction": 0.006551106770833333
+          "mediaTime": 5.039,
+          "presentedFrames": 145,
+          "whiteFraction": 0.005900065104166667
         },
         {
-          "mediaTime": 5.075,
-          "presentedFrames": 147,
+          "mediaTime": 5.072,
+          "presentedFrames": 146,
           "whiteFraction": 0.009440104166666666
         },
         {
-          "mediaTime": 5.111,
-          "presentedFrames": 148,
-          "whiteFraction": 0.012369791666666666
-        },
-        {
-          "mediaTime": 5.142,
-          "presentedFrames": 149,
+          "mediaTime": 5.106,
+          "presentedFrames": 147,
           "whiteFraction": 0.012125651041666666
         },
         {
-          "mediaTime": 5.177,
-          "presentedFrames": 150,
-          "whiteFraction": 0.013631184895833334
+          "mediaTime": 5.142,
+          "presentedFrames": 148,
+          "whiteFraction": 0.012125651041666666
+        },
+        {
+          "mediaTime": 5.175,
+          "presentedFrames": 149,
+          "whiteFraction": 0.013671875
         },
         {
           "mediaTime": 5.207,
+          "presentedFrames": 150,
+          "whiteFraction": 0.014363606770833334
+        },
+        {
+          "mediaTime": 5.241,
           "presentedFrames": 151,
-          "whiteFraction": 0.014444986979166666
+          "whiteFraction": 0.015706380208333332
         },
         {
-          "mediaTime": 5.242,
+          "mediaTime": 5.274,
           "presentedFrames": 152,
-          "whiteFraction": 0.016194661458333332
+          "whiteFraction": 0.017903645833333332
         },
         {
-          "mediaTime": 5.275,
+          "mediaTime": 5.303,
           "presentedFrames": 153,
-          "whiteFraction": 0.018229166666666668
-        },
-        {
-          "mediaTime": 5.304,
-          "presentedFrames": 154,
-          "whiteFraction": 0.015421549479166666
+          "whiteFraction": 0.015462239583333334
         },
         {
           "mediaTime": 5.336,
-          "presentedFrames": 155,
-          "whiteFraction": 0.015299479166666666
+          "presentedFrames": 154,
+          "whiteFraction": 0.0152587890625
         },
         {
           "mediaTime": 5.37,
-          "presentedFrames": 156,
-          "whiteFraction": 0.014973958333333334
+          "presentedFrames": 155,
+          "whiteFraction": 0.014892578125
         },
         {
-          "mediaTime": 5.403,
-          "presentedFrames": 157,
+          "mediaTime": 5.401,
+          "presentedFrames": 156,
           "whiteFraction": 0.013468424479166666
         }
       ],
       "whiteFrames": [
         {
-          "mediaTime": 5.005,
-          "presentedFrames": 145,
+          "mediaTime": 5.004,
+          "presentedFrames": 144,
           "whiteFraction": 1
         }
       ],
-      "bytes": 6767838,
-      "sha256": "1a8fd780a0c01361801be3ce64f39bb3bce92ad69916bb3b93cca5edb53a7834",
+      "bytes": 6717740,
+      "sha256": "efd0b221462cdbed231b914ca2ade21db01e9c4d7ca4ef5306a906d8db236f12",
       "DSHHashMatches": true
     },
     {
       "id": "ar",
       "width": 1024,
       "height": 768,
-      "durationSeconds": 14.963064,
+      "durationSeconds": 14.964441,
       "flashWindowFrames": [
         {
-          "mediaTime": 0.034,
+          "mediaTime": 0.037,
           "presentedFrames": 2,
           "whiteFraction": 0
         },
         {
-          "mediaTime": 0.066,
+          "mediaTime": 0.068,
           "presentedFrames": 3,
           "whiteFraction": 0
         },
@@ -821,17 +816,17 @@
           "whiteFraction": 0
         },
         {
-          "mediaTime": 0.133,
+          "mediaTime": 0.134,
           "presentedFrames": 5,
           "whiteFraction": 0
         },
         {
-          "mediaTime": 0.166,
+          "mediaTime": 0.168,
           "presentedFrames": 6,
           "whiteFraction": 0
         },
         {
-          "mediaTime": 0.201,
+          "mediaTime": 0.2,
           "presentedFrames": 7,
           "whiteFraction": 0
         },
@@ -851,37 +846,37 @@
           "whiteFraction": 0
         },
         {
-          "mediaTime": 0.333,
+          "mediaTime": 0.334,
           "presentedFrames": 11,
           "whiteFraction": 0
         },
         {
-          "mediaTime": 0.367,
+          "mediaTime": 0.368,
           "presentedFrames": 12,
           "whiteFraction": 0
         },
         {
-          "mediaTime": 0.4,
+          "mediaTime": 0.401,
           "presentedFrames": 13,
           "whiteFraction": 0
         },
         {
-          "mediaTime": 0.433,
+          "mediaTime": 0.435,
           "presentedFrames": 14,
           "whiteFraction": 0
         },
         {
-          "mediaTime": 0.466,
+          "mediaTime": 0.468,
           "presentedFrames": 15,
-          "whiteFraction": 0.000040690104166666664
+          "whiteFraction": 0
         },
         {
-          "mediaTime": 0.501,
+          "mediaTime": 0.502,
           "presentedFrames": 16,
-          "whiteFraction": 0.000040690104166666664
+          "whiteFraction": 0
         },
         {
-          "mediaTime": 0.533,
+          "mediaTime": 0.537,
           "presentedFrames": 17,
           "whiteFraction": 0
         },
@@ -891,74 +886,74 @@
           "whiteFraction": 0
         },
         {
-          "mediaTime": 0.6,
+          "mediaTime": 0.601,
           "presentedFrames": 19,
-          "whiteFraction": 0.000040690104166666664
+          "whiteFraction": 0
         },
         {
-          "mediaTime": 0.634,
+          "mediaTime": 0.636,
           "presentedFrames": 20,
           "whiteFraction": 0
         },
         {
-          "mediaTime": 0.669,
+          "mediaTime": 0.668,
           "presentedFrames": 21,
           "whiteFraction": 0
         },
         {
-          "mediaTime": 0.703,
+          "mediaTime": 0.702,
           "presentedFrames": 22,
           "whiteFraction": 0
         },
         {
           "mediaTime": 0.735,
           "presentedFrames": 23,
-          "whiteFraction": 0.000040690104166666664
+          "whiteFraction": 0
         },
         {
-          "mediaTime": 0.769,
+          "mediaTime": 0.768,
           "presentedFrames": 24,
-          "whiteFraction": 0.000040690104166666664
+          "whiteFraction": 0
         },
         {
-          "mediaTime": 0.801,
+          "mediaTime": 0.802,
           "presentedFrames": 25,
-          "whiteFraction": 0.000040690104166666664
+          "whiteFraction": 0
         },
         {
-          "mediaTime": 0.834,
+          "mediaTime": 0.835,
           "presentedFrames": 26,
           "whiteFraction": 0
         },
         {
           "mediaTime": 0.869,
           "presentedFrames": 27,
-          "whiteFraction": 0.00008138020833333333
+          "whiteFraction": 0
         },
         {
-          "mediaTime": 0.901,
+          "mediaTime": 0.903,
           "presentedFrames": 28,
           "whiteFraction": 0
         },
         {
-          "mediaTime": 0.935,
+          "mediaTime": 0.937,
           "presentedFrames": 29,
           "whiteFraction": 0
         },
         {
           "mediaTime": 0.969,
           "presentedFrames": 30,
-          "whiteFraction": 0.00008138020833333333
+          "whiteFraction": 0.000040690104166666664
         },
         {
-          "mediaTime": 1.001,
+          "mediaTime": 1.003,
           "presentedFrames": 31,
           "whiteFraction": 0.000040690104166666664
         },
         {
-          "mediaTime": 1.037,
+          "mediaTime": 1.036,
           "presentedFrames": 32,
-          "whiteFraction": 0.0001220703125
+          "whiteFraction": 0.00020345052083333334
         },
         {
           "mediaTime": 1.069,
@@ -968,12 +963,12 @@
         {
           "mediaTime": 1.103,
           "presentedFrames": 34,
-          "whiteFraction": 0.00008138020833333333
+          "whiteFraction": 0.00020345052083333334
         },
         {
-          "mediaTime": 1.136,
+          "mediaTime": 1.137,
           "presentedFrames": 35,
-          "whiteFraction": 0.0001220703125
+          "whiteFraction": 0.00016276041666666666
         },
         {
           "mediaTime": 1.169,
@@ -981,74 +976,74 @@
           "whiteFraction": 0.00008138020833333333
         },
         {
-          "mediaTime": 1.203,
+          "mediaTime": 1.202,
           "presentedFrames": 37,
-          "whiteFraction": 0.000244140625
+          "whiteFraction": 0.00020345052083333334
         },
         {
-          "mediaTime": 1.236,
+          "mediaTime": 1.235,
           "presentedFrames": 38,
-          "whiteFraction": 0.00008138020833333333
+          "whiteFraction": 0.00020345052083333334
         },
         {
-          "mediaTime": 1.27,
+          "mediaTime": 1.271,
           "presentedFrames": 39,
-          "whiteFraction": 0.00016276041666666666
+          "whiteFraction": 0.0001220703125
         },
         {
           "mediaTime": 1.303,
           "presentedFrames": 40,
+          "whiteFraction": 0.00016276041666666666
+        },
+        {
+          "mediaTime": 1.337,
+          "presentedFrames": 41,
+          "whiteFraction": 0.000244140625
+        },
+        {
+          "mediaTime": 1.37,
+          "presentedFrames": 42,
+          "whiteFraction": 0.00016276041666666666
+        },
+        {
+          "mediaTime": 1.404,
+          "presentedFrames": 43,
           "whiteFraction": 0.00020345052083333334
         },
         {
-          "mediaTime": 1.335,
-          "presentedFrames": 41,
-          "whiteFraction": 0.00016276041666666666
-        },
-        {
-          "mediaTime": 1.369,
-          "presentedFrames": 42,
-          "whiteFraction": 0.000244140625
-        },
-        {
-          "mediaTime": 1.403,
-          "presentedFrames": 43,
-          "whiteFraction": 0.000244140625
-        },
-        {
-          "mediaTime": 1.436,
+          "mediaTime": 1.437,
           "presentedFrames": 44,
-          "whiteFraction": 0.00016276041666666666
+          "whiteFraction": 0.000040690104166666664
         },
         {
-          "mediaTime": 1.469,
+          "mediaTime": 1.47,
           "presentedFrames": 45,
           "whiteFraction": 0.00016276041666666666
         },
         {
           "mediaTime": 1.503,
           "presentedFrames": 46,
-          "whiteFraction": 0.0001220703125
+          "whiteFraction": 0.00020345052083333334
         },
         {
-          "mediaTime": 1.536,
+          "mediaTime": 1.537,
           "presentedFrames": 47,
-          "whiteFraction": 0.00016276041666666666
+          "whiteFraction": 0.00020345052083333334
         },
         {
-          "mediaTime": 1.569,
+          "mediaTime": 1.57,
           "presentedFrames": 48,
-          "whiteFraction": 0.0001220703125
+          "whiteFraction": 0.00020345052083333334
         },
         {
-          "mediaTime": 1.603,
+          "mediaTime": 1.604,
           "presentedFrames": 49,
           "whiteFraction": 0.00008138020833333333
         },
         {
-          "mediaTime": 1.636,
+          "mediaTime": 1.637,
           "presentedFrames": 50,
-          "whiteFraction": 0.000040690104166666664
+          "whiteFraction": 0.00008138020833333333
         },
         {
           "mediaTime": 1.67,
@@ -1058,62 +1053,62 @@
         {
           "mediaTime": 1.703,
           "presentedFrames": 52,
-          "whiteFraction": 0.0001220703125
+          "whiteFraction": 0.000040690104166666664
         },
         {
-          "mediaTime": 1.736,
+          "mediaTime": 1.738,
           "presentedFrames": 53,
           "whiteFraction": 0.00008138020833333333
         },
         {
-          "mediaTime": 1.77,
+          "mediaTime": 1.772,
           "presentedFrames": 54,
-          "whiteFraction": 0
+          "whiteFraction": 0.0001220703125
         },
         {
-          "mediaTime": 1.803,
+          "mediaTime": 1.805,
           "presentedFrames": 55,
           "whiteFraction": 0.000040690104166666664
         },
         {
           "mediaTime": 1.837,
           "presentedFrames": 56,
-          "whiteFraction": 0.00008138020833333333
+          "whiteFraction": 0.000040690104166666664
         },
         {
-          "mediaTime": 1.872,
+          "mediaTime": 1.871,
           "presentedFrames": 57,
-          "whiteFraction": 0.0001220703125
+          "whiteFraction": 0.000040690104166666664
         },
         {
-          "mediaTime": 1.904,
+          "mediaTime": 1.905,
           "presentedFrames": 58,
           "whiteFraction": 0
         },
         {
-          "mediaTime": 1.937,
+          "mediaTime": 1.938,
           "presentedFrames": 59,
-          "whiteFraction": 0.000040690104166666664
+          "whiteFraction": 0.00008138020833333333
         },
         {
-          "mediaTime": 1.97,
+          "mediaTime": 1.971,
           "presentedFrames": 60,
           "whiteFraction": 0
         },
         {
           "mediaTime": 2.003,
           "presentedFrames": 61,
-          "whiteFraction": 0.000040690104166666664
+          "whiteFraction": 0
         },
         {
           "mediaTime": 2.037,
           "presentedFrames": 62,
-          "whiteFraction": 0.000040690104166666664
+          "whiteFraction": 0
         },
         {
           "mediaTime": 2.071,
           "presentedFrames": 63,
-          "whiteFraction": 0.000040690104166666664
+          "whiteFraction": 0
         },
         {
           "mediaTime": 2.103,
@@ -1121,129 +1116,129 @@
           "whiteFraction": 0.000040690104166666664
         },
         {
-          "mediaTime": 2.137,
+          "mediaTime": 2.136,
           "presentedFrames": 65,
           "whiteFraction": 0
         },
         {
-          "mediaTime": 2.17,
+          "mediaTime": 2.169,
           "presentedFrames": 66,
           "whiteFraction": 0
         },
         {
-          "mediaTime": 2.202,
+          "mediaTime": 2.203,
           "presentedFrames": 67,
-          "whiteFraction": 0.000040690104166666664
+          "whiteFraction": 0
         },
         {
-          "mediaTime": 2.235,
+          "mediaTime": 2.236,
           "presentedFrames": 68,
-          "whiteFraction": 0.000040690104166666664
+          "whiteFraction": 0
         },
         {
-          "mediaTime": 2.271,
+          "mediaTime": 2.27,
           "presentedFrames": 69,
-          "whiteFraction": 0.000040690104166666664
+          "whiteFraction": 0
         },
         {
           "mediaTime": 2.303,
           "presentedFrames": 70,
-          "whiteFraction": 0.000040690104166666664
+          "whiteFraction": 0
         },
         {
           "mediaTime": 2.335,
           "presentedFrames": 71,
-          "whiteFraction": 0.000040690104166666664
+          "whiteFraction": 0
         },
         {
-          "mediaTime": 2.371,
+          "mediaTime": 2.369,
           "presentedFrames": 72,
-          "whiteFraction": 0.000040690104166666664
+          "whiteFraction": 0
         },
         {
           "mediaTime": 2.402,
           "presentedFrames": 73,
-          "whiteFraction": 0.000040690104166666664
+          "whiteFraction": 0
         },
         {
           "mediaTime": 2.436,
           "presentedFrames": 74,
-          "whiteFraction": 0.000040690104166666664
+          "whiteFraction": 0
         },
         {
           "mediaTime": 2.469,
           "presentedFrames": 75,
-          "whiteFraction": 0.000040690104166666664
+          "whiteFraction": 0
         },
         {
-          "mediaTime": 2.502,
+          "mediaTime": 2.503,
           "presentedFrames": 76,
-          "whiteFraction": 0.000040690104166666664
+          "whiteFraction": 0
         },
         {
           "mediaTime": 2.535,
           "presentedFrames": 77,
-          "whiteFraction": 0.000040690104166666664
+          "whiteFraction": 0
         },
         {
-          "mediaTime": 2.57,
+          "mediaTime": 2.571,
           "presentedFrames": 78,
-          "whiteFraction": 0.000040690104166666664
+          "whiteFraction": 0
         },
         {
-          "mediaTime": 2.602,
+          "mediaTime": 2.603,
           "presentedFrames": 79,
-          "whiteFraction": 0.000040690104166666664
+          "whiteFraction": 0
         },
         {
-          "mediaTime": 2.636,
+          "mediaTime": 2.637,
           "presentedFrames": 80,
-          "whiteFraction": 0.000040690104166666664
+          "whiteFraction": 0
         },
         {
-          "mediaTime": 2.67,
+          "mediaTime": 2.671,
           "presentedFrames": 81,
-          "whiteFraction": 0.000040690104166666664
+          "whiteFraction": 0
         },
         {
           "mediaTime": 2.704,
           "presentedFrames": 82,
-          "whiteFraction": 0.000040690104166666664
+          "whiteFraction": 0
         },
         {
-          "mediaTime": 2.736,
+          "mediaTime": 2.737,
           "presentedFrames": 83,
-          "whiteFraction": 0.000040690104166666664
+          "whiteFraction": 0
         },
         {
           "mediaTime": 2.771,
           "presentedFrames": 84,
-          "whiteFraction": 0.000040690104166666664
+          "whiteFraction": 0
         },
         {
-          "mediaTime": 2.804,
+          "mediaTime": 2.805,
           "presentedFrames": 85,
-          "whiteFraction": 0.000040690104166666664
+          "whiteFraction": 0
         },
         {
           "mediaTime": 2.836,
           "presentedFrames": 86,
-          "whiteFraction": 0.000040690104166666664
+          "whiteFraction": 0
         },
         {
-          "mediaTime": 2.87,
+          "mediaTime": 2.871,
           "presentedFrames": 87,
+          "whiteFraction": 0
+        },
+        {
+          "mediaTime": 2.904,
+          "presentedFrames": 88,
           "whiteFraction": 0.000040690104166666664
         },
         {
-          "mediaTime": 2.903,
-          "presentedFrames": 88,
-          "whiteFraction": 0.00008138020833333333
-        },
-        {
-          "mediaTime": 2.937,
+          "mediaTime": 2.939,
           "presentedFrames": 89,
-          "whiteFraction": 0.00008138020833333333
+          "whiteFraction": 0.000040690104166666664
         },
         {
           "mediaTime": 2.971,
@@ -1251,47 +1246,47 @@
           "whiteFraction": 0
         },
         {
-          "mediaTime": 3.005,
+          "mediaTime": 3.003,
           "presentedFrames": 91,
-          "whiteFraction": 0.00008138020833333333
+          "whiteFraction": 0
         },
         {
-          "mediaTime": 3.038,
+          "mediaTime": 3.037,
           "presentedFrames": 92,
-          "whiteFraction": 0.00008138020833333333
+          "whiteFraction": 0.000040690104166666664
         },
         {
-          "mediaTime": 3.07,
+          "mediaTime": 3.071,
           "presentedFrames": 93,
-          "whiteFraction": 0.00008138020833333333
+          "whiteFraction": 0.000040690104166666664
         },
         {
-          "mediaTime": 3.105,
+          "mediaTime": 3.104,
           "presentedFrames": 94,
           "whiteFraction": 0.000040690104166666664
         },
         {
-          "mediaTime": 3.138,
+          "mediaTime": 3.139,
           "presentedFrames": 95,
           "whiteFraction": 0
         },
         {
-          "mediaTime": 3.172,
+          "mediaTime": 3.171,
           "presentedFrames": 96,
           "whiteFraction": 0
         },
         {
           "mediaTime": 3.205,
           "presentedFrames": 97,
-          "whiteFraction": 0.00008138020833333333
+          "whiteFraction": 0.000040690104166666664
         },
         {
-          "mediaTime": 3.238,
+          "mediaTime": 3.239,
           "presentedFrames": 98,
-          "whiteFraction": 0.0001220703125
+          "whiteFraction": 0.000040690104166666664
         },
         {
-          "mediaTime": 3.272,
+          "mediaTime": 3.273,
           "presentedFrames": 99,
           "whiteFraction": 0
         },
@@ -1308,17 +1303,17 @@
         {
           "mediaTime": 3.372,
           "presentedFrames": 102,
-          "whiteFraction": 0.00008138020833333333
+          "whiteFraction": 0.000040690104166666664
         },
         {
-          "mediaTime": 3.405,
+          "mediaTime": 3.406,
           "presentedFrames": 103,
-          "whiteFraction": 0.00008138020833333333
+          "whiteFraction": 0.000040690104166666664
         },
         {
-          "mediaTime": 3.44,
+          "mediaTime": 3.438,
           "presentedFrames": 104,
-          "whiteFraction": 0.0001220703125
+          "whiteFraction": 0.00008138020833333333
         },
         {
           "mediaTime": 3.472,
@@ -1326,39 +1321,39 @@
           "whiteFraction": 0.000040690104166666664
         },
         {
-          "mediaTime": 3.506,
+          "mediaTime": 3.505,
           "presentedFrames": 106,
-          "whiteFraction": 0.0001220703125
-        },
-        {
-          "mediaTime": 3.538,
-          "presentedFrames": 107,
           "whiteFraction": 0.00008138020833333333
         },
         {
-          "mediaTime": 3.572,
-          "presentedFrames": 108,
-          "whiteFraction": 0.0001220703125
+          "mediaTime": 3.54,
+          "presentedFrames": 107,
+          "whiteFraction": 0.000040690104166666664
         },
         {
-          "mediaTime": 3.608,
+          "mediaTime": 3.573,
+          "presentedFrames": 108,
+          "whiteFraction": 0.00008138020833333333
+        },
+        {
+          "mediaTime": 3.605,
           "presentedFrames": 109,
           "whiteFraction": 0
         },
         {
-          "mediaTime": 3.642,
+          "mediaTime": 3.639,
           "presentedFrames": 110,
-          "whiteFraction": 0.00008138020833333333
+          "whiteFraction": 0.000040690104166666664
         },
         {
-          "mediaTime": 3.672,
+          "mediaTime": 3.674,
           "presentedFrames": 111,
-          "whiteFraction": 0.00008138020833333333
+          "whiteFraction": 0.000040690104166666664
         },
         {
-          "mediaTime": 3.708,
+          "mediaTime": 3.705,
           "presentedFrames": 112,
-          "whiteFraction": 0.00008138020833333333
+          "whiteFraction": 0.000040690104166666664
         },
         {
           "mediaTime": 3.74,
@@ -1366,12 +1361,12 @@
           "whiteFraction": 0
         },
         {
-          "mediaTime": 3.775,
+          "mediaTime": 3.774,
           "presentedFrames": 114,
           "whiteFraction": 0
         },
         {
-          "mediaTime": 3.807,
+          "mediaTime": 3.806,
           "presentedFrames": 115,
           "whiteFraction": 0.00008138020833333333
         },
@@ -1381,144 +1376,144 @@
           "whiteFraction": 0.00016276041666666666
         },
         {
-          "mediaTime": 3.874,
+          "mediaTime": 3.873,
           "presentedFrames": 117,
-          "whiteFraction": 0.000040690104166666664
-        },
-        {
-          "mediaTime": 3.908,
-          "presentedFrames": 118,
           "whiteFraction": 0
         },
         {
-          "mediaTime": 3.943,
-          "presentedFrames": 119,
+          "mediaTime": 3.907,
+          "presentedFrames": 118,
           "whiteFraction": 0.000040690104166666664
         },
         {
-          "mediaTime": 3.975,
+          "mediaTime": 3.94,
+          "presentedFrames": 119,
+          "whiteFraction": 0
+        },
+        {
+          "mediaTime": 3.974,
           "presentedFrames": 120,
-          "whiteFraction": 0.00008138020833333333
+          "whiteFraction": 0.000040690104166666664
         },
         {
           "mediaTime": 4.008,
           "presentedFrames": 121,
-          "whiteFraction": 0.00008138020833333333
+          "whiteFraction": 0.000040690104166666664
         },
         {
-          "mediaTime": 4.043,
+          "mediaTime": 4.04,
           "presentedFrames": 122,
-          "whiteFraction": 0.000040690104166666664
+          "whiteFraction": 0
         },
         {
-          "mediaTime": 4.075,
+          "mediaTime": 4.074,
           "presentedFrames": 123,
-          "whiteFraction": 0.00008138020833333333
+          "whiteFraction": 0
         },
         {
-          "mediaTime": 4.108,
+          "mediaTime": 4.11,
           "presentedFrames": 124,
+          "whiteFraction": 0
+        },
+        {
+          "mediaTime": 4.14,
+          "presentedFrames": 125,
           "whiteFraction": 0.000040690104166666664
         },
         {
-          "mediaTime": 4.141,
-          "presentedFrames": 125,
-          "whiteFraction": 0.00008138020833333333
-        },
-        {
-          "mediaTime": 4.175,
+          "mediaTime": 4.177,
           "presentedFrames": 126,
-          "whiteFraction": 0.000244140625
+          "whiteFraction": 0.00020345052083333334
         },
         {
-          "mediaTime": 4.208,
+          "mediaTime": 4.21,
           "presentedFrames": 127,
-          "whiteFraction": 0.00016276041666666666
+          "whiteFraction": 0.0001220703125
         },
         {
           "mediaTime": 4.241,
           "presentedFrames": 128,
+          "whiteFraction": 0.00016276041666666666
+        },
+        {
+          "mediaTime": 4.275,
+          "presentedFrames": 129,
           "whiteFraction": 0.000244140625
         },
         {
-          "mediaTime": 4.277,
-          "presentedFrames": 129,
-          "whiteFraction": 0.0003255208333333333
-        },
-        {
-          "mediaTime": 4.307,
+          "mediaTime": 4.308,
           "presentedFrames": 130,
-          "whiteFraction": 0.0002848307291666667
+          "whiteFraction": 0.00020345052083333334
         },
         {
-          "mediaTime": 4.343,
+          "mediaTime": 4.341,
           "presentedFrames": 131,
-          "whiteFraction": 0.0004069010416666667
-        },
-        {
-          "mediaTime": 4.377,
-          "presentedFrames": 132,
           "whiteFraction": 0.0003662109375
         },
         {
-          "mediaTime": 4.412,
+          "mediaTime": 4.374,
+          "presentedFrames": 132,
+          "whiteFraction": 0.0002848307291666667
+        },
+        {
+          "mediaTime": 4.407,
           "presentedFrames": 133,
-          "whiteFraction": 0.000244140625
+          "whiteFraction": 0.00020345052083333334
         },
         {
-          "mediaTime": 4.445,
+          "mediaTime": 4.441,
           "presentedFrames": 134,
-          "whiteFraction": 0.000244140625
+          "whiteFraction": 0.00016276041666666666
         },
         {
-          "mediaTime": 4.478,
+          "mediaTime": 4.477,
           "presentedFrames": 135,
-          "whiteFraction": 0.0003255208333333333
+          "whiteFraction": 0.0002848307291666667
         },
         {
-          "mediaTime": 4.51,
+          "mediaTime": 4.508,
           "presentedFrames": 136,
-          "whiteFraction": 0.000244140625
+          "whiteFraction": 0.00020345052083333334
         },
         {
-          "mediaTime": 4.545,
+          "mediaTime": 4.542,
           "presentedFrames": 137,
           "whiteFraction": 0.0002848307291666667
         },
         {
-          "mediaTime": 4.578,
+          "mediaTime": 4.575,
           "presentedFrames": 138,
-          "whiteFraction": 0.0002848307291666667
+          "whiteFraction": 0.000244140625
         },
         {
           "mediaTime": 4.608,
           "presentedFrames": 139,
-          "whiteFraction": 0.0005289713541666666
+          "whiteFraction": 0.0004475911458333333
         },
         {
-          "mediaTime": 4.642,
+          "mediaTime": 4.641,
           "presentedFrames": 140,
-          "whiteFraction": 0.0008138020833333334
+          "whiteFraction": 0.000732421875
         },
         {
-          "mediaTime": 4.678,
+          "mediaTime": 4.674,
           "presentedFrames": 141,
-          "whiteFraction": 0.0011800130208333333
+          "whiteFraction": 0.0011393229166666667
         },
         {
-          "mediaTime": 4.711,
+          "mediaTime": 4.708,
           "presentedFrames": 142,
-          "whiteFraction": 0.0016276041666666667
+          "whiteFraction": 0.0016682942708333333
         },
         {
-          "mediaTime": 4.745,
+          "mediaTime": 4.741,
           "presentedFrames": 143,
-          "whiteFraction": 0.0014241536458333333
+          "whiteFraction": 0.0015462239583333333
         },
         {
           "mediaTime": 4.775,
           "presentedFrames": 144,
-          "whiteFraction": 0.0024007161458333335
+          "whiteFraction": 0.0022379557291666665
         },
         {
           "mediaTime": 4.808,
@@ -1526,69 +1521,69 @@
           "whiteFraction": 0.0027262369791666665
         },
         {
-          "mediaTime": 4.841,
+          "mediaTime": 4.84,
           "presentedFrames": 146,
-          "whiteFraction": 0.0028076171875
+          "whiteFraction": 0.002685546875
         },
         {
-          "mediaTime": 4.875,
+          "mediaTime": 4.874,
           "presentedFrames": 147,
           "whiteFraction": 0.0030924479166666665
         },
         {
-          "mediaTime": 4.91,
+          "mediaTime": 4.908,
           "presentedFrames": 148,
-          "whiteFraction": 0.0025634765625
+          "whiteFraction": 0.0024820963541666665
         },
         {
-          "mediaTime": 4.942,
+          "mediaTime": 4.941,
           "presentedFrames": 149,
-          "whiteFraction": 0.0024007161458333335
+          "whiteFraction": 0.0023193359375
         },
         {
           "mediaTime": 4.976,
           "presentedFrames": 150,
-          "whiteFraction": 0.0021158854166666665
+          "whiteFraction": 0.0019124348958333333
         },
         {
-          "mediaTime": 5.01,
+          "mediaTime": 5.009,
           "presentedFrames": 151,
           "whiteFraction": 1
         },
         {
-          "mediaTime": 5.044,
+          "mediaTime": 5.046,
           "presentedFrames": 152,
-          "whiteFraction": 0.004597981770833333
+          "whiteFraction": 0.004557291666666667
         },
         {
-          "mediaTime": 5.079,
+          "mediaTime": 5.08,
           "presentedFrames": 153,
-          "whiteFraction": 0.006306966145833333
+          "whiteFraction": 0.006551106770833333
         },
         {
-          "mediaTime": 5.113,
+          "mediaTime": 5.112,
           "presentedFrames": 154,
-          "whiteFraction": 0.008219401041666666
+          "whiteFraction": 0.0081787109375
         },
         {
-          "mediaTime": 5.146,
+          "mediaTime": 5.147,
           "presentedFrames": 155,
-          "whiteFraction": 0.009073893229166666
+          "whiteFraction": 0.009358723958333334
         },
         {
-          "mediaTime": 5.181,
+          "mediaTime": 5.179,
           "presentedFrames": 156,
-          "whiteFraction": 0.010091145833333334
+          "whiteFraction": 0.009969075520833334
         },
         {
           "mediaTime": 5.209,
           "presentedFrames": 157,
-          "whiteFraction": 0.011189778645833334
+          "whiteFraction": 0.011474609375
         },
         {
-          "mediaTime": 5.243,
+          "mediaTime": 5.242,
           "presentedFrames": 158,
-          "whiteFraction": 0.013102213541666666
+          "whiteFraction": 0.012898763020833334
         },
         {
           "mediaTime": 5.276,
@@ -1596,35 +1591,35 @@
           "whiteFraction": 0.014200846354166666
         },
         {
-          "mediaTime": 5.307,
+          "mediaTime": 5.306,
           "presentedFrames": 160,
-          "whiteFraction": 0.013590494791666666
+          "whiteFraction": 0.0133056640625
         },
         {
-          "mediaTime": 5.339,
+          "mediaTime": 5.337,
           "presentedFrames": 161,
           "whiteFraction": 0.014078776041666666
         },
         {
-          "mediaTime": 5.368,
+          "mediaTime": 5.37,
           "presentedFrames": 162,
-          "whiteFraction": 0.013142903645833334
+          "whiteFraction": 0.013264973958333334
         },
         {
-          "mediaTime": 5.402,
+          "mediaTime": 5.404,
           "presentedFrames": 163,
-          "whiteFraction": 0.013387044270833334
+          "whiteFraction": 0.013468424479166666
         }
       ],
       "whiteFrames": [
         {
-          "mediaTime": 5.01,
+          "mediaTime": 5.009,
           "presentedFrames": 151,
           "whiteFraction": 1
         }
       ],
-      "bytes": 7478659,
-      "sha256": "cbfc7037b6d41ee92405236f566496c76a1fa3ded4b81ca65499aa790aa21030",
+      "bytes": 7512635,
+      "sha256": "c6598d7f2e26d0fa433da5c34d3695019f83014418061477b3bff2bf6d329319",
       "DSHHashMatches": true
     }
   ]
