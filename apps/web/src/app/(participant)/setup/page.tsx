@@ -1,15 +1,20 @@
 import type { Metadata } from "next";
-import { NoteBox } from "@/app/(participant)/_components/blocks";
-import { Card, PageHeading } from "@/app/(participant)/_components/ui";
+import { BalancedContent, Card, PageHeading } from "@/app/(participant)/_components/ui";
+import { isServerMode } from "@/features/participant";
+import { ResumeJoinedTeam } from "./resume-joined-team";
 import { SetupForm } from "./setup-form";
 
 const screen = {
   tag: "SETUP · 参加登録",
-  eyebrow: "QR CODE VERIFIED",
   title: "チームを選択",
-  description: ["研究室システムに接続しました。", "担当するチームを選んでください。"],
+  description: ["担当するチームを選んでください。"],
+  notes: [
+    "チームは、スタッフの指示に合わせて選んでください。",
+    "参加者用Webにログインできるのは、",
+    "1チームにつき1人だけです。",
+  ],
   team: {
-    label: "チーム  TEAM",
+    label: "TEAM",
     options: [
       { label: "A" },
       { label: "B" },
@@ -19,40 +24,90 @@ const screen = {
   },
   submitLabel: "このチームで参加する",
   incompleteLabel: "チームを選んでください",
-  note: "チームは、スタッフの指示に合わせて選んでください。",
   confirm: {
     heading: "このチームで登録します",
-    warning: "登録後はチームを変更できません。スタッフの指示と合っているか確認してください。",
+    warning: "登録後はチームを変更できません。",
     accept: "確定して参加する",
     cancel: "選び直す",
+    teamLabel: "登録するチーム",
   },
 } as const;
 
-export const metadata: Metadata = {
-  title: screen.title,
-  description: screen.description.join(""),
-};
+/**
+ * 本物の Game Server につなぐときの表示。チームは QR の join code で決まるので、ここでは選ばせない。
+ * QR を読み取ると /join?code=... が開き、参加登録してチームの画面へ移る。
+ */
+const qrScreen = {
+  tag: "SETUP · 参加登録",
+  title: "QRコードを読み取ってください",
+  description: [
+    "チームごとに配られたQRコードを、",
+    "スマートフォンのカメラで読み取ってください。",
+  ],
+  notes: [
+    "参加者用Webにログインできるのは、",
+    "1チームにつき1人だけです。",
+  ],
+  resumeLabel: "チーム {team} の画面に戻る",
+} as const;
 
-export default function SetupPage() {
+export const metadata: Metadata = isServerMode
+  ? { title: qrScreen.title, description: qrScreen.description.join("") }
+  : { title: screen.title, description: screen.description.join("") };
+
+function QrSetup() {
   return (
     <div className="stack-page flex flex-1 flex-col">
-      <PageHeading
-        tag={screen.tag}
-        eyebrow={screen.eyebrow}
-        title={screen.title}
-        description={[...screen.description]}
-      />
-
-      <Card className="stack-card pad-card flex flex-col px-4">
-        <SetupForm
-          team={screen.team}
-          submitLabel={screen.submitLabel}
-          incompleteLabel={screen.incompleteLabel}
-          confirm={screen.confirm}
+      <div className="flex flex-col gap-1">
+        <PageHeading
+          tag={qrScreen.tag}
+          title={qrScreen.title}
+          description={[...qrScreen.description]}
         />
-      </Card>
+        <div className="text-body font-bold tracking-[0.04em] text-warning">
+          {qrScreen.notes.map((line) => (
+            <p key={line}>{line}</p>
+          ))}
+        </div>
+      </div>
 
-      <NoteBox>{screen.note}</NoteBox>
+      <BalancedContent position="upper">
+        <ResumeJoinedTeam label={qrScreen.resumeLabel} />
+      </BalancedContent>
+    </div>
+  );
+}
+
+/** モックで動かすときは、チームを選んで始める（Server がないので QR の join code を交換できない） */
+export default function SetupPage() {
+  if (isServerMode) return <QrSetup />;
+
+  return (
+    <div className="stack-page flex flex-1 flex-col">
+      <div className="flex flex-col gap-1">
+        <PageHeading
+          tag={screen.tag}
+          title={screen.title}
+          description={[...screen.description]}
+        />
+        {/* 説明の続きとして読ませる。登録の前に必ず目に入るよう、色だけ変えて目立たせる */}
+        <div className="text-body font-bold tracking-[0.04em] text-warning">
+          {screen.notes.map((line) => (
+            <p key={line}>{line}</p>
+          ))}
+        </div>
+      </div>
+
+      <BalancedContent position="upper">
+        <Card className="stack-card pad-card flex flex-col px-4">
+          <SetupForm
+            team={screen.team}
+            submitLabel={screen.submitLabel}
+            incompleteLabel={screen.incompleteLabel}
+            confirm={screen.confirm}
+          />
+        </Card>
+      </BalancedContent>
     </div>
   );
 }

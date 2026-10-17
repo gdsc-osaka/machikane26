@@ -14,12 +14,35 @@ const allowedDevOrigins = (process.env.NEXT_DEV_ORIGINS ?? "")
   .map((origin) => origin.trim())
   .filter(Boolean);
 
+/**
+ * next dev から別ポートの Game Server（wrangler dev）につなぐとき、参加登録の HTTP（/api/auth/...）を
+ * Server へ中継する。WebSocket の URL（NEXT_PUBLIC_GAME_SERVER_WS_URL）が絶対 URL のときだけ有効。
+ *
+ * 同じ origin（localhost:3000）で Set-Cookie を受け取るので、Cookie は localhost に付き、
+ * ポートの違う ws://localhost:8787/ws にも届く（Cookie はポートで分かれない）。
+ * 本番は Web と Server が同じ Worker なので中継しない。
+ */
+function gameServerHttpOrigin(): string | null {
+  const ws = process.env.NEXT_PUBLIC_GAME_SERVER_WS_URL;
+  if (process.env.NODE_ENV !== "development" || !ws || !/^wss?:\/\//.test(ws)) return null;
+  const url = new URL(ws);
+  url.protocol = url.protocol === "wss:" ? "https:" : "http:";
+  return url.origin;
+}
+
+const gameServerOrigin = gameServerHttpOrigin();
+
 const nextConfig: NextConfig = {
   outputFileTracingRoot: path.resolve(__dirname, "../.."),
   turbopack: {
     root: path.resolve(__dirname, "../.."),
   },
   allowedDevOrigins,
+  async rewrites() {
+    return gameServerOrigin
+      ? [{ source: "/api/auth/:path*", destination: `${gameServerOrigin}/api/auth/:path*` }]
+      : [];
+  },
 };
 
 export default nextConfig;

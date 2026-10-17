@@ -19,7 +19,12 @@ import {
  * Web は Cookie で認証するので CLIENT_HELLO は送らない。接続すると Server が STATE_SYNC を返す。
  */
 
-export type ConnectionStatus = "idle" | "connecting" | "open" | "reconnecting" | "closed";
+/**
+ * - unreachable: 何度つなぎ直しても開けない、または Server に認証で切られた。
+ *   ブラウザからは「Server が落ちている」と「Cookie が無い・失効した（401/403）」を区別できないので、
+ *   画面ではどちらでも分かる案内を出す。再接続は続ける。
+ */
+export type ConnectionStatus = "idle" | "connecting" | "open" | "reconnecting" | "unreachable" | "closed";
 
 export class RequestFailedError extends Error {
   constructor(
@@ -40,7 +45,8 @@ type Pending = {
 };
 
 export type ConnectionOptions = {
-  url: string;
+  /** 関数なら接続のたびに呼ぶ（ページの URL から決める相対指定を、ブラウザで開いてから解決するため） */
+  url: string | (() => string);
   onMessage: (message: Message) => void;
   onStatusChange?: (status: ConnectionStatus) => void;
   /** Schema に合わない message を受け取ったとき（開発中の確認用） */
@@ -54,11 +60,17 @@ const RECONNECT_BASE_MS = 1_000;
 const RECONNECT_MAX_MS = 15_000;
 const REQUEST_TIMEOUT_MS = 15_000;
 const MAX_RETRIES = 3;
+/** 一度も開けないまま、この回数続けて切れたら unreachable にする */
+const UNREACHABLE_AFTER = 3;
+/** Server が認証・HELLO 期限で切るときの close code（apps/game-server の safeClose） */
+const POLICY_VIOLATION = 1008;
 
 export class GameServerConnection {
   private socket: WebSocket | null = null;
   private status: ConnectionStatus = "idle";
   private attempt = 0;
+  /** 一度も開けずに切れた回数。開けたら 0 に戻す */
+  private failedBeforeOpen = 0;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private stopped = false;
   private readonly pending = new Map<string, Pending>();
@@ -114,20 +126,31 @@ export class GameServerConnection {
 
   private open() {
     if (this.stopped) return;
-    this.setStatus(this.attempt === 0 ? "connecting" : "reconnecting");
+    this.setStatus(
+      this.attempt === 0
+        ? "connecting"
+        : this.failedBeforeOpen >= UNREACHABLE_AFTER
+          ? "unreachable"
+          : "reconnecting",
+    );
 
     let socket: WebSocket;
     try {
-      socket = this.options.createSocket?.(this.options.url) ?? new WebSocket(this.options.url);
+      const url = typeof this.options.url === "function" ? this.options.url() : this.options.url;
+      socket = this.options.createSocket?.(url) ?? new WebSocket(url);
     } catch {
+      this.failedBeforeOpen += 1;
       this.scheduleReconnect();
       return;
     }
     this.socket = socket;
+    let opened = false;
 
     socket.addEventListener("open", () => {
       if (this.socket !== socket) return;
+      opened = true;
       this.attempt = 0;
+      this.failedBeforeOpen = 0;
       this.setStatus("open");
       // 返事を受け取る前に切れた request を、同じ requestId で送り直す
       for (const pending of this.pending.values()) this.sendRaw(pending.envelope);
@@ -136,9 +159,12 @@ export class GameServerConnection {
       if (this.socket !== socket) return;
       this.receive(event.data);
     });
-    socket.addEventListener("close", () => {
+    socket.addEventListener("close", (event) => {
       if (this.socket !== socket) return;
       this.socket = null;
+      if (!opened) this.failedBeforeOpen += 1;
+      // 認証切れで切られたら、何度つなぎ直しても同じなので待たずに案内を出す
+      if (event.code === POLICY_VIOLATION) this.failedBeforeOpen = UNREACHABLE_AFTER;
       this.scheduleReconnect();
     });
     // error の後には必ず close が来るので、再接続は close 側だけで行う
@@ -205,7 +231,7 @@ export class GameServerConnection {
   private scheduleReconnect() {
     if (this.stopped) return;
     this.attempt += 1;
-    this.setStatus("reconnecting");
+    this.setStatus(this.failedBeforeOpen >= UNREACHABLE_AFTER ? "unreachable" : "reconnecting");
     const backoff = Math.min(RECONNECT_BASE_MS * 2 ** (this.attempt - 1), RECONNECT_MAX_MS);
     // 全端末が同時に再接続しないよう少しずらす
     const jitter = Math.random() * 0.3 * backoff;
@@ -216,6 +242,7 @@ export class GameServerConnection {
   /** 電波が戻った・画面が前面に戻ったときは待たずにつなぎ直す */
   private reconnectNow = () => {
     if (this.stopped || this.status === "open" || this.status === "connecting") return;
+    if (this.socket) return; // つなぎ直しの途中
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
     this.open();
   };

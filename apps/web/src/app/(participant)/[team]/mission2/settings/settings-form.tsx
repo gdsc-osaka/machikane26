@@ -1,20 +1,22 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { StatusStrip } from "@/app/(participant)/_components/blocks";
-import { CheckIcon } from "@/app/(participant)/_components/icons";
-import { WaitingDots } from "@/app/(participant)/_components/indicators";
+import { Spinner } from "@/app/(participant)/_components/indicators";
 import { SelectableGrid } from "@/app/(participant)/_components/selectable";
 import { useSessionState } from "@/app/(participant)/_components/session-state";
 import { useTeamSegment } from "@/app/(participant)/_components/use-team";
-import { Card, SunkenPanel } from "@/app/(participant)/_components/ui";
+import { Card, StatusChip, SunkenPanel } from "@/app/(participant)/_components/ui";
+import { WaitingNotice } from "@/app/(participant)/_components/waiting-notice";
 import {
+  describeRequestError,
   UnsupportedOperationError,
   useParticipantClient,
   useParticipantState,
 } from "@/features/participant";
 import {
   emptyInterference,
+  interferenceValues,
+  normalizeInterference,
   teamStorageKey,
   type InterferenceInput,
 } from "@/content/participant/inputs";
@@ -37,17 +39,18 @@ export function SettingsForm({
   sensitivity,
   waitTitle,
 }: {
-  wavelength: { heading: string; marks: readonly string[]; note: string };
+  wavelength: { heading: string; marks: readonly string[] };
   sensitivity: { heading: string; options: readonly { label: string }[] };
   waitTitle: string;
 }) {
   const team = useTeamSegment();
   const client = useParticipantClient();
   const { snapshot } = useParticipantState();
-  const [input, setInput] = useSessionState<InterferenceInput>(
+  const [stored, setInput] = useSessionState<InterferenceInput>(
     teamStorageKey(team, "interference"),
     emptyInterference,
   );
+  const input = normalizeInterference(stored);
   const [send, setSend] = useState<SendState>({ kind: "idle" });
   // 連続で選び直したとき、古い送信の結果で表示を上書きしない
   const latest = useRef(0);
@@ -56,45 +59,28 @@ export function SettingsForm({
 
   const change = async (next: InterferenceInput) => {
     setInput(next);
-    if (!next.wavelength || !next.sensitivity) {
+    const values = interferenceValues(next);
+    if (!values) {
       setSend({ kind: "idle" });
       return;
     }
     const id = ++latest.current;
     setSend({ kind: "sending" });
     try {
-      await client.updateInterference({ wavelength: next.wavelength, sync: next.sensitivity });
+      await client.updateInterference(values);
       if (id === latest.current) setSend({ kind: "sent" });
     } catch (error) {
       if (id !== latest.current) return;
       setSend(
         error instanceof UnsupportedOperationError
           ? { kind: "unsupported" }
-          : { kind: "error", message: error instanceof Error ? error.message : "送信できませんでした" },
+          : { kind: "error", message: describeRequestError(error) },
       );
     }
   };
 
   return (
     <>
-      <StatusStrip
-        items={[
-          {
-            key: "観測波長",
-            value: input.wavelength ? `${input.wavelength}nm` : "未設定",
-            tone: input.wavelength ? "default" : "muted",
-          },
-          {
-            key: "感度",
-            value: input.sensitivity || "未設定",
-            tone: input.sensitivity ? "default" : "muted",
-          },
-          cleared
-            ? { key: "干渉", value: "解除", tone: "success" }
-            : { key: "干渉", value: "継続中", tone: "danger" },
-        ]}
-      />
-
       <Card className="flex flex-col gap-3 px-4 py-3">
         <h2 className="text-header font-bold tracking-[0.06em] text-text-strong">
           {wavelength.heading}
@@ -137,35 +123,52 @@ function SendStatus({
   cleared: boolean;
   waitTitle: string;
 }) {
+  // 正解のあとは AR のノイズ除去が終わるまで待つ。参加者の操作はいらない
   if (cleared) {
     return (
-      <SunkenPanel role="status" className="flex items-center gap-2.5 border-success/50 px-3 py-2">
-        <CheckIcon className="h-4 w-4 shrink-0 text-success" />
-        <p className="text-caption font-bold text-success">
-          信号と一致しました。干渉を解除しています…
-        </p>
-      </SunkenPanel>
+      <WaitingNotice
+        tone="success"
+        title="信号と一致しました。干渉を解除しています"
+        detail="解除が終わると、次の調査へ自動で進みます。"
+      />
     );
   }
 
-  const message = {
-    idle: "波長と感度を選ぶと、研究室サーバーに送られます",
-    sending: "研究室サーバーに送信中…",
-    sent: waitTitle,
-    unsupported: "この設定の送信方法がまだ決まっていません。スタッフに知らせてください",
-    error: send.kind === "error" ? send.message : "",
-  }[send.kind];
+  // 解除されるまでは、どの表示にも「干渉 継続中」を添えて、まだ終わっていないことを伝える
   const warn = send.kind === "unsupported" || send.kind === "error";
+  const body =
+    send.kind === "sending" ? (
+      <p className="flex items-center gap-2 text-caption font-bold text-white">
+        <Spinner className="h-4 w-4 shrink-0 text-accent" />
+        研究室サーバーに送信中…
+      </p>
+    ) : send.kind === "sent" ? (
+      // 一致しなければ Server からは何も届かない。待たせ続けず、選び直せることを伝える
+      <>
+        <p className="text-caption font-bold text-white">{waitTitle}</p>
+        <p className="text-caption font-medium text-text-muted">
+          一致すれば、すぐに干渉が解除されます。変化がなければ、研究資料を見直して選び直してください。
+        </p>
+      </>
+    ) : (
+      <p className={`text-caption font-bold ${warn ? "text-danger-soft" : "text-text-muted"}`}>
+        {
+          {
+            idle: "波長と感度を両方選ぶと、研究室サーバーに送られます",
+            unsupported: "この設定の送信方法がまだ決まっていません。スタッフに知らせてください",
+            error: send.kind === "error" ? send.message : "",
+          }[send.kind]
+        }
+      </p>
+    );
 
   return (
     <SunkenPanel
       role={warn ? "alert" : "status"}
-      className={`flex items-center gap-2.5 px-3 py-2 ${warn ? "border-danger/50" : ""}`}
+      className={`flex items-start gap-2.5 px-3 py-2 ${warn ? "border-danger/50" : ""}`}
     >
-      {send.kind === "sending" || send.kind === "sent" ? <WaitingDots /> : null}
-      <p className={`text-caption font-bold ${warn ? "text-danger-soft" : "text-white"}`}>
-        {message}
-      </p>
+      <StatusChip tone="danger">干渉 継続中</StatusChip>
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">{body}</div>
     </SunkenPanel>
   );
 }

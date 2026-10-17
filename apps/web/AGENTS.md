@@ -1,6 +1,6 @@
 <!-- BEGIN:nextjs-agent-rules -->
 
-# This is NOT the Next.js you know
+## This is NOT the Next.js you know
 
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
 
@@ -35,10 +35,22 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 1. **高さを `h-[Npx]` で固定しない。** `min-h-*` ＋ 縦 padding（`py-*`）で確保する。固定高さは文字量に追従できず、つぶれの原因になる。
 2. **幅いっぱいに引き伸ばさない。** 参照でも Primary は画面幅の約75%、Secondary は約45%。単独ボタンは内容幅＋中央寄せ。横に2つ並べるときだけ `flex-1`。
-3. **スタイルは1か所にまとめる。** `src/app/(participant)/_components/ui.tsx` の `primaryButtonClass` / `subButtonClass` / `buttonDisabledClass` を使う。各画面で `rounded-full border ...` を書き直さない。
+3. **ボタンは `src/app/(participant)/_components/ui.tsx` の部品を使う。** 各画面で `<button className="rounded-full ...">` を書かない。
+   - `PrimaryButton`: 次の画面へ進む主操作（リンク）
+   - `ActionButton`: 送信・決定などの主操作。`state` を `ready` / `disabled` / `busy` / `done` で渡す。`disabled` は点線の枠・矢印なしで、ラベルには次にすることを書く（例:「チームを選んでください」）
+   - `SubButton`: ガイドを開くなどの補助操作。戻る・やめる操作は `back` を付け、左向きの矢印を前に出す
+   - **主操作は1画面に1つ。** ほかは `SubButton` にする
 4. 最低タップ領域として高さ 44px 以上を確保する。
 5. **押せることが一目で分かる見た目にする。** 枠線・背景・影で地の色から浮かせ、hover / focus / `:active` で変化をつける。押した結果がすぐ画面に出ない操作（保存など）は、ラベルや色を一時的に変えて押したことを伝えてから次へ進む。
 6. **余った縦スペースに置くボタンは `ActionArea`（`ui.tsx`）に入れる。** 上下の余白を 0.85 : 1.15 で配分し、上下がほぼ同じ（下がわずかに広い）位置に来る。残り時間ブロックは `.stack-bottom` のまま画面下に残す。
+
+## 待機表示のルール
+
+参加者が操作しなくてよい「待ち」（スタッフの合図、研究室の判定、次の画面への切り替え）は、`_components/waiting-notice.tsx` の `WaitingNotice` で表示する。
+
+- 何を待っているか（`title`）と、次に何が起きるか（`detail`）を書く。既定の `detail` は「画面は自動で切り替わります。このままお待ちください。」
+- 正解・完了のあとに切り替わるのを待つときは `tone="success"`
+- 操作すれば進む状態（入力の不足、不正解かもしれない状態）には使わない。待たせ続けず、何をすればよいかを書く
 
 ## レイアウトのルール
 

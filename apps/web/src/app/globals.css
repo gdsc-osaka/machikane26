@@ -42,6 +42,11 @@
   --color-danger-soft: #ff8a9b;
   --color-planet-edge: #6fb8ff;
 
+  /* 停止波の演出（design/stop-signal1.png, stop-signal2.png）: マゼンタのビーム、白い芯、シアンのリング */
+  --color-beam: #ff3df0;
+  --color-beam-violet: #a63dff;
+  --color-beam-ring: #3cc8e6;
+
   --text-label: 0.625rem;
   --text-label--line-height: 1.2;
   --text-caption: 0.75rem;
@@ -192,30 +197,37 @@ body {
 }
 
 @keyframes noise-flicker {
+  /* 薄く消えかけては戻る。段差を付けず、なめらかに明滅させる */
   0%,
   100% {
-    opacity: 0.22;
+    opacity: 0.7;
   }
-  12% {
-    opacity: 0.5;
-  }
-  24% {
-    opacity: 0.16;
-  }
-  58% {
-    opacity: 0.42;
-  }
-  71% {
-    opacity: 0.2;
+  50% {
+    opacity: 0.25;
   }
 }
+
 
 .animate-noise-scan {
   animation: noise-scan 2.6s linear infinite;
 }
 
 .animate-noise-flicker {
-  animation: noise-flicker 1.1s steps(2, end) infinite;
+  animation: noise-flicker 2.4s ease-in-out infinite;
+}
+
+/* 停止波の進行バー。--beam-from（表示した時点の位置）から 100% まで、残り時間をかけて一定の速さで伸ばす */
+@keyframes beam-fill {
+  from {
+    width: var(--beam-from, 0%);
+  }
+  to {
+    width: 100%;
+  }
+}
+
+.animate-beam-fill {
+  animation: beam-fill linear forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -235,6 +247,11 @@ body {
 
 .stack-page {
   gap: clamp(0.5rem, 1.9vh, 1.5rem);
+}
+
+/* 本文が少ない画面（BalancedContent）のブロック間。stack-page より広く取る */
+.stack-section {
+  gap: clamp(1.25rem, 4vh, 2.75rem);
 }
 
 .stack-card {

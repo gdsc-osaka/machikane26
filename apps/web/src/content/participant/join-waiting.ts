@@ -5,7 +5,7 @@ export function buildJoinWaitingScreen(teamId: string) {
   meta: {
     slug: "join-waiting",
     title: "研究室システムへようこそ",
-    description: [`チーム ${teamId} の研究端末として接続しました。`],
+    description: [],
     eyebrow: "CONNECTED",
   },
   infoCardLabel: "臨時研究員 登録情報",
@@ -15,12 +15,10 @@ export function buildJoinWaitingScreen(teamId: string) {
     { key: "観測装置", value: "観測端末 × 1（作業スペース）" },
   ],
   waitingLabel: "スタッフの説明が始まるまでお待ちください",
-  connectionLabel: "研究室サーバー 接続中",
   } as const satisfies {
     meta: ScreenMeta;
     infoCardLabel: string;
     infoRows: readonly InfoRow[];
     waitingLabel: string;
-    connectionLabel: string;
   };
 }

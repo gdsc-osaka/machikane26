@@ -2,19 +2,20 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useId, useState } from "react";
-import { ArrowRightIcon } from "@/app/(participant)/_components/icons";
-import { WaitingDots } from "@/app/(participant)/_components/indicators";
 import { useSessionState } from "@/app/(participant)/_components/session-state";
 import { useTeamSegment } from "@/app/(participant)/_components/use-team";
+import { ActionButton, SunkenPanel } from "@/app/(participant)/_components/ui";
+import { WaitingNotice } from "@/app/(participant)/_components/waiting-notice";
 import {
-  SunkenPanel,
-  buttonDisabledClass,
-  primaryButtonClass,
-} from "@/app/(participant)/_components/ui";
-import { useParticipantClient, useParticipantState } from "@/features/participant";
+  describeRequestError,
+  useParticipantClient,
+  useParticipantState,
+} from "@/features/participant";
 import {
   initialTarget,
+  initialTargetConfirmed,
   teamStorageKey,
+  type TargetConfirmed,
   type TargetInput,
 } from "@/content/participant/inputs";
 
@@ -122,18 +123,22 @@ function FieldRow({
 /**
  * 観測端末に表示された座標を入力して送る（COORDINATES_SUBMITTED）。
  *
- * 正誤は Server が判定し、`correct` だけを返す（どちらの値が違うかは返らない）。
+ * 正誤は Server が判定し、両方の正誤（correct）と RA・DEC それぞれの正誤を返す（正解の値は返らない）。
+ * 合っている側は「確定」にして固定し、違う側だけを入れ直してもらう。
  * 正解すると TEAM_READY が届き、停止波の合図を待つ状態になる。
  */
 export function AntennaControls({
   mode = "input",
   action,
   mismatchHref,
+  rejected: rejectedText,
 }: {
   /** input: 最初の入力 / mismatch: 一致しなかった後の入力し直し */
   mode?: "input" | "mismatch";
   action: string;
   mismatchHref: string;
+  /** mismatch のときに上に出す不一致の表示。一致したら消す */
+  rejected?: { en: string; jp: string };
 }) {
   const router = useRouter();
   const team = useTeamSegment();
@@ -143,6 +148,11 @@ export function AntennaControls({
     teamStorageKey(team, "target"),
     initialTarget,
   );
+  // Server が「合っている」と返した側。入れ直しのあいだも固定しておく
+  const [confirmed, setConfirmed] = useSessionState<TargetConfirmed>(
+    teamStorageKey(team, "targetConfirmed"),
+    initialTargetConfirmed,
+  );
   const [sending, setSending] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -150,7 +160,11 @@ export function AntennaControls({
   // 送信済みで確定したら、送った値を表示する
   const values: TargetInput = ready && submittedCoordinates
     ? { ra: String(submittedCoordinates.ra), dec: String(submittedCoordinates.dec) }
-    : { ra: String(draft.ra ?? ""), dec: String(draft.dec ?? "") };
+    : {
+        ra: confirmed.ra ?? String(draft.ra ?? ""),
+        dec: confirmed.dec ?? String(draft.dec ?? ""),
+      };
+  const isConfirmed = (key: FieldKey) => ready || confirmed[key] !== null;
   const valid = FIELDS.every((field) => inRange(values[field.key], field));
   const rejected = mode === "mismatch" && !ready;
 
@@ -167,16 +181,21 @@ export function AntennaControls({
     setSending(true);
     setMessage(null);
     try {
-      const { correct } = await client.submitCoordinates({
+      const { correct, raCorrect, decCorrect } = await client.submitCoordinates({
         ra: Number(values.ra),
         dec: Number(values.dec),
       });
+      setConfirmed({
+        ra: raCorrect ? values.ra : null,
+        dec: decCorrect ? values.dec : null,
+      });
       if (!correct) {
         if (mode === "input") router.push(mismatchHref);
-        else setMessage("まだ一致していません。観測端末の座標をもう一度確かめよう。");
+        // どちらが違うかは上の不一致表示が伝えるので、ここでは照合し直したことだけを伝える
+        else setMessage("照合しましたが、まだ一致していません。");
       }
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "送信できませんでした");
+      setMessage(describeRequestError(error));
     } finally {
       setSending(false);
     }
@@ -192,8 +211,28 @@ export function AntennaControls({
       ? "var(--color-danger)"
       : "var(--color-accent)";
 
+  // 片方だけ合っているときは、違う側を名指しする
+  const rejectedDetail =
+    confirmed.ra !== null && confirmed.dec === null
+      ? "RA は合っています。DEC をもう一度確かめよう"
+      : confirmed.dec !== null && confirmed.ra === null
+        ? "DEC は合っています。RA をもう一度確かめよう"
+        : rejectedText?.jp;
+
   return (
     <>
+      {rejected && rejectedText ? (
+        <div
+          role="alert"
+          className="rounded-chip border border-danger/50 bg-danger/10 px-4 py-3 text-center"
+        >
+          <p className="text-caption font-bold tracking-[0.12em] text-danger">
+            {rejectedText.en}
+          </p>
+          <p className="text-pretty text-label font-bold text-danger-soft">{rejectedDetail}</p>
+        </div>
+      ) : null}
+
       <div className="flex items-center justify-center gap-4">
         <svg viewBox="0 0 96 96" className="h-[84px] w-[84px]" aria-hidden>
           <circle
@@ -274,8 +313,8 @@ export function AntennaControls({
           field={field}
           value={values[field.key]}
           onChange={setField}
-          locked={ready}
-          wrong={rejected}
+          locked={isConfirmed(field.key)}
+          wrong={rejected && !isConfirmed(field.key)}
         />
       ))}
 
@@ -286,26 +325,18 @@ export function AntennaControls({
       ) : null}
 
       {ready ? (
-        <div role="status" className="flex items-center justify-center gap-2.5 py-1">
-          <WaitingDots />
-          <p className="text-caption font-bold text-white">
-            照準を固定しました。研究室の合図を待っています
-          </p>
-        </div>
+        <WaitingNotice
+          tone="success"
+          title="照準を固定しました。研究室の合図を待っています"
+          detail="合図があると、次の操作へ自動で進みます。このままお待ちください。"
+        />
       ) : (
-        <button
-          type="button"
+        <ActionButton
+          state={sending ? "busy" : valid ? "ready" : "disabled"}
           onClick={submit}
-          disabled={!valid || sending}
-          className={`${primaryButtonClass} mx-auto w-full max-w-[300px] ${
-            valid && !sending ? "" : buttonDisabledClass
-          }`}
         >
-          <span className="flex-1 text-center">
-            {sending ? "照合中…" : valid ? action : "RA と DEC を入力してください"}
-          </span>
-          <ArrowRightIcon className="h-[10px] w-3 shrink-0" />
-        </button>
+          {sending ? "照合中…" : valid ? action : "RA と DEC を入力してください"}
+        </ActionButton>
       )}
     </>
   );

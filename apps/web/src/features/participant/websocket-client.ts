@@ -10,6 +10,8 @@ import {
   UnsupportedOperationError,
   type ParticipantGameClient,
 } from "./client";
+import { rememberJoinedTeam } from "./join";
+import { participantSocketUrl } from "./server-url";
 import { applyServerMessage, initialParticipantState, type ParticipantGameState } from "./state";
 
 /**
@@ -27,8 +29,15 @@ export class WebSocketParticipantClient implements ParticipantGameClient {
 
   constructor(url: string) {
     this.connection = new GameServerConnection({
-      url,
-      onMessage: (message) => this.update(applyServerMessage(this.state, message)),
+      // 相対指定（/ws）はページの URL から決めるので、ブラウザで接続するときに解決する
+      url: () => participantSocketUrl(url),
+      onMessage: (message) => {
+        // Cookie から Server が決めたチームを覚えておく（QR 以外から開き直したときの案内用）
+        if (message.type === "STATE_SYNC" && message.payload.role === "PARTICIPANT_WEB") {
+          rememberJoinedTeam(message.payload.teamId);
+        }
+        this.update(applyServerMessage(this.state, message));
+      },
       onStatusChange: (connection: ConnectionStatus) => this.update({ ...this.state, connection }),
       onInvalidMessage: (reason, raw) => {
         // Schema に合わない message は使わない。Server 側の不一致に気づけるよう記録だけ残す
@@ -69,11 +78,11 @@ export class WebSocketParticipantClient implements ParticipantGameClient {
     );
     const result = expectResult(response, "COORDINATES_SUBMITTED_RESULT");
     this.update({ ...this.state, submittedCoordinates: coordinates });
-    return { correct: result.payload.correct };
+    return result.payload;
   }
 
   async updateInterference(): Promise<void> {
-    throw new UnsupportedOperationError("wavelength・sync の送信");
+    throw new UnsupportedOperationError("wavelength・sensitivity の送信");
   }
 
   private target() {

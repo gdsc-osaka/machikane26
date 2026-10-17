@@ -12,18 +12,14 @@ import {
 } from "react";
 import type { ParticipantGameClient } from "./client";
 import { MockParticipantClient } from "./mock/mock-client";
+import { GAME_SERVER_WS_URL } from "./server-url";
 import { initialParticipantState, type ParticipantGameState } from "./state";
 import { WebSocketParticipantClient } from "./websocket-client";
 
-/**
- * 接続先の Game Server（WebSocket の URL）。
- * 未設定なら開発用のモックで動く。本物の Server ができたら .env.local などに書く:
- *   NEXT_PUBLIC_GAME_SERVER_WS_URL=wss://example.com/ws
- */
-const SERVER_URL = process.env.NEXT_PUBLIC_GAME_SERVER_WS_URL;
-
 function createClient(teamId: TeamId): ParticipantGameClient {
-  return SERVER_URL ? new WebSocketParticipantClient(SERVER_URL) : new MockParticipantClient(teamId);
+  return GAME_SERVER_WS_URL
+    ? new WebSocketParticipantClient(GAME_SERVER_WS_URL)
+    : new MockParticipantClient(teamId);
 }
 
 const ClientContext = createContext<ParticipantGameClient | null>(null);

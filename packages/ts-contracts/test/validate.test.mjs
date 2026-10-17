@@ -20,7 +20,7 @@ const participantSync = {
   phase: "INTERFERENCE",
   teamId: "A",
   wavelength: null,
-  sync: null,
+  sensitivity: null,
   interferenceCleared: false,
   finalPuzzleUnlocked: false,
   coordinatesRevealed: false,

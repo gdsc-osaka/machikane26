@@ -11,11 +11,13 @@ export function ConnectionOverlay() {
   const { connection, snapshot } = useParticipantState();
 
   const kind =
-    connection === "reconnecting" || connection === "closed"
-      ? "reconnecting"
-      : !snapshot
-        ? "connecting"
-        : null;
+    connection === "unreachable"
+      ? "unreachable"
+      : connection === "reconnecting" || connection === "closed"
+        ? "reconnecting"
+        : !snapshot
+          ? "connecting"
+          : null;
   if (!kind) return null;
 
   return (

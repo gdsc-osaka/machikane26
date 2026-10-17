@@ -248,7 +248,7 @@ export type WebSocketMessage =
       teamId: "A" | "B" | "C" | "D";
       timestamp: string;
       stateVersion: number;
-      payload: CorrectResultPayload;
+      payload: CoordinatesResultPayload;
     }
   | {
       protocolVersion: "0.1";
@@ -365,13 +365,13 @@ export interface ParticipantStateSyncPayload {
   phase: "OBSERVATION" | "ANALYSIS" | "INTERFERENCE" | "FINAL_TRANSMISSION" | "FINISHED";
   teamId: "A" | "B" | "C" | "D";
   /**
-   * wavelength・syncの具体型確定までの暫定型。
+   * 中謎の波長。単位はnm。未選択時はnull。
    */
-  wavelength: string | number | null;
+  wavelength: (450 | 420 | 590 | 640) | null;
   /**
-   * wavelength・syncの具体型確定までの暫定型。
+   * 中謎の感度。未選択時はnull。
    */
-  sync: string | number | null;
+  sensitivity: ("Low" | "Mid" | "High" | "Max") | null;
   interferenceCleared: boolean;
   finalPuzzleUnlocked: boolean;
   coordinatesRevealed: boolean;
@@ -405,13 +405,13 @@ export interface StaffStateSyncPayload {
 export interface StaffTeamState {
   teamId: "A" | "B" | "C" | "D";
   /**
-   * wavelength・syncの具体型確定までの暫定型。
+   * 中謎の波長。単位はnm。未選択時はnull。
    */
-  wavelength: string | number | null;
+  wavelength: (450 | 420 | 590 | 640) | null;
   /**
-   * wavelength・syncの具体型確定までの暫定型。
+   * 中謎の感度。未選択時はnull。
    */
-  sync: string | number | null;
+  sensitivity: ("Low" | "Mid" | "High" | "Max") | null;
   interferenceCleared: boolean;
   finalPuzzleUnlocked: boolean;
   coordinatesRevealed: boolean;
@@ -524,8 +524,19 @@ export interface Coordinates {
   ra: number;
   dec: number;
 }
-export interface CorrectResultPayload {
+export interface CoordinatesResultPayload {
+  /**
+   * RA・DECの両方が正解のときtrue。
+   */
   correct: boolean;
+  /**
+   * 送られたRAが正解か。合っている側をParticipant Webで確定表示するために返す。
+   */
+  raCorrect: boolean;
+  /**
+   * 送られたDECが正解か。合っている側をParticipant Webで確定表示するために返す。
+   */
+  decCorrect: boolean;
 }
 export interface TeamReadyPayload {
   ready: true;

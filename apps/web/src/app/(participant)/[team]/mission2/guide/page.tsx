@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { teamRoutes } from "@/content/participant/routes";
 import { AlertStrip, NoteBox, StepList } from "@/app/(participant)/_components/blocks";
-import { TargetIcon } from "@/app/(participant)/_components/icons";
 import { MissionTimer } from "@/app/(participant)/_components/mission-timer";
 import { ActionArea, Card, PageHeading, SubButton } from "@/app/(participant)/_components/ui";
 
@@ -12,7 +11,6 @@ const screen = {
   },
   tag: "EMERGENCY GUIDE",
   title: "緊急時 観測装置使用ガイド",
-  description: ["干渉を受けている間の観測方法です。"],
   sections: [
     {
       jp: "観測波長",
@@ -33,7 +31,7 @@ const screen = {
 
 export const metadata: Metadata = {
   title: screen.title,
-  description: screen.description.join(""),
+  description: screen.steps.map((step) => step.text).join(""),
 };
 
 export default async function GuideEmergencyPage({
@@ -51,7 +49,6 @@ export default async function GuideEmergencyPage({
       <PageHeading
         tag={screen.tag}
         title={screen.title}
-        description={[...screen.description]}
       />
 
       <Card className="stack-card pad-card flex flex-col px-4">
@@ -77,10 +74,7 @@ export default async function GuideEmergencyPage({
       </Card>
 
       <ActionArea>
-        <SubButton
-          href={routes.mission2Settings}
-          icon={<TargetIcon className="h-[17px] w-[17px]" />}
-        >
+        <SubButton href={routes.mission2Settings} back>
           観測設定にもどる
         </SubButton>
       </ActionArea>

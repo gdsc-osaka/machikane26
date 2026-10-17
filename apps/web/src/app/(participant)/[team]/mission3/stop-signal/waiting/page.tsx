@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { NoteBox } from "@/app/(participant)/_components/blocks";
 import { MissionTimer } from "@/app/(participant)/_components/mission-timer";
+import { BalancedContent } from "@/app/(participant)/_components/ui";
 import { StopWaveStatus } from "./stop-wave-status";
 
 const screen = {
@@ -18,11 +19,13 @@ export const metadata: Metadata = {
 export default function StopSignalWaitingPage() {
   return (
     <div className="stack-page flex flex-1 flex-col">
-      <StopWaveStatus />
+      <BalancedContent>
+        <StopWaveStatus />
 
-      <NoteBox>{screen.note}</NoteBox>
+        <NoteBox align="center">{screen.note}</NoteBox>
+      </BalancedContent>
 
-      <div className="stack-bottom mt-auto flex flex-col">
+      <div className="stack-bottom flex flex-col">
         <MissionTimer label={screen.timerLabel} stopped />
       </div>
     </div>

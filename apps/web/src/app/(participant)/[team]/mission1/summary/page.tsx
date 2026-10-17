@@ -1,15 +1,14 @@
 import type { Metadata } from "next";
-import { WaitingDots } from "@/app/(participant)/_components/indicators";
 import { MatterIllust } from "@/app/(participant)/_components/matter-illust";
-import { NoteBox, SectionHeading } from "@/app/(participant)/_components/blocks";
+import { SectionHeading } from "@/app/(participant)/_components/blocks";
 import { TargetIcon } from "@/app/(participant)/_components/icons";
 import { MissionTimer } from "@/app/(participant)/_components/mission-timer";
 import { Card, PageHeading, StatusChip } from "@/app/(participant)/_components/ui";
+import { WaitingNotice } from "@/app/(participant)/_components/waiting-notice";
 
 const screen = {
   tag: "Mission 1 · まとめ",
   title: "観測データの解析結果",
-  description: ["全4地点のデータから、", "未知物質の性質が判明しました。"],
   chip: "ANALYSIS COMPLETE",
   illustLabels: ["波長 A", "未知物質", "波長 B"] as [string, string, string],
   heading: "研究結果",
@@ -18,22 +17,20 @@ const screen = {
     "外部からの信号に反応している可能性がある。",
   ],
   waiting: "研究室からの次の指示を待っています",
-    note: "次の調査は研究室システムから指示されます。このままお待ちください。",
+  note: "次の調査は研究室システムから指示されます。画面は自動で切り替わります。",
 } as const;
 
 export const metadata: Metadata = {
   title: screen.title,
-  description: screen.description.join(""),
+  description: screen.results.join(""),
 };
 
 export default function AnalysisResultPage() {
-
   return (
     <div className="stack-page flex flex-1 flex-col">
       <PageHeading
         tag={screen.tag}
         title={screen.title}
-        description={[...screen.description]}
       />
 
       <Card className="flex flex-col gap-3 px-4 py-3">
@@ -59,12 +56,7 @@ export default function AnalysisResultPage() {
         </div>
       </Card>
 
-      <div className="flex flex-col items-center gap-3">
-        <WaitingDots />
-        <p className="text-body font-medium text-text">{screen.waiting}</p>
-      </div>
-
-      <NoteBox>{screen.note}</NoteBox>
+      <WaitingNotice title={screen.waiting} detail={screen.note} />
 
       <div className="stack-bottom mt-auto flex flex-col">
         <MissionTimer />

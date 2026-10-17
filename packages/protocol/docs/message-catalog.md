@@ -499,12 +499,14 @@ Server → 送信元Participant Web:
 {
   "type": "COORDINATES_SUBMITTED_RESULT",
   "payload": {
-    "correct": true
+    "correct": false,
+    "raCorrect": true,
+    "decCorrect": false
   }
 }
 ```
 
-不正解の場合は `correct` を `false` にします。
+`raCorrect`・`decCorrect` はRA・DECそれぞれの正誤、`correct` は両方が正解のとき `true` です。Participant Webは合っている側の入力を確定表示し、違う側だけを入れ直してもらいます。正解の値そのものは返しません。
 
 ### 5.6 TEAM_READY
 

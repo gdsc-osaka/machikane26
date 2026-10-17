@@ -52,6 +52,26 @@ export function clearSession(key: string) {
   listeners.forEach((listener) => listener());
 }
 
+/** 先頭が prefix の保存内容をまとめて消す（開発用の「最初に戻す」など） */
+export function clearSessionPrefix(prefix: string) {
+  const keys = new Set([...cache.keys()]);
+  try {
+    Object.keys(sessionStorage).forEach((key) => keys.add(key));
+  } catch {
+    // noop
+  }
+  keys.forEach((key) => {
+    if (!key.startsWith(prefix)) return;
+    cache.delete(key);
+    try {
+      sessionStorage.removeItem(key);
+    } catch {
+      // noop
+    }
+  });
+  listeners.forEach((listener) => listener());
+}
+
 export function useSessionState<T>(
   key: string,
   fallback: T,

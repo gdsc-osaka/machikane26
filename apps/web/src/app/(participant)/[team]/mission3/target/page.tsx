@@ -3,6 +3,7 @@ import { teamRoutes } from "@/content/participant/routes";
 import { NoteBox } from "@/app/(participant)/_components/blocks";
 import { MissionTimer } from "@/app/(participant)/_components/mission-timer";
 import {
+  BalancedContent,
   Card,
   PageHeading,
   StatusChip,
@@ -13,19 +14,18 @@ import { AntennaControls } from "./antenna-controls";
 const screen = {
   tag: "Mission 3 · 座標入力",
   title: "停止信号の送信先を入力",
-  description: ["逆探知で得た座標へ、アンテナを向けよう。"],
   source: {
     key: "発信源（逆探知結果）",
     value: "PROXIMA CENTAURI b",
     state: "IDENTIFIED",
   },
   action: "照準を固定する",
-  note: "観測端末に表示された RA（赤経）と DEC（赤緯）を入力してください。両方が正しいと TARGET LOCKED になります。",
+  note: "観測端末の RA・DEC を入力しよう。",
 } as const;
 
 export const metadata: Metadata = {
   title: screen.title,
-  description: screen.description.join(""),
+  description: "観測端末の RA・DEC を入力して、停止信号の送信先を定める。",
 };
 
 export default async function TargetInputPage({
@@ -41,7 +41,6 @@ export default async function TargetInputPage({
       <PageHeading
         tag={screen.tag}
         title={screen.title}
-        description={[...screen.description]}
       />
 
       <Card className="stack-card pad-card flex flex-col px-4">
@@ -63,9 +62,12 @@ export default async function TargetInputPage({
         />
       </Card>
 
-      <NoteBox>{screen.note}</NoteBox>
+      {/* 入力カードと残り時間の間の空間の中ほどに置く */}
+      <BalancedContent>
+        <NoteBox align="center">{screen.note}</NoteBox>
+      </BalancedContent>
 
-      <div className="stack-bottom mt-auto flex flex-col">
+      <div className="stack-bottom flex flex-col">
         <MissionTimer />
       </div>
     </div>

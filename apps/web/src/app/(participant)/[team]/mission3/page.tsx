@@ -76,15 +76,13 @@ export default async function Mission3Page({
       </Card>
 
       <ActionArea>
-        <div className="flex justify-center gap-2.5">
-          <SubButton
-            href={routes.mission3Guide}
-            icon={<BookIcon className="h-[15px] w-[17px]" />}
-          >
-            観測装置使用ガイド
-          </SubButton>
-          <TargetLink />
-        </div>
+        <TargetLink />
+        <SubButton
+          href={routes.mission3Guide}
+          icon={<BookIcon className="h-[15px] w-[17px]" />}
+        >
+          観測装置使用ガイド
+        </SubButton>
       </ActionArea>
 
       <div className="stack-bottom flex flex-col">

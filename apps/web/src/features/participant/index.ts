@@ -12,9 +12,18 @@ export {
 export { StageGuard } from "./components/stage-guard";
 export { ConnectionOverlay } from "./components/connection-overlay";
 export { DevPanel } from "./components/dev-panel";
+export { clearMockProgress } from "./mock/mock-client";
+export { isServerMode } from "./server-url";
+export {
+  readJoinedTeam,
+  redeemJoinCodeOnce,
+  rememberJoinedTeam,
+  type JoinFailure,
+} from "./join";
 export { resolveStage, allowedRoutes, type Stage } from "./stage";
 export type { ParticipantGameState } from "./state";
 export {
+  describeRequestError,
   NotSyncedError,
   UnsupportedOperationError,
   type InterferenceValues,

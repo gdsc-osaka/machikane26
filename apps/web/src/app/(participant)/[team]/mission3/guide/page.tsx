@@ -19,7 +19,6 @@ function buildScreen(teamId: string) {
   return {
     tag: "GUIDE · 逆探知の手順",
     title: "観測装置の使い方",
-    description: ["干渉のなかで信号を捕まえ続ける方法です。"],
     heading: "使い方",
     steps: [
       { text: `観測端末を観測孔 ${teamId} に向けて、未知物質の反応色を確認する。` },
@@ -43,7 +42,7 @@ export async function generateMetadata({
   const screen = buildScreen(parseTeamSegment(team) ?? "A");
   return {
     title: screen.title,
-    description: screen.description.join(""),
+    description: screen.steps.map((step) => step.text).join(""),
   };
 }
 
@@ -61,7 +60,6 @@ export default async function Mission3GuidePage({
       <PageHeading
         tag={screen.tag}
         title={screen.title}
-        description={[...screen.description]}
       />
 
       <LiveAnalysisMeter />
@@ -81,7 +79,9 @@ export default async function Mission3GuidePage({
       </Card>
 
       <ActionArea>
-        <SubButton href={routes.mission3}>説明にもどる</SubButton>
+        <SubButton href={routes.mission3} back>
+          説明にもどる
+        </SubButton>
       </ActionArea>
 
       <div className="stack-bottom flex flex-col">

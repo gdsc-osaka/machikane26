@@ -15,7 +15,6 @@ const screen = {
     done: "STOP SIGNAL",
   },
   note: "送信した停止波は、研究室の合図で全チームいっせいに発射されます。",
-  energy: { label: "STOP SIGNAL ENERGY  全チーム合計", percent: 42 },
 } as const;
 
 export const metadata: Metadata = {
@@ -40,30 +39,6 @@ export default async function StopSignalPage({
       />
 
       <TargetStrip />
-
-      <Card className="pad-card px-4">
-        <div className="flex items-baseline justify-between gap-3">
-          <p className="text-label font-bold tracking-[0.1em] text-text-muted">
-            {screen.energy.label}
-          </p>
-          <p className="text-body font-bold tabular-nums text-warning">
-            {screen.energy.percent}%
-          </p>
-        </div>
-        <div
-          className="mt-1.5 h-2 overflow-hidden rounded-full bg-surface-chip-alt"
-          role="progressbar"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={screen.energy.percent}
-          aria-label={screen.energy.label}
-        >
-          <div
-            className="h-full rounded-full bg-gradient-to-r from-warning to-danger"
-            style={{ width: `${screen.energy.percent}%` }}
-          />
-        </div>
-      </Card>
 
       <Card className="flex flex-col items-center gap-2 border-danger/40 px-4 py-3">
         <SwipeSend

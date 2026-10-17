@@ -21,19 +21,11 @@ function buildScreen(teamId: string) {
     eyebrow: "WARNING",
     title: "EXTERNAL SIGNAL",
     titleAccent: "DETECTED",
-    rows: [
-      { key: "SOURCE", value: "UNKNOWN", jp: "信号源 不明" },
-      { key: "OBSERVATION", value: "INTERFERENCE", jp: "観測に強い干渉" },
-    ],
     target: {
       label: "再観測対象",
       point: teamId,
-      status: "干渉で観測不可",
+      message: "信号到来方向を特定するため、再観測してください。",
     },
-    messages: [
-      "信号到来方向を特定するため、",
-      `観測孔 ${teamId} を再観測してください。`,
-    ],
     action: "観測設定を開く",
   } as const;
 }
@@ -47,7 +39,7 @@ export async function generateMetadata({
   const screen = buildScreen(parseTeamSegment(team) ?? "A");
   return {
     title: "EXTERNAL SIGNAL",
-    description: screen.messages.join(""),
+    description: `観測孔 ${screen.target.point} を${screen.target.message}`,
   };
 }
 
@@ -66,11 +58,11 @@ export default async function SignalReceivedPage({
       <AlertStrip label={screen.alert.label} sub={screen.alert.sub} />
 
       <div className="flex flex-col items-center gap-1 text-center">
-        <AlertEmblem className="w-[min(38%,150px)]" />
+        <AlertEmblem className="w-[min(26%,104px)]" />
         <p className="text-caption font-bold tracking-[0.25em] text-danger">
           {screen.eyebrow}
         </p>
-        <h1 className="animate-noise-flicker text-h1 font-extrabold tracking-[0.04em] text-text-strong">
+        <h1 className="animate-noise-flicker text-header font-extrabold tracking-[0.04em] text-text-strong">
           {screen.title}
           <br />
           <span className="text-danger-soft">{screen.titleAccent}</span>
@@ -80,50 +72,23 @@ export default async function SignalReceivedPage({
       <Card className="relative flex flex-col gap-3 overflow-hidden border-danger/40 px-4 py-3.5">
         <NoiseOverlay />
 
-        <div className="relative flex flex-col gap-2.5">
-          {screen.rows.map((row) => (
-            <div
-              key={row.key}
-              className="flex items-baseline justify-between gap-3 border-b border-line-soft pb-2.5 last:border-0 last:pb-0"
-            >
-              <span className="shrink-0 text-caption font-bold tracking-[0.1em] text-text-muted">
-                {row.key}
-              </span>
-              <span className="flex-1 text-right text-header font-extrabold tracking-[0.02em] text-white">
-                {row.value}
-              </span>
-              <span className="shrink-0 text-caption font-bold text-danger-soft">
-                {row.jp}
-              </span>
-            </div>
-          ))}
-        </div>
-
         <SunkenPanel className="relative flex items-center gap-4 border-danger/40 px-3.5 py-2.5">
-          <span className="flex h-[58px] w-[58px] shrink-0 items-center justify-center rounded-chip border-2 border-danger/50 bg-danger/10 text-h1 font-extrabold text-white">
+          <span className="flex h-[64px] w-[64px] shrink-0 items-center justify-center rounded-chip border-2 border-danger/60 bg-danger/15 text-display font-extrabold text-white">
             {screen.target.point}
           </span>
-          <div>
+          <div className="min-w-0 flex-1">
             <p className="text-caption font-bold tracking-[0.1em] text-danger-soft">
               {screen.target.label}
             </p>
-            <p className="mt-0.5 text-body font-bold text-text-strong">
+            <p className="mt-0.5 text-header font-extrabold text-text-strong">
               観測孔 {screen.target.point}
             </p>
-            <p className="text-label font-bold text-danger-soft">
-              {screen.target.status}
+            <p className="mt-1 text-pretty text-caption font-medium text-text">
+              {screen.target.message}
             </p>
           </div>
         </SunkenPanel>
       </Card>
-
-      <div className="flex flex-col items-center text-center">
-        {screen.messages.map((line) => (
-          <p key={line} className="text-body font-bold text-white">
-            {line}
-          </p>
-        ))}
-      </div>
 
       <ActionArea>
         <PrimaryButton

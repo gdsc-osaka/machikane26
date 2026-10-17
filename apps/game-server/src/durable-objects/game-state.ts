@@ -28,8 +28,8 @@ interface GameSessionState {
 
 interface TeamState {
 	teamId: TeamId;
-	wavelength: string | null;
-	sync: string | null;
+	wavelength: ParticipantStateSyncPayload["wavelength"];
+	sensitivity: ParticipantStateSyncPayload["sensitivity"];
 	interferenceCleared: boolean;
 	finalPuzzleUnlocked: boolean;
 	coordinatesRevealed: boolean;
@@ -104,7 +104,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 		const teamState: TeamState = {
 			teamId,
 			wavelength: null,
-			sync: null,
+			sensitivity: null,
 			interferenceCleared: false,
 			finalPuzzleUnlocked: false,
 			coordinatesRevealed: false,
@@ -294,7 +294,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 		} else if (identity.role === "PARTICIPANT_WEB") {
 			payload = {
 				role: identity.role, sessionStatus: state.status, phase: state.phase, teamId: identity.teamId,
-				wavelength: teamState?.wavelength ?? null, sync: teamState?.sync ?? null,
+				wavelength: teamState?.wavelength ?? null, sensitivity: teamState?.sensitivity ?? null,
 				interferenceCleared: teamState?.interferenceCleared ?? false,
 				finalPuzzleUnlocked: teamState?.finalPuzzleUnlocked ?? false,
 				coordinatesRevealed: teamState?.coordinatesRevealed ?? false,

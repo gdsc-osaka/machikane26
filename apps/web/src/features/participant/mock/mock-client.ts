@@ -11,6 +11,7 @@ import {
 } from "@machikane26/ts-contracts";
 import { uuidV7 } from "@/lib/game-server";
 import type { InterferenceValues, ParticipantGameClient } from "../client";
+import { resolveStage, type Stage } from "../stage";
 import { applyServerMessage, initialParticipantState, type ParticipantGameState } from "../state";
 import { mockPuzzle } from "./puzzle";
 
@@ -29,16 +30,36 @@ const SESSION_ID = "mock-session";
 const LATENCY_MS = 250;
 const STOP_WAVE_LEAD_MS = 3_000;
 const STOP_WAVE_DURATION_MS = 15_000;
+/** 「一つ前に戻る」で戻れる段階の数 */
+const HISTORY_LIMIT = 20;
 
 type Saved = {
   state: ParticipantGameState;
   stateVersion: number;
+  /** 段階が変わる直前の状態。「一つ前に戻る」で取り出す */
+  history?: ParticipantGameState[];
 };
 
 export type MockStep = {
   label: string;
   run: () => void;
 };
+
+function mockStorageKey(teamId: TeamId) {
+  return `machikane26:mock-server:${teamId}`;
+}
+
+/**
+ * モックに保存した進行を消す。参加登録をやり直したとき、前に遊んだ進行（クリア済み・停止波の途中など）
+ * から再開して勝手に先の画面へ飛ばないようにする。本物の Server では進行は Server が持つので影響しない。
+ */
+export function clearMockProgress(teamId: TeamId) {
+  try {
+    sessionStorage.removeItem(mockStorageKey(teamId));
+  } catch {
+    // 保存できない環境では何もしない
+  }
+}
 
 export class MockParticipantClient implements ParticipantGameClient {
   readonly mode = "mock" as const;
@@ -47,10 +68,11 @@ export class MockParticipantClient implements ParticipantGameClient {
   private stateVersion = 0;
   private readonly listeners = new Set<() => void>();
   private timers: ReturnType<typeof setTimeout>[] = [];
+  private history: ParticipantGameState[] = [];
   private readonly storageKey: string;
 
   constructor(private readonly teamId: TeamId) {
-    this.storageKey = `machikane26:mock-server:${teamId}`;
+    this.storageKey = mockStorageKey(teamId);
   }
 
   // ---------- ParticipantGameClient ----------
@@ -58,6 +80,7 @@ export class MockParticipantClient implements ParticipantGameClient {
   start() {
     const saved = this.load();
     this.stateVersion = saved?.stateVersion ?? 0;
+    this.history = saved?.history ?? [];
     const snapshot = saved?.state.snapshot ?? initialSnapshot(this.teamId);
     this.state = {
       ...(saved?.state ?? initialParticipantState),
@@ -102,23 +125,28 @@ export class MockParticipantClient implements ParticipantGameClient {
 
   submitCoordinates(coordinates: Coordinates) {
     return this.respond(() => {
-      const correct =
-        coordinates.ra === mockPuzzle.coordinates.ra &&
-        coordinates.dec === mockPuzzle.coordinates.dec;
+      const raCorrect = coordinates.ra === mockPuzzle.coordinates.ra;
+      const decCorrect = coordinates.dec === mockPuzzle.coordinates.dec;
+      const correct = raCorrect && decCorrect;
       this.state = { ...this.state, submittedCoordinates: coordinates };
       if (correct) this.emit("TEAM_READY", { ready: true });
       else this.notify();
-      return { correct };
+      return { correct, raCorrect, decCorrect };
     });
   }
 
   updateInterference(values: InterferenceValues) {
     return this.respond(() => {
       const snapshot = this.requireSnapshot();
-      this.sendStateSync({ ...snapshot, wavelength: values.wavelength, sync: values.sync });
+      this.sendStateSync({
+        ...snapshot,
+        wavelength: values.wavelength,
+        sensitivity: values.sensitivity,
+      });
 
       const solved =
-        values.wavelength === mockPuzzle.wavelength && values.sync === mockPuzzle.sync;
+        values.wavelength === mockPuzzle.wavelength &&
+        values.sensitivity === mockPuzzle.sensitivity;
       if (solved && !snapshot.interferenceCleared) {
         // Server が正解と判定 → AR がノイズ除去を表示 → 表示完了を受けて大謎を解放
         this.later(() => this.emit("FINAL_PUZZLE_UNLOCKED", { unlocked: true }), 2_500);
@@ -179,8 +207,36 @@ export class MockParticipantClient implements ParticipantGameClient {
       // 保存できない環境では何もしない
     }
     this.stateVersion = 0;
+    this.history = [];
     this.state = { ...initialParticipantState, connection: "open" };
-    this.sendStateSync(initialSnapshot(this.teamId));
+    this.sendStateSync(initialSnapshot(this.teamId), { record: false });
+  }
+
+  /** 「一つ前に戻る」で戻る先の段階。戻れないときは null */
+  previousStage(): Stage | null {
+    const previous = this.history.at(-1);
+    return previous ? resolveStage(previous.snapshot) : null;
+  }
+
+  /**
+   * 一つ前の段階に戻す（開発用）。段階が変わる直前に記録した状態を STATE_SYNC で送り直す。
+   * 予約中の処理（停止波の終了など）は取り消す。
+   */
+  previousStep() {
+    const previous = this.history.pop();
+    if (!previous?.snapshot) return;
+    this.stop();
+    // 停止波の演出中・終了後に戻ったときは「演出を開始する前」に戻し、▶ でもう一度流せるようにする
+    const snapshot = previous.snapshot.stopWaveEffectStarted
+      ? {
+          ...previous.snapshot,
+          stopWaveEffectStarted: false,
+          stopWaveEffectStartedAt: null,
+          stopWaveEffectEndsAt: null,
+        }
+      : previous.snapshot;
+    this.state = { ...previous, connection: "open" };
+    this.sendStateSync(snapshot, { record: false });
   }
 
   // ---------- 内部 ----------
@@ -221,11 +277,15 @@ export class MockParticipantClient implements ParticipantGameClient {
     return this.state.snapshot;
   }
 
-  private sendStateSync(snapshot: ParticipantStateSyncPayload) {
-    this.emit("STATE_SYNC", snapshot);
+  private sendStateSync(snapshot: ParticipantStateSyncPayload, options?: { record?: boolean }) {
+    this.emit("STATE_SYNC", snapshot, options);
   }
 
-  private emit<T extends MessageType>(type: T, payload: PayloadByType[T]) {
+  private emit<T extends MessageType>(
+    type: T,
+    payload: PayloadByType[T],
+    { record = true }: { record?: boolean } = {},
+  ) {
     this.stateVersion += 1;
     const teamScoped = !["INTERFERENCE_STARTED", "FINAL_TRANSMISSION_STARTED", "STOP_WAVE_EFFECT_STARTED", "GAME_CLEARED"].includes(type);
     const message = {
@@ -241,7 +301,13 @@ export class MockParticipantClient implements ParticipantGameClient {
       console.error("[mock] Schema に合わない message を作りました。モックを直してください:", message);
       return;
     }
+    const before = this.state;
     this.state = applyServerMessage(this.state, message as Message);
+    // 段階が変わったら、変わる前の状態を「一つ前に戻る」用に残す
+    if (record && before.snapshot && resolveStage(before.snapshot) !== resolveStage(this.state.snapshot)) {
+      const entry: ParticipantGameState = { ...before, connection: "open" };
+      this.history = [...this.history, entry].slice(-HISTORY_LIMIT);
+    }
     this.save();
     this.notify();
   }
@@ -269,7 +335,11 @@ export class MockParticipantClient implements ParticipantGameClient {
 
   private save() {
     try {
-      const saved: Saved = { state: this.state, stateVersion: this.stateVersion };
+      const saved: Saved = {
+        state: this.state,
+        stateVersion: this.stateVersion,
+        history: this.history,
+      };
       sessionStorage.setItem(this.storageKey, JSON.stringify(saved));
     } catch {
       // 保存できなくても進行は続ける
@@ -284,7 +354,7 @@ function initialSnapshot(teamId: TeamId): ParticipantStateSyncPayload {
     phase: "OBSERVATION",
     teamId,
     wavelength: null,
-    sync: null,
+    sensitivity: null,
     interferenceCleared: false,
     finalPuzzleUnlocked: false,
     coordinatesRevealed: false,

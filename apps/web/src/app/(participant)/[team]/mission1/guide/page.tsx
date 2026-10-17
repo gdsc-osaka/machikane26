@@ -3,11 +3,11 @@ import {
   parseTeamSegment,
   teamRoutes,
 } from "@/content/participant/routes";
-import { NoteBox, SectionHeading, StepList } from "@/app/(participant)/_components/blocks";
+import { SectionHeading, StepList } from "@/app/(participant)/_components/blocks";
 import { BookIcon } from "@/app/(participant)/_components/icons";
 import { MissionTimer } from "@/app/(participant)/_components/mission-timer";
 import {
-  ActionArea,
+  BalancedContent,
   Card,
   PageHeading,
   SubButton,
@@ -65,25 +65,22 @@ export default async function GuideFilterPage({
         description={[...screen.description]}
       />
 
-      <Card className="pad-card px-4">
-        <SectionHeading icon={<BookIcon className="h-[17px] w-[19px]" />}>
-          {screen.heading}
-        </SectionHeading>
+      {/* 手順カードと戻るボタンをひとまとまりにして、余った空間の中ほどに置く（ボタンだけが離れて浮かないように） */}
+      <BalancedContent>
+        <Card className="pad-card px-4">
+          <SectionHeading icon={<BookIcon className="h-[17px] w-[19px]" />}>
+            {screen.heading}
+          </SectionHeading>
 
-        <div className="mt-2">
-          <StepList steps={screen.steps} />
-        </div>
+          <div className="mt-2">
+            <StepList steps={screen.steps} />
+          </div>
+        </Card>
 
-        <div className="mt-2">
-          <NoteBox tone="warning">
-            一番はっきり見える角度は新しい発見につながるかもしれません
-          </NoteBox>
-        </div>
-      </Card>
-
-      <ActionArea>
-        <SubButton href={routes.mission1}>説明にもどる</SubButton>
-      </ActionArea>
+        <SubButton href={routes.mission1} back>
+          説明にもどる
+        </SubButton>
+      </BalancedContent>
 
       <div className="stack-bottom flex flex-col">
         <MissionTimer />

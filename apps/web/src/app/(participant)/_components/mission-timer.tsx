@@ -28,7 +28,32 @@ export function stopMissionTimer() {
   }
 }
 
-function format(totalSeconds: number) {
+/**
+ * ミッション開始から、停止波を送信するまでにかかった時間（秒）。クリアタイムに使う。
+ * 送信前なら今までの経過時間。残り時間の記録がなければ null。
+ */
+export function missionElapsedSeconds(total = MISSION_TOTAL_SECONDS): number | null {
+  try {
+    const stopped = sessionStorage.getItem(STOPPED_KEY);
+    const remaining =
+      stopped !== null && !Number.isNaN(Number(stopped)) ? Number(stopped) : remainingFromDeadline();
+    return remaining === null ? null : Math.max(total - remaining, 0);
+  } catch {
+    return null;
+  }
+}
+
+/** 参加登録のやり直しなどで、締切と止めた残り時間を消して 25 分から数え直す */
+export function resetMissionTimer() {
+  try {
+    sessionStorage.removeItem(DEADLINE_KEY);
+    sessionStorage.removeItem(STOPPED_KEY);
+  } catch {
+    // 書けない環境では何もしない
+  }
+}
+
+export function formatMinutes(totalSeconds: number) {
   const safe = Math.max(Math.floor(totalSeconds), 0);
   const minutes = Math.floor(safe / 60);
   const seconds = safe % 60;
@@ -105,7 +130,7 @@ export function MissionTimer({
             urgent ? "text-danger-soft" : "text-white"
           }`}
         >
-          {format(seconds)}
+          {formatMinutes(seconds)}
         </p>
       </div>
       <div

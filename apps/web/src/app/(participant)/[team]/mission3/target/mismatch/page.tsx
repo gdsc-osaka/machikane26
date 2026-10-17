@@ -7,7 +7,6 @@ import { AntennaControls } from "../antenna-controls";
 const screen = {
   tag: "Mission 3 · 座標入力",
   title: "停止信号の送信先を入力",
-  description: ["逆探知で得た座標へ、アンテナを向けよう。"],
   source: {
     key: "発信源（逆探知結果）",
     value: "PROXIMA CENTAURI b",
@@ -38,26 +37,14 @@ export default async function TargetMismatchPage({
       <PageHeading
         tag={screen.tag}
         title={screen.title}
-        description={[...screen.description]}
       />
 
-      <Card className="flex flex-col gap-4 border-danger/40 px-4 py-3">
-        <div
-          role="alert"
-          className="rounded-chip border border-danger/50 bg-danger/10 px-4 py-3 text-center"
-        >
-          <p className="text-caption font-bold tracking-[0.12em] text-danger">
-            {screen.rejected.en}
-          </p>
-          <p className="text-pretty text-label font-bold text-danger-soft">
-            {screen.rejected.jp}
-          </p>
-        </div>
-
+      <Card className="flex flex-col gap-4 px-4 py-3">
         <AntennaControls
           mode="mismatch"
           action={screen.action}
           mismatchHref={routes.mission3TargetMismatch}
+          rejected={screen.rejected}
         />
       </Card>
 

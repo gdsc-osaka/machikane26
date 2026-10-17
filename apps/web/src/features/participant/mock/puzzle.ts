@@ -5,10 +5,10 @@
  * ここは画面の通し確認のための仮の値。座標は AR（iOS）のモックと同じ RA 12 / DEC 35 にしている。
  */
 export const mockPuzzle = {
-  /** 中謎の観測波長（nm） */
-  wavelength: "470",
-  /** 中謎のもう一方の値。protocol の field 名は sync、画面上の名前は「感度」 */
-  sync: "感度 3",
+  /** 中謎の観測波長（nm）。protocol の game-flow.md で確定した値 */
+  wavelength: 590,
+  /** 中謎の感度。protocol の game-flow.md で確定した値 */
+  sensitivity: "High",
   /** 大謎の座標 */
   coordinates: { ra: 12, dec: 35 },
 } as const;

@@ -10,7 +10,7 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "node --test test/participant-state.test.ts"
+    "test": "node --test test/*.test.ts"
   },
   "dependencies": {
     "@machikane26/ts-contracts": "^0.1.0",

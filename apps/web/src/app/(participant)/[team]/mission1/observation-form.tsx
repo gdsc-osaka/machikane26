@@ -1,17 +1,16 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowRightIcon, CheckIcon } from "@/app/(participant)/_components/icons";
 import { SelectableGrid } from "@/app/(participant)/_components/selectable";
 import { useSessionState } from "@/app/(participant)/_components/session-state";
 import { useTeamSegment } from "@/app/(participant)/_components/use-team";
+import { ActionButton, Card, type ActionButtonState } from "@/app/(participant)/_components/ui";
+import { WaitingNotice } from "@/app/(participant)/_components/waiting-notice";
 import {
-  Card,
-  buttonDisabledClass,
-  buttonSavedClass,
-  primaryButtonClass,
-} from "@/app/(participant)/_components/ui";
-import { useParticipantClient, useParticipantState } from "@/features/participant";
+  describeRequestError,
+  useParticipantClient,
+  useParticipantState,
+} from "@/features/participant";
 import {
   constellationOptions,
   emptyObservation,
@@ -44,7 +43,15 @@ export function ObservationForm({ heading }: { heading: string }) {
 
   const selected = Boolean(input.constellation);
   const alreadySent = send.kind === "sent" && send.constellation === input.constellation;
-  const disabled = !selected || !snapshot || send.kind === "sending" || alreadySent;
+  const button: { state: ActionButtonState; label: string } = alreadySent
+    ? { state: "done", label: "送信しました" }
+    : send.kind === "sending"
+      ? { state: "busy", label: "送信中…" }
+      : !snapshot
+        ? { state: "disabled", label: "研究室サーバーとの接続を待っています" }
+        : selected
+          ? { state: "ready", label: "観測結果を送信する" }
+          : { state: "disabled", label: "見えた星座を選んでください" };
 
   const submit = async () => {
     if (!snapshot) return;
@@ -55,7 +62,7 @@ export function ObservationForm({ heading }: { heading: string }) {
     } catch (error) {
       setSend({
         kind: "error",
-        message: error instanceof Error ? error.message : "送信できませんでした",
+        message: describeRequestError(error),
       });
     }
   };
@@ -70,6 +77,7 @@ export function ObservationForm({ heading }: { heading: string }) {
         <SelectableGrid
           label={heading}
           columns={2}
+          allowDeselect
           value={input.constellation}
           onChange={(next) => setInput({ ...input, constellation: next })}
           options={constellationOptions.map((label) => ({ label }))}
@@ -79,40 +87,19 @@ export function ObservationForm({ heading }: { heading: string }) {
           <p role="alert" className="text-center text-caption font-bold text-danger-soft">
             {send.message}
           </p>
-        ) : send.kind === "sent" ? (
-          <p role="status" className="text-center text-caption font-bold text-success">
-            研究室に記録しました。選び直して送り直すこともできます。
-          </p>
         ) : null}
       </Card>
 
-      <button
-        type="button"
-        disabled={disabled}
-        aria-live="polite"
-        onClick={submit}
-        className={`${alreadySent ? buttonSavedClass : primaryButtonClass} mx-auto w-full max-w-[300px] ${
-          disabled && !alreadySent ? buttonDisabledClass : ""
-        }`}
-      >
-        {alreadySent ? (
-          <>
-            <CheckIcon className="h-4 w-4 shrink-0 animate-select-pop" />
-            <span className="flex-1 text-center">送信しました</span>
-          </>
-        ) : (
-          <>
-            <span className="flex-1 text-center">
-              {send.kind === "sending"
-                ? "送信中…"
-                : selected
-                  ? "観測結果を送信する"
-                  : "見えた星座を選んでください"}
-            </span>
-            <ArrowRightIcon className="h-[10px] w-3 shrink-0" />
-          </>
-        )}
-      </button>
+      <ActionButton state={button.state} onClick={submit}>
+        {button.label}
+      </ActionButton>
+
+      {alreadySent ? (
+        <WaitingNotice
+          title="研究室で解析が始まるのを待っています"
+          detail="観測結果は記録されました。選び直すと、送り直すこともできます。"
+        />
+      ) : null}
     </>
   );
 }

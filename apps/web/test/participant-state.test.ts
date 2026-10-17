@@ -1,9 +1,10 @@
-// 参加者の状態反映（state.ts）と段階の判定（stage.ts）のテスト。
+// 参加者の状態反映（state.ts）・段階の判定（stage.ts）・接続先 URL（server-url.ts）のテスト。
 //   npm test --workspace @machikane26/web
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Message, ParticipantStateSyncPayload } from "@machikane26/ts-contracts";
 import { applyServerMessage, initialParticipantState } from "../src/features/participant/state.ts";
+import { participantSocketUrl } from "../src/features/participant/server-url.ts";
 import { allowedRoutes, resolveStage } from "../src/features/participant/stage.ts";
 
 const base: ParticipantStateSyncPayload = {
@@ -12,7 +13,7 @@ const base: ParticipantStateSyncPayload = {
   phase: "OBSERVATION",
   teamId: "A",
   wavelength: null,
-  sync: null,
+  sensitivity: null,
   interferenceCleared: false,
   finalPuzzleUnlocked: false,
   coordinatesRevealed: false,
@@ -106,4 +107,23 @@ test("別 session の STATE_SYNC が来たら、前の回の手元情報を捨�
 test("待機中・終了後の段階", () => {
   assert.equal(resolveStage({ ...base, sessionStatus: "WAITING" }), "standby");
   assert.equal(resolveStage({ ...base, sessionStatus: "FINISHED" }), "clear");
+});
+
+test("接続先 URL に role=PARTICIPANT_WEB を付け、session・team は付けない", () => {
+  assert.equal(participantSocketUrl("ws://localhost:8787/ws"), "ws://localhost:8787/ws?role=PARTICIPANT_WEB");
+  assert.equal(
+    participantSocketUrl("wss://machi26.gdgoc-osaka.jp/ws?role=STAFF_WEB"),
+    "wss://machi26.gdgoc-osaka.jp/ws?role=PARTICIPANT_WEB",
+  );
+});
+
+test("相対指定の接続先は、開いているページと同じホストの ws / wss にする", () => {
+  assert.equal(
+    participantSocketUrl("/ws", "https://machi26.gdgoc-osaka.jp/teamA/standby"),
+    "wss://machi26.gdgoc-osaka.jp/ws?role=PARTICIPANT_WEB",
+  );
+  assert.equal(
+    participantSocketUrl("/ws", "http://localhost:8787/teamB/mission1"),
+    "ws://localhost:8787/ws?role=PARTICIPANT_WEB",
+  );
 });

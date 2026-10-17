@@ -24,8 +24,11 @@ export type ClientRole = "PARTICIPANT_WEB" | "STAFF_WEB" | "AR" | "HARDWARE";
 
 export type DeviceRole = "AR" | "HARDWARE";
 
-/** wavelength・syncの具体型確定までの暫定型。 */
-export type MeasurementValue = string | number | null;
+/** 中謎の波長。単位はnm。未選択時はnull。 */
+export type WavelengthValue = 450 | 420 | 590 | 640 | null;
+
+/** 中謎の感度。未選択時はnull。 */
+export type SensitivityValue = "Low" | "Mid" | "High" | "Max" | null;
 
 export type Coordinates = {
   ra: number;
@@ -72,8 +75,8 @@ export type ParticipantStateSyncPayload = {
   sessionStatus: SessionStatus;
   phase: Phase;
   teamId: TeamId;
-  wavelength: MeasurementValue;
-  sync: MeasurementValue;
+  wavelength: WavelengthValue;
+  sensitivity: SensitivityValue;
   interferenceCleared: boolean;
   finalPuzzleUnlocked: boolean;
   coordinatesRevealed: boolean;
@@ -104,7 +107,6 @@ export type AssignedArStateSyncPayload = {
   interferenceCleared: boolean;
   finalPuzzleUnlocked: boolean;
   coordinatesRevealed: boolean;
-  revealedCoordinates: NullableCoordinates;
   stopWaveEffectStarted: boolean;
   stopWaveEffectStartedAt: NullableTimestamp;
   stopWaveEffectEndsAt: NullableTimestamp;
@@ -118,7 +120,6 @@ export type UnassignedArStateSyncPayload = {
   interferenceCleared: null;
   finalPuzzleUnlocked: null;
   coordinatesRevealed: null;
-  revealedCoordinates: null;
   stopWaveEffectStarted: null;
   stopWaveEffectStartedAt: null;
   stopWaveEffectEndsAt: null;
@@ -133,8 +134,8 @@ export type HardwareStateSyncPayload = {
 
 export type StaffTeamState = {
   teamId: TeamId;
-  wavelength: MeasurementValue;
-  sync: MeasurementValue;
+  wavelength: WavelengthValue;
+  sensitivity: SensitivityValue;
   interferenceCleared: boolean;
   finalPuzzleUnlocked: boolean;
   coordinatesRevealed: boolean;
@@ -207,7 +208,6 @@ export type FinalPuzzleEmptyPayload = Record<string, never>;
 
 export type FinalPuzzleCompletedResultPayload = {
   accepted: true;
-  coordinates: Coordinates;
 };
 
 export type FinalPuzzleCompletionConfirmedPayload = {
@@ -230,19 +230,22 @@ export type FinalPuzzleStepOverrideResultPayload = {
 export type FinalPuzzleStepSetPayload = {
   overrideRequestId: RequestId;
   step: number;
-  coordinates: null;
 } | {
   overrideRequestId: RequestId;
   step: 3;
-  coordinates: Coordinates;
 };
 
 export type CoordinatesSubmittedPayload = {
   coordinates: Coordinates;
 };
 
-export type CorrectResultPayload = {
+export type CoordinatesResultPayload = {
+  /** RA・DECの両方が正解のときtrue。 */
   correct: boolean;
+  /** 送られたRAが正解か。合っている側をParticipant Webで確定表示するために返す。 */
+  raCorrect: boolean;
+  /** 送られたDECが正解か。合っている側をParticipant Webで確定表示するために返す。 */
+  decCorrect: boolean;
 };
 
 export type TeamReadyPayload = {
@@ -345,7 +348,7 @@ export interface PayloadByType {
   FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED_RESULT: FinalPuzzleStepOverrideResultPayload;
   FINAL_PUZZLE_STEP_SET: FinalPuzzleStepSetPayload;
   COORDINATES_SUBMITTED: CoordinatesSubmittedPayload;
-  COORDINATES_SUBMITTED_RESULT: CorrectResultPayload;
+  COORDINATES_SUBMITTED_RESULT: CoordinatesResultPayload;
   TEAM_READY: TeamReadyPayload;
   FINAL_TRANSMISSION_REQUESTED: EmptyPayload;
   FINAL_TRANSMISSION_REQUESTED_RESULT: FinalTransmissionResultPayload;
