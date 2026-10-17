@@ -86,7 +86,11 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
 
         {/* ── 小謎 ───────────────────────────── */}
         <div className="rounded border border-base-line bg-base-panel2 p-2">
-          {/* 小謎は正誤を判定しない。入力されたかどうかだけ見る（2026-10-17） */}
+          {/*
+            小謎で参加者が入れるのは観測角度だけ。フィルターはAR端末が認識する
+            ので、ここには出さない。正誤も判定せず、入力されたかどうかだけ見る
+            （2026-10-17）
+          */}
           <div className="mb-1.5 text-xs font-medium text-white">小謎</div>
           {observations.map(({ pointId, observation }) => (
             <div key={pointId} className="space-y-0.5 font-mono text-xs">
@@ -95,7 +99,6 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
                 {observation ? (
                   <>
                     <span className="text-signal-green">入力済み</span>
-                    <span className="text-white">{observation.filter ?? "—"}</span>
                     <span className="text-white">
                       {observation.angle ? ANGLE_LABEL[observation.angle] : "—"}
                     </span>

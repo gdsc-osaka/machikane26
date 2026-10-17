@@ -22,7 +22,7 @@ export const CLIENT_LABEL: Record<ClientType, string> = {
 /** 小謎で観測する角度の表示名 */
 export const PROGRESS_LABEL: Record<TeamProgress, string> = {
   observing: "小謎を観測中",
-  observation_done: "小謎の登録済み",
+  observation_done: "小謎の入力済み",
   interference: "中謎を解いている",
   interference_cleared: "中謎クリア",
   signal_trace: "逆探知中",
