@@ -534,6 +534,9 @@ export interface FinalTransmissionResultPayload {
   ok: true;
   phase: "FINAL_TRANSMISSION";
 }
+/**
+ * FINAL_TRANSMISSION開始通知payload。同じsessionの全Participant Web、Staff Web、および割り当て済みの全ARへ配信される（Hardwareには配信しない）。Participant Webは停止波送信ボタンを表示し、ARはphaseを反映して停止波演出の待機・準備へ移行する。この時点では停止波演出は開始せず、実際の同時再生は後続のSTOP_WAVE_EFFECT_STARTEDのstartedAt/endsAtに従う。
+ */
 export interface FinalTransmissionStartedPayload {
   phase: "FINAL_TRANSMISSION";
 }
