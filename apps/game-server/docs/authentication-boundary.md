@@ -1,131 +1,65 @@
-# 認証・WebSocket接続仕様
+# 認証とWebSocketの接続境界
 
-更新日: 2026-10-17
+Web BE・後続Server実装者向け。通信JSONの正本は [protocol](../../../packages/protocol/README.md)。この文書のidentityは認証後に作るServer内部の接続情報で、クライアントが送る認証成功の申告ではありません。
 
-対象: 後続のWeb BE・通信実装。wireの正本は `packages/protocol`。本書のidentityはサーバー内部専用。ログイン・QR交換・credential発行は未実装。
+## URL・Cookie
 
-## 1. 公開URLとCookie
-
-| 用途 | 本番 | ローカル |
+| 用途 | 本番Webとの契約（未接続） | ローカル |
 |---|---|---|
 | Web | `https://machi26.gdgoc-osaka.jp` | `http://localhost:3000` |
-| 認証HTTP APIの予約prefix | `/api/auth/` | 同左。handlerは未実装 |
 | WebSocket | `wss://machi26.gdgoc-osaka.jp/ws` | `ws://localhost:8787/ws` |
-| 許可するWebのOrigin | `https://machi26.gdgoc-osaka.jp` のみ | `http://localhost:3000`、`http://127.0.0.1:3000` |
+| 認証HTTPの予約prefix | `/api/auth/`（handler未実装） | 同左 |
 
-設定の正本: `src/config/connection.ts`。`APP_ENV=development` の場合のみ開発Originを許可する。未指定・未知値は本番設定。ローカルのWeb／WebSocketは同じホスト名を使用する。本番DNS・Routeは未設定。WebのWorkers／Pages配置を確認してから `/ws` をGame Serverへ振り分ける。
+ARの現在のworkers.dev接続先は [AR接続ガイド](./real-ar-integration.md) を参照。WebのCookie契約とARのdeviceToken認証は別です。独自ドメインのDNS／routeは未設定です。
 
-| Cookie | 名前 |
+設定の正本は `src/config/connection.ts`。`APP_ENV=development` の場合だけlocalhost／127.0.0.1の開発Originを許可し、未指定・未知値は本番Originだけを許可します。本番Cookieはhost-only、`Path=/; HttpOnly; SameSite=Lax; Secure`。ローカルのみSecureなしです。発行側は `WEB_COOKIE_NAMES`・`sessionCookieAttributes()` を使い、期限と削除時のPathを合わせます。
+
+- Staff Cookie: `machikane26_staff_session`。期限10時間。
+- Participant Cookie: `machikane26_participant_access`。期限はprotocol／DB設計に従う。
+- Cookieは推測困難なtoken、D1には照合用hashを保存。発行・失効・Origin／CSRF対策はWeb BEの責務。
+
+## identityと検証関数
+
+`src/auth/identity.ts` の `AuthenticatedIdentity` が共通型です。
+
+| role | 確認済み情報 |
 |---|---|
-| Staff | `machikane26_staff_session` |
-| Participant | `machikane26_participant_access` |
+| PARTICIPANT_WEB | participantAccessId、sessionId、teamId、expiresAt |
+| STAFF_WEB | staffSessionId、expiresAt。対象sessionは接続時に選択 |
+| AR | clientId、assignment（sessionId・teamIdの組、またはnull）、expiresAtはnull |
+| HARDWARE | clientId、expiresAtはnull。session・team割り当ては持たない |
 
-Cookie発行側は `WEB_COOKIE_NAMES`、`sessionCookieAttributes()` を使用する。共通属性: `Path=/; HttpOnly; SameSite=Lax`。本番のみ `Secure`、`Domain` 省略。期限に応じた `Max-Age`／`Expires` を追加し、削除時も名前・Pathを合わせる。
-
-Cookie値は推測困難なtoken、D1には照合用hashのみ保存。Staff期限は10時間、Participant期限はprotocol／DB設計に従う。認証HTTP APIのOrigin／CSRF対策はWeb BE側の責務。
-
-## 2. 認証済みidentity
-
-型の正本: `src/auth/identity.ts` の `AuthenticatedIdentity`。
-
-| role | 確認済み識別子・割り当て |
-|---|---|
-| `PARTICIPANT_WEB` | participantAccessId、sessionId、teamId、expiresAt |
-| `STAFF_WEB` | staffSessionId、expiresAt。操作対象sessionは接続時に選択 |
-| `AR` | clientId、assignment（sessionIdとteamIdの組、またはnull） |
-| `HARDWARE` | clientId。session・teamの割り当てを持たない |
-
-端末の `expiresAt` はmanaged_devices設計に合わせてnull。Webの `expiresAt` は認証記録のRFC 3339日時、期限ちょうどから無効。
-
-`ConnectionAttachment.sessionId` は接続先セッションDOの識別子。Hardwareのidentityへsessionを追加しない。現行テストのURLによるDO選択は暫定実装。未割り当てAR・共有Hardwareの本番接続経路はA-3で実装する。
-
-## 3. Web BEから通信処理への受け渡し
-
-`WebSessionVerifier` の契約:
+Web BEは `WebSessionVerifier` を実装し、`src/index.ts` の `createWorker(verifyWebSession)` に渡します。
 
 ```ts
-type WebSessionVerifier = (credential: {
-  role: "PARTICIPANT_WEB" | "STAFF_WEB";
-  token: string;
-}) => Promise<AuthenticationResult<WebIdentity>>;
+type WebSessionVerifier = (credential: { role: WebRole; token: string })
+  => Promise<AuthenticationResult<WebIdentity>>;
 ```
 
-戻り値: 成功 `{ ok: true, identity }`、失敗 `{ ok: false, reason }`。
+成功は `{ ok: true, identity }`、失敗は `{ ok: false, reason }`。D1のStaffSession／ParticipantAccessでhash・期限・失効を検証し、生tokenやSQL行全体をidentityに入れません。
 
-| reason | 意味 | 接続開始時のHTTP status |
-|---|---|---|
-| `UNAUTHENTICATED` | 不明・不正なtokenなど | 401 |
-| `EXPIRED` | 期限切れ | 401 |
-| `REVOKED` | ログアウト・再発行などで失効済み | 401 |
-| `FORBIDDEN` | 必要なrole・対象への権限なし | 403 |
-| `UNAVAILABLE` | 検証処理が未実装、DB障害など | 503 |
-
-実装側はD1のStaffSession／ParticipantAccess、expiresAt、revokedAtを確認する。identityへSQL行全体・生tokenを含めない。例外は入口で503へ変換し、内部情報を返さない。
-
-接続箇所: `src/index.ts` の `createWorker(verifyWebSession)`。通常entryは現在 `unavailableWebSessionVerifier` を使用し、正規Origin＋Cookieでも503、Cookie欠落401、Origin不一致403となる。
-
-同一Game Server内の関数呼び出しを基本とする。別Workerに分離する場合はservice binding等でこの契約を実装する。公開headerやqueryから認証成功を受け入れない。
-
-## 4. 接続手順とDO境界
-
-WebのURL契約:
-
-- Participant: `/ws?role=PARTICIPANT_WEB`。session・teamは検証済みidentityから確定。指定されたqueryとの不一致は403。
-- Staff: `/ws?role=STAFF_WEB&sessionId=session-001`。session選択必須。
-- `role` はCookie選択用。検証結果のrole一致が必須。両Web roleともHELLOを送らない。
-
-現行の呼出経路（`src/` 相対）:
-
-| 入力 | 経路 |
+| reason | 接続開始時のHTTP status |
 |---|---|
-| Web接続 | `index.ts` → `worker.ts:createWorker().fetch()` → `auth/web-session.ts:authenticateWebConnection()` → 注入した `WebSessionVerifier` → `websocket/connection.ts:requestForDurableObject()` → `GAME_STATE.getByName(sessionId).fetch()` → `durable-objects/game-state.ts:GameState.fetch()` → `readWebConnection()` → `acceptWebSocket()`・`serializeAttachment()` → `sendStateSync()` |
-| AR／Hardware接続 | `index.ts` → `worker.ts:fetch()` → `requestForDurableObject()` → session DOの `GameState.fetch()` → 未認証attachmentで `acceptWebSocket()` |
-| AR／HardwareのHELLO | Cloudflare → `GameState.webSocketMessage()` → `protocol/transport.ts:parseMessage()` → `protocol/permissions.ts:authorizeMessage()` → `handleClientHello()` → 環境変数token照合 → `serializeAttachment()` → `initialize()`／`initializeTeam()` → `CLIENT_HELLO_RESULT`・`sendStateSync()` |
-| 再同期request | Cloudflare → `GameState.webSocketMessage()` → identity期限確認 → `sendStateSync()` → `sendJson()` → `socket.send()` |
-| テスト信号開始 | HTTP `POST /_test/sessions/:id/interference/start` → `worker.ts:fetch()` → flag・token確認 → DO内部fetch → `GameState.fetch()` → `triggerInterferenceTest()` → `storage.put()` → `receivesSessionEvent()` → `sendJson()` |
+| UNAUTHENTICATED / EXPIRED / REVOKED | 401 |
+| FORBIDDEN | 403 |
+| UNAVAILABLE（未接続・DB障害） | 503 |
 
-WebSocket確立後のmessageはDOの `webSocketMessage()` が受ける。通常の `worker.ts:fetch()` をmessageごとに再通過しない。外向きeventはDOが保持するsocketへ `socket.send()` する。
+例外も入口で503へ変換し、内部情報は返しません。通常entryは現在 `unavailableWebSessionVerifier` を使うため、正規Origin＋Cookieでも503です。Cookie欠落は401、Origin不一致は403です。
 
-全受信はサイズ・JSON・Schema・role・対象照合を通してから処理する。全送信は `protocol/transport.ts:sendJson()` でSchemaとServer→Client方向を検証する。未知typeは `UNKNOWN_TYPE`、既知だが未実装のゲーム操作は `INVALID_STATE`。不正なrequestIdはERRORへ転載しない。STATE_SYNCはrequestIdを持たない。
+## 処理の経路
 
-運用値: `src/config/transport.ts`（64 KiB、HELLO 10秒、再接続1〜30秒）。HELLO期限はattachmentへ保存し、DO Alarmで切断する。無通信監視の方式は未確定。将来ゲーム用Alarmを追加するときはHELLO期限と同一schedulerに統合する。
+1. Webは `/ws?role=PARTICIPANT_WEB`、または `/ws?role=STAFF_WEB&sessionId=...` に接続。Cookieを検証し、Participantのsession・teamはidentityから決定します。両Web roleはHELLOを送りません。
+2. AR／HardwareはOrigin・Cookie・role queryなしで接続し、10秒以内の `CLIENT_HELLO` でdeviceTokenを照合します。現在はrole共通tokenとURL指定の暫定割り当てです。
+3. `worker.ts` は内部DO bindingへ接続を渡します。公開headerの `x-machikane-web-connection` と生Cookieを消し、Webの場合だけ検証済み情報を付けます。公開headerで認証を迂回しません。
+4. `GameState.fetch()` がsocketとattachmentを作成。端末のゲーム状態はHELLO成功後にだけ初期化します。WebSocket確立後のmessageは `GameState.webSocketMessage()` が直接受け、Worker入口を毎回通りません。
+5. 受信はサイズ・JSON・Schema・role・対象を検証。送信は `sendJson()` でSchemaとServer→Client方向を検証します。未知typeはUNKNOWN_TYPE、許可済みでも未実装のゲーム操作はINVALID_STATEです。
 
-内部headerは `x-machikane-web-connection`。`requestForDurableObject()` は外部値と生Cookieを削除し、検証済みcontextだけを書き込む。署名付きtokenではないため、privateなDO binding外で再利用しない。DO内部pathを外部へ公開する汎用proxyを追加しない。
+attachmentはidentity・接続先・HELLO期限を休止後も復元するための情報、DO Storageはsession・teamの初期状態です。D1は設計・migrationのみで、現在の通信処理は読み書きしていません。
 
-保存先の区別:
+Webの期限は受信・配信時に確認します。HELLO期限はDO Alarmで切断します。D1による継続的な失効確認、無通信時のWeb期限切断、重複接続整理、共有Hardware・未割り当てARの本番経路は後続作業です。
 
-- attachment: 接続のidentityと経路。`getAttachment()` で休止後に再取得する。
-- DO Storage: 現在は `storage.get/put` によるsession・team・処理済みrequestの最小保存。
-- D1: schemaのみ。現行の接続・信号処理では読み書きしていない。
+## テストと後続実装
 
-Web期限はmessage受信時に確認し、期限切れはERROR＋close。配信選別でも期限切れを除外する。接続中のD1再照合による失効反映、無通信時の期限切れ切断、同一Cookieの重複接続整理は未実装。
+実行方法は [Serverテスト](./testing.md)。`tests/worker-entry.ts` はfixture Cookieをidentityへ変換し、D1検証を置き換えます。テスト用HTTP操作は同entryと `tests/game-state-fixture.ts` にだけあります。通常entryからこれらをimportしません。
 
-## 5. テスト用identityと確認方法
-
-単体試験: `npm test`、`npm run typecheck`。
-
-Schema変更時: `npm run protocol:generate`。`src/protocol/generated/` は生成物としてcommitする。`npm run protocol:check` は差分を書き込まず同期を検査し、`npm test` でも実行する。型生成はtype条件を展開し、実行時検証は元のDraft 2020-12 Schema全体を使用する。Worker内で `eval`／`new Function` は使用しない。
-
-AR／HardwareのWebSocket往復のみ: 通常Worker（8787）を起動して `npm run test:connection`。HELLO／RESULT、初回STATE_SYNC、WebSocketによるSTATE_SYNC_REQUESTED／STATE_SYNCを確認し、テスト用HTTP操作APIは呼ばない。`TEST_SIGNAL_ENABLED`・`TEST_SIGNAL_TOKEN` は不要。実端末の代わりにNodeの模擬クライアントを使用する。
-
-疎通試験: `npm run dev:a1-test`（8788）を起動し、別processで `npm run test:a1-signal`。
-
-A-2異常系試験: 同じWorkerに `npm run test:a2-signal`。Schema・バージョン・権限・対象の拒否、状態非更新、サイズ超過と未認証／HELLOタイムアウトの切断を確認する。
-
-テストentry: `tests/worker-entry.ts` → `createWorker(verifyFixtureSession)`。設定: `tests/wrangler.jsonc`、状態: `.wrangler/a1-test`。fixture Cookieをidentityへ変換し、D1照合を置換する。通常entryからテストentryをimportしない。テストentryをデプロイしない。
-
-検証範囲: Participant A/B・Staff・AR・Hardware接続、再同期request、同session配信・別session非配信、Cookie・Origin・権限境界。実Web BE・D1認証・実機演出の検証とは別。
-
-## 6. 本番への未実装差分
-
-| 項目 | 現行 | 後続実装 |
-|---|---|---|
-| Web認証 | 通常entryは503、テストentryはfixture認証 | ログイン／QR交換によるCookie発行、D1検証関数の接続 |
-| AR／Hardware認証 | role共通の環境変数token、URLによる接続先DO・ARのteam指定 | D1の端末別credential・割り当て、未割り当てAR・共有Hardwareの接続経路（A-3／A-5） |
-| message処理 | 全Schema検証・role／対象照合、HELLOと再同期。許可済み・未実装の操作は `INVALID_STATE` | 各ゲームhandler・phase条件（A-7／B）、接続監視方式の確定 |
-| 中謎開始 | テストHTTPから `triggerInterferenceTest()` | Staffの `INTERFERENCE_START_REQUESTED` から状態更新・result・event配信（B） |
-| 保存 | DOのkey/value。処理済みrequest補助関数はゲーム処理に未統合 | DO SQL transaction・二重処理防止、D1設定・入力・監査ログ（A-4／A-5） |
-| 状態同期 | 停止波・座標・activeEffects等に固定値あり | 保存状態からの完全なrole別snapshot（A-6） |
-| 本番公開 | URL方針のみ | Workers／Pages・DNS／Route・Cookieを実環境で結合 |
-
-本番のゲームrequestは既存WebSocket → `webSocketMessage()` → 検証・権限確認 → application/domain（未実装）→ DO transaction／必要なD1処理 → result・event配信、の順に実装する。D1とDO Storageを単一transactionとして扱わない。
+本番のゲーム処理は、WebSocket → 検証・権限確認 → handler／domain → DO transaction・必要なD1処理 → result・event配信の順に実装します。D1とDO Storageを単一transactionとして扱いません。詳細は [DB設計](./database-design.md) と [TODO](./implementation-todo.md) を参照。

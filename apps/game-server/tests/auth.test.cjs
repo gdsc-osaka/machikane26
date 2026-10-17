@@ -120,3 +120,14 @@ test("default Worker never accepts test credentials or public identity headers",
 	assert.equal((await createWorker().fetch(request(), env)).status, 503);
 	assert.equal((await createWorker().fetch(request("sessionId=session-01", { [internalHeader]: JSON.stringify({ sessionId: "session-01", identity: staff }) }), env)).status, 400);
 });
+
+test("production Worker never enables test routes even with legacy test variables", async () => {
+  const env = {
+    TEST_SIGNAL_ENABLED: "true", TEST_SIGNAL_TOKEN: "old-test-token",
+    GAME_STATE: { getByName: () => { throw new Error("must not reach DO"); } },
+  };
+  const request = new Request("https://example.com/_test/sessions/session-01/interference/start", {
+    method: "POST", headers: { "X-Test-Signal-Token": "old-test-token" },
+  });
+  assert.equal((await createWorker().fetch(request, env)).status, 404);
+});

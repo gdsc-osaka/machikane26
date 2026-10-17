@@ -1,48 +1,15 @@
 import assert from "node:assert/strict";
-import WebSocket from "ws";
+import { connectClient } from "./support/websocket-client.mjs";
 import { setTimeout as delay } from "node:timers/promises";
 
-const baseUrl = process.env.A1_TEST_SERVER_URL ?? "http://127.0.0.1:8788";
-const sessionId = `a1-${Date.now()}`;
+const baseUrl = "http://127.0.0.1:8788";
+const sessionId = `integration-${Date.now()}`;
 const sockets = [];
 
 async function connect(query, headers = {}) {
-	const socket = new WebSocket(`${baseUrl.replace(/^http/, "ws")}/ws?${query}`, { headers });
-	sockets.push(socket);
-	const queue = [];
-	const waiters = [];
-	socket.on("message", (data) => {
-		const message = JSON.parse(data.toString());
-		const index = waiters.findIndex((waiter) => waiter.type === message.type);
-		if (index < 0) { queue.push(message); return; }
-		const [waiter] = waiters.splice(index, 1);
-		clearTimeout(waiter.timeout);
-		waiter.resolve(message);
-	});
-	await new Promise((resolve, reject) => {
-		const timeout = setTimeout(() => reject(new Error("Connection timed out")), 5_000);
-		socket.once("open", () => { clearTimeout(timeout); resolve(); });
-		socket.once("error", (error) => { clearTimeout(timeout); reject(error); });
-		socket.once("unexpected-response", (_, response) => {
-			clearTimeout(timeout);
-			response.resume();
-			reject(new Error(`WebSocket upgrade rejected: ${response.statusCode}`));
-		});
-	});
-	return {
-		socket, queue,
-		wait(type) {
-			const index = queue.findIndex((message) => message.type === type);
-			if (index >= 0) return Promise.resolve(queue.splice(index, 1)[0]);
-			return new Promise((resolve, reject) => {
-				const waiter = { type, resolve, timeout: setTimeout(() => {
-					waiters.splice(waiters.indexOf(waiter), 1);
-					reject(new Error(`Timed out waiting for ${type}`));
-				}, 5_000) };
-				waiters.push(waiter);
-			});
-		},
-	};
+	const client = await connectClient(baseUrl, query, headers);
+	sockets.push(client.socket);
+	return client;
 }
 
 function message(type, targetSession, teamId, payload = {}) {
@@ -68,14 +35,25 @@ async function webClient(role, targetSession, teamId) {
 
 async function deviceClient(role) {
 	const client = await connect(`sessionId=${sessionId}${role === "AR" ? "&teamId=A" : ""}`);
-	client.socket.send(JSON.stringify({
+	const hello = {
 		...message("CLIENT_HELLO", null, null, {
-			role, clientId: `fixture-${role}`, clientVersion: "a1-test",
+			role, clientId: `fixture-${role}`, clientVersion: "integration-test",
 			deviceToken: role === "AR" ? "local-ar-token" : "local-hardware-token",
 		}), requestId: crypto.randomUUID(),
-	}));
-	assert.equal((await client.wait("CLIENT_HELLO_RESULT")).payload.accepted, true);
-	await client.wait("STATE_SYNC");
+	};
+	client.socket.send(JSON.stringify(hello));
+	const result = await client.wait("CLIENT_HELLO_RESULT");
+	assert.equal(result.requestId, hello.requestId);
+	assert.equal(result.payload.accepted, true);
+	const initial = await client.wait("STATE_SYNC");
+	assert.equal(initial.payload.role, role);
+	assert.equal(Object.hasOwn(initial, "requestId"), false);
+	if (role === "AR") assert.equal(Object.hasOwn(initial.payload, "revealedCoordinates"), false);
+	client.socket.send(JSON.stringify(message("STATE_SYNC_REQUESTED",
+		result.payload.assignedSessionId, result.payload.assignedTeamId)));
+	const sync = await client.wait("STATE_SYNC");
+	assert.equal(sync.stateVersion, initial.stateVersion);
+	assert.equal(sync.payload.role, role);
 	return client;
 }
 
@@ -87,6 +65,8 @@ try {
 		deviceClient("AR"), deviceClient("HARDWARE"),
 	]);
 	const other = await webClient("PARTICIPANT_WEB", `${sessionId}-other`, "A");
+	const triggerUrl = `${baseUrl}/_test/sessions/${sessionId}/interference/start`;
+	assert.equal((await fetch(triggerUrl, { method: "POST" })).status, 401);
 	const response = await fetch(`${baseUrl}/_test/sessions/${sessionId}/interference/start`, {
 		method: "POST", headers: { "X-Test-Signal-Token": "local-test-signal" },
 	});
@@ -95,6 +75,9 @@ try {
 	for (const event of events) assert.equal(event.sessionId, sessionId);
 	await delay(150);
 	assert.equal(other.queue.some((event) => event.type === "INTERFERENCE_STARTED"), false);
+	assert.equal((await fetch(triggerUrl, {
+		method: "POST", headers: { "X-Test-Signal-Token": "local-test-signal" },
+	})).status, 409);
 	console.log("PASS: injected Participant A/B, Staff, AR and Hardware received the event; another session did not.");
 } catch (error) {
 	console.error(error instanceof Error ? error.message : error);

@@ -29,20 +29,6 @@ export function createWorker(verifyWebSession: WebSessionVerifier = unavailableW
 				return env.GAME_STATE.getByName(sessionId).fetch(requestForDurableObject(request));
 			}
 
-			const testPath = /^\/_test\/sessions\/([^/]+)\/interference\/start$/.exec(url.pathname);
-			if (testPath !== null && request.method === "POST") {
-				if (env.TEST_SIGNAL_ENABLED !== "true") return new Response("Not found", { status: 404 });
-				if (!env.TEST_SIGNAL_TOKEN || request.headers.get("X-Test-Signal-Token") !== env.TEST_SIGNAL_TOKEN) {
-					return Response.json({ error: "Invalid test signal token." }, { status: 401 });
-				}
-				const sessionId = testPath[1];
-				if (!isId(sessionId)) return Response.json({ error: "Invalid sessionId." }, { status: 400 });
-				const internalUrl = new URL(`/internal/test/interference/start?sessionId=${encodeURIComponent(sessionId)}`, url);
-				const response = await env.GAME_STATE.getByName(sessionId).fetch(new Request(internalUrl, { method: "POST" }));
-				const result = await response.json() as { ok: boolean; state?: { stateVersion: number } };
-				if (!result.ok) return Response.json(result, { status: response.status });
-				return Response.json({ type: "INTERFERENCE_STARTED", sessionId, stateVersion: result.state!.stateVersion });
-			}
 			return new Response("Not found", { status: 404 });
 		},
 	} satisfies ExportedHandler<RuntimeEnv>;

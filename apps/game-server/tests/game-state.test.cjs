@@ -78,6 +78,39 @@ test("DO authentication failures and HELLO timeouts close without writing game s
   assert.equal(expired.values.size, 0);
 });
 
+test("assigned and unassigned AR sync contains only the coordinate-unlock state", async () => {
+  for (const assigned of [true, false]) {
+    const { state, socket, values } = setup();
+    socket.attachment.requestedTeamId = assigned ? "A" : null;
+    await state.webSocketMessage(socket, JSON.stringify(message()));
+    const initial = socket.sent[1];
+    assert.equal(initial.payload.assigned, assigned);
+    assert.equal(initial.payload.coordinatesRevealed, assigned ? false : null);
+    assert.equal(Object.hasOwn(initial.payload, "revealedCoordinates"), false);
+    assert.equal(isMessage({ ...initial, payload: { ...initial.payload, revealedCoordinates: null } }), false);
+    if (assigned) {
+      const team = values.get("team_state:A");
+      values.set("team_state:A", { ...team, coordinatesRevealed: true });
+    }
+    await state.webSocketMessage(socket, JSON.stringify(message("STATE_SYNC_REQUESTED", {
+      sessionId: assigned ? "session-01" : null, teamId: assigned ? "A" : null, payload: {},
+    })));
+    const restored = socket.sent.at(-1);
+    assert.equal(restored.type, "STATE_SYNC");
+    assert.equal(restored.payload.coordinatesRevealed, assigned ? true : null);
+    assert.equal(Object.hasOwn(restored.payload, "revealedCoordinates"), false);
+    assert.equal(Object.hasOwn(restored.payload, "coordinates"), false);
+    assert.equal(socket.closed.length, 0);
+  }
+});
+
+test("production DO exposes no inspection or HTTP test mutation routes", async () => {
+  const { state, values } = setup();
+  assert.equal((await state.fetch(new Request("https://internal/state"))).status, 404);
+  assert.equal((await state.fetch(new Request("https://internal/internal/test/interference/start?sessionId=session-01", { method: "POST" }))).status, 404);
+  assert.equal(values.size, 0);
+});
+
 test("DO ignores already-queued messages after a connection starts closing", async () => {
   const { state, socket, values } = setup();
   socket.readyState = 2;

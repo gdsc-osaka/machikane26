@@ -8,7 +8,7 @@ import { authorizeMessage } from "../protocol/permissions";
 import { parseMessage, requestIdOf, safeClose, sendJson, PROTOCOL_VERSION, type ErrorCode, type WebSocketMessage } from "../protocol/transport";
 import type { ParticipantStateSyncPayload, StaffStateSyncPayload } from "../protocol/generated/messages";
 import {
-	getAttachment, helloExpired, INTERNAL_WEB_CONNECTION_HEADER, readWebConnection, receivesSessionEvent,
+	getAttachment, helloExpired, INTERNAL_WEB_CONNECTION_HEADER, readWebConnection,
 	type ConnectionAttachment,
 } from "../websocket/connection";
 
@@ -37,20 +37,6 @@ interface TeamState {
 	result: ParticipantStateSyncPayload["result"];
 	updatedAt: string;
 }
-
-interface ProcessedRequest {
-	requestId: string;
-	requestType: string;
-	requestHash: string;
-	resultType: string;
-	resultPayload: unknown;
-	stateVersion: number;
-	processedAt: string;
-}
-
-type TestSignalResult =
-	| { ok: true; state: GameSessionState }
-	| { ok: false; code: "INVALID_STATE"; message: string };
 
 function isSessionId(value: string | null): value is string {
 	return isId(value);
@@ -135,60 +121,6 @@ export class GameState extends DurableObject<RuntimeEnv> {
 		return (await this.ctx.storage.get<TeamState>(`team_state:${teamId}`)) ?? null;
 	}
 
-	async getProcessedRequest(requestId: string): Promise<ProcessedRequest | null> {
-		return (await this.ctx.storage.get<ProcessedRequest>(`processed_request:${requestId}`)) ?? null;
-	}
-
-	async saveProcessedRequest(request: ProcessedRequest): Promise<void> {
-		await this.ctx.storage.put(`processed_request:${request.requestId}`, request);
-	}
-
-	/** Test-only trigger. Production requires the Staff WebSocket request handler. */
-	async triggerInterferenceTest(sessionId: string): Promise<TestSignalResult> {
-		const current = await this.initialize(sessionId);
-
-		if (current.phase === "FINISHED") {
-			return {
-				ok: false,
-				code: "INVALID_STATE",
-				message: "Finished sessions cannot start interference.",
-			};
-		}
-
-		if (current.phase === "INTERFERENCE") {
-			return {
-				ok: false,
-				code: "INVALID_STATE",
-				message: "Interference has already started for this session.",
-			};
-		}
-
-		const state: GameSessionState = {
-			...current,
-			status: "ACTIVE",
-			phase: "INTERFERENCE",
-			stateVersion: current.stateVersion + 1,
-			updatedAt: now(),
-		};
-
-		await this.ctx.storage.put("game_session_state", state);
-
-		const event = createEnvelope("INTERFERENCE_STARTED", {
-			sessionId,
-			teamId: null,
-			stateVersion: state.stateVersion,
-			payload: { phase: "INTERFERENCE" },
-		});
-
-		for (const socket of this.ctx.getWebSockets()) {
-			const attachment = getAttachment(socket);
-			if (attachment === null || !receivesSessionEvent(attachment, sessionId, ["PARTICIPANT_WEB", "STAFF_WEB", "AR", "HARDWARE"])) continue;
-			sendJson(socket, event);
-		}
-
-		return { ok: true, state };
-	}
-
 	async fetch(request: Request): Promise<Response> {
 		const url = new URL(request.url);
 
@@ -234,20 +166,6 @@ export class GameState extends DurableObject<RuntimeEnv> {
 			if (webConnection !== null) await this.sendStateSync(server, getAttachment(server)!);
 
 			return new Response(null, { status: 101, webSocket: client });
-		}
-
-		if (request.method === "GET" && url.pathname === "/state") {
-			return Response.json(await this.getState());
-		}
-
-		if (request.method === "POST" && url.pathname === "/internal/test/interference/start") {
-			const sessionId = url.searchParams.get("sessionId");
-			if (!isSessionId(sessionId)) {
-				return Response.json({ error: "A valid sessionId query parameter is required." }, { status: 400 });
-			}
-
-			const result = await this.triggerInterferenceTest(sessionId);
-			return Response.json(result, { status: result.ok ? 200 : 409 });
 		}
 
 		return new Response("Not found", { status: 404 });
@@ -395,7 +313,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 		} else if (identity.assignment === null) {
 			payload = {
 				role: "AR", assigned: false, phase: null, interferenceCleared: null,
-				finalPuzzleUnlocked: null, coordinatesRevealed: null, revealedCoordinates: null,
+				finalPuzzleUnlocked: null, coordinatesRevealed: null,
 				stopWaveEffectStarted: null, stopWaveEffectStartedAt: null,
 				stopWaveEffectEndsAt: null, gameClearedAt: null,
 			};
@@ -405,7 +323,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 				interferenceCleared: teamState?.interferenceCleared ?? false,
 				finalPuzzleUnlocked: teamState?.finalPuzzleUnlocked ?? false,
 				coordinatesRevealed: teamState?.coordinatesRevealed ?? false,
-				revealedCoordinates: null, ...stopWave,
+				...stopWave,
 			};
 		}
 

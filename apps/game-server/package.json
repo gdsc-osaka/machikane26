@@ -13,11 +13,8 @@
     "test": "npm run protocol:check && node --require ./tests/register-typescript.cjs --test tests/*.test.cjs",
     "protocol:generate": "node scripts/generate-protocol.mjs",
     "protocol:check": "node scripts/generate-protocol.mjs --check",
-    "dev:a1-test": "wrangler dev --config tests/wrangler.jsonc --port 8788 --persist-to .wrangler/a1-test",
-    "test:a1-signal": "node scripts/test-a1-signal.mjs",
-    "test:a2-signal": "node scripts/test-a2-signal.mjs",
-    "test:connection": "node scripts/test-signal.mjs --connection-only",
-    "test:signal": "node scripts/test-signal.mjs"
+    "dev:test": "wrangler dev --config tests/wrangler.jsonc --port 8788 --persist-to .wrangler/integration-tests",
+    "test:websocket": "node tests/websocket-integration.mjs && node tests/websocket-errors.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.3",

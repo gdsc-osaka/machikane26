@@ -2,7 +2,7 @@
 
 更新日: 2026-10-17
 
-確認対象: `feat/ar-websocket-integration` の `e7dc041` とCloudflare公開・Worker統一の作業ツリー。ARについては `origin/main` の `820df53` も参照。
+後続のServer実装者向け。通信の正本は `packages/protocol`、座標契約は#19に合わせる。ARの固定RA・DECと、D1のWeb入力判定用 `correct_ra`・`correct_dec` は一致させる。
 
 ## 0. 現在の最優先目標: 実ARとの最小結合
 
@@ -16,7 +16,7 @@ AR向けの実装範囲・JSON例・R-0〜R-3のチェックリストは [最小
 
 Serverの必要な受付・返信処理は実装済み。次は実ARとの接続作業を優先し、A-3〜A-7の全実装を前提にしない。模擬クライアントのPASSと実AR結合のPASSは区別する。Server起点event・演出の確認は追加項目とし、最小結合の前提にしない。
 
-Cloudflareの単一Workerへ公開済みで、Nodeの予備確認は成功。実AR端末との結合は未確認。URL・公開版の記録は上記の文書へ集約する。
+このブランチは新Schemaでの再公開待ち。実AR端末との結合は未確認。URL・公開版の記録は上記の文書へ集約する。
 
 ## 1. 目的と今回の範囲
 
@@ -49,12 +49,12 @@ WebSocketの接続・検証・配信は通信基盤、`INTERFERENCE_START_REQUES
 |---|---|---|
 | Wrangler | Worker、D1、SQLite-backed DOのbindingとDO class migration | 単一Workerでの試験session管理、適用状況確認、運用手順 |
 | D1 | `migrations/0000_create_initial_schema.sql` に設計上の10テーブルとindex | ローカル／remote適用確認、repository、制約・永続化テスト。現在の `src/index.ts` はD1を使用していない |
-| DO Storage | `storage.get/put` でsession、team、処理済みrequestを保存する補助メソッド | 設計書のSQLテーブル、全項目、transaction、呼び出し元との統合。補助メソッドがあることと二重処理防止が機能することは別 |
+| DO Storage | `storage.get/put` でsession・teamを最小保存 | 設計書のSQLテーブル、全項目、transaction、処理済みrequest、二重処理防止 |
 | WebSocket | `/ws`、Hibernation API、attachment、AR／HardwareのHELLO、Web検証関数の差し替え、Schema・role／対象検証 | 実AR結合、D1に基づく端末認証・割り当て、Web本番認証との結合、共有Hardwareの本番経路 |
-| 状態同期 | AR／Hardware向けの部分的な `STATE_SYNC` | 保存状態からの完全なsnapshot。現在は座標null、停止波未開始、`activeEffects: []` など固定値を含む |
+| 状態同期 | AR／Hardware向けの部分的な `STATE_SYNC`。ARに座標値は送らない | 保存状態からの完全なsnapshot。停止波未開始、`activeEffects: []` など固定値を置き換える |
 | 信号テスト | 模擬クライアントのHELLO・再同期・ `INTERFERENCE_STARTED` 配信、Schema・権限・HELLO期限・サイズ上限の回帰試験 | Rでの実AR双方向通信。保存障害・全ゲーム信号・実機演出の確認は別途必要 |
 | Web | このブランチの `apps/web` はNext.jsの初期画面 | Staff／Participantの本番接続・画面。別ブランチの実装状況は含めない |
-| AR | 作業ブランチはREADMEのみ。確認したorigin/mainにはiOS実アプリとアプリ内Mockがある | 対象ARの確定、実WebSocket／JSON codec／HELLO、Rの実機確認。Mockの単体動作と実接続は別 |
+| AR | このブランチはREADMEのみ | 対象ARブランチの確定、実WebSocket／JSON codec／HELLO、Rの実機確認。別ブランチのMockに座標受信前提が残る場合も新契約へ合わせる |
 | Hardware | C#の音源再生コード | WebSocket、protocolのeventとの対応、LED制御。現コードの `UNKNOWN_SIGNAL_RECEIVED` 等はprotocolのtype名と異なる |
 
 現在の端末tokenはroleごとの環境変数で照合し、session・teamはURLから受け取っている。これは疎通確認用であり、本番の端末別credential・Staff割り当ての代わりにはしない。端末のゲーム状態初期化はHELLO認証成功後に行う。存在するsessionのD1確認は未実装で、本番化時に追加する。
@@ -69,7 +69,7 @@ WebSocketの接続・検証・配信は通信基盤、`INTERFERENCE_START_REQUES
 - [x] テストでは認証済みidentityを検証関数の差し替えで注入する。本番entryには認証迂回を追加せず、ローカル専用WorkerでWeb BEの完成を待たずに通信を検証する。
 - [x] `index.ts` からWorker入口、認証、接続情報、DOを切り出す。DOの最小保存処理はDOクラス内に保ち、SQL repositoryへの分離はA-4／A-5で行う。
 
-2026-10-17実装。接続契約・Cookie名・テスト手順・未実装範囲は [認証とWebSocketの接続境界](./authentication-boundary.md) を参照。単体テスト、型チェック、ローカルWorkerでのParticipant A/B・Staff・AR・Hardwareの模擬クライアントへの信号配信と別session非配信を確認した。実ARとの結合、Web BE担当による本番認証実装と結合、本番公開・実機演出は未完了。
+接続契約は [認証とWebSocketの接続境界](./authentication-boundary.md)、回帰試験の実行方法は [Serverテスト](./testing.md) を参照。Web本番認証・実AR結合は別途必要。
 
 完了条件: Webのログイン実装がなくても、テストidentityでrole／team／sessionの配信試験ができ、後から本物の認証へ接続できる。
 
@@ -134,7 +134,7 @@ HELLO期限はattachmentへ保存し、DO Alarmで無通信の未認証接続も
 
 - [ ] AR／Hardwareのsnapshotを固定値から実際のDO／D1状態へ置き換える。未割り当てARのnullable項目もSchemaへ合わせる。
 - [ ] Participant／Staff向けsnapshotの組み立て・配信基盤を用意する。実際のCookie認証との結合はBの完成後に行う。
-- [ ] `coordinatesRevealed` がtrueのteamに割り当てられたARにだけD1の座標を返す。Participant向けsnapshotへ正解座標を含めない。
+- [ ] ARには `coordinatesRevealed` で完了・表示解禁状態だけを返す。ARは事前保持した固定RA・DECを表示する。D1の座標値をAR・Participant向けsnapshotへ含めない。
 - [ ] Hardwareには継続中の演出だけを復元する。一度限りの成功音・過去の強制Step指示を、再接続だけで再送しない。
 - [ ] 保存とevent配信の間に切断・停止が起きた場合は、再同期で状態を復旧する。切断中の成功音まで必ず4回鳴るという保証は現protocolにはないことを共有する。
 
@@ -144,7 +144,7 @@ HELLO期限はattachmentへ保存し、DO Alarmで無通信の未認証接続も
 
 - [ ] `INTERFERENCE_REMOVAL_PRESENTED` を受理する。認証・割り当て・phase・中謎正解済みを確認してから大謎を解放し、resultと `FINAL_PUZZLE_UNLOCKED` を返す。
 - [ ] teamの初回完了で共有Hardwareへ `INTERFERENCE_COMPLETED` を1回送り、全team初回完了で `INTERFERENCE_ALL_TEAMS_COMPLETED` を1回送る。完了teamの判定はARの表示完了受理まで含め、正解判定だけで暗くしない。
-- [ ] `FINAL_PUZZLE_COMPLETED` を受理する。解放済みを確認し、座標公開可能状態を保存してARへ座標、Participant／Staffへ `FINAL_PUZZLE_COMPLETION_CONFIRMED` を返す。
+- [ ] `FINAL_PUZZLE_COMPLETED` を受理する。解放済みを確認し、表示解禁状態を保存してARへ `FINAL_PUZZLE_COMPLETED_RESULT`（payloadは `accepted: true` のみ）、Participant／Staffへ `FINAL_PUZZLE_COMPLETION_CONFIRMED` を返す。座標値は返さない。
 - [ ] Webの中謎入力・判定が未実装の間は、テストfixtureで正解済み状態を準備する。外部から自由に正解済みにできる本番APIは作らない。
 - [ ] 大謎途中Step・filter判定・角度判定をサーバーへ追加しない。これらはAR内で実装する。
 
@@ -164,8 +164,8 @@ HELLO期限はattachmentへ保存し、DO Alarmで無通信の未認証接続も
 - [ ] Schemaの正常／異常fixture、保存制約、並行更新、同一／別requestIdの重複、権限・配信範囲を自動検証する。
 - [ ] 2session・各4team・共有Hardwareの構成で誤配信と重複演出通知を検証する。
 - [ ] D1保存後の停止、監査ログ失敗、WebSocket配信失敗、DO再起動、Alarm再実行の復旧を検証する。
-- [ ] 既存の [信号テスト](./local-signal-test.md) を複数イベント・再接続へ拡張し、送受信JSON全体もSchemaで確認する。
-- [ ] テスト用HTTP入口は明示的なテスト環境だけで有効にする。現実装はlocal専用判定ではなく `TEST_SIGNAL_ENABLED` とtokenで制御しているため、文書の説明も実態へ合わせる。
+- [ ] [WebSocket回帰試験](./testing.md) を複数イベント・再接続へ拡張し、送受信JSON全体もSchemaで確認する。
+- [x] テスト用HTTP入口と状態操作をテスト専用entry・DOへ分離する。通常Serverにはテスト用flag・HTTP操作を持ち込まない。
 - [ ] Cloudflare Workerは単一とし、試験用session IDを通常運用と分ける。コード・secret・binding変更は全sessionへ影響する前提で確認し、binding変更後の型生成を手順化する。ローカル開発はWranglerのlocal storageを使う。
 - [ ] workspaceの依存関係・lockfile管理と検証commandを統一する。game-serverのtypecheck／testがルートからも実行されるようにする。
 - [ ] requestId・sessionId・stateVersionで追える構造化ログと、接続・配信・保存・Alarm失敗を調べる手順を用意する。
@@ -186,8 +186,8 @@ HELLO期限はattachmentへ保存し、DO Alarmで無通信の未認証接続も
 | [ ] Observation終了／Analysis開始、通常の開始・終了条件 | Staff Web → Server → 確定した対象role | 条件とmessageがDで未決 |
 | [ ] `INTERFERENCE_START_REQUESTED`、result、`INTERFERENCE_STARTED` | Staff Web → Server → 同sessionのWeb／割り当て済みAR・共有Hardware | 正常な前phaseの検証、DO transaction、共通配信。テスト入口を本番handlerと同一視しない |
 | [ ] 波長・感度の更新受理、正誤判定、正解後ロック、初回 `INTERFERENCE_CLEARED` | Participant Web → Server → 対象teamのAR | D1正解設定、request Schemaの整備。表示名・field名をDで同期 |
-| [ ] `FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED` とresult、`FINAL_PUZZLE_STEP_SET` | Staff Web → Server → 接続中の対象AR | 未接続拒否、overrideRequestId。Step 3のみ座標公開・Web完了通知、過去指示をsnapshotへ保存しない |
-| [ ] `COORDINATES_SUBMITTED` とresult、正解時の `TEAM_READY` | Participant Web → Server → 該当teamのParticipant／Staff Web | D1座標、DO状態。未解放・不正解・再送を検証 |
+| [ ] `FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED` とresult、`FINAL_PUZZLE_STEP_SET` | Staff Web → Server → 接続中の対象AR | 未接続拒否、overrideRequestId。全Stepで座標値なし。Step 3のみ表示解禁・Web完了通知、過去指示をsnapshotへ保存しない |
+| [ ] `COORDINATES_SUBMITTED` とresult、正解時の `TEAM_READY` | Participant Web → Server → 該当teamのParticipant／Staff Web | D1の採点用correct_ra／correct_decとDO状態。ARの固定値と一致させ、未解放・不正解・再送を検証 |
 | [ ] `FINAL_TRANSMISSION_REQUESTED` とresult、`FINAL_TRANSMISSION_STARTED` | Staff Web → Server → 同sessionのParticipant／Staff Web | 停止波ボタン画面への遷移。全team READYは必須条件にしない |
 | [ ] `STOP_WAVE_EFFECT_REQUESTED` とresult、`STOP_WAVE_EFFECT_STARTED` | Staff Web → Server → 同sessionのWeb／AR・共有Hardware | 開始・終了時刻の保存、AのAlarm。Participantのボタン押下を条件にしない |
 | [ ] session終了・次sessionへの切り替え、team結果、旧参加者の読み取り制限 | Staff Web → Server → 対象クライアント | Dのpayload・結果ルール、AR割り当て更新、共有Hardwareのリセット方針 |
@@ -211,7 +211,7 @@ Participantの停止波ボタン押下はWeb内の演出であり、その押下
 - [ ] `INTERFERENCE_STARTED` でノイズを開始し、対象teamへの `INTERFERENCE_CLEARED` で除去する。
 - [ ] ノイズ除去後の表示が完了した時点で `INTERFERENCE_REMOVAL_PRESENTED` を送る。切断後の再送には元のrequestIdを使う。
 - [ ] 大謎のfilter認識・角度判定・3 Step進行・妨害線除去をローカル実装し、完了時だけ `FINAL_PUZZLE_COMPLETED` を送る。
-- [ ] 完了resultの座標と共通星座演出を表示する。通信再接続で途中Stepを維持し、アプリ再起動時は未完了のみStep 0へ戻す。
+- [ ] ARに固定RA・DECを事前保持し、通常完了resultの `accepted: true`、Staffの `step: 3`、再同期の `coordinatesRevealed: true` で共通星座演出・座標表示を解禁する。座標値は受信しない。通信再接続で途中Stepを維持し、アプリ再起動時は未完了のみStep 0へ戻す。
 - [ ] `FINAL_PUZZLE_STEP_SET` をoverrideRequestIdで一度だけ適用する。未接続時・切断直後のStaff再操作とStep 3復旧を確認する。
 - [ ] `STOP_WAVE_EFFECT_STARTED` を開始・終了時刻に合わせて実行する。session再割り当てで旧teamの状態を破棄する。
 
@@ -236,7 +236,7 @@ Participantの停止波ボタン押下はWeb内の演出であり、その押下
 
 | TODO | 必要になるタイミング | 現状と扱い |
 |---|---|---|
-| [ ] 決定済みの中謎正解590 nm／Highをサーバーの問題設定へ登録 | 中謎の判定実装時 | `chore/confirm-answer` では選択肢と `sensitivity` への改名が資料・Schemaへ反映済み。正解は全team共通。大謎のYaw 90°／135°／210°・仰角45°もAR設定へ反映済み。本番RA/DECの決定と実機での角度検証は別途必要 |
+| [ ] 決定済みの中謎正解590 nm／Highをサーバーの問題設定へ登録 | 中謎の判定実装時 | 正解は全team共通。現在のブランチに選択肢・sensitivity改名・Yaw 90°／135°／210°・仰角45°の決定が反映されているか、関連実装前に正本と照合する。本番RA/DECの決定と実機での角度検証は別途必要 |
 | [ ] 中謎の更新request／resultと正解後の操作ルールを確定 | Bの中謎入力とAの関連validator実装前 | 現カタログには入力更新messageが未収録。既存の確定済みAR通知の実装は先行できる |
 | [ ] session非依存Hardware／未割り当てARの接続先とDO間配信を決める | A-3の本番接続実装前 | 接続系のsessionIdはnullable。ゲームeventのsessionIdは非nullという現Schemaとの整合も確認し、現在のテストURLを本番仕様として固定しない |
 | [ ] DIM_LIGHTと `activeEffects` の関係、切断中の演出の扱いを決める | A-6のHardware同期を完成させる前 | 現仕様では完了eventは再送しない。減光状態を継続演出として復元するか、再起動時にどう合わせるかを明示する。WebSocketだけで物理演出の必達・exactly-onceは保証されない |

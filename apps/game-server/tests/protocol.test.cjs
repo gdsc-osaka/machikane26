@@ -75,12 +75,44 @@ test("HELLO and conditional payloads are strict", () => {
   }
   assert.equal(isMessage(request("FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED", { teamId: null, payload: { teamId: "A", targetStep: 4 } })), false);
   assert.equal(isMessage(request("COORDINATES_SUBMITTED", { payload: { coordinates: { ra: 24, dec: 45 } } })), false);
-  const step = { ...request("FINAL_PUZZLE_STEP_SET"), requestId: undefined, stateVersion: 0,
-    payload: { overrideRequestId: randomUUID(), step: 3, coordinates: null } };
-  assert.equal(isMessage(step), false);
-  step.payload.coordinates = { ra: 12, dec: 45 };
-  delete step.requestId;
-  assert.equal(isMessage(step), true);
+});
+
+test("AR completion and override payloads unlock preloaded coordinates without sending values", () => {
+  const result = request("FINAL_PUZZLE_COMPLETED_RESULT", { stateVersion: 1, payload: { accepted: true } });
+  assert.equal(isMessage(result), true);
+  for (const coordinates of [null, { ra: 12, dec: 45 }]) {
+    assert.equal(isMessage({ ...result, payload: { ...result.payload, coordinates } }), false);
+  }
+  assert.equal(isMessage({ ...result, payload: { accepted: false } }), false);
+  assert.equal(isMessage({ ...result, payload: {} }), false);
+  for (const step of [1, 2, 3]) {
+    const event = { ...request("FINAL_PUZZLE_STEP_SET"), stateVersion: 1,
+      payload: { overrideRequestId: randomUUID(), step } };
+    delete event.requestId;
+    assert.equal(isMessage(event), true);
+    for (const coordinates of [null, { ra: 12, dec: 45 }]) {
+      assert.equal(isMessage({ ...event, payload: { ...event.payload, coordinates } }), false);
+    }
+    assert.equal(isMessage({ ...event, payload: { step } }), false);
+    assert.equal(isMessage({ ...event, payload: { ...event.payload, step: 4 } }), false);
+  }
+  assert.equal(isMessage(request("COORDINATES_SUBMITTED", { payload: { coordinates: { ra: 12, dec: 45 } } })), true);
+});
+
+test("AR connection guide examples match the current wire contract", () => {
+  const guide = readFileSync(resolve(__dirname, "../docs/real-ar-integration.md"), "utf8");
+  const examples = [...guide.matchAll(/```json\s*([\s\S]*?)```/g)].map((match) => JSON.parse(match[1]));
+  assert.equal(examples.length, 5);
+  for (const example of examples) assert.equal(isMessage(example), true, example.type);
+  const hello = examples.find((value) => value.type === "CLIENT_HELLO");
+  const result = examples.find((value) => value.type === "CLIENT_HELLO_RESULT");
+  const sync = examples.find((value) => value.type === "STATE_SYNC");
+  const resync = examples.find((value) => value.type === "STATE_SYNC_REQUESTED");
+  assert.equal(hello.requestId, result.requestId);
+  assert.notEqual(resync.requestId, hello.requestId);
+  assert.equal(resync.sessionId, result.payload.assignedSessionId);
+  assert.equal(resync.teamId, result.payload.assignedTeamId);
+  assert.equal(Object.hasOwn(sync.payload, "revealedCoordinates"), false);
 });
 
 test("role policy covers every schema client message, and never accepts server events", () => {

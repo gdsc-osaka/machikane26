@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import WebSocket from "ws";
+import { connectClient } from "./support/websocket-client.mjs";
 import validator from "../src/protocol/generated/validator.cjs";
 
-const baseUrl = process.env.A1_TEST_SERVER_URL ?? "http://127.0.0.1:8788";
-const sessionId = `a2-${Date.now()}`;
+const baseUrl = "http://127.0.0.1:8788";
+const sessionId = `errors-${Date.now()}`;
 const sockets = [];
 const message = (type, changes = {}) => ({
   protocolVersion: "0.1", type, requestId: crypto.randomUUID(), sessionId, teamId: "A",
@@ -11,39 +11,9 @@ const message = (type, changes = {}) => ({
 });
 
 async function connect(query, headers = {}) {
-  const socket = new WebSocket(`${baseUrl.replace(/^http/, "ws")}/ws?${query}`, { headers });
-  sockets.push(socket);
-  const queue = [];
-  const waiters = [];
-  const closed = new Promise((resolve) => socket.once("close", (code) => resolve(code)));
-  socket.on("message", (raw) => {
-    const value = JSON.parse(raw.toString());
-    assert.equal(validator.validateMessage(value), true, `Server emitted invalid ${value.type}`);
-    const index = waiters.findIndex(({ type }) => type === value.type);
-    if (index < 0) queue.push(value);
-    else { const [waiter] = waiters.splice(index, 1); clearTimeout(waiter.timer); waiter.resolve(value); }
-  });
-  await new Promise((resolve, reject) => {
-    const timer = setTimeout(() => { socket.terminate(); reject(new Error("Upgrade timeout")); }, 5_000);
-    socket.once("open", () => { clearTimeout(timer); resolve(); });
-    socket.once("error", (error) => { clearTimeout(timer); reject(error); });
-    socket.once("unexpected-response", (_, response) => {
-      clearTimeout(timer); response.resume(); reject(new Error(`Upgrade rejected: ${response.statusCode}`));
-    });
-  });
-  return {
-    socket, closed,
-    wait(type, timeoutMs = 5_000) {
-      const index = queue.findIndex((value) => value.type === type);
-      if (index >= 0) return Promise.resolve(queue.splice(index, 1)[0]);
-      return new Promise((resolve, reject) => {
-        const waiter = { type, resolve, timer: setTimeout(() => {
-          waiters.splice(waiters.indexOf(waiter), 1); reject(new Error(`Timed out: ${type}`));
-        }, timeoutMs) };
-        waiters.push(waiter);
-      });
-    },
-  };
+  const client = await connectClient(baseUrl, query, headers);
+  sockets.push(client.socket);
+  return client;
 }
 
 async function expectError(client, input, code) {

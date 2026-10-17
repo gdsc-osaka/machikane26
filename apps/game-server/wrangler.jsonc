@@ -11,8 +11,7 @@
 	"preview_urls": false,
 	"routes": [],
 	"vars": {
-		"APP_ENV": "production",
-		"TEST_SIGNAL_ENABLED": "false"
+		"APP_ENV": "production"
 	},
 	"migrations": [
 		{

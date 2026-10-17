@@ -225,12 +225,10 @@ export type WebSocketMessage =
         | {
             overrideRequestId: string;
             step: number;
-            coordinates: null;
           }
         | {
             overrideRequestId: string;
             step: 3;
-            coordinates: Coordinates;
           };
     }
   | {
@@ -427,15 +425,10 @@ export interface AssignedArStateSyncPayload {
   interferenceCleared: boolean;
   finalPuzzleUnlocked: boolean;
   coordinatesRevealed: boolean;
-  revealedCoordinates: Coordinates | null;
   stopWaveEffectStarted: boolean;
   stopWaveEffectStartedAt: string | null;
   stopWaveEffectEndsAt: string | null;
   gameClearedAt: string | null;
-}
-export interface Coordinates {
-  ra: number;
-  dec: number;
 }
 export interface UnassignedArStateSyncPayload {
   role: "AR";
@@ -444,7 +437,6 @@ export interface UnassignedArStateSyncPayload {
   interferenceCleared: null;
   finalPuzzleUnlocked: null;
   coordinatesRevealed: null;
-  revealedCoordinates: null;
   stopWaveEffectStarted: null;
   stopWaveEffectStartedAt: null;
   stopWaveEffectEndsAt: null;
@@ -509,7 +501,6 @@ export interface FinalPuzzleUnlockedPayload {
 export interface EmptyPayload1 {}
 export interface FinalPuzzleCompletedResultPayload {
   accepted: true;
-  coordinates: Coordinates;
 }
 export interface FinalPuzzleCompletionConfirmedPayload {
   coordinatesRevealed: true;
@@ -528,6 +519,10 @@ export interface FinalPuzzleStepOverrideResultPayload {
 }
 export interface CoordinatesSubmittedPayload {
   coordinates: Coordinates;
+}
+export interface Coordinates {
+  ra: number;
+  dec: number;
 }
 export interface CorrectResultPayload {
   correct: boolean;

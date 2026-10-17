@@ -2,7 +2,7 @@
 
 更新日: 2026-10-17
 
-この文書をAR実装の入口とする。目的は、実ARアプリと公開中のGame ServerでHELLO・状態同期を往復させること。サーバー側は実装・公開済みで、Nodeによる予備確認は成功している。**実ARとの結合確認は未実施**。
+この文書をAR実装の入口とする。目的は、実ARアプリとGame ServerでHELLO・状態同期を往復させること。通信コードは実装済み。**このブランチの座標契約は#19対応版で、Cloudflareへの再デプロイ待ち。実ARとの結合確認も未実施**。接続前にServer担当へ公開版の対応状況を確認する。
 
 ## 1. 今回実装する範囲
 
@@ -39,7 +39,9 @@ wss://machikane26-game-server.gdsc-osaka.workers.dev/ws?sessionId=ar-integration
 - [Schema入口](../../../packages/protocol/schemas/websocket-message.schema.json): message全体の検証
 - [メッセージカタログ](../../../packages/protocol/docs/message-catalog.md): 全信号の意味・将来の演出連携
 
-**PR #19との版合わせが必要:** 現在公開中のServerのSchemaには、AR向け `STATE_SYNC.payload.revealedCoordinates` が残っている（現在の値はnull）。PR #19の座標を送らない契約は未適用。今回接続する際は、このブランチのSchemaを使う。PR #19も先に取り込む場合は、Schema・Server生成物・返信・AR受信を一緒に揃え、Serverを再デプロイしてから確認する。`protocolVersion: "0.1"` が同じでも、この作業中の差分が一致する保証にはならない。
+**座標契約:** 固定RA・DECはARに事前保持する。Serverから座標値は送らず、通常完了は `accepted: true`、Staff救済は `step: 3`、再同期は `coordinatesRevealed: true` で表示を解禁する。falseまたは未割り当てのnullでは表示しない。完了・Staff救済の実処理は後続実装であり、今回はHELLO・再同期だけを確認する。
+
+このガイドのJSON例は#19対応後のSchemaに合わせている。最後に確認した公開版は旧Schemaのため、Server担当が再デプロイし、同じSchemaでの疎通を確認してから接続する。`protocolVersion: "0.1"` が同じでも作業中のSchema差分が一致する保証にはならない。
 
 Server担当とAR担当で、実装開始前に使用するSchemaのcommitを記録する。現在の公開版情報は [Server運用手順](./cloud-deployment.md#公開状況) を参照。
 
@@ -121,7 +123,6 @@ HELLOとrequestIdが一致し、acceptedがtrue、role・clientIdが送信値と
     "interferenceCleared": false,
     "finalPuzzleUnlocked": false,
     "coordinatesRevealed": false,
-    "revealedCoordinates": null,
     "stopWaveEffectStarted": false,
     "stopWaveEffectStartedAt": null,
     "stopWaveEffectEndsAt": null,
@@ -178,11 +179,11 @@ message文言は固定しない。requestIdは省略される場合もあるた�
 - [ ] 使用するSchemaのcommitと、公開ServerのVersion ID
 - [ ] URL・clientId・AR tokenの個別共有（token値自体は文書に記録しない）
 
-### R-1: Server側（入口は準備済み）
+### R-1: Server側
 
 - [x] 通常entryでWSS・HELLO認証・Schema／role／対象検証を実装
 - [x] HELLO_RESULT・初回STATE_SYNC・再同期のSTATE_SYNCを実装
-- [x] Cloudflareへ公開し、Nodeで上記往復とテストHTTP入口の無効化を確認
+- [ ] このブランチをCloudflareへ再公開し、新Schemaで上記往復を予備確認する（旧公開版の成功記録で代用しない）
 - [ ] 実機で問題が出た場合、ARログとServerログを突き合わせて切り分ける
 
 ### R-2: AR側
@@ -202,7 +203,7 @@ iOSの既存構成なら `GameServerClient` を実装する実通信クライア
 - [ ] 同じ接続で再同期要求を送り、追加STATE_SYNCを受け取る
 - [ ] 下記の結果を記録し、両担当で合格を確認する
 
-HTTP Upgradeの101だけ、アプリ内Mock、擬似イベント、NodeのPASSではR-3合格にしない。Server起点のゲームevent・警告演出は次の段階とする。現在はテストHTTP操作が無効なため、`INTERFERENCE_STARTED` を外部から発火する手順は今回に含めない。
+HTTP Upgradeの101だけ、アプリ内Mock、擬似イベント、NodeのPASSではR-3合格にしない。Server起点のゲームevent・警告演出は次の段階とする。通常ServerにテストHTTP操作はないため、`INTERFERENCE_STARTED` を外部から発火する手順は今回に含めない。
 
 ```text
 確認日時（タイムゾーン付き）:
