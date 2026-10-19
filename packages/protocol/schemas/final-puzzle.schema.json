@@ -206,10 +206,9 @@
     },
     "finalPuzzleCompletedResultPayload": {
       "type": "object",
-      "required": ["accepted", "coordinates"],
+      "required": ["accepted"],
       "properties": {
-        "accepted": { "const": true },
-        "coordinates": { "$ref": "./common.schema.json#/$defs/coordinates" }
+        "accepted": { "const": true }
       },
       "additionalProperties": false
     },
@@ -246,21 +245,19 @@
       "oneOf": [
         {
           "type": "object",
-          "required": ["overrideRequestId", "step", "coordinates"],
+          "required": ["overrideRequestId", "step"],
           "properties": {
             "overrideRequestId": { "$ref": "./common.schema.json#/$defs/requestId" },
-            "step": { "type": "integer", "minimum": 1, "maximum": 2 },
-            "coordinates": { "type": "null" }
+            "step": { "type": "integer", "minimum": 1, "maximum": 2 }
           },
           "additionalProperties": false
         },
         {
           "type": "object",
-          "required": ["overrideRequestId", "step", "coordinates"],
+          "required": ["overrideRequestId", "step"],
           "properties": {
             "overrideRequestId": { "$ref": "./common.schema.json#/$defs/requestId" },
-            "step": { "const": 3 },
-            "coordinates": { "$ref": "./common.schema.json#/$defs/coordinates" }
+            "step": { "const": 3 }
           },
           "additionalProperties": false
         }

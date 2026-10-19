@@ -7,8 +7,8 @@
 ```text
 apps/
   web/          Next.js App RouterによるWebフロントエンド
-  game-server/  Cloudflare Workers / Durable Objectsによるゲームサーバー（予定）
-  ar-ios/       Swift / ARKitクライアント（予定）
+  game-server/  WebSocket・認証境界・Durable Objectsによるゲームサーバー
+  ar-ios/       Swift / ARKitクライアント
   ar-android/   Kotlin / ARCoreフォールバック（予定）
   hardware/     C# / C++ によるハードウェア制御クライアント
 packages/
@@ -16,7 +16,7 @@ packages/
   ts-contracts/ protocolをTypeScriptから利用する型・schema（予定）
 ```
 
-現在、実装があるworkspaceは `apps/web` のみです。未実装領域には、不要な雛形を生成せず責務と着手時の方針だけを記載しています。
+WebとGame Serverはコードの責務を分けたまま、`cloudflare/worker.ts` を入口に1つの `machikane26` Workerへ公開します。公開設定の正本はルートの `wrangler.jsonc` です。
 
 ## 開発
 
@@ -34,6 +34,15 @@ npm run lint
 npm run typecheck
 npm run build
 ```
+
+## Cloudflareでの統合実行
+
+```bash
+npm run build:cloudflare
+npm run preview:cloudflare
+```
+
+`http://localhost:8787` でWeb、同じポートの `/ws` でGame Serverを確認できます。端末認証にはルートの `.dev.vars` が必要です。Secret登録・GitHub自動デプロイ設定・回帰試験は [統合Workerの手順](./cloudflare/README.md) を参照してください。`preview:cloudflare` はローカル実行で、Cloudflare上のWorker Previewsとは別です。
 
 ## 設計方針
 
