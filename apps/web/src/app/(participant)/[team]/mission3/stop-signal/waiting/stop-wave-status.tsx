@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState, type CSSProperties } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState, type CSSProperties } from "react";
 import { PageHeading } from "@/app/(participant)/_components/ui";
 import { WaitingNotice } from "@/app/(participant)/_components/waiting-notice";
 
@@ -97,12 +98,12 @@ function FiringBar({
  * 決まるまでは「合図を待っています」を出し、決まったらカウントダウン → 発射中 → 停止の確認と進める。
  * 途中で開いた場合も、時刻から今の位置に合流する。
  */
-export function StopWaveStatus({
-  startedAt = null,
-  endsAt = null,
+function StopWaveView({
+  startedAt,
+  endsAt,
 }: {
-  startedAt?: number | null;
-  endsAt?: number | null;
+  startedAt: number | null;
+  endsAt: number | null;
 }) {
   const now = useNow(startedAt !== null);
 
@@ -158,5 +159,52 @@ export function StopWaveStatus({
         </div>
       )}
     </>
+  );
+}
+
+/*
+ * 開始・終了時刻は研究室システム（Game Server）から届く。このブランチにはまだ通信がないので、
+ * デザインの確認用に「再生」で、3秒後に発射・8秒で到達する時刻を作って演出を流せるようにしている。
+ * URL に ?preview=fire を付けて開いたときも、開いた時点から流す。
+ * 通信層（#26）では、このファイルは Server の状態から時刻を読む版に置き換わる。
+ */
+const PREVIEW_COUNTDOWN_MS = 3000;
+const PREVIEW_FIRING_MS = 8000;
+
+function previewTimes() {
+  const startedAt = Date.now() + PREVIEW_COUNTDOWN_MS;
+  return { startedAt, endsAt: startedAt + PREVIEW_FIRING_MS };
+}
+
+function PreviewStopWave() {
+  const autoplay = useSearchParams().get("preview") === "fire";
+  const [times, setTimes] = useState<{ startedAt: number; endsAt: number } | null>(null);
+
+  useEffect(() => {
+    // 時刻は端末の時計で決めるので、表示が始まってから作る
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (autoplay) setTimes(previewTimes());
+  }, [autoplay]);
+
+  return (
+    <>
+      <StopWaveView startedAt={times?.startedAt ?? null} endsAt={times?.endsAt ?? null} />
+      <button
+        type="button"
+        onClick={() => setTimes(previewTimes())}
+        className="mx-auto text-label font-medium text-text-faint underline underline-offset-4"
+      >
+        （デザイン確認用）発射の演出を再生する
+      </button>
+    </>
+  );
+}
+
+/** 停止波を送ってから、クリアまでの表示 */
+export function StopWaveStatus() {
+  return (
+    <Suspense fallback={<StopWaveView startedAt={null} endsAt={null} />}>
+      <PreviewStopWave />
+    </Suspense>
   );
 }
