@@ -3,7 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "predev": "node scripts/check-dependencies.mjs",
     "dev": "next dev",
+    "prebuild": "node scripts/check-dependencies.mjs",
     "build": "next build",
     "build:cloudflare": "opennextjs-cloudflare build --config ../../wrangler.jsonc",
     "deploy:cloudflare": "opennextjs-cloudflare deploy --config ../../wrangler.jsonc",
