@@ -6,9 +6,21 @@ import { Spinner } from "./indicators";
 /** 待機表示の既定の説明。参加者が操作しなくてよいことを、どの画面でも同じ言葉で伝える */
 export const autoAdvanceText = "画面は自動で切り替わります。このままお待ちください。";
 
+/**
+ * 色味は半透明の重ねで付けるが、下地は不透明（bg-surface）にする。
+ * 地の背景（星）の上にそのまま置いても、星が透けて文字に重ならないように。
+ */
 const tones = {
-  accent: { box: "border-accent/40 bg-accent/8", icon: "text-accent", sweep: "via-accent/70" },
-  success: { box: "border-success/45 bg-success/10", icon: "text-success", sweep: "via-success/70" },
+  accent: {
+    box: "border-accent/40 bg-surface bg-gradient-to-r from-accent/8 to-accent/8",
+    icon: "text-accent",
+    sweep: "via-accent/70",
+  },
+  success: {
+    box: "border-success/45 bg-surface bg-gradient-to-r from-success/10 to-success/10",
+    icon: "text-success",
+    sweep: "via-success/70",
+  },
 } as const;
 
 /**
