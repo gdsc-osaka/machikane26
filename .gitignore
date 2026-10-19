@@ -15,6 +15,7 @@ coverage/
 
 # next.js
 .next/
+.open-next/
 out/
 
 # production
