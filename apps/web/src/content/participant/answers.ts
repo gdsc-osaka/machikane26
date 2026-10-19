@@ -3,7 +3,7 @@
  *
  * ここだけ書き換えれば、判定・不一致画面・完了画面すべてに反映される。
  * 座標 (x, y, z) はデザインに記載がなかったため仮の値。実際の謎に合わせて差し替えること。
- * 星座の正解・感度の選択肢も仮の値（企画側のドキュメント更新待ち）。
+ * 星座の正解は仮の値。中謎の波長・感度の選択肢と正解は #17（答えの決定）の game-flow.md に合わせている。
  */
 export const answers = {
   /** Mission 1 · 観測結果（表面に見えた星座） */
@@ -12,8 +12,8 @@ export const answers = {
   },
   /** Mission 2 · 干渉を抑える観測条件 */
   interference: {
-    wavelength: "470",
-    sensitivity: "感度 3",
+    wavelength: "590",
+    sensitivity: "High",
   },
   /** Mission 3 · 停止波の送信先（観測端末の逆探知結果） */
   target: {

@@ -16,17 +16,16 @@ const screen = {
   description: ["研究資料から導いた値を選んでください。"],
   wavelength: {
     heading: "観測波長",
-    marks: ["400", "470", "530", "620"],
+    marks: ["450", "420", "590", "640"],
     note: "選ぶとすぐに研究室システムへ反映されます",
   },
-  // 選択肢は仮。企画側のドキュメント更新後に差し替える
   sensitivity: {
     heading: "感度",
     options: [
-      { label: "感度 1" },
-      { label: "感度 2" },
-      { label: "感度 3" },
-      { label: "感度 4" },
+      { label: "Low" },
+      { label: "Mid" },
+      { label: "High" },
+      { label: "Max" },
     ],
   },
   waitTitle: "信号との一致を確認中",
