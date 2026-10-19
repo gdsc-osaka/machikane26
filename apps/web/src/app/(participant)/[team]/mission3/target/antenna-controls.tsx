@@ -1,20 +1,17 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useId, useState } from "react";
-import { ArrowRightIcon } from "@/app/(participant)/_components/icons";
+import { useCallback, useEffect, useId, useState } from "react";
 import { useSessionState } from "@/app/(participant)/_components/session-state";
-import { useTeamSegment } from "@/app/(participant)/_components/use-team";
-import {
-  SunkenPanel,
-  buttonDisabledClass,
-  primaryButtonClass,
-} from "@/app/(participant)/_components/ui";
+import { useTeamRoutes, useTeamSegment } from "@/app/(participant)/_components/use-team";
+import { ActionButton, SunkenPanel } from "@/app/(participant)/_components/ui";
+import { WaitingNotice } from "@/app/(participant)/_components/waiting-notice";
 import {
   initialTarget,
-  isTargetCorrect,
-  teamStorageKey,
+  initialTargetConfirmed,
   targetMatches,
+  teamStorageKey,
+  type TargetConfirmed,
   type TargetInput,
 } from "@/content/participant/answers";
 
@@ -28,13 +25,18 @@ type Field = {
   max: number;
 };
 
+/** 座標の範囲（RA は 0〜23h、DEC は 0〜90°） */
 const FIELDS: readonly Field[] = [
-  { key: "az", label: "AZ", jp: "方位", unit: "°", max: 359 },
-  { key: "el", label: "EL", jp: "仰角", unit: "°", max: 90 },
+  { key: "ra", label: "RA", jp: "赤経", unit: "h", max: 23 },
+  { key: "dec", label: "DEC", jp: "赤緯", unit: "°", max: 90 },
 ];
 
 function isFilled(value: string) {
   return /^\d+$/.test(value);
+}
+
+function inRange(value: string, field: Field) {
+  return isFilled(value) && Number(value) <= field.max;
 }
 
 function FieldRow({
@@ -73,7 +75,7 @@ function FieldRow({
             type="text"
             inputMode="numeric"
             pattern="[0-9]*"
-            maxLength={3}
+            maxLength={2}
             autoComplete="off"
             placeholder="0"
             value={value}
@@ -114,62 +116,112 @@ function FieldRow({
   );
 }
 
+/**
+ * 観測端末に表示された座標を入力して照合する。
+ *
+ * RA・DEC それぞれの正誤を見て、合っている側は「確定」にして固定し、違う側だけを入れ直してもらう。
+ * 両方合うと照準を固定し、停止波の送信画面へ進む。
+ */
 export function AntennaControls({
   mode = "input",
   action,
-  successHref,
-  failureHref,
+  mismatchHref,
+  rejected: rejectedText,
 }: {
-  /** input: 両方編集できる / mismatch: 合っている項目は固定する */
+  /** input: 最初の入力 / mismatch: 一致しなかった後の入力し直し */
   mode?: "input" | "mismatch";
   action: string;
-  successHref: string;
-  failureHref: string;
+  mismatchHref: string;
+  /** mismatch のときに上に出す不一致の表示。一致したら消す */
+  rejected?: { en: string; jp: string };
 }) {
   const router = useRouter();
   const team = useTeamSegment();
-  const [target, setTarget] = useSessionState<TargetInput>(
+  const routes = useTeamRoutes();
+  const [draft, setDraft] = useSessionState<TargetInput>(
     teamStorageKey(team, "target"),
     initialTarget,
   );
-  const [rejected, setRejected] = useState(false);
+  // Server が「合っている」と返した側。入れ直しのあいだも固定しておく
+  const [confirmed, setConfirmed] = useSessionState<TargetConfirmed>(
+    teamStorageKey(team, "targetConfirmed"),
+    initialTargetConfirmed,
+  );
+  const [message, setMessage] = useState<string | null>(null);
 
-  const matches = targetMatches(target);
-  const offTarget = mode === "mismatch";
-  const locked = isTargetCorrect(target);
-  // 古いセッションに数値で残っていても文字列として扱う
-  const values = { az: String(target.az ?? ""), el: String(target.el ?? "") };
-  const filled = FIELDS.every((field) => isFilled(values[field.key]));
+  const ready = confirmed.ra !== null && confirmed.dec !== null;
+  const values: TargetInput = {
+    ra: confirmed.ra ?? String(draft.ra ?? ""),
+    dec: confirmed.dec ?? String(draft.dec ?? ""),
+  };
+  const isConfirmed = (key: FieldKey) => ready || confirmed[key] !== null;
+  const valid = FIELDS.every((field) => inRange(values[field.key], field));
+  const rejected = mode === "mismatch" && !ready;
 
   const setField = useCallback(
     (key: FieldKey, next: string) => {
-      setRejected(false);
-      setTarget((prev) => ({ ...prev, [key]: next }));
+      setMessage(null);
+      setDraft((prev) => ({ ...prev, [key]: next }));
     },
-    [setTarget],
+    [setDraft],
   );
 
+  // 照準を固定したら、固定したことが伝わる間を置いてから停止波の送信画面へ進む
+  useEffect(() => {
+    if (!ready) return;
+    const id = setTimeout(() => router.push(routes.mission3StopSignal), 1800);
+    return () => clearTimeout(id);
+  }, [ready, router, routes.mission3StopSignal]);
+
   const submit = () => {
-    if (!filled) return;
-    if (locked) {
-      router.push(successHref);
-      return;
+    if (!valid || ready) return;
+    setMessage(null);
+    const matches = targetMatches(values);
+    // 照合した値を残す（停止波の画面で送信先として表示する）
+    setDraft(values);
+    setConfirmed({
+      ra: matches.ra ? values.ra : null,
+      dec: matches.dec ? values.dec : null,
+    });
+    if (!(matches.ra && matches.dec)) {
+      if (mode === "input") router.push(mismatchHref);
+      // どちらが違うかは上の不一致表示が伝えるので、ここでは照合し直したことだけを伝える
+      else setMessage("照合しましたが、まだ一致していません。");
     }
-    setRejected(true);
-    router.push(failureHref);
   };
 
-  const azRad = ((Number(values.az || 0) - 90) * Math.PI) / 180;
-  const needleX = 48 + Math.cos(azRad) * 34;
-  const needleY = 48 + Math.sin(azRad) * 34;
-  const needleColor = locked
+  // RA は 24時間 = 360°、DEC は 0〜90° をアンテナの傾きとして表す
+  const raAngle = ((Number(values.ra || 0) / 24) * 360 - 90) * (Math.PI / 180);
+  const needleX = 48 + Math.cos(raAngle) * 34;
+  const needleY = 48 + Math.sin(raAngle) * 34;
+  const needleColor = ready
     ? "var(--color-success)"
-    : offTarget && !matches.az
+    : rejected
       ? "var(--color-danger)"
       : "var(--color-accent)";
 
+  // 片方だけ合っているときは、違う側を名指しする
+  const rejectedDetail =
+    confirmed.ra !== null && confirmed.dec === null
+      ? "RA は合っています。DEC をもう一度確かめよう"
+      : confirmed.dec !== null && confirmed.ra === null
+        ? "DEC は合っています。RA をもう一度確かめよう"
+        : rejectedText?.jp;
+
   return (
     <>
+      {rejected && rejectedText ? (
+        <div
+          role="alert"
+          className="rounded-chip border border-danger/50 bg-danger/10 px-4 py-3 text-center"
+        >
+          <p className="text-caption font-bold tracking-[0.12em] text-danger">
+            {rejectedText.en}
+          </p>
+          <p className="text-pretty text-label font-bold text-danger-soft">{rejectedDetail}</p>
+        </div>
+      ) : null}
+
       <div className="flex items-center justify-center gap-4">
         <svg viewBox="0 0 96 96" className="h-[84px] w-[84px]" aria-hidden>
           <circle
@@ -203,10 +255,10 @@ export function AntennaControls({
             fontWeight="700"
             textAnchor="middle"
           >
-            <text x="48" y="14">N</text>
-            <text x="86" y="51">E</text>
-            <text x="48" y="90">S</text>
-            <text x="10" y="51">W</text>
+            <text x="48" y="14">0h</text>
+            <text x="84" y="51">6h</text>
+            <text x="48" y="90">12h</text>
+            <text x="12" y="51">18h</text>
           </g>
         </svg>
 
@@ -220,7 +272,7 @@ export function AntennaControls({
           >
             <div
               className="w-full rounded-full bg-gradient-to-t from-accent to-accent-purple transition-[height] duration-150"
-              style={{ height: `${(Math.min(Number(values.el || 0), 90) / 90) * 100}%` }}
+              style={{ height: `${(Math.min(Number(values.dec || 0), 90) / 90) * 100}%` }}
             />
           </div>
           <span className="text-label text-text-muted">90° / 0°</span>
@@ -228,24 +280,18 @@ export function AntennaControls({
 
         <div
           className={`flex h-[52px] w-[92px] shrink-0 flex-col items-center justify-center rounded-chip border-2 text-center transition-colors ${
-            locked
-              ? "border-success bg-success/15"
-              : "border-line-chip bg-surface-sunken"
+            ready ? "border-success bg-success/15" : "border-line-chip bg-surface-sunken"
           }`}
         >
           <span
             className={`text-label font-bold tracking-[0.1em] ${
-              locked ? "text-success" : "text-text-faint"
+              ready ? "text-success" : "text-text-faint"
             }`}
           >
             TARGET
           </span>
-          <span
-            className={`text-caption font-bold ${
-              locked ? "text-white" : "text-text-faint"
-            }`}
-          >
-            {locked ? "LOCKED" : "UNLOCKED"}
+          <span className={`text-caption font-bold ${ready ? "text-white" : "text-text-faint"}`}>
+            {ready ? "LOCKED" : "UNLOCKED"}
           </span>
         </div>
       </div>
@@ -256,33 +302,28 @@ export function AntennaControls({
           field={field}
           value={values[field.key]}
           onChange={setField}
-          locked={offTarget && matches[field.key]}
-          wrong={offTarget && !matches[field.key]}
+          locked={isConfirmed(field.key)}
+          wrong={rejected && !isConfirmed(field.key)}
         />
       ))}
 
-      {rejected ? (
-        <p
-          role="alert"
-          className="text-center text-caption font-bold text-danger-soft"
-        >
-          まだ一致していません。赤い項目を調整してください。
+      {message ? (
+        <p role="alert" className="text-center text-caption font-bold text-danger-soft">
+          {message}
         </p>
       ) : null}
 
-      <button
-        type="button"
-        onClick={submit}
-        disabled={!filled}
-        className={`${primaryButtonClass} mx-auto w-full max-w-[300px] ${
-          filled ? "" : buttonDisabledClass
-        }`}
-      >
-        <span className="flex-1 text-center">
-          {filled ? action : "AZ と EL を入力してください"}
-        </span>
-        <ArrowRightIcon className="h-[10px] w-3 shrink-0" />
-      </button>
+      {ready ? (
+        <WaitingNotice
+          tone="success"
+          title="照準を固定しました"
+          detail="停止波の送信へ自動で進みます。このままお待ちください。"
+        />
+      ) : (
+        <ActionButton state={valid ? "ready" : "disabled"} onClick={submit}>
+          {valid ? action : "RA と DEC を入力してください"}
+        </ActionButton>
+      )}
     </>
   );
 }

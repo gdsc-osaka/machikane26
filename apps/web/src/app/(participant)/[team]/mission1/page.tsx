@@ -15,13 +15,13 @@ import { ObservationForm } from "./observation-form";
 function buildScreen(teamId: string) {
   return {
     tag: "Mission 1 · 初回観測",
-    title: "現在の調査状況",
+    title: "星座を確かめよう",
     taskHeading: "いまやること",
     taskLines: [
       `観測孔 ${teamId} を観測端末で観測し、反応色に対応する観測FILTERをスキャンしよう。`,
       "表面の模様がどの星座か確かめよう。",
     ],
-    point: { label: "担当観測孔", name: teamId },
+    point: { name: teamId },
     answerHeading: "見えた星座を選ぼう",
   } as const;
 }
@@ -87,14 +87,7 @@ export default async function Mission1Page({
 
         <SunkenPanel className="flex items-center gap-4 px-3 py-2">
           <PointBracket name={screen.point.name} />
-          <div>
-            <p className="text-caption font-bold tracking-[0.1em] text-text-muted">
-              {screen.point.label}
-            </p>
-            <p className="mt-0.5 text-body font-bold text-text-strong">
-              観測孔 {screen.point.name}
-            </p>
-          </div>
+          <p className="text-body font-bold text-text-strong">観測孔 {screen.point.name}</p>
         </SunkenPanel>
 
         <ol className="flex flex-col gap-1.5">

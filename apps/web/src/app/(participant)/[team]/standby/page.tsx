@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
-import {
-  ConnectionStatus,
-  WaitingDots,
-} from "@/app/(participant)/_components/indicators";
+import { WaitingNotice } from "@/app/(participant)/_components/waiting-notice";
 import { buildJoinWaitingScreen } from "@/content/participant";
 import { parseTeamSegment } from "@/content/participant/routes";
 import { Card, PageHeading } from "@/app/(participant)/_components/ui";
 
+
+/** 画面には出さないが、タブ・共有時の説明として使う */
+function waitingDescription(teamId: string) {
+  return `チーム ${teamId} の研究端末として接続しました。`;
+}
 
 export async function generateMetadata({
   params,
@@ -17,7 +19,7 @@ export async function generateMetadata({
   const { meta } = buildJoinWaitingScreen(parseTeamSegment(team) ?? "A");
   return {
     title: meta.title,
-    description: meta.description.join(""),
+    description: waitingDescription(parseTeamSegment(team) ?? "A"),
   };
 }
 
@@ -80,7 +82,7 @@ export default async function StandbyPage({
   params: Promise<{ team: string }>;
 }) {
   const { team } = await params;
-  const { meta, infoCardLabel, infoRows, waitingLabel, connectionLabel } =
+  const { meta, infoCardLabel, infoRows, waitingLabel } =
     buildJoinWaitingScreen(parseTeamSegment(team) ?? "A");
 
   return (
@@ -90,7 +92,6 @@ export default async function StandbyPage({
       <PageHeading
         eyebrow={meta.eyebrow}
         title={meta.title}
-        description={[...meta.description]}
         align="center"
       />
 
@@ -117,14 +118,8 @@ export default async function StandbyPage({
         </dl>
       </Card>
 
-      <div className="flex flex-col items-center gap-3">
-        <WaitingDots label={waitingLabel} />
-        <p className="text-body font-medium tracking-[0.04em] text-text">
-          {waitingLabel}
-        </p>
-      </div>
+      <WaitingNotice title={waitingLabel} detail="説明が始まると、画面は自動で切り替わります。" />
 
-      <ConnectionStatus label={connectionLabel} />
     </div>
   );
 }

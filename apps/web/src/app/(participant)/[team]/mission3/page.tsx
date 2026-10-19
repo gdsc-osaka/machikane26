@@ -1,13 +1,10 @@
 import type { Metadata } from "next";
-import { AnalysisMeter } from "@/app/(participant)/_components/analysis-meter";
 import { NoteBox, SectionHeading } from "@/app/(participant)/_components/blocks";
 import { BookIcon, TargetIcon } from "@/app/(participant)/_components/icons";
 import { MissionTimer } from "@/app/(participant)/_components/mission-timer";
 import { ActionArea, Card, PageHeading, SubButton } from "@/app/(participant)/_components/ui";
 import { parseTeamSegment, teamRoutes } from "@/content/participant/routes";
-
-/** 解析状態。観測端末と同期する想定の仮の値。 */
-const ANALYSIS_PERCENT = 35;
+import { LiveAnalysisMeter, TargetLink } from "./live-analysis";
 
 function buildScreen(teamId: string) {
   return {
@@ -46,7 +43,6 @@ export default async function Mission3Page({
   const teamId = parseTeamSegment(team) ?? "A";
   const screen = buildScreen(teamId);
   const routes = teamRoutes(team);
-  const unlocked = ANALYSIS_PERCENT >= 100;
 
   return (
     <div className="stack-page flex flex-1 flex-col">
@@ -56,7 +52,7 @@ export default async function Mission3Page({
         description={[...screen.description]}
       />
 
-      <AnalysisMeter percent={ANALYSIS_PERCENT} hint={screen.meterHint} />
+      <LiveAnalysisMeter hint={screen.meterHint} />
 
       <Card className="stack-card pad-card flex flex-col px-4">
         <SectionHeading icon={<TargetIcon className="h-[21px] w-[21px]" />}>
@@ -80,19 +76,13 @@ export default async function Mission3Page({
       </Card>
 
       <ActionArea>
-        <div className="flex justify-center gap-2.5">
-          <SubButton
-            href={routes.mission3Guide}
-            icon={<BookIcon className="h-[15px] w-[17px]" />}
-          >
-            観測装置使用ガイド
-          </SubButton>
-          {unlocked ? (
-            <SubButton href={routes.mission3Target}>
-              座標を入力する
-            </SubButton>
-          ) : null}
-        </div>
+        <TargetLink />
+        <SubButton
+          href={routes.mission3Guide}
+          icon={<BookIcon className="h-[15px] w-[17px]" />}
+        >
+          観測装置使用ガイド
+        </SubButton>
       </ActionArea>
 
       <div className="stack-bottom flex flex-col">

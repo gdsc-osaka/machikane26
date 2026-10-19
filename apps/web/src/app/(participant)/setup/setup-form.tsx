@@ -2,18 +2,13 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { ArrowRightIcon } from "@/app/(participant)/_components/icons";
 import {
   SelectableGrid,
   type SelectOption,
 } from "@/app/(participant)/_components/selectable";
+import { resetLocalProgress } from "@/app/(participant)/_components/reset-progress";
 import { useSessionState } from "@/app/(participant)/_components/session-state";
-import {
-  SunkenPanel,
-  buttonDisabledClass,
-  primaryButtonClass,
-  subButtonClass,
-} from "@/app/(participant)/_components/ui";
+import { ActionButton, SubButton, SunkenPanel } from "@/app/(participant)/_components/ui";
 import {
   emptySetup,
   isSetupComplete,
@@ -36,6 +31,8 @@ export function SetupForm({
     warning: string;
     accept: string;
     cancel: string;
+    /** 確認画面で、選んだチームの横に出す見出し */
+    teamLabel: string;
   };
 }) {
   const router = useRouter();
@@ -48,8 +45,10 @@ export function SetupForm({
   const complete = isSetupComplete(input);
 
   const start = () => {
-    const segment = teamSegment(input.teamId as TeamId);
-    router.push(teamRoutes(segment).standby);
+    const teamId = input.teamId as TeamId;
+    // 登録し直したら、この端末に残っている前回の入力・残り時間を消して最初から始める
+    resetLocalProgress(teamId);
+    router.push(teamRoutes(teamSegment(teamId)).standby);
   };
 
   if (confirming) {
@@ -67,36 +66,28 @@ export function SetupForm({
 
         <SunkenPanel className="flex items-center justify-between px-3 py-2">
           <span className="text-caption font-medium text-text-muted">
-            {team.label}
+            {confirm.teamLabel}
           </span>
           <span className="text-h2 font-extrabold text-text-strong">
-            {input.teamId}
+            チーム {input.teamId}
           </span>
         </SunkenPanel>
 
-        <button
-          type="button"
-          onClick={start}
-          className={`${primaryButtonClass} mx-auto w-full max-w-[300px]`}
-        >
-          <span className="flex-1 text-center">{confirm.accept}</span>
-          <ArrowRightIcon className="h-[10px] w-3 shrink-0" />
-        </button>
+        <ActionButton state="ready" onClick={start}>
+          {confirm.accept}
+        </ActionButton>
 
-        <button
-          type="button"
-          onClick={() => setConfirming(false)}
-          className={`${subButtonClass} mx-auto w-fit`}
-        >
+        <SubButton back onClick={() => setConfirming(false)}>
           {confirm.cancel}
-        </button>
+        </SubButton>
       </div>
     );
   }
 
   return (
     <>
-      <div>
+      {/* 選ぶボタンと決定ボタンがくっついて見えないよう、カード内の通常の間隔より広く空ける */}
+      <div className="mb-[clamp(0.5rem,2vh,1.25rem)]">
         <p className="text-caption font-bold tracking-[0.08em] text-text-muted">
           {team.label}
         </p>
@@ -112,19 +103,12 @@ export function SetupForm({
         </div>
       </div>
 
-      <button
-        type="button"
-        onClick={() => setConfirming(true)}
-        disabled={!complete}
-        className={`${primaryButtonClass} mx-auto w-full max-w-[300px] ${
-          complete ? "" : buttonDisabledClass
-        }`}
-      >
-        <span className="flex-1 text-center">
+      {/* カードの下端に詰まって見えないよう、下にも余白を足す */}
+      <div className="mb-[clamp(0.25rem,1.4vh,0.875rem)] flex flex-col">
+        <ActionButton state={complete ? "ready" : "disabled"} onClick={() => setConfirming(true)}>
           {complete ? submitLabel : incompleteLabel}
-        </span>
-        <ArrowRightIcon className="h-[10px] w-3 shrink-0" />
-      </button>
+        </ActionButton>
+      </div>
     </>
   );
 }

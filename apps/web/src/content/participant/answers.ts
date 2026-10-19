@@ -1,9 +1,9 @@
 /**
- * 謎解きの正解値。
+ * 謎解きの正解値と、参加者が画面に入力する値。
  *
  * ここだけ書き換えれば、判定・不一致画面・完了画面すべてに反映される。
- * 座標 (x, y, z) はデザインに記載がなかったため仮の値。実際の謎に合わせて差し替えること。
  * 星座の正解は仮の値。中謎の波長・感度の選択肢と正解は #17（答えの決定）の game-flow.md に合わせている。
+ * 座標は AR（iOS）のモックと同じ RA 12 / DEC 35 にしている。
  */
 export const answers = {
   /** Mission 1 · 観測結果（表面に見えた星座） */
@@ -17,8 +17,8 @@ export const answers = {
   },
   /** Mission 3 · 停止波の送信先（観測端末の逆探知結果） */
   target: {
-    az: 214,
-    el: 38,
+    ra: 12,
+    dec: 35,
   },
 } as const;
 
@@ -32,9 +32,14 @@ export const storageKeys = {
 
 export function teamStorageKey(
   segment: string,
-  name: "observation" | "interference" | "target",
+  name: "observation" | "interference" | "target" | "targetConfirmed",
 ) {
-  return `machikane26:${segment || "team?"}:${name}`;
+  return `${teamStoragePrefix(segment)}${name}`;
+}
+
+/** そのチームの入力すべてに共通する先頭部分（まとめて消すときに使う） */
+export function teamStoragePrefix(segment: string) {
+  return `machikane26:${segment || "team?"}:`;
 }
 
 /** Mission 1 の選択肢。実在する星座から4つ。 */
@@ -49,19 +54,24 @@ export type ObservationInput = {
   constellation: string;
 };
 
+export const emptyObservation: ObservationInput = {
+  constellation: "",
+};
+
+export function isObservationCorrect(input: ObservationInput) {
+  return input.constellation === answers.observation.constellation;
+}
+
+/** Mission 2 の観測波長（nm） */
+export const wavelengthOptions = [450, 420, 590, 640] as const;
+
+/** Mission 2 の感度 */
+export const sensitivityOptions = ["Low", "Mid", "High", "Max"] as const;
+
+/** Mission 2 の下書き。選択肢の文字列のまま持ち、未選択は空文字。 */
 export type InterferenceInput = {
   wavelength: string;
   sensitivity: string;
-};
-
-/** 手打ちの途中（空欄など）も保持できるよう、文字列のまま持つ */
-export type TargetInput = {
-  az: string;
-  el: string;
-};
-
-export const emptyObservation: ObservationInput = {
-  constellation: "",
 };
 
 export const emptyInterference: InterferenceInput = {
@@ -69,11 +79,39 @@ export const emptyInterference: InterferenceInput = {
   sensitivity: "",
 };
 
-export const initialTarget: TargetInput = { az: "", el: "" };
-
-export function isObservationCorrect(input: ObservationInput) {
-  return input.constellation === answers.observation.constellation;
+/** 選択肢にない値（選択肢が変わる前の下書きなど）は未選択に戻す */
+export function normalizeInterference(input: InterferenceInput): InterferenceInput {
+  return {
+    wavelength: wavelengthOptions.some((v) => String(v) === input.wavelength) ? input.wavelength : "",
+    sensitivity: sensitivityOptions.some((v) => v === input.sensitivity) ? input.sensitivity : "",
+  };
 }
+
+export function isInterferenceCorrect(input: InterferenceInput) {
+  return (
+    input.wavelength === answers.interference.wavelength &&
+    input.sensitivity === answers.interference.sensitivity
+  );
+}
+
+/**
+ * Mission 3 の座標（観測端末に表示された値を手で写す）。
+ * 手打ちの途中（空欄など）も保持できるよう、文字列のまま持つ。
+ */
+export type TargetInput = {
+  ra: string;
+  dec: string;
+};
+
+export const initialTarget: TargetInput = { ra: "", dec: "" };
+
+/** 正解と判定された側の値。確定した側は入力を固定し、違う側だけを入れ直してもらう。 */
+export type TargetConfirmed = {
+  ra: string | null;
+  dec: string | null;
+};
+
+export const initialTargetConfirmed: TargetConfirmed = { ra: null, dec: null };
 
 function sameNumber(input: string, answer: number) {
   return /^\d+$/.test(input) && Number(input) === answer;
@@ -81,13 +119,9 @@ function sameNumber(input: string, answer: number) {
 
 export function targetMatches(input: TargetInput) {
   return {
-    az: sameNumber(String(input.az), answers.target.az),
-    el: sameNumber(String(input.el), answers.target.el),
+    ra: sameNumber(input.ra, answers.target.ra),
+    dec: sameNumber(input.dec, answers.target.dec),
   };
-}
-
-export function isTargetCorrect(input: TargetInput) {
-  return Object.values(targetMatches(input)).every(Boolean);
 }
 
 /** 参加登録（QRコード読み取り直後）。選ぶのはチームだけ。 */

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { parseTeamSegment } from "@/content/participant/routes";
-import { Card, PageHeading, SunkenPanel } from "@/app/(participant)/_components/ui";
+import { ClearTime } from "./clear-time";
+import { BalancedContent, Card, PageHeading, SunkenPanel } from "@/app/(participant)/_components/ui";
 
 function buildScreen(teamId: string) {
   return {
@@ -12,7 +13,7 @@ function buildScreen(teamId: string) {
     { label: "UNKNOWN SIGNAL TERMINATED", value: "OK" },
     { label: "SYSTEM STABILIZED", value: "OK" },
   ],
-  clearTime: { key: `クリアタイム（チーム ${teamId}）`, value: "22:58" },
+  clearTimeLabel: `クリアタイム（チーム ${teamId}）`,
   thanks: ["ご協力ありがとうございました、", "臨時研究員のみなさん。"],
   } as const;
 }
@@ -40,45 +41,46 @@ export default async function MissionCompletePage({
   const screen = buildScreen(teamId);
 
   return (
-    <div className="stack-page flex flex-1 flex-col">
-      <PageHeading
-        eyebrow={screen.eyebrow}
-        title={screen.title}
-        description={[...screen.description]}
-        align="center"
-      />
+    <div className="flex flex-1 flex-col">
+      <BalancedContent>
+        <PageHeading
+          eyebrow={screen.eyebrow}
+          title={screen.title}
+          description={[...screen.description]}
+          align="center"
+        />
 
-      <Card className="flex flex-col gap-3 border-success/40 px-4 py-3">
-        {screen.rows.map((row) => (
-          <div
-            key={row.label}
-            className="flex items-baseline justify-between gap-3 border-b border-line-soft pb-3 last:border-0 last:pb-0"
-          >
-            <span className="text-label font-bold tracking-[0.08em] text-white">
-              {row.label}
+        <Card className="flex flex-col gap-3 border-success/40 px-4 py-3">
+          {screen.rows.map((row) => (
+            <div
+              key={row.label}
+              className="flex items-baseline justify-between gap-3 border-b border-line-soft pb-3 last:border-0 last:pb-0"
+            >
+              <span className="text-label font-bold tracking-[0.08em] text-white">
+                {row.label}
+              </span>
+              <span className="text-sub font-bold text-success">{row.value}</span>
+            </div>
+          ))}
+
+          <SunkenPanel className="flex items-center justify-between px-4 py-3">
+            <span className="text-caption text-text-muted">
+              {screen.clearTimeLabel}
             </span>
-            <span className="text-sub font-bold text-success">{row.value}</span>
-          </div>
-        ))}
+            <span className="text-header font-bold tabular-nums text-white">
+              <ClearTime />
+            </span>
+          </SunkenPanel>
+        </Card>
 
-        <SunkenPanel className="flex items-center justify-between px-4 py-3">
-          <span className="text-caption text-text-muted">
-            {screen.clearTime.key}
-          </span>
-          <span className="text-header font-bold tabular-nums text-white">
-            {screen.clearTime.value}
-          </span>
-        </SunkenPanel>
-      </Card>
-
-      <div className="flex flex-col items-center gap-1 text-center">
-        {screen.thanks.map((line) => (
-          <p key={line} className="text-body font-bold text-text-strong">
-            {line}
-          </p>
-        ))}
-      </div>
-
+        <div className="flex flex-col items-center gap-1 text-center">
+          {screen.thanks.map((line) => (
+            <p key={line} className="text-body font-bold text-text-strong">
+              {line}
+            </p>
+          ))}
+        </div>
+      </BalancedContent>
     </div>
   );
 }

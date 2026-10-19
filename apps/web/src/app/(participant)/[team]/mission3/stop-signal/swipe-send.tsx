@@ -34,10 +34,13 @@ export function SwipeSend({
   const router = useRouter();
   const [progress, setProgress] = useState(0);
   const [sent, setSent] = useState(false);
+  // 引き上げている間は指にそのまま追従させ、離したとき・送信したときだけアニメーションさせる
+  const [dragging, setDragging] = useState(false);
   const startY = useRef<number | null>(null);
 
   const finish = useCallback(() => {
     stopMissionTimer();
+    setDragging(false);
     setSent(true);
     setProgress(1);
   }, []);
@@ -61,8 +64,11 @@ export function SwipeSend({
 
   const release = () => {
     startY.current = null;
+    setDragging(false);
     if (!sent) setProgress(0);
   };
+
+  const motion = dragging ? "duration-0" : "duration-300 ease-out";
 
   return (
     <div className="flex flex-col items-center gap-2">
@@ -73,6 +79,7 @@ export function SwipeSend({
         onPointerDown={(event) => {
           if (sent) return;
           startY.current = event.clientY;
+          setDragging(true);
           try {
             event.currentTarget.setPointerCapture(event.pointerId);
           } catch {
@@ -101,7 +108,7 @@ export function SwipeSend({
       >
         <span
           aria-hidden
-          className="absolute inset-x-0 bottom-0 transition-[height] duration-150"
+          className={`absolute inset-x-0 bottom-0 transition-[height] ${motion}`}
           style={{
             height: `${progress * 100}%`,
             backgroundImage: `linear-gradient(to top, ${signalColor(progress)}, ${signalColor(progress, 55)})`,
@@ -119,7 +126,7 @@ export function SwipeSend({
 
         <span
           aria-hidden
-          className="absolute left-1/2 -translate-x-1/2 transition-all duration-150"
+          className={`absolute left-1/2 -translate-x-1/2 transition-[bottom,opacity] ${motion}`}
           style={{
             bottom: `${14 + progress * 72}px`,
             // 引き上げるほど矢印を薄くして、送信に近づいていることを示す
@@ -143,7 +150,7 @@ export function SwipeSend({
         aria-label={label}
       >
         <div
-          className="h-full rounded-full transition-[width] duration-150"
+          className={`h-full rounded-full transition-[width] ${motion}`}
           style={{
             width: `${progress * 100}%`,
             backgroundColor: signalColor(progress),

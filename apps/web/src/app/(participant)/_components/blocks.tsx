@@ -105,9 +105,15 @@ export function StepList({
 export function NoteBox({
   children,
   tone = "info",
+  align = "start",
 }: {
   children: ReactNode;
   tone?: "info" | "warning" | "danger";
+  /**
+   * center: 1〜2行の短い注意書き。幅を内容に合わせて中央に置き、横に細長くならないよう
+   * 22文字ほどで折り返す（文節の切れ目で、行の長さをそろえて）。
+   */
+  align?: "start" | "center";
 }) {
   const tones = {
     info: "border-accent/30 bg-accent/5 text-[#7fc4f5]",
@@ -117,7 +123,11 @@ export function NoteBox({
 
   return (
     <p
-      className={`text-pretty rounded-chip border px-3 py-1.5 text-caption font-medium leading-snug ${tones[tone]}`}
+      className={`rounded-chip border font-medium leading-snug ${tones[tone]} ${
+        align === "center"
+          ? "mx-auto w-fit max-w-[22em] text-balance px-4 py-2 text-center text-body [word-break:auto-phrase]"
+          : "text-pretty px-3 py-1.5 text-caption"
+      }`}
     >
       {children}
     </p>

@@ -2,17 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { ArrowRightIcon, CheckIcon } from "@/app/(participant)/_components/icons";
 import { SelectableGrid } from "@/app/(participant)/_components/selectable";
 import { useSessionState } from "@/app/(participant)/_components/session-state";
 import { useTeamSegment } from "@/app/(participant)/_components/use-team";
+import { ActionButton, Card, type ActionButtonState } from "@/app/(participant)/_components/ui";
 import { teamRoutes } from "@/content/participant/routes";
-import {
-  Card,
-  buttonDisabledClass,
-  buttonSavedClass,
-  primaryButtonClass,
-} from "@/app/(participant)/_components/ui";
 import {
   constellationOptions,
   emptyObservation,
@@ -21,6 +15,7 @@ import {
   type ObservationInput,
 } from "@/content/participant/answers";
 
+/** 見えた星座を選んで送る。一致したら、押したことが伝わる間を置いてから解析結果へ進む。 */
 export function ObservationForm({ heading }: { heading: string }) {
   const team = useTeamSegment();
   const router = useRouter();
@@ -41,6 +36,22 @@ export function ObservationForm({ heading }: { heading: string }) {
   );
 
   const selected = Boolean(input.constellation);
+  const button: { state: ActionButtonState; label: string } = saved
+    ? { state: "done", label: "送信しました" }
+    : selected
+      ? { state: "ready", label: "観測結果を送信する" }
+      : { state: "disabled", label: "見えた星座を選んでください" };
+
+  const submit = () => {
+    if (!isObservationCorrect(input)) {
+      setRejected(true);
+      return;
+    }
+    setSaved(true);
+    timer.current = setTimeout(() => {
+      router.push(routes.mission1Summary);
+    }, 900);
+  };
 
   return (
     <>
@@ -52,6 +63,7 @@ export function ObservationForm({ heading }: { heading: string }) {
         <SelectableGrid
           label={heading}
           columns={2}
+          allowDeselect
           value={input.constellation}
           onChange={(next) => {
             setRejected(false);
@@ -61,48 +73,15 @@ export function ObservationForm({ heading }: { heading: string }) {
         />
 
         {rejected ? (
-          <p
-            role="alert"
-            className="text-center text-caption font-bold text-danger-soft"
-          >
+          <p role="alert" className="text-center text-caption font-bold text-danger-soft">
             観測結果と一致しません。もう一度模様を確かめよう。
           </p>
         ) : null}
       </Card>
 
-      <button
-        type="button"
-        disabled={!selected || saved}
-        aria-live="polite"
-        onClick={() => {
-          if (!isObservationCorrect(input)) {
-            setRejected(true);
-            return;
-          }
-          // 押したことが伝わる間を置いてから解析結果へ送る
-          setSaved(true);
-          timer.current = setTimeout(() => {
-            router.push(routes.mission1Summary);
-          }, 900);
-        }}
-        className={`${saved ? buttonSavedClass : primaryButtonClass} mx-auto w-full max-w-[300px] ${
-          selected || saved ? "" : buttonDisabledClass
-        }`}
-      >
-        {saved ? (
-          <>
-            <CheckIcon className="h-4 w-4 shrink-0 animate-select-pop" />
-            <span className="flex-1 text-center">送信しました</span>
-          </>
-        ) : (
-          <>
-            <span className="flex-1 text-center">
-              {selected ? "観測結果を送信する" : "見えた星座を選んでください"}
-            </span>
-            <ArrowRightIcon className="h-[10px] w-3 shrink-0" />
-          </>
-        )}
-      </button>
+      <ActionButton state={button.state} onClick={submit}>
+        {button.label}
+      </ActionButton>
     </>
   );
 }

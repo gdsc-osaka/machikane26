@@ -1,9 +1,15 @@
 import type { Metadata } from "next";
-import { teamRoutes } from "@/content/participant/routes";
+import { sensitivityOptions, wavelengthOptions } from "@/content/participant/answers";
+import { parseTeamSegment, teamRoutes } from "@/content/participant/routes";
 import { AlertStrip } from "@/app/(participant)/_components/blocks";
 import { BookIcon } from "@/app/(participant)/_components/icons";
 import { MissionTimer } from "@/app/(participant)/_components/mission-timer";
-import { ActionArea, PageHeading, SubButton } from "@/app/(participant)/_components/ui";
+import {
+  ActionArea,
+  PageHeading,
+  SubButton,
+  SunkenPanel,
+} from "@/app/(participant)/_components/ui";
 import { SettingsForm } from "./settings-form";
 
 const screen = {
@@ -13,28 +19,21 @@ const screen = {
   },
   tag: "Mission 2 · 観測設定",
   title: "観測波長と感度を設定",
-  description: ["研究資料から導いた値を選んでください。"],
   wavelength: {
     heading: "観測波長",
-    marks: ["450", "420", "590", "640"],
-    note: "選ぶとすぐに研究室システムへ反映されます",
+    marks: wavelengthOptions.map(String),
   },
   sensitivity: {
     heading: "感度",
-    options: [
-      { label: "Low" },
-      { label: "Mid" },
-      { label: "High" },
-      { label: "Max" },
-    ],
+    options: sensitivityOptions.map((label) => ({ label })),
   },
-  waitTitle: "信号との一致を確認中",
-  waitText: "波長と感度が信号と一致すると、干渉が解除されます。",
+  targetLabel: "再観測対象",
+  waitTitle: "研究室システムで照合しました",
 } as const;
 
 export const metadata: Metadata = {
   title: screen.title,
-  description: screen.description.join(""),
+  description: "観測波長と感度を選び、未知信号の干渉を解除する。",
 };
 
 export default async function Mission2SettingsPage({
@@ -44,6 +43,7 @@ export default async function Mission2SettingsPage({
 }) {
   const { team } = await params;
   const routes = teamRoutes(team);
+  const point = parseTeamSegment(team) ?? "A";
 
   return (
     <div className="stack-page flex flex-1 flex-col">
@@ -52,8 +52,21 @@ export default async function Mission2SettingsPage({
       <PageHeading
         tag={screen.tag}
         title={screen.title}
-        description={[...screen.description]}
       />
+
+      <SunkenPanel className="flex items-center gap-3 border-danger/40 px-3 py-2">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-chip border-2 border-danger/50 bg-danger/10 text-header font-extrabold text-white">
+          {point}
+        </span>
+        <div className="min-w-0">
+          <p className="text-label font-bold tracking-[0.1em] text-danger-soft">
+            {screen.targetLabel}
+          </p>
+          <p className="text-body font-bold text-text-strong">
+            観測孔 {point} を観測しながら設定しよう
+          </p>
+        </div>
+      </SunkenPanel>
 
       <SettingsForm
         wavelength={screen.wavelength}
