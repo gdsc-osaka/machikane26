@@ -1,0 +1,77 @@
+import {
+	identityTeamId, isAuthenticatedIdentity, isIdentityExpired, isRecord,
+	type AuthenticatedIdentity, type ClientRole,
+} from "../auth/identity";
+import { isId, isTeamId, type TeamId } from "../domain/ids";
+import type { AuthenticatedWebConnection } from "../auth/web-session";
+
+// This header is written only by the Worker before calling its private DO binding.
+export const INTERNAL_WEB_CONNECTION_HEADER = "x-machikane-web-connection";
+
+export interface ConnectionAttachment {
+	readonly sessionId: string;
+	readonly requestedTeamId: TeamId | null;
+	readonly identity: AuthenticatedIdentity | null;
+	readonly helloDeadline?: number;
+}
+
+export function readWebConnection(request: Request): AuthenticatedWebConnection | null {
+	const raw = request.headers.get(INTERNAL_WEB_CONNECTION_HEADER);
+	if (raw === null) return null;
+	try {
+		const parsed: unknown = JSON.parse(raw);
+		if (!isRecord(parsed) || !isId(parsed.sessionId) || !isAuthenticatedIdentity(parsed.identity)) return null;
+		const identity = parsed.identity;
+		if (identity.role !== "STAFF_WEB" && identity.role !== "PARTICIPANT_WEB") return null;
+		if (identity.role === "PARTICIPANT_WEB" && identity.sessionId !== parsed.sessionId) return null;
+		return { sessionId: parsed.sessionId, identity };
+	} catch {
+		return null;
+	}
+}
+
+export function requestForDurableObject(request: Request, connection?: AuthenticatedWebConnection): Request {
+	const headers = new Headers(request.headers);
+	headers.delete(INTERNAL_WEB_CONNECTION_HEADER);
+	headers.delete("Cookie");
+	if (connection !== undefined) headers.set(INTERNAL_WEB_CONNECTION_HEADER, JSON.stringify(connection));
+	return new Request(request, { headers });
+}
+
+export function getAttachment(socket: WebSocket): ConnectionAttachment | null {
+	let attachment: unknown;
+	try { attachment = socket.deserializeAttachment(); }
+	catch { return null; }
+	if (!isRecord(attachment) || !isId(attachment.sessionId)) return null;
+	if (attachment.requestedTeamId !== null && !isTeamId(attachment.requestedTeamId)) return null;
+	if (attachment.identity !== null && !isAuthenticatedIdentity(attachment.identity)) return null;
+	if (attachment.helloDeadline !== undefined && (typeof attachment.helloDeadline !== "number" || !Number.isFinite(attachment.helloDeadline))) return null;
+	return attachment as unknown as ConnectionAttachment;
+}
+
+export function helloExpired(attachment: ConnectionAttachment, now = Date.now()): boolean {
+	return attachment.identity === null && (attachment.helloDeadline === undefined || now >= attachment.helloDeadline);
+}
+
+export function receivesSessionEvent(
+	attachment: ConnectionAttachment,
+	sessionId: string,
+	roles: readonly ClientRole[],
+	now = Date.now(),
+): boolean {
+	const identity = attachment.identity;
+	if (identity === null || isIdentityExpired(identity, now) || !roles.includes(identity.role)) return false;
+	if (attachment.sessionId !== sessionId) return false;
+	if (identity.role === "AR") return identity.assignment?.sessionId === sessionId;
+	return identity.role !== "PARTICIPANT_WEB" || identity.sessionId === sessionId;
+}
+
+export function receivesTeamEvent(
+	attachment: ConnectionAttachment,
+	sessionId: string,
+	teamId: TeamId,
+	roles: readonly ClientRole[],
+	now = Date.now(),
+): boolean {
+	return receivesSessionEvent(attachment, sessionId, roles, now) && identityTeamId(attachment.identity) === teamId;
+}

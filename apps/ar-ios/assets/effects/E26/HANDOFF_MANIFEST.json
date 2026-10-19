@@ -1,0 +1,189 @@
+{
+  "schema": "e26-e28-synchronized-20261017",
+  "source": "Existing Sites telemetry-20261015 accepted browser preview",
+  "targetStatus": "NOT_TESTED",
+  "scope": "E26/E27/E28 share one preview/assets/data bundle",
+  "excludes": "this manifest itself",
+  "files": [
+    {
+      "path": "assets/effects/E26/README.md",
+      "bytes": 700,
+      "sha256": "39c7d5064500db18eaafedddf588994ffd5c2926b460b1958183bdb5b9ccfb55"
+    },
+    {
+      "path": "assets/effects/E27/README.md",
+      "bytes": 700,
+      "sha256": "fffb6a86b6936e2f69f707f60448507b40b06eb4dae6a8dff92ae2bf34ce37ec"
+    },
+    {
+      "path": "assets/effects/E28/README.md",
+      "bytes": 700,
+      "sha256": "caf1b4295044c491e8d5803c3870fcb2cda116d16310129eac93c437b7fec5bb"
+    },
+    {
+      "path": "docs/effects/E26_E28_SYNC_2026-10-17.md",
+      "bytes": 1961,
+      "sha256": "d7fd6a6003426f9d2e7dc7566cd3d106e0c73f967bbebfe29bce64018c782f1d"
+    },
+    {
+      "path": "previews/effects/effects/E26/index.html",
+      "bytes": 5455,
+      "sha256": "bf8f9f5a1ed0c1b6bec2a59171a49e979cbce760f1e9aba83610f1c6b076bc5c"
+    },
+    {
+      "path": "previews/effects/effects/E27/index.html",
+      "bytes": 5452,
+      "sha256": "4c5d0beab5f6fef10ad3dbf22b414112b9c2e73d37cb90067888aea93e4caafd"
+    },
+    {
+      "path": "previews/effects/effects/E28/index.html",
+      "bytes": 5432,
+      "sha256": "ca988df5c415f761a6afaa6ac4d18c67cc860052af35f6defa2f2b0f3d586cf9"
+    },
+    {
+      "path": "previews/effects/manifest.json",
+      "bytes": 34418,
+      "sha256": "78c9230e489b69a8fdf6112e906a4055c5bc06f9678bf5016a031b441ec4c0bb"
+    },
+    {
+      "path": "previews/effects/modules/E26-brush.js",
+      "bytes": 61,
+      "sha256": "407563ce9a3e9fb92e84649468ed98ead9edf5722bcdfde07bdaa94d350d9ec5"
+    },
+    {
+      "path": "previews/effects/modules/E27-brush.js",
+      "bytes": 61,
+      "sha256": "aded963e7121a018fe302268fccee3eadd20f8385be02e20e597625cdcfaf95a"
+    },
+    {
+      "path": "previews/effects/modules/E28-brush.js",
+      "bytes": 61,
+      "sha256": "7ac0d840195fcf11fbe31269bfe5cb7ed20bd1655ab584814f664a366dc7527d"
+    },
+    {
+      "path": "previews/effects/working/E26/index.html",
+      "bytes": 5477,
+      "sha256": "4e0a166eca8903ba16e42a6505c5953cbff883dadbf5509eda11394e614ff610"
+    },
+    {
+      "path": "previews/effects/working/E27/index.html",
+      "bytes": 5474,
+      "sha256": "f5c11c76d4abde8024965ca526b2b812284b7a820c3d867488d85ad4ce8e6abe"
+    },
+    {
+      "path": "previews/effects/working/E28/index.html",
+      "bytes": 5454,
+      "sha256": "31718093d618c5fe9de1af9c23fe2d95ef2e12d9afc70846ec2af5011f9dbf67"
+    },
+    {
+      "path": "previews/effects/approved/E26/telemetry-20261015/effect.js",
+      "bytes": 1729,
+      "sha256": "bde90301274882a8803d0eed246d60e83bf7882557cf8d982cd4d187b4f83e00"
+    },
+    {
+      "path": "previews/effects/approved/E26/telemetry-20261015/review.json",
+      "bytes": 691,
+      "sha256": "426f1f68bc7d2b5bb8c25276618a9d2bd741bec57e222fcc892fee3013e5b4d4"
+    },
+    {
+      "path": "previews/effects/approved/E27/telemetry-20261015/effect.js",
+      "bytes": 1731,
+      "sha256": "33a141aafe42b3fad059db94d32025303297de2ab5277dd5510b3bbdfd9aec7d"
+    },
+    {
+      "path": "previews/effects/approved/E27/telemetry-20261015/review.json",
+      "bytes": 571,
+      "sha256": "e85a2756967ae312b55c50410d1dc8b1a87eabaee5c4ea34addbd5e38219dba0"
+    },
+    {
+      "path": "previews/effects/approved/E28/telemetry-20261015/effect.js",
+      "bytes": 1717,
+      "sha256": "62b570b60e885a64b241a0ec51604a724c8b09efe85c34e0f60776ec26321eff"
+    },
+    {
+      "path": "previews/effects/approved/E28/telemetry-20261015/review.json",
+      "bytes": 571,
+      "sha256": "6e9d20ca4e7af5d478f97bf23c2eb44501515c266c452803bf4ae5dd0e588cb7"
+    },
+    {
+      "path": "previews/effects/approved/centaurus/telemetry-20261015/evidence/codex-sync-20261017.json",
+      "bytes": 2552,
+      "sha256": "33213d97adb4b0c04665aae440261146ba06d86e32a065abb543d8444eb8ad37"
+    },
+    {
+      "path": "previews/effects/approved/centaurus/telemetry-20261015/evidence/locked.png",
+      "bytes": 100904,
+      "sha256": "0fe8182cb1a0ed84e6d00145139538e532ffc073c42fdcd260c995b58f8b475e"
+    },
+    {
+      "path": "previews/effects/approved/centaurus/telemetry-20261015/evidence/perf.json",
+      "bytes": 189,
+      "sha256": "8436588f8ffc6f621d1e691b0f143d0d553485536eb4fc189dbe22558ba8473c"
+    },
+    {
+      "path": "previews/effects/approved/centaurus/telemetry-20261015/evidence/planet.png",
+      "bytes": 123239,
+      "sha256": "44e8a56e4e6e60fb2be5765b7e2df8d82ae3f1f1edbf8f2597fd17078fe69681"
+    },
+    {
+      "path": "previews/effects/approved/centaurus/telemetry-20261015/evidence/scan50.png",
+      "bytes": 117850,
+      "sha256": "eb455e2d16b88d49900b110723a5fb9fe73fc86444bf4962435b58737f9de645"
+    },
+    {
+      "path": "previews/effects/approved/centaurus/telemetry-20261015/preview/assets/base-color.png",
+      "bytes": 2642306,
+      "sha256": "f4c68baad120fcfe5383745bc19e2751397421f2fa5cff5425c7bbae32833ac6"
+    },
+    {
+      "path": "previews/effects/approved/centaurus/telemetry-20261015/preview/cinematic.js",
+      "bytes": 6368,
+      "sha256": "f541f3ca2f2b30deb1ccd1fa7ffe27d1e80551f2553ce5e3a38c673d59b63956"
+    },
+    {
+      "path": "previews/effects/approved/centaurus/telemetry-20261015/preview/data/centaurus.json",
+      "bytes": 8029,
+      "sha256": "a7e9a8b728fd76751297b3b99d49f93cec80f2f6e6c2f08c049042010c45e4b7"
+    },
+    {
+      "path": "previews/effects/approved/centaurus/telemetry-20261015/preview/data/mesh.json",
+      "bytes": 1661936,
+      "sha256": "ae05e9e66429477d7b887f732ebad29360e760c2609652e4779ef5fa2175b953"
+    },
+    {
+      "path": "previews/effects/approved/centaurus/telemetry-20261015/preview/identification.js",
+      "bytes": 1490,
+      "sha256": "341dac0093c8652ed0693ac4891efa0cf416e118f228dc57b5e07ed20906bd1a"
+    },
+    {
+      "path": "previews/effects/approved/centaurus/telemetry-20261015/preview/index.html",
+      "bytes": 7830,
+      "sha256": "97a01754428669627ba35cafa88f7e9a7137d41debb90ea4949e868174be6920"
+    },
+    {
+      "path": "previews/effects/approved/centaurus/telemetry-20261015/preview/preview.js",
+      "bytes": 48846,
+      "sha256": "330fb9b4427887cdc459cca78f6678dbd01930226e5c4b7da7518be0e4dc8b88"
+    },
+    {
+      "path": "previews/effects/approved/centaurus/telemetry-20261015/preview/scan-reveal.js",
+      "bytes": 2473,
+      "sha256": "d24dc92f63e4f60c1ebaaf388e594688a48896fc42f5a868ca0829035917beed"
+    },
+    {
+      "path": "previews/effects/approved/centaurus/telemetry-20261015/preview/style.css",
+      "bytes": 7446,
+      "sha256": "ed499d48da0f470602a2013558eef65f18342b1d3f66b7092181c9bd9060468d"
+    },
+    {
+      "path": "previews/effects/approved/centaurus/telemetry-20261015/preview/telemetry.js",
+      "bytes": 7194,
+      "sha256": "90b6592e35d51468eb0d118d564746d8baa63926ead35430ec595b5486e52874"
+    },
+    {
+      "path": "previews/effects/approved/centaurus/telemetry-20261015/preview/timing.js",
+      "bytes": 1209,
+      "sha256": "4ed4dae6fe90e0af499ac21eecc42336d0dfde01519876300ab0d57b76aa669f"
+    }
+  ]
+}
