@@ -35,6 +35,17 @@ export function buildEnvelope<T>(
   return envelope;
 }
 
+/**
+ * 現在の状態を送り直してもらう。
+ *
+ * サーバーは状態が変わったとき、STATE_SYNC ではなくイベント
+ * （INTERFERENCE_STARTED など）を配る。こちらは差分を扱わない方針なので、
+ * イベントが来たら中身を解釈せずこれを投げて全体を取り直す。
+ */
+export function stateSyncRequested(sessionId: string) {
+  return buildEnvelope("STATE_SYNC_REQUESTED", {}, { sessionId, withRequestId: true });
+}
+
 /** スタッフ画面が送る4つの要求 */
 export const commands = {
   /** 未知信号を発生させる。フェーズが INTERFERENCE へ進む */

@@ -7,6 +7,7 @@
 //   connections  接続一覧。protocol に定義が無い
 //   events       イベントログ。サーバーがD1へ記録し、画面には配信されない
 
+import { stateSyncRequested } from "./commands";
 import type { StaffStateSyncPayload, StaffTeamState } from "@machikane/ts-contracts";
 import type {
   ConnectionStatus,
@@ -110,13 +111,15 @@ export interface ProtocolError {
  * 取り逃したイベントを推測して再生しない（protocol-design 4節）。
  * 再接続したら STATE_SYNC が丸ごと届くので、それで現在の状態に戻る。
  */
-export function connect(url: string, handlers: SocketHandlers) {
+export function connect(url: string, sessionId: string, handlers: SocketHandlers) {
   let ws: WebSocket | null = null;
   let retryMs = 1000;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let closedByUs = false;
   // 古い STATE_SYNC で画面を巻き戻さないための番号
   let lastVersion = -1;
+  // イベントが続けて届いたとき、取り直しを1回にまとめる
+  let resyncTimer: ReturnType<typeof setTimeout> | null = null;
   // 送った要求の requestId と、返事を待っている人の対応表
   const pending = new Map<
     string,
@@ -156,9 +159,18 @@ export function connect(url: string, handlers: SocketHandlers) {
         return;
       }
 
-      // 要求への返事。requestId で、どの要求に対するものかを見分ける
       const requestId = (msg as { requestId?: string }).requestId;
-      if (!requestId) return;
+
+      // ERROR は元の要求を特定できないことがある（protocol 2.2）。その場合は
+      // 誰にも返せないので捨てる。取り直しはしない
+      if (msg.type === "ERROR" && !requestId) return;
+
+      if (!requestId) {
+        // requestId が無い残りは配信イベント（INTERFERENCE_STARTED など）。
+        // 中身は解釈せず、状態を丸ごと取り直す（差分は扱わない方針）
+        resync();
+        return;
+      }
 
       if (msg.type === "ERROR") {
         const err = msg.payload as ProtocolError;
@@ -183,6 +195,21 @@ export function connect(url: string, handlers: SocketHandlers) {
 
     // onerror のあとは必ず onclose が来るので、再接続はそちらに任せる
     ws.onerror = () => ws?.close();
+  }
+
+  /**
+   * 状態を取り直す。
+   *
+   * イベントが立て続けに届くことがあるので、少しまとめてから1回だけ送る。
+   * 返事は STATE_SYNC として届き、上の分岐が拾う。ここでは待たない。
+   */
+  function resync() {
+    if (resyncTimer !== null) return;
+    resyncTimer = setTimeout(() => {
+      resyncTimer = null;
+      if (ws?.readyState !== WebSocket.OPEN) return;
+      ws.send(JSON.stringify(stateSyncRequested(sessionId)));
+    }, 150);
   }
 
   open();
@@ -212,6 +239,7 @@ export function connect(url: string, handlers: SocketHandlers) {
       });
     },
     close() {
+      if (resyncTimer !== null) clearTimeout(resyncTimer);
       closedByUs = true;
       if (timer) clearTimeout(timer);
       pending.forEach((w) => {

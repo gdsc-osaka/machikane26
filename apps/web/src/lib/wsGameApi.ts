@@ -32,7 +32,7 @@ export function createWsGameApi(opts: {
 
   const notify = () => listeners.forEach((l) => l());
 
-  const socket = connect(opts.url, {
+  const socket = connect(opts.url, opts.sessionId, {
     onStateSync: (payload) => {
       session = toGameSession(payload, {
         sessionId: opts.sessionId,

@@ -5,11 +5,12 @@ import { PhaseBar } from "@/features/staff/components/PhaseBar";
 import { TeamCard } from "@/features/staff/components/TeamCard";
 import { ConnectionPanel } from "@/features/staff/components/ConnectionPanel";
 import { isMock } from "@/lib/api";
+import { WaitingForState } from "@/features/staff/components/WaitingForState";
 
 export default function StaffPage() {
   const { session, stale } = useGameState();
 
-  if (!session) return null;
+  if (!session) return <WaitingForState />;
 
   return (
     <div className="min-h-screen bg-base-bg">

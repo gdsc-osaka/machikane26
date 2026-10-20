@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 const HOLD_MS = 1000;
 
-type Result = { label: string; ok: boolean } | null;
+type Result = { label: string; ok: boolean; reason?: string } | null;
 
 /**
  * 長押しで発火するボタン。
@@ -76,7 +76,13 @@ export function HoldButton({
           }
           setResult({ label: fired.label, ok: true });
         })
-        .catch(() => setResult({ label: fired.label, ok: false }))
+        .catch((e: unknown) =>
+          setResult({
+            label: fired.label,
+            ok: false,
+            reason: e instanceof Error ? e.message : undefined,
+          })
+        )
         .finally(() => setSending(false));
     };
 
@@ -124,7 +130,10 @@ export function HoldButton({
           : result
             ? result.ok
               ? "送信しました"
-              : "送信できませんでした。もう一度試してください"
+              : // 暗転中は参加者に見えるので理由を出さない
+                !stealth && result.reason
+                ? result.reason
+                : "送信できませんでした。もう一度試してください"
             : disabled
               ? detail
               : `長押しで実行 — ${detail}`}
