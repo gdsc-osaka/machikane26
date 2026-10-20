@@ -3,8 +3,11 @@
 import { useEffect, useState } from "react";
 import { ClockIcon } from "./icons";
 
-/** 1枠の持ち時間（秒）。企画書の「1枠：約25分」に合わせている。 */
-export const MISSION_TOTAL_SECONDS = 25 * 60;
+/**
+ * 制限時間（秒）。未知信号の警告（Mission2 の EXTERNAL SIGNAL DETECTED）が出た時点から、20分固定で数える。
+ * それより前（Mission1）は残り時間を出さない。
+ */
+export const MISSION_TOTAL_SECONDS = 20 * 60;
 
 const DEADLINE_KEY = "machikane26:mission-deadline";
 /** 停止波の送信時点で止めた残り時間（秒） */
@@ -29,7 +32,7 @@ export function stopMissionTimer() {
 }
 
 /**
- * ミッション開始から、停止波を送信するまでにかかった時間（秒）。クリアタイムに使う。
+ * 未知信号の警告から、停止波を送信するまでにかかった時間（秒）。クリアタイムに使う。
  * 送信前なら今までの経過時間。残り時間の記録がなければ null。
  */
 export function missionElapsedSeconds(total = MISSION_TOTAL_SECONDS): number | null {
@@ -43,7 +46,7 @@ export function missionElapsedSeconds(total = MISSION_TOTAL_SECONDS): number | n
   }
 }
 
-/** 参加登録のやり直しなどで、締切と止めた残り時間を消して 25 分から数え直す */
+/** 参加登録のやり直しなどで、締切と止めた残り時間を消して、次の警告から数え直す */
 export function resetMissionTimer() {
   try {
     sessionStorage.removeItem(DEADLINE_KEY);
@@ -63,8 +66,9 @@ export function formatMinutes(totalSeconds: number) {
 /**
  * 残り時間カード。
  *
- * 締切時刻を sessionStorage に持たせているので、画面を移動しても
- * カウントが継続する。本番でサーバーから締切を受け取る形にするときは、
+ * 未知信号の警告以降の画面にだけ置く。最初に表示された時点（警告の画面）で締切を決めて
+ * sessionStorage に持たせるので、画面を移動してもカウントが続く。時間切れのあとも 00:00 のまま数え直さない
+ * （数え直すのは、参加登録し直したとき）。本番で Server から締切を受け取る形にするときは、
  * この初期化部分だけ差し替えればよい。
  * `stopped` のときは停止波を送信した時点の残り時間を表示したまま動かさない。
  */
@@ -94,7 +98,7 @@ export function MissionTimer({
     }
 
     let deadline = Number(sessionStorage.getItem(DEADLINE_KEY));
-    if (!deadline || Number.isNaN(deadline) || deadline < Date.now()) {
+    if (!deadline || Number.isNaN(deadline)) {
       deadline = Date.now() + total * 1000;
       sessionStorage.setItem(DEADLINE_KEY, String(deadline));
       // 新しい回が始まったので、前回止めた値は捨てる

@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { MatterIllust } from "@/app/(participant)/_components/matter-illust";
 import { SectionHeading } from "@/app/(participant)/_components/blocks";
 import { TargetIcon } from "@/app/(participant)/_components/icons";
-import { MissionTimer } from "@/app/(participant)/_components/mission-timer";
 import { Card, PageHeading, StatusChip } from "@/app/(participant)/_components/ui";
 import { WaitingNotice } from "@/app/(participant)/_components/waiting-notice";
 
@@ -57,10 +56,6 @@ export default function AnalysisResultPage() {
       </Card>
 
       <WaitingNotice title={screen.waiting} detail={screen.note} />
-
-      <div className="stack-bottom mt-auto flex flex-col">
-        <MissionTimer />
-      </div>
     </div>
   );
 }
