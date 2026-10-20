@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { SectionHeading } from "@/app/(participant)/_components/blocks";
 import { BookIcon, TargetIcon } from "@/app/(participant)/_components/icons";
-import { MissionTimer } from "@/app/(participant)/_components/mission-timer";
 import {
   ActionArea,
   Card,
@@ -114,10 +113,6 @@ export default async function Mission1Page({
           観測装置使用ガイド
         </SubButton>
       </ActionArea>
-
-      <div className="stack-bottom flex flex-col">
-        <MissionTimer />
-      </div>
     </div>
   );
 }

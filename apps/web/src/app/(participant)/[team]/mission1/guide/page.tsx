@@ -5,7 +5,6 @@ import {
 } from "@/content/participant/routes";
 import { SectionHeading, StepList } from "@/app/(participant)/_components/blocks";
 import { BookIcon } from "@/app/(participant)/_components/icons";
-import { MissionTimer } from "@/app/(participant)/_components/mission-timer";
 import {
   BalancedContent,
   Card,
@@ -81,10 +80,6 @@ export default async function GuideFilterPage({
           説明にもどる
         </SubButton>
       </BalancedContent>
-
-      <div className="stack-bottom flex flex-col">
-        <MissionTimer />
-      </div>
     </div>
   );
 }
