@@ -38,10 +38,14 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
   const observations = observationByPoint(session).filter(
     (r) => teamOfPoint(session, r.pointId) === team.teamId
   );
-  // 正誤を見ないので初期値に正解は入れない。いま入っている値から始める
-  const [obsAngle, setObsAngle] = useState<ObservationAngle | null>(
-    observations[0]?.observation?.angle ?? null
-  );
+  /*
+    代理入力のフォームは、サーバーの値で初期化しない。
+    useState の初期値は初回描画のときしか効かないので、あとから参加者が
+    入力しても古いまま残る。その状態で「上書き」を押すと、空欄が null として
+    送られて参加者の入力を消してしまう。
+    空欄は「変更しない」として扱い、入っている値は下の表示とプレースホルダで見る。
+  */
+  const [obsAngle, setObsAngle] = useState<ObservationAngle | "">("");
   // Step指定だけは接続中のARへ直接送る指示なので、未接続なら押せないようにする
   const arConnected = isArConnected(session, team.teamId);
   /**
@@ -54,16 +58,16 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
     ? "対象チームのAR端末が接続していません。接続後に押し直してください"
     : undefined;
   // 表示は進行管理側と同じ桁数に揃える。生の浮動小数点をそのまま出すと読めない
-  const [wavelengthInput, setWavelengthInput] = useState(team.wavelength?.toString() ?? "");
-  const [sensitivityInput, setSensitivityInput] = useState(team.sensitivity ?? "");
+  const [wavelengthInput, setWavelengthInput] = useState("");
+  const [sensitivityInput, setSensitivityInput] = useState("");
   // 中謎の正解は全チーム共通。両方合っていなければ不一致
   const midMismatch =
     puzzle !== null &&
     (team.wavelength !== null || team.sensitivity !== null) &&
     (team.wavelength !== puzzle.correctWavelength ||
       team.sensitivity !== puzzle.correctSensitivity);
-  const [raInput, setRaInput] = useState(team.ra?.toString() ?? "");
-  const [decInput, setDecInput] = useState(team.dec?.toString() ?? "");
+  const [raInput, setRaInput] = useState("");
+  const [decInput, setDecInput] = useState("");
 
   return (
     <div className="rounded-lg border border-base-line bg-base-panel">
@@ -210,13 +214,15 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
                     <label className="flex min-w-0 flex-1 flex-col gap-1 text-xs text-signal-dim">
                       観測角度
                       <select
-                        value={obsAngle ?? ""}
-                        onChange={(e) =>
-                          setObsAngle((e.target.value || null) as ObservationAngle | null)
-                        }
+                        value={obsAngle}
+                        onChange={(e) => setObsAngle(e.target.value as ObservationAngle | "")}
                         className="w-full min-w-0 rounded border border-base-line bg-base-panel2 px-2 py-1 font-mono text-xs text-white"
                       >
-                        <option value="">—</option>
+                        <option value="">
+                          {observation?.angle
+                            ? `いまの値（${ANGLE_LABEL[observation.angle]}）のまま`
+                            : "選んでください"}
+                        </option>
                         {ANGLE_OPTIONS.map((a) => (
                           <option key={a} value={a}>
                             {ANGLE_LABEL[a]}
@@ -226,15 +232,17 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
                     </label>
                     <button
                       onClick={() =>
-                        run(() =>
-                          api.submitObservation({
+                        run(async () => {
+                          if (obsAngle === "") return;
+                          await api.submitObservation({
                             pointId,
                             filter: observation?.filter ?? null,
                             angle: obsAngle,
-                          })
-                        )
+                          });
+                          setObsAngle("");
+                        })
                       }
-                      disabled={blocked}
+                      disabled={blocked || obsAngle === ""}
                       className="shrink-0 whitespace-nowrap rounded border border-base-line bg-base-panel2 px-3 py-1.5 text-xs text-white transition hover:border-signal-amber disabled:opacity-50"
                     >
                       上書き
@@ -255,7 +263,11 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
                       onChange={(e) => setWavelengthInput(e.target.value)}
                       className="w-full min-w-0 rounded border border-base-line bg-base-panel2 px-2 py-1 font-mono text-xs text-white"
                     >
-                      <option value="">—</option>
+                      <option value="">
+                        {team.wavelength !== null
+                          ? `いまの値（${team.wavelength}）のまま`
+                          : "選んでください"}
+                      </option>
                       {WAVELENGTHS.map((w) => (
                         <option key={w} value={w}>
                           {w}
@@ -270,7 +282,11 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
                       onChange={(e) => setSensitivityInput(e.target.value)}
                       className="w-full min-w-0 rounded border border-base-line bg-base-panel2 px-2 py-1 font-mono text-xs text-white"
                     >
-                      <option value="">—</option>
+                      <option value="">
+                        {team.sensitivity !== null
+                          ? `いまの値（${SENSITIVITY_LABEL[team.sensitivity]}）のまま`
+                          : "選んでください"}
+                      </option>
                       {SENSITIVITIES.map((v) => (
                         <option key={v} value={v}>
                           {SENSITIVITY_LABEL[v]}
@@ -280,16 +296,23 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
                   </label>
                   <button
                     onClick={() =>
-                      run(() =>
-                        api.updateSettings(team.teamId, {
-                          wavelength:
-                            wavelengthInput === "" ? null : (Number(wavelengthInput) as Wavelength),
-                          sensitivity:
-                            sensitivityInput === "" ? null : (sensitivityInput as Sensitivity),
-                        })
-                      )
+                      run(async () => {
+                        // 空欄は「変更しない」。触っていない側を null で消さない
+                        const patch = {
+                          ...(wavelengthInput !== "" && {
+                            wavelength: Number(wavelengthInput) as Wavelength,
+                          }),
+                          ...(sensitivityInput !== "" && {
+                            sensitivity: sensitivityInput as Sensitivity,
+                          }),
+                        };
+                        if (Object.keys(patch).length === 0) return;
+                        await api.updateSettings(team.teamId, patch);
+                        setWavelengthInput("");
+                        setSensitivityInput("");
+                      })
                     }
-                    disabled={blocked}
+                    disabled={blocked || (wavelengthInput === "" && sensitivityInput === "")}
                     className="shrink-0 whitespace-nowrap rounded border border-base-line bg-base-panel2 px-3 py-1.5 text-xs text-white transition hover:border-signal-amber disabled:opacity-50"
                   >
                     上書き
@@ -311,7 +334,7 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
                       onChange={(e) => setRaInput(e.target.value)}
                       inputMode="numeric"
                       type="number"
-                      placeholder={team.ra?.toString() ?? "—"}
+                      placeholder={team.ra !== null ? `いまの値 ${team.ra} のまま` : "未入力"}
                       className="w-full min-w-0 rounded border border-base-line bg-base-panel2 px-2 py-1 font-mono text-xs text-white"
                     />
                   </label>
@@ -322,20 +345,24 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
                       onChange={(e) => setDecInput(e.target.value)}
                       inputMode="numeric"
                       type="number"
-                      placeholder={team.dec?.toString() ?? "—"}
+                      placeholder={team.dec !== null ? `いまの値 ${team.dec} のまま` : "未入力"}
                       className="w-full min-w-0 rounded border border-base-line bg-base-panel2 px-2 py-1 font-mono text-xs text-white"
                     />
                   </label>
                   <button
                     onClick={() =>
-                      run(() =>
-                        api.updateSettings(team.teamId, {
-                          ra: raInput === "" ? null : Number(raInput),
-                          dec: decInput === "" ? null : Number(decInput),
-                        })
-                      )
+                      run(async () => {
+                        const patch = {
+                          ...(raInput !== "" && { ra: Number(raInput) }),
+                          ...(decInput !== "" && { dec: Number(decInput) }),
+                        };
+                        if (Object.keys(patch).length === 0) return;
+                        await api.updateSettings(team.teamId, patch);
+                        setRaInput("");
+                        setDecInput("");
+                      })
                     }
-                    disabled={blocked}
+                    disabled={blocked || (raInput === "" && decInput === "")}
                     className="shrink-0 whitespace-nowrap rounded border border-base-line bg-base-panel2 px-3 py-1.5 text-xs text-white transition hover:border-signal-amber disabled:opacity-50"
                   >
                     上書き
