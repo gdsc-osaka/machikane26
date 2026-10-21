@@ -89,6 +89,15 @@
         }
       ]
     },
+    "observationAngle": {
+      "description": "小謎で参加者が選ぶ観測角度。浅い角度・斜め・真上の3択。",
+      "type": "string",
+      "enum": [
+        "SHALLOW",
+        "DIAGONAL",
+        "OVERHEAD"
+      ]
+    },
     "coordinates": {
       "type": "object",
       "required": [

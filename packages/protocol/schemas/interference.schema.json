@@ -53,7 +53,9 @@
           "type": {
             "enum": [
               "INTERFERENCE_START_REQUESTED",
-              "INTERFERENCE_REMOVAL_PRESENTED"
+              "INTERFERENCE_REMOVAL_PRESENTED",
+              "INTERFERENCE_SETTINGS_OVERRIDE_REQUESTED",
+              "INTERFERENCE_CLEAR_OVERRIDE_REQUESTED"
             ]
           }
         },
@@ -78,7 +80,9 @@
           "type": {
             "enum": [
               "INTERFERENCE_START_REQUESTED_RESULT",
-              "INTERFERENCE_REMOVAL_PRESENTED_RESULT"
+              "INTERFERENCE_REMOVAL_PRESENTED_RESULT",
+              "INTERFERENCE_SETTINGS_OVERRIDE_REQUESTED_RESULT",
+              "INTERFERENCE_CLEAR_OVERRIDE_REQUESTED_RESULT"
             ]
           }
         },
@@ -318,6 +322,94 @@
           }
         }
       }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "INTERFERENCE_SETTINGS_OVERRIDE_REQUESTED"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "teamId": {
+            "type": "null"
+          },
+          "payload": {
+            "$ref": "#/$defs/interferenceSettingsOverridePayload"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "INTERFERENCE_SETTINGS_OVERRIDE_REQUESTED_RESULT"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "teamId": {
+            "type": "null"
+          },
+          "payload": {
+            "$ref": "#/$defs/staffOverrideResultPayload"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "INTERFERENCE_CLEAR_OVERRIDE_REQUESTED"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "teamId": {
+            "type": "null"
+          },
+          "payload": {
+            "$ref": "#/$defs/teamOverridePayload"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "INTERFERENCE_CLEAR_OVERRIDE_REQUESTED_RESULT"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "teamId": {
+            "type": "null"
+          },
+          "payload": {
+            "$ref": "#/$defs/staffOverrideResultPayload"
+          }
+        }
+      }
     }
   ],
   "additionalProperties": false,
@@ -333,7 +425,11 @@
         "INTERFERENCE_REMOVAL_PRESENTED_RESULT",
         "INTERFERENCE_COMPLETED",
         "INTERFERENCE_ALL_TEAMS_COMPLETED",
-        "FINAL_PUZZLE_UNLOCKED"
+        "FINAL_PUZZLE_UNLOCKED",
+        "INTERFERENCE_SETTINGS_OVERRIDE_REQUESTED",
+        "INTERFERENCE_SETTINGS_OVERRIDE_REQUESTED_RESULT",
+        "INTERFERENCE_CLEAR_OVERRIDE_REQUESTED",
+        "INTERFERENCE_CLEAR_OVERRIDE_REQUESTED_RESULT"
       ]
     },
     "interferenceStartResultPayload": {
@@ -434,6 +530,66 @@
         },
         "effectType": {
           "const": "DIM_LIGHT"
+        }
+      },
+      "additionalProperties": false
+    },
+    "interferenceSettingsOverridePayload": {
+      "description": "Staffが参加者の代わりにwavelength・syncを入れる。指定した側だけ更新し、通常の入力と同じ判定を通す。",
+      "type": "object",
+      "required": [
+        "teamId"
+      ],
+      "anyOf": [
+        {
+          "required": [
+            "wavelength"
+          ]
+        },
+        {
+          "required": [
+            "sync"
+          ]
+        }
+      ],
+      "properties": {
+        "teamId": {
+          "$ref": "./common.schema.json#/$defs/teamId"
+        },
+        "wavelength": {
+          "$ref": "./common.schema.json#/$defs/measurementValue"
+        },
+        "sync": {
+          "$ref": "./common.schema.json#/$defs/measurementValue"
+        }
+      },
+      "additionalProperties": false
+    },
+    "teamOverridePayload": {
+      "description": "対象teamだけを指定するStaff操作。Envelopeのteam idはnullにする。",
+      "type": "object",
+      "required": [
+        "teamId"
+      ],
+      "properties": {
+        "teamId": {
+          "$ref": "./common.schema.json#/$defs/teamId"
+        }
+      },
+      "additionalProperties": false
+    },
+    "staffOverrideResultPayload": {
+      "type": "object",
+      "required": [
+        "ok",
+        "teamId"
+      ],
+      "properties": {
+        "ok": {
+          "const": true
+        },
+        "teamId": {
+          "$ref": "./common.schema.json#/$defs/teamId"
         }
       },
       "additionalProperties": false

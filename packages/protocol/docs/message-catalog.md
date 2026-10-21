@@ -262,6 +262,41 @@ Observation保存後、送信元を含む同じsessionの全Participant Webへ�
 }
 ```
 
+### 3.3 OBSERVATION_OVERRIDE_REQUESTED / RESULT
+
+参加者端末が使えないなどで観測を登録できないとき、Staffが代わりに送ります。対象teamはpayloadで指定し、Envelopeの `teamId` は `null` にします。
+
+Serverは通常の `OBSERVATION_SUBMITTED` と同じようにObservationを保存し、`OBSERVATION_RECORDED` を同じsessionの全Participant Webへ配信します。小謎は正誤を判定せず、登録されたかどうかだけを扱います。
+
+参加者が入力するのは観測角度だけです。`OBSERVATION_SUBMITTED` のpayloadは `color`・`pattern` のままで角度を持たないため、両者の形が揃っていません。整合は別途見直します（[open-decisions 2.1](./open-decisions.md)）。
+
+Staff Web → Server:
+
+```json
+{
+  "type": "OBSERVATION_OVERRIDE_REQUESTED",
+  "payload": {
+    "teamId": "A",
+    "pointId": "A-1",
+    "angle": "SHALLOW"
+  }
+}
+```
+
+Server → 送信元Staff Web:
+
+```json
+{
+  "type": "OBSERVATION_OVERRIDE_REQUESTED_RESULT",
+  "payload": {
+    "ok": true,
+    "teamId": "A",
+    "observationId": "observation-001",
+    "submittedAt": "2026-09-14T07:55:00.000Z"
+  }
+}
+```
+
 ## 4. 中謎
 
 ### 4.1 INTERFERENCE_START_REQUESTED / RESULT / STARTED
@@ -377,6 +412,62 @@ session内の全teamの中謎完了をServerが確認したとき、session全�
   "type": "FINAL_PUZZLE_UNLOCKED",
   "payload": {
     "unlocked": true
+  }
+}
+```
+
+### 4.5 INTERFERENCE_SETTINGS_OVERRIDE_REQUESTED / RESULT
+
+中謎の `wavelength`・`sync` をStaffが代わりに入れます。指定した項目だけを更新し、指定しない項目は変更しません。更新後はServerが通常の入力と同じ判定を行い、両方が正解になった時点で `INTERFERENCE_CLEARED` 以降の通常の流れに入ります。
+
+Staff Web → Server:
+
+```json
+{
+  "type": "INTERFERENCE_SETTINGS_OVERRIDE_REQUESTED",
+  "payload": {
+    "teamId": "A",
+    "wavelength": 590,
+    "sync": "HIGH"
+  }
+}
+```
+
+Server → 送信元Staff Web:
+
+```json
+{
+  "type": "INTERFERENCE_SETTINGS_OVERRIDE_REQUESTED_RESULT",
+  "payload": {
+    "ok": true,
+    "teamId": "A"
+  }
+}
+```
+
+### 4.6 INTERFERENCE_CLEAR_OVERRIDE_REQUESTED / RESULT
+
+代理入力でも中謎を通せないとき、Staffが突破扱いにします。Serverは `interference_cleared` と `final_puzzle_unlocked` を確定し、通常完了と同じeventを配信します。答えは記録しません。
+
+Staff Web → Server:
+
+```json
+{
+  "type": "INTERFERENCE_CLEAR_OVERRIDE_REQUESTED",
+  "payload": {
+    "teamId": "A"
+  }
+}
+```
+
+Server → 送信元Staff Web:
+
+```json
+{
+  "type": "INTERFERENCE_CLEAR_OVERRIDE_REQUESTED_RESULT",
+  "payload": {
+    "ok": true,
+    "teamId": "A"
   }
 }
 ```
@@ -513,6 +604,65 @@ Server → 送信元Participant Web:
 }
 ```
 
+### 5.7 COORDINATES_OVERRIDE_REQUESTED / RESULT
+
+座標をStaffが代わりに入れます。判定は通常の `COORDINATES_SUBMITTED` と同じで、結果を `correct` で返します。正解なら `TEAM_READY` まで通常の流れに入ります。
+
+Staff Web → Server:
+
+```json
+{
+  "type": "COORDINATES_OVERRIDE_REQUESTED",
+  "payload": {
+    "teamId": "A",
+    "coordinates": {
+      "ra": 12,
+      "dec": 35
+    }
+  }
+}
+```
+
+Server → 送信元Staff Web:
+
+```json
+{
+  "type": "COORDINATES_OVERRIDE_REQUESTED_RESULT",
+  "payload": {
+    "ok": true,
+    "teamId": "A",
+    "correct": true
+  }
+}
+```
+
+### 5.8 TEAM_READY_OVERRIDE_REQUESTED / RESULT
+
+代理入力でも座標を通せないとき、Staffが正解扱いにしてREADYまで進めます。Serverは `ready` を確定し、通常と同じ `TEAM_READY` を配信します。座標値は記録しません。
+
+Staff Web → Server:
+
+```json
+{
+  "type": "TEAM_READY_OVERRIDE_REQUESTED",
+  "payload": {
+    "teamId": "A"
+  }
+}
+```
+
+Server → 送信元Staff Web:
+
+```json
+{
+  "type": "TEAM_READY_OVERRIDE_REQUESTED_RESULT",
+  "payload": {
+    "ok": true,
+    "teamId": "A"
+  }
+}
+```
+
 ## 6. 最終送信・ゲームクリア
 
 ### 6.1 FINAL_TRANSMISSION_REQUESTED / RESULT / STARTED
@@ -633,6 +783,48 @@ ARは再接続時に `STATE_SYNC` の既存項目（`phase`、`stopWaveEffectSta
 
 Participant Webはクリア画面へ遷移します。`GAME_CLEARED`と、参加者入れ替えを表す`SESSION_FINISHED`は別の状態です。
 
-## 7. 未確定のため本カタログへ未収録の信号
+## 7. 進行の復旧
+
+### 7.1 TEAM_RESET_REQUESTED / RESULT / TEAM_RESET
+
+1teamだけを参加前の状態へ戻します。試験運用で繰り返し回すときと、当日1teamだけやり直すときに使います。session全体の切り替えは別途決めます（[open-decisions 2.5](./open-decisions.md)）。
+
+ServerはそのteamのTeamStateとObservationを初期化し、保存後に対象teamのParticipant Web・割り当て済みAR・Staff Webへ `TEAM_RESET` を送ります。受け取ったclientは `STATE_SYNC` で現在状態を取り直します。
+
+Staff Web → Server:
+
+```json
+{
+  "type": "TEAM_RESET_REQUESTED",
+  "payload": {
+    "teamId": "A"
+  }
+}
+```
+
+Server → 送信元Staff Web:
+
+```json
+{
+  "type": "TEAM_RESET_REQUESTED_RESULT",
+  "payload": {
+    "ok": true,
+    "teamId": "A"
+  }
+}
+```
+
+Server → 対象teamのParticipant Web / 割り当て済みAR / Staff Web:
+
+```json
+{
+  "type": "TEAM_RESET",
+  "payload": {
+    "reset": true
+  }
+}
+```
+
+## 8. 未確定のため本カタログへ未収録の信号
 
 未収録の信号は [open-decisions.md](./open-decisions.md) で管理します。名前・payload・配信先を確定してから、本カタログとJSON Schemaへ同時に追加します。
