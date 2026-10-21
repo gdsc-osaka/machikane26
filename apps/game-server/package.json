@@ -3,14 +3,25 @@
   "version": "0.0.0",
   "private": true,
   "scripts": {
-    "deploy": "wrangler deploy",
+    "deploy": "npm --prefix ../.. run deploy:cloudflare",
+    "tail": "wrangler tail --config ../../wrangler.jsonc",
     "dev": "wrangler dev",
     "start": "wrangler dev",
-    "cf-typegen": "wrangler types"
+    "cf-typegen": "wrangler types",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run protocol:check && node --require ./tests/register-typescript.cjs --test tests/*.test.cjs",
+    "protocol:generate": "node scripts/generate-protocol.mjs",
+    "protocol:check": "node scripts/generate-protocol.mjs --check",
+    "dev:test": "wrangler dev --config tests/wrangler.jsonc --port 8788 --persist-to .wrangler/integration-tests",
+    "test:websocket": "node tests/websocket-integration.mjs && node tests/websocket-errors.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.3",
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
+    "json-schema-to-typescript": "^15.0.4",
     "typescript": "^5.5.2",
-    "wrangler": "^4.145.0"
+    "wrangler": "^4.145.0",
+    "ws": "^8.21.0"
   }
 }

@@ -1,0 +1,78 @@
+# Web・Game Serverの統合Worker
+
+## 構成と実装範囲
+
+本番設定はルートの `wrangler.jsonc`、公開先は既存の `machikane26` です。
+
+- `/ws`: `router.ts` → `apps/game-server/src/worker.ts` → session単位の `GameState`。
+- その他: OpenNextが生成するNext.js handler。画面・HTTP API・静的ファイルを扱う。
+- D1: 既存 `game-server-db` を再利用。SQL migrationの適用・保存層の実装は今回に含めない。
+- DO: 統合先に `GameState` を作成する設定。旧WorkerのDO状態を自動移行する設定ではない。
+
+ゲーム操作、WebのCookie発行・検証、AR実機との結合は追加実装・確認が必要です。統合してもWeb認証は有効にならず、既存の拒否処理を維持します。OpenNextのキャッシュは未構成です。ISR・revalidationを導入する際は共有キャッシュを設計してください。
+
+## ローカル実行
+
+Node.js 22で、リポジトリルートから実行します。
+
+```powershell
+npm ci
+npm run build:cloudflare
+```
+
+`.dev.vars.example` をルートの `.dev.vars` にコピーし、ローカル用tokenを設定して起動します。`apps/game-server/.dev.vars` は統合Workerでは使いません。
+
+```powershell
+npm run preview:cloudflare
+```
+
+Webは `http://localhost:8787`、ARは `ws://localhost:8787/ws?sessionId=ar-integration-001&teamId=A` です。`next dev` は引き続きWeb画面の開発用ですが、統合入口の `/ws` は起動しません。
+
+再ビルド前にはpreviewをCtrl+Cで停止してください。Windowsでは起動中の静的ファイル監視がビルド出力をロックする場合があります。OpenNextはWindowsで互換性の警告を出すため、環境依存の問題が出た場合はWSLを使用します。
+
+## 検証
+
+```powershell
+npm test --workspace machikane26-game-server
+npm run test:cloudflare
+npm run typecheck
+npm run lint
+```
+
+ビルド後、ターミナル1で `npm run dev:cloudflare:test`、ターミナル2で `npm run test:cloudflare:integration` を実行します。8790番のローカルWorkerに対して、HTML・静的ファイル・認証拒否・AR/HardwareのHELLO・初回同期・再同期を検証します。試験用tokenは起動時のCLI引数でのみ指定し、本番configには入れません。状態は `.wrangler/unified-tests` にローカル保存します。終了時はCtrl+Cで停止します。実ARの合格判定とは別です。
+
+bindingを変更したら、ルートで `npm run cf-typegen` を実行します。統合Workerの型とNext.jsのDOM型は別のtsconfigで検証します。
+
+Next.js / eslint-config-nextはOpenNextの依存条件に合わせて16.4.1です。OpenNextの間接依存 `@node-minify/core` が古いglobを固定しているため、ルートのoverrideで修正版10.5.0へ揃えています。上流が修正されたらoverrideを再評価してください。現時点のnpm auditにはESLintのbraces依存系統のhigh警告が5件残ります（同一問題の伝播を含む）。互換性を崩す `npm audit fix --force` は実行しません。
+
+## 手動で行うCloudflare設定
+
+このコード変更だけでは公開環境は更新されません。以下を担当者が設定します。
+
+1. `machikane26` の「設定 → 変数とシークレット」で `AR_DEVICE_TOKEN` をSecretとして登録する。Hardwareを接続する場合は `HARDWARE_DEVICE_TOKEN` も登録する。既存tokenを使うなら安全な経路で引き継ぎ、Git・PR・ビルド変数・ログに書かない。旧WorkerのSecretは自動では引き継がれない。
+2. 同Workerのビルド設定を下表へ変更する。Gitリポジトリの再接続やWorker名の変更は不要。
+3. コードが本番ブランチへ入った後にビルド・デプロイを実行し、両方の成功を確認する。
+
+| 項目 | 値 |
+|---|---|
+| Gitリポジトリ | `gdsc-osaka/machikane26`（変更なし） |
+| プロダクションブランチ | `main`（変更なし） |
+| ルートディレクトリ | `/` |
+| ビルドコマンド | `npm run build:cloudflare` |
+| デプロイコマンド | `npm run deploy:cloudflare` |
+| 非本番ブランチのビルド | 今回は無効 |
+| Worker Previews | 今回は有効化不要 |
+
+ビルドはNext.jsとOpenNextの成果物を生成し、デプロイはその成果物を公開します。デプロイだけでは再ビルドしません。ローカルから公開する場合も同じ順番です。`npm run deploy:cloudflare` は本番を更新するため、動作確認目的で実行しないでください。ローカルのSecretファイルをアップロードする処理はありません。
+
+OpenNextはNext.jsの `.env*` の値をサーバー成果物へ含める場合があります。秘密の値はCloudflareのruntime Secretで管理し、本番ビルド用の `.env*` やビルド変数には設定しないでください。
+
+カスタムドメインは既存の `machi26.gdgoc-osaka.jp` を同じWorkerへ維持する設定です。D1のDB IDも既存のものです。DOの作成用migrationはWorkerのデプロイ時に処理されますが、D1のSQL migrationは自動適用しません。
+
+## 公開後の引き渡し
+
+Web表示を確認し、`wss://machi26.gdgoc-osaka.jp/ws?sessionId=ar-integration-001&teamId=A` で [AR接続ガイド](../apps/game-server/docs/real-ar-integration.md) の往復を確認します。Server・Schemaのcommit、Cloudflare Version ID、日時を記録してから、AR担当へ接続URLとtokenを個別共有します。
+
+旧 `machikane26-game-server` は確認完了まで削除しません。旧Workerが残っていても、新しい設定がそこへ転送することはありません。統合先で正常動作を確認し、削除の了承を得てから整理します。
+
+方式の参照: [OpenNext導入](https://opennext.js.org/cloudflare/get-started)、[カスタムWorker](https://opennext.js.org/cloudflare/howtos/custom-worker)、[Workers Builds設定](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/)。

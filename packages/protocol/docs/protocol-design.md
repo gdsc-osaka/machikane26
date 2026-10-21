@@ -103,7 +103,7 @@ Serverはroleごとに送信可能なmessage typeを制限します。認証済�
 | team | 対象teamの許可されたclientへ送る |
 | session | 対象sessionの許可されたroleへ送る |
 
-中謎と座標入力の正解設定はServerだけが参照し、Participant Web向けの状態同期や通常ログへ含めません。大謎3 Stepのfilter・角度の正解設定と途中進行はAR内だけで使用します。大謎の座標は、表示可能な状態になった後、現在そのteamへ割り当てられているARにだけ返します。
+中謎の正解設定と座標入力の判定用設定はServerが参照し、Participant Web向けの状態同期や通常ログへ含めません。大謎3 Stepのfilter・角度の正解設定と途中進行はAR内だけで使用します。表示用の固定RA・DECはARが初めから保持します。Serverは通常完了の受理、StaffのStep 3指定、`STATE_SYNC` のいずれでもARへ座標値を送らず、完了・表示解禁状態だけを通知します。ARは解禁後に保持済みの座標を表示します。Serverの座標入力判定用の正解値はARの固定値と一致させ、Participant Webからの `COORDINATES_SUBMITTED` による入力送信とServer側の正誤判定は維持します。
 
 ## 6. 状態管理と永続化
 

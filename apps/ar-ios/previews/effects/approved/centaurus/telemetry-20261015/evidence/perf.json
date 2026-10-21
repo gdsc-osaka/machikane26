@@ -1,0 +1,8 @@
+{
+  "frames": 600,
+  "desktopFps": 59.99999999999999,
+  "renderJsMedianMs": 0.9000000953674316,
+  "renderJsP95Ms": 1.200000286102295,
+  "crystalDraws": "1",
+  "iPadMeasured": false
+}

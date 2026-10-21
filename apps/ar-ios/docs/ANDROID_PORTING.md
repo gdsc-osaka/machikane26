@@ -62,6 +62,9 @@
 - `FINAL_PUZZLE_COMPLETED`は3 Step到達時に`hasSentCompletion`ラッチで一度だけ送信。
 
 ### 2.6 Staff救済（`FINAL_PUZZLE_STEP_SET`）と重複排除
+
+以下は未変更のローカル実装の記録です。正式wireは座標値を送らず、ARに事前保持した固定RA・DECを `step: 3` で表示解禁します。座標必須の検証・受信処理は移植せず、[通信差分表](PROTOCOL_GAP.md)に従って追従が必要です。
+
 `applyStepOverride`は、副作用の前に次の検証をまとめて行います。
 
 1. `overrideRequestId`が有効なUUID。2. `targetStep`が1〜3。3. Step 3は座標必須（ra 0〜23、dec 0〜90）。4. Step 1・2は座標が`nil`。違反は`invalidPayloadRejection`で、記録も状態変更もしない。
@@ -103,7 +106,9 @@
 
 ## 6. Mock境界
 
-`MockGameServerClient`は同期的な擬似サーバーです（`autoRespond`が有効な間、`INTERFERENCE_REMOVAL_PRESENTED`へ即座に結果、`FINAL_PUZZLE_COMPLETED`へ受理＋座標を返す）。座標は`RA 12 / DEC 35`の**Mock値**で、天文学的な同定結果ではありません。干渉開始・解除・Step強制・停止波・クリアはDebug Menuからの手動トリガーです。移植先の`GameServerClient`相当を実通信に差し替えても、`GameState`相当の挙動は変えない設計です。MockのAR向け`GAME_CLEARED`は実配信契約と同一ではありません（[PROTOCOL_GAP.md](PROTOCOL_GAP.md)）。
+正式wireでは通常完了の `accepted: true`、Staffの `step: 3`、`STATE_SYNC` の `coordinatesRevealed: true` でAR内の固定座標の表示を解禁し、座標値は受信しません。以下の座標を返すMockは未追従であり、この文書変更に実装変更は含めません。
+
+`MockGameServerClient`は同期的な擬似サーバーです（`autoRespond`が有効な間、`INTERFERENCE_REMOVAL_PRESENTED`へ即座に結果、`FINAL_PUZZLE_COMPLETED`へ受理＋座標を返す）。座標は`RA 12 / DEC 35`の**Mock値**で、天文学的な同定結果ではありません。干渉開始・解除・Step強制・停止波・クリアはDebug Menuからの手動トリガーです。通信とゲーム状態の責務分離は維持しますが、実通信への差し替え時には、座標受信を前提とする`GameState`相当の処理も固定値の表示解禁へ追従する必要があります。MockのAR向け`GAME_CLEARED`は実配信契約と同一ではありません（[PROTOCOL_GAP.md](PROTOCOL_GAP.md)）。
 
 ## 7. 参照テストと未検証
 

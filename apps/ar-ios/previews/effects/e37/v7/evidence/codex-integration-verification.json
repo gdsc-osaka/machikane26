@@ -1,0 +1,50 @@
+{
+  "status": "PASS",
+  "errors": [],
+  "checks": [
+    {
+      "width": 390,
+      "ARSeekMs": 6600,
+      "studioInitialPaused": true,
+      "playPauseWorks": true,
+      "landscapeViewport": {
+        "w": 364,
+        "h": 273
+      },
+      "noOverflow": true,
+      "localCaptureControlsHidden": true,
+      "approvedReady": true,
+      "workingExistingAutoplayCanBePaused": true
+    },
+    {
+      "width": 768,
+      "ARSeekMs": 6600,
+      "studioInitialPaused": true,
+      "playPauseWorks": true,
+      "landscapeViewport": {
+        "w": 720,
+        "h": 540
+      },
+      "noOverflow": true,
+      "localCaptureControlsHidden": true,
+      "approvedReady": true,
+      "workingExistingAutoplayCanBePaused": true
+    },
+    {
+      "width": 1365,
+      "ARSeekMs": 6600,
+      "studioInitialPaused": true,
+      "playPauseWorks": true,
+      "landscapeViewport": {
+        "w": 957,
+        "h": 718
+      },
+      "noOverflow": true,
+      "localCaptureControlsHidden": true,
+      "approvedReady": true,
+      "workingExistingAutoplayCanBePaused": true
+    }
+  ],
+  "mediaLinks": true,
+  "approvedGalleryContainsE37": true
+}

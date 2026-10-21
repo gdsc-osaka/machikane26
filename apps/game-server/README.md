@@ -1,20 +1,26 @@
 # game-server
 
-ゲーム全体の状態・進行と、Web / AR / HardwareとのWebSocket通信を担うバックエンドの配置先です。
-
-想定技術はTypeScript、Cloudflare Workers、Durable Objects、WebSocket、D1です。現時点ではサーバー実装もCloudflare設定も存在しないため、動作しない雛形は作っていません。
-
-実装開始時は、必要になった責務だけを次のように分けます。
+Web・AR・HardwareのWebSocket通信と、session単位のゲーム状態を扱うコードです。公開時はWebと1つの `machikane26` Workerにまとめ、ルートの `wrangler.jsonc` と `cloudflare/worker.ts` を使います。このディレクトリのWrangler設定はServer単独のローカル開発用です。
 
 ```text
-src/
-  index.ts            Workerのエントリーポイント
-  domain/             ゲーム状態とゲームルール
-  application/        ゲーム進行のユースケース
-  websocket/          外部クライアントとの通信
-  durable-objects/    状態とWebSocket接続の管理
+クライアント → /ws（接続・認証）→ sessionごとのDurable Object
+                               ├─ WebSocket送受信・DO Storage
+                               └─ D1（設定・認証・履歴。保存層は未実装）
 ```
 
-`domain` からD1やWebSocketを直接操作しないことを基本とします。`handlers`、`mappers`、`repositories` は、責務や実装量が増えて必要になってから追加します。
+現在はHELLO・再同期・Schema／権限検証とDOへの初期状態保存まで実装済みです。ゲーム操作は未実装のため `INVALID_STATE` で拒否します。ARへ座標値は送らず、ARが事前保持した固定RA・DECの表示解禁状態を通知します。
 
-永続化の正本、D1 / Durable Object Storageの役割、table・制約・indexは [docs/database-design.md](./docs/database-design.md) を参照してください。
+このブランチの#19対応コードは再デプロイ待ちです。公開済みの旧版で疎通したことと、新版・実ARの確認を混同しないでください。
+
+## 読む文書
+
+| 担当・目的 | 文書 |
+|---|---|
+| AR担当: 実WebSocketの最小実装と実機確認 | [AR接続ガイド](./docs/real-ar-integration.md) |
+| 全班: 信号の正式なJSON・意味 | [protocol](../../packages/protocol/README.md) |
+| Server担当: 起動・回帰試験 | [テスト手順](./docs/testing.md) |
+| Server担当: 公開・Secret管理 | [運用手順](./docs/cloud-deployment.md) |
+| Web BE担当: 認証検証関数とCookieの接続 | [認証境界](./docs/authentication-boundary.md) |
+| 後続実装者: 永続化と残作業 | [DB設計](./docs/database-design.md)・[TODO](./docs/implementation-todo.md) |
+
+`src/worker.ts` が接続入口、`src/durable-objects/game-state.ts` がsocket・初期状態、`src/protocol/` が生成型・検証・権限制御を担当します。型の正本はJSON Schemaです。AR接続のために模擬クライアントやテスト専用Workerを起動する必要はありません。
