@@ -13,7 +13,6 @@
 
 import type {
   FinalPuzzleStepOverridePayload,
-  TeamId,
   WsEnvelope,
 } from "@machikane/ts-contracts";
 
@@ -21,13 +20,15 @@ import type {
 export function buildEnvelope<T>(
   type: string,
   payload: T,
-  opts: { sessionId: string | null; teamId?: TeamId | null; withRequestId?: boolean }
+  opts: { sessionId: string | null; withRequestId?: boolean }
 ): WsEnvelope<T> {
   const envelope: WsEnvelope<T> = {
     protocolVersion: "0.1",
     type,
     sessionId: opts.sessionId,
-    teamId: opts.teamId ?? null,
+    // スタッフ発のメッセージは封筒の teamId を必ず null にする。対象チームは
+    // payload で指定する。入れるとサーバーが FORBIDDEN で弾くので、引数にしない
+    teamId: null,
     timestamp: new Date().toISOString(),
     payload,
   };
@@ -69,7 +70,6 @@ export const commands = {
   overrideFinalPuzzleStep: (sessionId: string, payload: FinalPuzzleStepOverridePayload) =>
     buildEnvelope("FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED", payload, {
       sessionId,
-      teamId: payload.teamId,
       withRequestId: true,
     }),
 } as const;
