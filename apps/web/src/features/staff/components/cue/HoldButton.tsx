@@ -98,11 +98,16 @@ export function HoldButton({
 
   useEffect(() => cancel, [cancel]);
 
+  /*
+    通常表示では、押せるボタンを背景から明確に浮かせる。暗い塗りのままだと
+    どこを押すのか分からない、という指摘があった。こっそり押す必要がある
+    場面は暗転モードが受け持つので、通常表示を暗くしておく理由はない。
+  */
   const base = stealth
     ? "border-[#3a0d0a] bg-black text-[#7a1f18]"
     : disabled
-      ? "border-base-line bg-base-panel text-signal-dim"
-      : "border-signal-cyan/40 bg-signal-cyan/10 text-signal-cyan";
+      ? "border-base-line bg-base-panel2 text-white/55"
+      : "border-signal-cyan bg-signal-cyan text-base-bg shadow-lg shadow-signal-cyan/20";
   const tone = result && !result.ok && !stealth ? "border-signal-red/60 bg-signal-red/10 text-signal-red" : base;
 
   return (
@@ -119,12 +124,14 @@ export function HoldButton({
       <span
         aria-hidden
         style={{ transform: `scaleY(${progress})` }}
-        className={`absolute inset-0 origin-bottom ${stealth ? "bg-[#7a1f18]/20" : "bg-signal-cyan/20"}`}
+        className={`absolute inset-0 origin-bottom ${
+          stealth ? "bg-[#7a1f18]/20" : disabled ? "bg-signal-cyan/20" : "bg-base-bg/25"
+        }`}
       />
       <span className="relative block text-xl font-semibold tracking-tight">
         {sending ? "送信中" : result ? result.label : label}
       </span>
-      <span className="relative mt-2 block text-xs opacity-70">
+      <span className="relative mt-2 block text-xs opacity-85">
         {sending
           ? "応答を待っています"
           : result

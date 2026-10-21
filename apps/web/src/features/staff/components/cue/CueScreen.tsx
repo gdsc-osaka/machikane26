@@ -107,7 +107,8 @@ export function CueScreen({ session, stale }: { session: GameSession; stale: boo
   const remaining = cues.filter((c) => !c.done).length;
 
   const shell = stealth ? "bg-black text-[#7a1f18]" : "bg-base-bg text-signal-dim";
-  const subtle = stealth ? "text-[#5a1410]" : "text-signal-dim";
+  // 通常表示では補助の文字も読める明るさにする。暗く沈めるのは暗転モードの仕事
+  const subtle = stealth ? "text-[#5a1410]" : "text-white/65";
 
   return (
     <div className={`flex min-h-screen flex-col ${shell}`}>
@@ -116,7 +117,7 @@ export function CueScreen({ session, stale }: { session: GameSession; stale: boo
         <button
           onClick={toggleStealth}
           className={`rounded border px-3 py-1.5 ${
-            stealth ? "border-[#3a0d0a] text-[#5a1410]" : "border-base-line text-signal-dim"
+            stealth ? "border-[#3a0d0a] text-[#5a1410]" : "border-base-line bg-base-panel2 text-white"
           }`}
         >
           {stealth ? "通常表示" : "暗転"}
@@ -164,11 +165,17 @@ export function CueScreen({ session, stale }: { session: GameSession; stale: boo
 
       {/* 順番どおりに進まない時の逃げ道。普段は畳んでおく */}
       <footer className="px-5 pb-8">
+        {/* 枠が無いと押せると分からない、という指摘があったので枠と記号を付ける */}
         <button
           onClick={() => setAllVisible((v) => !v)}
-          className={`w-full py-2 text-center text-xs ${subtle}`}
+          className={`flex w-full items-center justify-center gap-2 rounded-lg border px-3 py-3 text-xs ${
+            stealth
+              ? "border-[#3a0d0a] text-[#5a1410]"
+              : "border-base-line bg-base-panel text-white"
+          }`}
         >
-          {allVisible ? "閉じる" : "すべての合図"}
+          <span>{allVisible ? "閉じる" : "すべての合図"}</span>
+          <span aria-hidden>{allVisible ? "▲" : "▼"}</span>
         </button>
 
         {allVisible && (
