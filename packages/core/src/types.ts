@@ -203,6 +203,30 @@ export interface ObservationPointConfig {
   correctAngle: ObservationAngle | null;
 }
 
+/**
+ * 大謎の3Step。全チーム共通の固定値（2026-10-17 確定）。
+ *
+ * フィルターも角度もAR端末が判定するので、参加者もスタッフも入力しない。
+ * 角度は選択式ではなく、ARが計測した実測値を判定する（小謎の3択とは別物）。
+ * スタッフ画面では、詰まったチームへ口頭で伝えるための参照として出す。
+ */
+export interface FinalPuzzleStepConfig {
+  step: 1 | 2 | 3;
+  /** 紫は物理カードが無く、赤と青を重ねて作る */
+  filter: FilterColor;
+  /** 水平角（Yaw）。度 */
+  yaw: number;
+  /** 仰角（Elevation）。度 */
+  elevation: number;
+}
+
+export const FINAL_PUZZLE_STEPS: FinalPuzzleStepConfig[] = [
+  { step: 1, filter: "BLUE", yaw: 90, elevation: 45 },
+  { step: 2, filter: "RED", yaw: 135, elevation: 45 },
+  // 210° は -150° と同じ向き
+  { step: 3, filter: "PURPLE", yaw: 210, elevation: 45 },
+];
+
 /** チームごとの謎の設定 */
 export interface TeamPuzzleConfig {
   teamId: TeamId;

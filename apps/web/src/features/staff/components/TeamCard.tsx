@@ -3,6 +3,7 @@
 import { useState } from "react";
 import {
   Team,
+  FINAL_PUZZLE_STEPS,
   ObservationAngle,
   Wavelength,
   Sensitivity,
@@ -11,6 +12,7 @@ import {
 } from "@machikane/core";
 import {
   ANGLE_LABEL,
+  FILTER_LABEL,
   ANGLE_OPTIONS,
   PROGRESS_LABEL,
   PROGRESS_TONE,
@@ -135,6 +137,23 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
           <div className="mb-1.5 text-xs font-medium text-white">
             大謎
           </div>
+          {/*
+            3Stepの条件。全チーム共通の固定値で、フィルターも角度もARが判定する。
+            参加者もスタッフも入力しないが、詰まったチームへ口頭で伝えるために出す
+          */}
+          <div className="mb-1.5 space-y-0.5 border-b border-base-line pb-1.5 font-mono text-xs">
+            {FINAL_PUZZLE_STEPS.map((s) => (
+              <div key={s.step} className="flex flex-wrap items-baseline gap-x-2">
+                <span className="w-12 text-signal-dim">Step {s.step}</span>
+                <span className="w-6 text-white">{s.filter ? FILTER_LABEL[s.filter] : "—"}</span>
+                <span className="text-signal-dim">水平</span>
+                <span className="text-white">{s.yaw}°</span>
+                <span className="text-signal-dim">仰角</span>
+                <span className="text-white">{s.elevation}°</span>
+              </div>
+            ))}
+          </div>
+
           <div className="space-y-0.5 font-mono text-xs">
             {/* ARが逆探知の完了時に表示した赤経・赤緯を、参加者がWebへ入れる */}
             <div className="flex flex-wrap items-baseline gap-x-2">

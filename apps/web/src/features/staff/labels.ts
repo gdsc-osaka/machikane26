@@ -3,6 +3,7 @@ import {
   GlobalPhase,
   ClientType,
   ObservationAngle,
+  FilterColor,
   Sensitivity,
 } from "@machikane/core";
 
@@ -17,6 +18,15 @@ export const CLIENT_LABEL: Record<ClientType, string> = {
   STAFF_WEB: "スタッフ画面",
   AR: "AR端末",
   HARDWARE: "ハードウェア（音・LED）",
+};
+
+/** フィルターの表示名。紫は赤と青を重ねて作る */
+export const FILTER_LABEL: Record<Exclude<FilterColor, null>, string> = {
+  BLUE: "青",
+  RED: "赤",
+  GREEN: "緑",
+  YELLOW: "黄",
+  PURPLE: "紫",
 };
 
 /** チームの進み具合の表示名 */
