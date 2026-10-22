@@ -85,7 +85,7 @@ Content-Type: application/json
 | mission2 | `phase: INTERFERENCE` かつ未解放 | mission2, mission2/settings, mission2/guide |
 | mission3 | `finalPuzzleUnlocked` かつ座標未公開 | mission3, mission3/guide |
 | target | `coordinatesRevealed` | mission3/target（と mismatch・説明・ガイド） |
-| transmission | `phase: FINAL_TRANSMISSION` | stop-signal, stop-signal/waiting（演出開始後は waiting のみ） |
+| transmission | `phase: FINAL_TRANSMISSION` | stop-signal, complete（送信したら complete へ。全体演出の開始後は complete のみ） |
 | clear | `gameClearedAt` / `FINISHED` | complete |
 
 `StageGuard`（`[team]/layout.tsx`）が、段階が変わったら先頭の画面へ移し、段階に合わない画面を開いていたら戻す。STATE_SYNC を受け取るまでは動かさない。接続中・再接続中は URL を変えずに `ConnectionOverlay` を重ねる。
@@ -98,7 +98,7 @@ Content-Type: application/json
 | Mission2 | （未定義。下の 4 を参照） | `FINAL_PUZZLE_UNLOCKED` で大謎へ |
 | Mission3 | — | `FINAL_PUZZLE_COMPLETION_CONFIRMED` で解析 100%・座標入力へ |
 | 座標入力 | `COORDINATES_SUBMITTED`（RA 0〜23 / DEC 0〜90） | `COORDINATES_SUBMITTED_RESULT` の `correct`、`TEAM_READY` |
-| 停止波 | なし（ボタンは Web 内だけの演出） | `FINAL_TRANSMISSION_STARTED`、`STOP_WAVE_EFFECT_STARTED` の `startedAt` / `endsAt`、`GAME_CLEARED` |
+| 停止波 | なし（ボタンは Web 内だけの演出。送ったらクリア画面へ） | `FINAL_TRANSMISSION_STARTED`、`STOP_WAVE_EFFECT_STARTED`（全体演出は観測端末で見せ、Web はクリア画面にそろえる）、`GAME_CLEARED` |
 
 送信が `ERROR` で返ったときは、`ERROR.message`（開発者向けの英語）ではなく `code` から参加者向けの文を出す（`client.ts` の `describeRequestError`）。
 
@@ -127,9 +127,8 @@ protocol 側で決まったら、ここに書いた場所だけを差し替え�
 | QR の join code を Cookie に交換する HTTP の形 | 上の「参加登録の HTTP」の案で呼ぶ | `features/participant/join.ts` |
 | Analysis 開始の message（open-decisions 2.2） | モックは STATE_SYNC で代用 | `mock/mock-client.ts` |
 | 大謎の途中経過（35% / 65%） | Server に届かないため「解析中」と表示し、完了時だけ 100% | `mission3/live-analysis.tsx` |
-| 残り時間 | Web 内で 25 分を数える（Server の時刻は STATE_SYNC にない） | `_components/mission-timer.tsx` |
+| 残り時間 | 未知信号の警告を表示した時点から、Web 内で 20 分を数える（Server の時刻は STATE_SYNC にない） | `_components/mission-timer.tsx` |
 | 送った座標の表示 | 手元の記憶だけ（本物の Server では再読み込みで消える） | `state.ts` の `submittedCoordinates` |
-| 停止波画面の「全チーム合計 42%」 | デザインの仮表示。対応するデータは protocol にない | `mission3/stop-signal/page.tsx` |
 | ping 間隔・再接続の上限（open-decisions 5） | 再接続は 1 秒から倍々で最大 15 秒 | `lib/game-server/connection.ts` |
 
 ## 7. モックで確認する
