@@ -61,8 +61,6 @@ export function teamRoutes(segment: string) {
     mission3TargetMismatch: `${base}/mission3/target/mismatch`,
     /** 7d 停止波送信 */
     mission3StopSignal: `${base}/mission3/stop-signal`,
-    /** 7d' 停止波送信後、他チームを待つ */
-    mission3StopSignalWaiting: `${base}/mission3/stop-signal/waiting`,
 
     /** 7e 未知信号停止・クリア */
     complete: `${base}/complete`,
@@ -96,6 +94,5 @@ export const screenFlow: readonly {
   { key: "mission3Guide" },
   { key: "mission3Target" },
   { key: "mission3StopSignal" },
-  { key: "mission3StopSignalWaiting" },
   { key: "complete" },
 ];
