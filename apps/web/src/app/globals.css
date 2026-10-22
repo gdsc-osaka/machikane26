@@ -42,11 +42,6 @@
   --color-danger-soft: #ff8a9b;
   --color-planet-edge: #6fb8ff;
 
-  /* 停止波の演出（design/stop-signal1.png, stop-signal2.png）: マゼンタのビーム、白い芯、シアンのリング */
-  --color-beam: #ff3df0;
-  --color-beam-violet: #a63dff;
-  --color-beam-ring: #3cc8e6;
-
   --text-label: 0.625rem;
   --text-label--line-height: 1.2;
   --text-caption: 0.75rem;
@@ -214,20 +209,6 @@ body {
 
 .animate-noise-flicker {
   animation: noise-flicker 2.4s ease-in-out infinite;
-}
-
-/* 停止波の進行バー。--beam-from（表示した時点の位置）から 100% まで、残り時間をかけて一定の速さで伸ばす */
-@keyframes beam-fill {
-  from {
-    width: var(--beam-from, 0%);
-  }
-  to {
-    width: 100%;
-  }
-}
-
-.animate-beam-fill {
-  animation: beam-fill linear forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
