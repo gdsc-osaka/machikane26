@@ -39,7 +39,7 @@ docs/
 | 通信・フェーズを実装する | `specifications/protocol-integration.md` → `design/game-state-design.md` |
 | 表示するコンテンツを追加する | `design/ar-content-management.md` |
 
-## 外部の正本
+## 外部の正本・参考資料
 
 通信仕様とゲーム進行の正本はリポジトリ直下の `packages/protocol/` にあります（この `docs/` から見て `../../../packages/protocol/`）。
 
@@ -49,10 +49,15 @@ docs/
 - [未決事項（全体）](../../../packages/protocol/docs/open-decisions.md)
 - [JSON Schema](../../../packages/protocol/schemas/websocket-message.schema.json)
 
+また、先行して仕様策定・先行実装・3Dアセット（未知物質等）の制作が進んでいる iOS 版の資産が `../ar-ios/`（この `docs/` から見て `../../ar-ios/`）にあります。
+ロジックや3Dモデル寸法（直径48cm、床下25cm、開口径80cm等）、演出仕様は `../ar-ios/` を適宜閲覧・参考にして開発を進めてください。
+
 このフォルダの内容と `packages/protocol/` が食い違う場合は **`packages/protocol/` を優先** し、このフォルダを直してください。
 
-## 記述ルール
+## 開発・記述ルール
 
+- 開発作業を行う際は `../ar-ios/` フォルダを閲覧し、先行ロジックや3Dアセット仕様を参考にする。
+- 作業が一区切りついた段階で、適宜自動で git へのコミット（`git commit`）を行う。
 - パスは相対パスで書く（絶対パスは書かない）。
 - 仕様・設計を変えたら、コードと同じ変更でこのフォルダも更新する。
 - 数値パラメータ（閾値など）は「初期値」と明記し、実機で調整したら `experiments/` に経緯を残したうえで設計書の値を更新する。
