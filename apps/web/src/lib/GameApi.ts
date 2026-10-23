@@ -15,6 +15,29 @@ import {
   ObservationAngle,
 } from "@machikane/core";
 
+/**
+ * 操作がサーバーに拒否されたことを表す例外。
+ *
+ * ポートの一部としてここに置く。画面は GameApi しか知らないので、拒否の種類も
+ * 裏側（WebSocket かモックか）に紐づけない。
+ */
+export class ProtocolRejection extends Error {
+  /**
+   * もう一度送れば通る見込みがあるか。
+   *
+   * null は「サーバーが返さなかったので分からない」。protocol では必須だが、
+   * 欠けていても false には倒さない。分からないのに「このまま押しても
+   * 通りません」と断言しないため。
+   */
+  readonly retryable: boolean | null;
+
+  constructor(message: string, retryable: boolean | null) {
+    super(message);
+    this.name = "ProtocolRejection";
+    this.retryable = retryable;
+  }
+}
+
 export interface GameApi {
   /** セッション状態を丸ごと取得する。差分は扱わない（設計 02） */
   getSnapshot(): Promise<GameSession>;

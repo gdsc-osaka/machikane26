@@ -85,3 +85,16 @@ export function formatTime(iso: string): string {
   const d = new Date(iso);
   return d.toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 }
+
+/**
+ * 拒否されたときに、理由のうしろへ足す一言。
+ *
+ * 画面ごとに書くと文言がずれるので、ここに1つだけ置く。
+ * null（retryable が届かなかった）のときは何も足さない。分からないのに
+ * 「もう一度」と勧めると、通らない操作を押し続けさせることになる。
+ */
+export function retryHint(retryable: boolean | null): string | null {
+  if (retryable === true) return "もう一度試してください";
+  if (retryable === false) return "このまま押しても通りません";
+  return null;
+}

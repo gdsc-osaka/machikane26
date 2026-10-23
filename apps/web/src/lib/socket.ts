@@ -8,6 +8,7 @@
 //   events       イベントログ。サーバーがD1へ記録し、画面には配信されない
 
 import { stateSyncRequested } from "./commands";
+import { ProtocolRejection } from "./GameApi";
 import type { StaffStateSyncPayload, StaffTeamState } from "@machikane/ts-contracts";
 import type {
   ConnectionStatus,
@@ -107,10 +108,12 @@ export interface SocketHandlers {
   onStatusChange: (status: SocketStatus) => void;
 }
 
-/** サーバーが返すエラー。ERROR メッセージの payload */
+/** サーバーが返すエラー。ERROR メッセージの payload（protocol の errorPayload） */
 export interface ProtocolError {
   code: string;
   message: string;
+  /** もう一度送れば通る見込みがあるか。protocol では必須 */
+  retryable: boolean;
 }
 
 /**
@@ -207,9 +210,17 @@ export function connect(url: string, sessionId: string, handlers: SocketHandlers
       }
 
       if (msg.type === "ERROR") {
-        const err = msg.payload as ProtocolError;
+        const err = msg.payload as Partial<ProtocolError> | undefined;
         settle(requestId, (w) =>
-          w.reject(new Error(err?.message ?? err?.code ?? "サーバーが要求を拒否しました"))
+          w.reject(
+            new ProtocolRejection(
+              // 空文字も「無い」として次へ送る（schema は minLength 1）
+              err?.message || err?.code || "サーバーが要求を拒否しました",
+              // protocol では必須だが、欠けていたり boolean でなければ null。
+              // 届かなかったものを false と言い換えない
+              typeof err?.retryable === "boolean" ? err.retryable : null
+            )
+          )
         );
         return;
       }

@@ -1,8 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { retryHint } from "@/features/staff/labels";
+import { ProtocolRejection } from "@/lib/GameApi";
 
-type Result = { label: string; ok: boolean; reason?: string } | null;
+/** retryable は3値。null は「サーバーが返さなかったので分からない」 */
+type Result = { label: string; ok: boolean; reason?: string; retryable: boolean | null } | null;
 
 /** 確認状態を自動で解除するまでの時間 */
 const CONFIRM_MS = 6000;
@@ -59,17 +62,21 @@ export function CueButton({
     setSending(true);
     try {
       await fired.fire();
-      setResult({ label: fired.label, ok: true });
+      setResult({ label: fired.label, ok: true, retryable: null });
     } catch (e) {
       setResult({
         label: fired.label,
         ok: false,
         reason: e instanceof Error ? e.message : undefined,
+        retryable: e instanceof ProtocolRejection ? e.retryable : null,
       });
     } finally {
       setSending(false);
     }
   }
+
+  // 失敗したときだけ、理由のうしろに足す一言を用意する
+  const hint = result && !result.ok ? retryHint(result.retryable) : null;
 
   /*
     強い色は一度に1つだけ出す。押せる合図が teal、確認中が amber、失敗が red で、
@@ -103,7 +110,7 @@ export function CueButton({
             : result
               ? result.ok
                 ? "送信しました"
-                : (result.reason ?? "送信できませんでした。もう一度試してください")
+                : `${result.reason ?? "送信できませんでした"}${hint ? `（${hint}）` : ""}`
               : detail}
       </span>
     </button>

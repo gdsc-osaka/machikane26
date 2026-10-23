@@ -14,6 +14,7 @@ import {
   ANGLE_OPTIONS,
   PROGRESS_LABEL,
   PROGRESS_TONE,
+  retryHint,
 } from "@/features/staff/labels";
 import {
   observationByPoint,
@@ -29,7 +30,8 @@ import { useAction } from "@/features/staff/hooks/useAction";
 
 export function TeamCard({ team, session }: { team: Team; session: GameSession }) {
   const [recoveryOpen, setRecoveryOpen] = useState(false);
-  const { run, error, busy } = useAction();
+  const { run, error, retryable, busy } = useAction();
+  const hint = retryHint(retryable);
   // 小謎は1チーム1地点（2026-10-06 変更）。
   const observations = observationByPoint(session).filter(
     (r) => teamOfPoint(session, r.pointId) === team.teamId
@@ -184,6 +186,7 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
           {error && (
             <div className="border-t border-signal-red/40 bg-signal-red/10 px-3 py-2 text-xs text-signal-red">
               {error}
+              {hint && `（${hint}）`}
             </div>
           )}
 
