@@ -45,3 +45,4 @@
 | 2026-10-17 | [ハイブリッド方式の実機評価と当初の ARTrackedImage 子要素方式への回帰](2026-10-17-return-to-tracked-image-child.md) | 実機でのドラフト発生を受け、AR Foundation が生成する ARTrackedImage の子要素とする当初の確実な方式を正式採用 |
 | 2026-10-23 | [未知物質アセット（Draft07）のインポート・マテリアル・プレビュー修復](2026-10-23-unknown-substance-model-and-materials-setup.md) | PBR マテリアル・発光星座模様・Smoothness パック・不要ガイド非表示・DepthMask 統合によりプレビューを完全修復 |
 | 2026-10-23 | [フィルター（赤・青・紫）登録・参加者UI整理・フェーズ遷移動作確認](2026-10-23-filter-recognition-and-phase-ui-setup.md) | Red/Blue/Purple 登録、DiagnosticsHUD 削除・本番UI整理、画面ボタンおよび実マーカー認識によるフェーズ/フィルター遷移を検証完了 |
+| 2026-10-23 | [TextMesh Pro 日本語フォント文字化け（□ / グリフ欠損）の修正](2026-10-23-japanese-font-asset-fix.md) | 静的 TrueType フォント（Zen Kaku Gothic New）の導入と Dynamic SDF Font Asset 生成、Fallback 設定により日本語表示を完全修復 |
