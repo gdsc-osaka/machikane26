@@ -12,5 +12,12 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 840e0b10f737b544fbdab5b0eff43c84, type: 3}
   m_Name: ARContentsManager
   m_EditorClassIdentifier: Assembly-CSharp::ARContentsManager
-  contentPrefab: {fileID: 3373082624219993792, guid: 430c0c8106226474c909515ff1c534a9, type: 3}
-  contentEntries: []
+  contentPrefab: {fileID: 1545072890224287480, guid: d11b861ee567fcd4f9f97fcb9664caa9, type: 3}
+  contentEntries:
+  - imageName: augmented-images-earth
+    defaultPrefab: {fileID: 1545072890224287480, guid: d11b861ee567fcd4f9f97fcb9664caa9, type: 3}
+    noisePrefab: {fileID: 0}
+    step1Prefab: {fileID: 0}
+    step2Prefab: {fileID: 0}
+    clearedPrefab: {fileID: 0}
+    visibilityPolicy: 0

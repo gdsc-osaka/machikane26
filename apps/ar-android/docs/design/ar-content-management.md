@@ -140,6 +140,24 @@ sequenceDiagram
 3. **コンテンツの配置**:
    - 地下コンテンツ（球体、星座、妨害線など）は、この半球の内部（ローカル y < 0）に配置する。
 
+### 7.2 未知物質プレハブ構成（Draft07 採用版）
+
+`Assets/Resources/Centaurus_Comparison_Draft07.prefab` および `UnknownSubstance_Only.prefab`:
+- **未知物質本体 (`UnknownSubstance_Centaurus_Perspective`)**:
+  - 外接球直径 48cm、中心深さ床下 -0.25m。
+  - マテリアル: `M_UnknownSubstance.mat` (URP Lit)
+  - テクスチャ: BaseColor, Normal, MetallicSmoothness (Metallic + 1-Roughness パック済み), EmissiveMask (ケンタウルス座青白発光)
+- **地下空洞 (`SubsurfaceCavity_Draft04`)**:
+  - 開口径 80cm（半径 0.40m）に対応する地下空洞壁面・底面。
+  - マテリアル: `M_SubsurfaceCavity.mat` (URP Lit)
+- **深度マスク (`DepthMask`)**:
+  - 内径 0.40m、外径 4.0m の円環メッシュ (`DepthMask_Annulus.asset`)。
+  - マテリアル: `DepthMask.mat` (`Custom/DepthMask.shader`, Queue: Geometry-1)。
+- **非表示ガイド (`DO_NOT_EXPORT`)**:
+  - Blender 制作時の確認用ガイドメッシュ（水準透かし、星ラベル、UI枠線など）は非アクティブ (`SetActive(false)`) に設定。
+- **再セットアップ拡張**:
+  - `Assets/Scripts/Editor/UnknownSubstanceSetup.cs` (`Assets/Unknown Substance/Setup Materials and Prefab`) によりいつでも一括再構成可能。
+
 ## 8. フィルターカード認識とオクルージョン回避設計
 
 ### 8.1 課題（オクルージョンによるカードの不可視化）

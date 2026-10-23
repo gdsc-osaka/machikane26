@@ -43,3 +43,4 @@
 | 2026-10-09 | [最初の実機テスト準備とテスト計画](2026-10-09-first-ar-field-test-plan.md) | 通信を除くハイブリッド・トラッキングおよび診断機能を実装完了。T1〜T7のテスト計画を策定 |
 | 2026-10-17 | [初期トラッキング位置の大幅な奥ずれと置き直しロックの検証](2026-10-17-arcore-initial-offset-lock.md) | Raycast交点発散と時期尚早なアンカー確定、厳格すぎるスパイク判定により奥に固定されていた原因を特定 |
 | 2026-10-17 | [ハイブリッド方式の実機評価と当初の ARTrackedImage 子要素方式への回帰](2026-10-17-return-to-tracked-image-child.md) | 実機でのドラフト発生を受け、AR Foundation が生成する ARTrackedImage の子要素とする当初の確実な方式を正式採用 |
+| 2026-10-23 | [未知物質アセット（Draft07）のインポート・マテリアル・プレビュー修復](2026-10-23-unknown-substance-model-and-materials-setup.md) | PBR マテリアル・発光星座模様・Smoothness パック・不要ガイド非表示・DepthMask 統合によりプレビューを完全修復 |

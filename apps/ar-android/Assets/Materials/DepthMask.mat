@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: DepthMask
-  m_Shader: {fileID: 4800000, guid: 8ca3151f39e64997ac5b59b06d147c80, type: 3}
+  m_Shader: {fileID: 4800000, guid: 5de433c9b63d61b49883f2bdfc02e5bc, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
@@ -18,8 +18,7 @@ Material:
   m_DoubleSidedGI: 0
   m_CustomRenderQueue: 1999
   stringTagMap:
-    Queue: Geometry-1
-    RenderType: Opaque
+    QUEUE: Geometry-1
   disabledShaderPasses: []
   m_LockedProperties: 
   m_SavedProperties:
@@ -28,3 +27,5 @@ Material:
     m_Ints: []
     m_Floats: []
     m_Colors: []
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1
