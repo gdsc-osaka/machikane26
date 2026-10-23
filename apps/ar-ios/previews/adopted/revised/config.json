@@ -1,0 +1,21 @@
+{
+  "version": "purple-relative-elevation45-user-20261020",
+  "provisional": true,
+  "provisionalScope": ["azimuth calibration", "whole-substance placement calibration"],
+  "elevationFixed": true,
+  "elevationFixedDeg": 45,
+  "purpleProjectorPreserved": true,
+  "source": "GitHub yaw differences only, overridden by user 2026-10-20: every elevation 45deg; preserve original PURPLE projection at relative yaw0; A/B are relative to original C(-60deg). Old GitHub elevations are not used.",
+  "originMainSHA": "7de6404ae752623856ef38177ed03e12d62f1831",
+  "sourceURL": "https://github.com/gdsc-osaka/machikane26/blob/7de6404ae752623856ef38177ed03e12d62f1831/apps/ar-ios/MachikaneAR.swiftpm/Sources/Game/FinalPuzzleConfig.swift",
+  "coordinateConvention": "Renderer Z-up. Marker +X -> renderer +X; marker +Z -> renderer -Y; marker +Y -> renderer +Z. yaw0 eye lies renderer -Y; positive yaw turns toward renderer +X.",
+  "target": [0, 0, -0.25],
+  "projectorDistanceM": 1.1,
+  "placementYawDeg": -60,
+  "placementStatus": "adjustable initial reference, not a newly fixed game answer",
+  "targets": {
+    "A": {"filter":"BLUE","yawDeg":60,"elevationDeg":45},
+    "B": {"filter":"RED","yawDeg":120,"elevationDeg":45},
+    "C": {"filter":"PURPLE","yawDeg":0,"elevationDeg":45}
+  }
+}

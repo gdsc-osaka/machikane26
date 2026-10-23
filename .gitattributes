@@ -1,0 +1,4 @@
+# Preserve the approved preview's verbatim bytes and SOURCE_MANIFEST hashes.
+apps/ar-ios/previews/adopted/** -text
+apps/ar-ios/tools/adopted-preview/*.mjs text eol=lf
+apps/ar-ios/tools/adopted-preview/*.json text eol=lf
