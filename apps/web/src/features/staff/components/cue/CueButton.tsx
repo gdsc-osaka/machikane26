@@ -78,24 +78,24 @@ export function CueButton({
   */
   const tone =
     result && !result.ok
-      ? "border-red-200 bg-red-50 text-red-700"
+      ? "border-signal-red/50 bg-signal-red/10 text-signal-red"
       : armed
-        ? "border-amber-600 bg-amber-500 text-white"
+        ? "border-signal-amber bg-signal-amber/15 text-signal-amber shadow-[0_0_24px_-6px] shadow-signal-amber/50"
         : disabled
-          ? "border-slate-200 bg-slate-50 text-slate-400"
-          : "border-teal-700 bg-teal-600 text-white";
+          ? "border-base-line bg-base-panel2 text-white/60"
+          : "border-signal-cyan bg-signal-cyan/10 text-signal-cyan shadow-[0_0_24px_-6px] shadow-signal-cyan/50";
 
   return (
     <button
       onClick={handleClick}
       onBlur={() => setArmed(null)}
       disabled={disabled || sending}
-      className={`w-full select-none rounded-2xl border px-6 py-12 text-center shadow-sm transition disabled:opacity-100 ${tone}`}
+      className={`w-full select-none rounded-2xl border-2 px-6 py-10 text-center transition disabled:opacity-100 ${tone}`}
     >
-      <span className="block text-xl font-semibold tracking-tight">
+      <span className="block text-2xl font-bold tracking-tight">
         {sending ? "送信中" : armed ? "もう一度押すと実行" : result ? result.label : label}
       </span>
-      <span className="mt-2 block text-xs opacity-90">
+      <span className="mt-2 block text-[13px] leading-relaxed opacity-90">
         {sending
           ? "応答を待っています"
           : armed

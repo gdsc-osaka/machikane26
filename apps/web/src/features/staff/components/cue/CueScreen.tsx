@@ -48,7 +48,7 @@ function cueList(session: GameSession): Cue[] {
       label: "未知信号",
       detail: "音とLEDが鳴る。ここから中謎・大謎が始まる",
       ready: canStartInterference(session),
-      waiting: "発生済み",
+      waiting: "Analysisの実行待ち",
       done: phase !== "OBSERVATION" && phase !== "ANALYSIS",
       fire: () => api.startInterference(),
     },
@@ -109,72 +109,93 @@ export function CueScreen({ session, stale }: { session: GameSession; stale: boo
     ので、暗い配色にしておく理由が無くなった。合図を1つ出すだけの画面なので、
     進行画面（黒地）と見た目が違っても取り違えにくい。
   */
-  const subtle = "text-slate-500";
-
   return (
-    <div className="flex min-h-screen flex-col bg-white text-slate-700">
-      <header className="flex items-center justify-between px-5 py-4 text-xs">
-        <span className={`font-mono ${subtle}`}>{session.global.sessionId.slice(0, 8)}</span>
+    // 進行画面と同じ暗い配色。見やすさは明暗の差で出す
+    <div className="flex min-h-screen flex-col bg-base-bg text-signal-dim">
+      <header className="border-b border-base-line bg-base-panel px-5 py-3">
+        <div className="flex items-baseline justify-between">
+          <h1 className="text-sm font-semibold tracking-tight text-white">演出キュー</h1>
+          <span className="font-mono text-[11px] text-signal-dim">
+            {session.global.sessionId.slice(0, 8)}
+          </span>
+        </div>
+
+        {/* 4つのうちどこにいるか。合図を出すたびに1つ埋まる */}
+        <div className="mt-2.5 flex gap-1.5">
+          {cues.map((c) => (
+            <span
+              key={c.id}
+              title={c.label}
+              className={`h-1.5 flex-1 rounded-full ${
+                c.done ? "bg-signal-cyan" : c === next ? "bg-signal-cyan/40" : "bg-base-line"
+              }`}
+            />
+          ))}
+        </div>
       </header>
 
       {stale && (
-        <p className="mx-5 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-center text-xs text-red-700">
+        <p className="mx-5 mt-4 rounded-lg border border-signal-red/40 bg-signal-red/10 px-3 py-2 text-center text-xs text-signal-red">
           接続が切れています。画面の状態が古い可能性があるため、送信を止めています
         </p>
       )}
 
       {/* 本番と取り違えると、押したのに何も起きない事故になる */}
       {isMock && (
-        <p className="mx-5 mt-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-center text-xs text-slate-600">
+        <p className="mx-5 mt-4 rounded-lg border border-signal-amber/40 bg-signal-amber/10 px-3 py-2 text-center text-xs text-signal-amber">
           モックで動いています。合図はどこにも届きません
         </p>
       )}
 
       {/* 画面の中心に1つだけ。親指の位置を覚えれば視線を落とさずに押せる */}
-      <main className="flex flex-1 flex-col justify-center px-5 pb-8">
+      <main className="flex flex-1 flex-col justify-center px-5 py-8">
         {next === null ? (
-          <p className="text-center text-sm">すべての演出が終わりました</p>
+          <p className="text-center text-base font-medium text-white/70">
+            すべての演出が終わりました
+          </p>
         ) : (
           <>
-            <p className={`mb-3 text-center text-xs ${subtle}`}>次の合図</p>
+            <p className="mb-3 text-center text-[11px] font-medium uppercase tracking-[0.2em] text-signal-dim">
+              次の合図
+            </p>
             <CueButton
               label={next.label}
               detail={next.ready ? next.detail : next.waiting}
               disabled={!next.ready || stale}
               onFire={withRecord(next)}
             />
-            <p className={`mt-3 text-center text-xs ${subtle}`}>
-              残り {remaining} / {cues.length}
+            <p className="mt-4 text-center text-xs text-signal-dim">
+              残り <span className="font-semibold text-white">{remaining}</span> / {cues.length}
+              {lastFired && (
+                <>
+                  <span className="mx-2 text-base-line">|</span>
+                  直前 {lastFired.label} {formatTime(lastFired.at)}
+                </>
+              )}
             </p>
-            {lastFired && (
-              <p className={`mt-1 text-center font-mono text-xs ${subtle}`}>
-                直前 {lastFired.label} {formatTime(lastFired.at)}
-              </p>
-            )}
           </>
         )}
       </main>
 
       {/* 順番どおりに進まない時の逃げ道。普段は畳んでおく */}
-      <footer className="px-5 pb-8">
-        {/* 枠が無いと押せると分からない、という指摘があったので枠と記号を付ける */}
+      <footer className="border-t border-base-line bg-base-panel px-5 py-4">
         <button
           onClick={() => setAllVisible((v) => !v)}
-          className="flex w-full items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-3 text-xs font-medium text-slate-700 shadow-sm"
+          className="flex w-full items-center justify-center gap-2 rounded-lg border border-base-line bg-base-panel2 px-3 py-2.5 text-xs font-medium text-white transition hover:border-signal-cyan/40"
         >
           <span>{allVisible ? "閉じる" : "すべての合図"}</span>
-          <span aria-hidden>{allVisible ? "▲" : "▼"}</span>
+          <span aria-hidden className="text-signal-dim">{allVisible ? "▲" : "▼"}</span>
         </button>
 
         {allVisible && (
-          <div className="mt-2 space-y-2">
+          <div className="mt-3 space-y-3">
             {cues.map((c) => (
               <CueButton
                 key={c.id}
                 label={c.label}
                 detail={c.done ? "実行済み" : c.ready ? c.detail : c.waiting}
                 disabled={!c.ready || stale}
-                  onFire={withRecord(c)}
+                onFire={withRecord(c)}
               />
             ))}
           </div>
