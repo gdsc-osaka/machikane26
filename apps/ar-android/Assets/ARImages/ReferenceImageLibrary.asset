@@ -27,3 +27,33 @@ MonoBehaviour:
     m_SpecifySize: 1
     m_Name: augmented-images-earth
     m_Texture: {fileID: 0}
+  - m_SerializedGuid:
+      m_GuidLow: 4873707683170144399
+      m_GuidHigh: 12876856197843205767
+    m_SerializedTextureGuid:
+      m_GuidLow: 694776222789197669
+      m_GuidHigh: 7567672173270036201
+    m_Size: {x: 0.1, y: 0.05}
+    m_SpecifySize: 1
+    m_Name: RedFilter
+    m_Texture: {fileID: 2800000, guid: 25bcdf65574b09a4e96e5e10bfc50569, type: 3}
+  - m_SerializedGuid:
+      m_GuidLow: 5735005922023926095
+      m_GuidHigh: 14766860081136594616
+    m_SerializedTextureGuid:
+      m_GuidLow: 8305980363725333997
+      m_GuidHigh: 16238712148796927531
+    m_Size: {x: 0.1, y: 0.05}
+    m_SpecifySize: 1
+    m_Name: BlueFilter
+    m_Texture: {fileID: 2800000, guid: 4337e5edc52273442b6edcb6a97e5be1, type: 3}
+  - m_SerializedGuid:
+      m_GuidLow: 5409948375953219599
+      m_GuidHigh: 15404868484242916786
+    m_SerializedTextureGuid:
+      m_GuidLow: 13701110601590079122
+      m_GuidHigh: 15214027241976358635
+    m_Size: {x: 0.1, y: 0.05}
+    m_SpecifySize: 1
+    m_Name: PurpleFilter
+    m_Texture: {fileID: 2800000, guid: 241d7e921f80be24ebe61d512b1523d3, type: 3}

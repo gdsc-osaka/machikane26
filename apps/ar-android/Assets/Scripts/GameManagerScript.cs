@@ -173,6 +173,7 @@ public class GameManagerScript : MonoBehaviour
     {
         var target = currentState.Clone();
         target.Phase = GamePhase.Interference;
+        target.CurrentFilter = MarkerFilter.None;
         target.InterferenceCleared = false;
         target.InterferenceRemovalPresented = false;
         ApplyState(target);
@@ -349,8 +350,23 @@ public class GameManagerScript : MonoBehaviour
 
     #endregion
 
+    public void SetFilter(MarkerFilter filter)
+    {
+        var target = currentState.Clone();
+        target.CurrentFilter = filter;
+        ApplyState(target);
+    }
+
     public void OnMarkerStateChanged(string imageName, MarkerMode mode, MarkerEventType eventType)
     {
+        // 物理フィルターカード認識 (RedFilter / BlueFilter / PurpleFilter)
+        if (mode == MarkerMode.Visible || eventType == MarkerEventType.BecameVisible || eventType == MarkerEventType.Discovered)
+        {
+            string lower = imageName.ToLowerInvariant();
+            if (lower.Contains("red")) SetFilter(MarkerFilter.Red);
+            else if (lower.Contains("blue")) SetFilter(MarkerFilter.Blue);
+            else if (lower.Contains("purple")) SetFilter(MarkerFilter.Purple);
+        }
         MarkerStateChanged?.Invoke(imageName, mode, eventType);
         if (uiManager != null)
         {

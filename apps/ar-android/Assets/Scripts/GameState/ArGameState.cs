@@ -13,6 +13,14 @@ namespace GameState
         Finished
     }
 
+    public enum MarkerFilter
+    {
+        None,
+        Red,
+        Blue,
+        Purple
+    }
+
     [Serializable]
     public struct Coordinates
     {
@@ -46,6 +54,9 @@ namespace GameState
 
         // ゲームフェーズ
         public GamePhase Phase = GamePhase.None;
+
+        // フィルター状態
+        public MarkerFilter CurrentFilter = MarkerFilter.None;
 
         // ノイズ・妨害関連
         public bool InterferenceCleared = false;
@@ -118,6 +129,7 @@ namespace GameState
                 SessionId = this.SessionId,
                 TeamId = this.TeamId,
                 Phase = this.Phase,
+                CurrentFilter = this.CurrentFilter,
                 InterferenceCleared = this.InterferenceCleared,
                 InterferenceRemovalPresented = this.InterferenceRemovalPresented,
                 FinalPuzzleUnlocked = this.FinalPuzzleUnlocked,

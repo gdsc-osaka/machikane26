@@ -12,6 +12,9 @@ public class ButtonGamePhaseManager : MonoBehaviour
     private Button nextStepButton;
 
     [SerializeField]
+    private Button toggleFilterButton;
+
+    [SerializeField]
     private Button clearInterferenceButton;
 
     [SerializeField]
@@ -42,12 +45,12 @@ public class ButtonGamePhaseManager : MonoBehaviour
         {
             nextStepButton.onClick.RemoveListener(OnNextStepClicked);
             nextStepButton.onClick.AddListener(OnNextStepClicked);
+        }
 
-            var text = nextStepButton.GetComponentInChildren<TextMeshProUGUI>();
-            if (text != null)
-            {
-                text.text = "Next Phase/Step";
-            }
+        if (toggleFilterButton != null)
+        {
+            toggleFilterButton.onClick.RemoveListener(OnToggleFilterClicked);
+            toggleFilterButton.onClick.AddListener(OnToggleFilterClicked);
         }
 
         if (clearInterferenceButton != null)
@@ -69,6 +72,9 @@ public class ButtonGamePhaseManager : MonoBehaviour
         {
             syncButton.onClick.AddListener(OnSyncClicked);
         }
+
+        UpdateButtonLabel();
+        UpdateFilterButtonLabel();
     }
 
     public void OnSyncClicked()
@@ -77,7 +83,7 @@ public class ButtonGamePhaseManager : MonoBehaviour
     }
 
     /// <summary>
-    /// メインデバッグボタン: 押すたびに状態を前進させる
+    /// メイン進行ボタン: 押すたびに状態を前進させる
     /// None -> Observation -> Interference (Noise) -> InterferenceCleared (Noise Removed)
     /// -> FinalPuzzle (Step 1 -> 2 -> 3: Coordinates Revealed)
     /// -> FinalTransmission (Prepare/Wait) -> StopWaveEffect (Started/Synced) -> Finished -> Reset
@@ -120,7 +126,6 @@ public class ButtonGamePhaseManager : MonoBehaviour
                 else
                 {
                     // 大謎完了・全チーム準備完了後に Staff が最終送信へ切り替え
-                    // AR は phase を FINAL_TRANSMISSION にし停止波演出の待機・準備へ移行
                     gameManager.PrepareFinalTransmission();
                 }
                 break;
@@ -148,6 +153,27 @@ public class ButtonGamePhaseManager : MonoBehaviour
         }
 
         UpdateButtonLabel();
+        UpdateFilterButtonLabel();
+    }
+
+    /// <summary>
+    /// フィルターのトグル切り替え（物理カードなしでのテスト用）
+    /// None -> Red -> Blue -> Purple -> None
+    /// </summary>
+    public void OnToggleFilterClicked()
+    {
+        if (gameManager == null) return;
+        var current = gameManager.CurrentState.CurrentFilter;
+        var next = current switch
+        {
+            MarkerFilter.None => MarkerFilter.Red,
+            MarkerFilter.Red => MarkerFilter.Blue,
+            MarkerFilter.Blue => MarkerFilter.Purple,
+            MarkerFilter.Purple => MarkerFilter.None,
+            _ => MarkerFilter.None
+        };
+        gameManager.SetFilter(next);
+        UpdateFilterButtonLabel();
     }
 
     public void OnClearInterferenceClicked()
@@ -158,17 +184,17 @@ public class ButtonGamePhaseManager : MonoBehaviour
 
     public void OnToggleLogClicked()
     {
-        var ui = FindAnyObjectByType<UIManager>();
-        ui?.ToggleLogging();
+        // ログ機能
     }
 
     public void OnResetClicked()
     {
         gameManager?.ResetForNewSession("test-session", "A");
         UpdateButtonLabel();
+        UpdateFilterButtonLabel();
     }
 
-    private void UpdateButtonLabel()
+    public void UpdateButtonLabel()
     {
         if (nextStepButton == null || gameManager == null) return;
         var text = nextStepButton.GetComponentInChildren<TextMeshProUGUI>();
@@ -181,7 +207,7 @@ public class ButtonGamePhaseManager : MonoBehaviour
         {
             if (!state.InterferenceCleared) detail = " (Noise)";
             else if (!state.FinalPuzzleUnlocked) detail = " (Noise Cleared)";
-            else detail = $" (Puzzle Step:{state.FinalPuzzleStep})";
+            else detail = $" (Step {state.FinalPuzzleStep})";
         }
         else if (state.Phase == GamePhase.FinalTransmission)
         {
@@ -191,11 +217,23 @@ public class ButtonGamePhaseManager : MonoBehaviour
         text.text = $"[Next] {state.Phase}{detail}";
     }
 
+    public void UpdateFilterButtonLabel()
+    {
+        if (toggleFilterButton == null || gameManager == null) return;
+        var text = toggleFilterButton.GetComponentInChildren<TextMeshProUGUI>();
+        if (text == null) return;
+        text.text = $"[Filter] {gameManager.CurrentState.CurrentFilter}";
+    }
+
     private void OnDestroy()
     {
         if (nextStepButton != null)
         {
             nextStepButton.onClick.RemoveListener(OnNextStepClicked);
+        }
+        if (toggleFilterButton != null)
+        {
+            toggleFilterButton.onClick.RemoveListener(OnToggleFilterClicked);
         }
     }
 }

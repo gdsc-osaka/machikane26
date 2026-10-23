@@ -31,7 +31,7 @@ public class TrackingImagesManager : MonoBehaviour
     [Header("Moving Image Settings (Physical Filter Cards)")]
     [Tooltip("手持ちで動かす物理フィルターカードの画像名リスト")]
     [SerializeField]
-    private List<string> movingImageNames = new() { "filter_red", "filter_blue", "filter_green" };
+    private List<string> movingImageNames = new() { "RedFilter", "BlueFilter", "PurpleFilter", "filter_red", "filter_blue", "filter_purple", "filter_green" };
 
     [Header("Debug References (Preserved from Scene)")]
 #pragma warning disable CS0414, CS0169
@@ -66,6 +66,7 @@ public class TrackingImagesManager : MonoBehaviour
     public TrackingParameters Parameters => parameters;
     public CameraMotionTracker CameraMotion => cameraMotionTracker;
     public IReadOnlyDictionary<string, MarkerTracker> AllTrackers => trackers;
+    public bool IsObservationHoleTracked => trackers.TryGetValue("augmented-images-earth", out var t) && (t.Mode == MarkerMode.Visible || t.Mode == MarkerMode.Holding);
 
     public void Init(ARContentsManager arContentsManager)
     {
