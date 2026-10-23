@@ -1,0 +1,78 @@
+{
+  "githubMain": "7de6404ae752623856ef38177ed03e12d62f1831",
+  "date": "2026-10-20",
+  "files": [
+    {
+      "effectId": "E01",
+      "module": "/modules/E01-v9.js",
+      "sha256": "bb3440d3d6037d793eb5a85d6b8cfa774fbeac1057f6d70e37a2a8a3d2935228",
+      "preserved": true
+    },
+    {
+      "effectId": "E06",
+      "module": "/modules/E06-v1.js",
+      "sha256": "8411009f3a076c966603282e16d867a0ad916a28b0e22a421acdc4ade1da42f2",
+      "preserved": false
+    },
+    {
+      "effectId": "E07",
+      "module": "/modules/E07-v1.js",
+      "sha256": "b2c1975a88dffe5f5f23b5091d42fac9e52404bf679c14bf9c783437eb2c7521",
+      "preserved": false
+    },
+    {
+      "effectId": "E11",
+      "module": "/modules/E11-v9.js",
+      "sha256": "6a71422d82d46e1b91e746a8afdceefe3f716282cd61e18fa7f555feeae9a2e3",
+      "preserved": true
+    },
+    {
+      "effectId": "E14",
+      "module": "/modules/E14-v1.js",
+      "sha256": "192d97d6839b770437b8179493a836e0624bb2d46d43d1c7cb76c133b5a971a5",
+      "preserved": true
+    },
+    {
+      "effectId": "E15",
+      "module": "/modules/E15-v1.js",
+      "sha256": "88055f7ea5707444ec80f41015e74dddbe3f309bfcdeed8abe11640f67c08c35",
+      "preserved": true
+    },
+    {
+      "effectId": "E22",
+      "module": "/modules/E22-v1.js",
+      "sha256": "171e37d5b5990abb8e4662419e54669defbd97d82c4c08ce0b1397734c9e5369",
+      "preserved": false
+    },
+    {
+      "effectId": "E23",
+      "module": "/modules/E23-v1.js",
+      "sha256": "cc621cc48aa7d06ccb207be999233b809ae2d0f06314fe21f0e77bb28f16f09f",
+      "preserved": false
+    },
+    {
+      "effectId": "E26",
+      "module": "/modules/E26-black-bismuth.js",
+      "sha256": "8e724545df416480f035084023e4ce06403ee85f35a4959d58bc4f0e067cf324",
+      "preserved": true
+    },
+    {
+      "effectId": "E27",
+      "module": "/modules/E27-black-bismuth.js",
+      "sha256": "376d59fa557653b0ee952965eff9d9755156862a02aa97964cc5549b7731a685",
+      "preserved": true
+    },
+    {
+      "effectId": "E28",
+      "module": "/modules/E28-black-bismuth.js",
+      "sha256": "30c983b57cd124f9f25f368398a3e14f825987eff0a3d230396b562604ad09ae",
+      "preserved": true
+    },
+    {
+      "effectId": "E37",
+      "module": "/e37/v7/modules/E37-v7-ready.js",
+      "sha256": "b35f4f665a515b1e45c367cc96557fd79978faff4bbb13215db03688aac9c511",
+      "preserved": true
+    }
+  ]
+}

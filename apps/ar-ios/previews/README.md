@@ -10,3 +10,8 @@
 [E37専用スタジオ](effects/e37/v7/preview/index.html)と[引き継ぎ](../docs/effects/E37_FINAL_2026-10-17.md)を追加。Webは上部、ARは右側のコンパス。無音のCanvas2D制作プレビューで、本体AR実装ではありません。他41演出の登録内容は保持しています。
 
 E26/E27/E28のtelemetry採用版とE37軌道改修版を追加同期（2026-10-17）。各effects/E##/ページから閲覧可能。ネイティブARは未実装・未検証です。
+
+
+## 最新の採用版（2026-10-21 snapshot）
+
+[adopted/](adopted/README.md)に全編13区間・ゲージ改修・水平HUDを追加。従来effects/の42件ギャラリーは保持。[起動・録画手順](../docs/production/ADOPTED_PREVIEW_RESUME.md)。

@@ -75,3 +75,8 @@
 
 - [E26〜E28採用プレビュー同期](effects/E26_E28_SYNC_2026-10-17.md)
 - [E37軌道改修版](effects/E37_ORBITAL_UPDATE_2026-10-17.md)
+
+
+## 採用版プレビューの制作再開
+
+[2026-10-23：起動・編集・録画・ノートPC移行](production/ADOPTED_PREVIEW_RESUME.md)。既存TODOの完了状態は変更していません。
