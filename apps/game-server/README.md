@@ -1,6 +1,6 @@
 # game-server
 
-Web・AR・HardwareのWebSocket通信と、session単位のゲーム状態を扱うCloudflare Workerです。
+Web・AR・HardwareのWebSocket通信と、session単位のゲーム状態を扱うコードです。公開時はWebと1つの `machikane26` Workerにまとめ、ルートの `wrangler.jsonc` と `cloudflare/worker.ts` を使います。このディレクトリのWrangler設定はServer単独のローカル開発用です。
 
 ```text
 クライアント → /ws（接続・認証）→ sessionごとのDurable Object

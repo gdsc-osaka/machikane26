@@ -16,6 +16,8 @@ AR内のMockやDebug Menuではなく、実WebSocketを使う。AR端末から�
 
 ## 2. 接続設定と仕様の版
 
+以下は旧Server単独Workerの接続先です。Webとの統合先は `wss://machi26.gdgoc-osaka.jp/ws?sessionId=ar-integration-001&teamId=A` ですが、まだ公開確認前です。URLを直書きせず設定で切り替えられるようにし、実機試験時にServer担当から使用先を確認してください。通信JSONと認証手順は統合でも変更しません。
+
 ```text
 wss://machikane26-game-server.gdsc-osaka.workers.dev/ws?sessionId=ar-integration-001&teamId=A
 ```
