@@ -195,5 +195,6 @@
   },
   "nativeIOS": "UNCHANGED_NOT_TESTED",
   "blenderRerender": "NOT_RUN",
-  "inferenceCalls": 0
+  "inferenceCalls": 0,
+  "teamCIAdded": false
 }
