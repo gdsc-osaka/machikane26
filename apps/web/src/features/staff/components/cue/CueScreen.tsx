@@ -13,8 +13,7 @@ import {
 import { api, isMock } from "@/lib/api";
 import { formatTime } from "@/features/staff/labels";
 import { useWakeLock } from "@/features/staff/hooks/useWakeLock";
-import { useStealth } from "@/features/staff/hooks/useStealth";
-import { HoldButton } from "./HoldButton";
+import { CueButton } from "./CueButton";
 
 type Cue = {
   id: string;
@@ -86,7 +85,6 @@ function cueList(session: GameSession): Cue[] {
  * 合図が飛ぶ。stale の間はボタンを止める。
  */
 export function CueScreen({ session, stale }: { session: GameSession; stale: boolean }) {
-  const [stealth, toggleStealth] = useStealth();
   const [allVisible, setAllVisible] = useState(false);
   // 押すとボタンが次の役割へ変わるので、何を送ったかが画面から消える。
   // 後から確認できるよう直前の1件だけ残す。
@@ -106,33 +104,28 @@ export function CueScreen({ session, stale }: { session: GameSession; stale: boo
   const next = cues.find((c) => !c.done) ?? null;
   const remaining = cues.filter((c) => !c.done).length;
 
-  const shell = stealth ? "bg-black text-[#7a1f18]" : "bg-base-bg text-signal-dim";
-  // 通常表示では補助の文字も読める明るさにする。暗く沈めるのは暗転モードの仕事
-  const subtle = stealth ? "text-[#5a1410]" : "text-white/65";
+  /*
+    この画面だけ白地にしている。暗い会場で光らせない目的の暗転モードをやめた
+    ので、暗い配色にしておく理由が無くなった。合図を1つ出すだけの画面なので、
+    進行画面（黒地）と見た目が違っても取り違えにくい。
+  */
+  const subtle = "text-slate-500";
 
   return (
-    <div className={`flex min-h-screen flex-col ${shell}`}>
+    <div className="flex min-h-screen flex-col bg-white text-slate-700">
       <header className="flex items-center justify-between px-5 py-4 text-xs">
         <span className={`font-mono ${subtle}`}>{session.global.sessionId.slice(0, 8)}</span>
-        <button
-          onClick={toggleStealth}
-          className={`rounded border px-3 py-1.5 ${
-            stealth ? "border-[#3a0d0a] text-[#5a1410]" : "border-base-line bg-base-panel2 text-white"
-          }`}
-        >
-          {stealth ? "通常表示" : "暗転"}
-        </button>
       </header>
 
       {stale && (
-        <p className="mx-5 rounded border border-signal-red/50 bg-signal-red/10 px-3 py-2 text-center text-xs text-signal-red">
+        <p className="mx-5 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-center text-xs text-red-700">
           接続が切れています。画面の状態が古い可能性があるため、送信を止めています
         </p>
       )}
 
       {/* 本番と取り違えると、押したのに何も起きない事故になる */}
-      {isMock && !stealth && (
-        <p className="mx-5 mt-2 rounded border border-signal-amber/50 bg-signal-amber/10 px-3 py-2 text-center text-xs text-signal-amber">
+      {isMock && (
+        <p className="mx-5 mt-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-center text-xs text-slate-600">
           モックで動いています。合図はどこにも届きません
         </p>
       )}
@@ -144,11 +137,10 @@ export function CueScreen({ session, stale }: { session: GameSession; stale: boo
         ) : (
           <>
             <p className={`mb-3 text-center text-xs ${subtle}`}>次の合図</p>
-            <HoldButton
+            <CueButton
               label={next.label}
               detail={next.ready ? next.detail : next.waiting}
               disabled={!next.ready || stale}
-              stealth={stealth}
               onFire={withRecord(next)}
             />
             <p className={`mt-3 text-center text-xs ${subtle}`}>
@@ -168,11 +160,7 @@ export function CueScreen({ session, stale }: { session: GameSession; stale: boo
         {/* 枠が無いと押せると分からない、という指摘があったので枠と記号を付ける */}
         <button
           onClick={() => setAllVisible((v) => !v)}
-          className={`flex w-full items-center justify-center gap-2 rounded-lg border px-3 py-3 text-xs ${
-            stealth
-              ? "border-[#3a0d0a] text-[#5a1410]"
-              : "border-base-line bg-base-panel text-white"
-          }`}
+          className="flex w-full items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-3 text-xs font-medium text-slate-700 shadow-sm"
         >
           <span>{allVisible ? "閉じる" : "すべての合図"}</span>
           <span aria-hidden>{allVisible ? "▲" : "▼"}</span>
@@ -181,13 +169,12 @@ export function CueScreen({ session, stale }: { session: GameSession; stale: boo
         {allVisible && (
           <div className="mt-2 space-y-2">
             {cues.map((c) => (
-              <HoldButton
+              <CueButton
                 key={c.id}
                 label={c.label}
                 detail={c.done ? "実行済み" : c.ready ? c.detail : c.waiting}
                 disabled={!c.ready || stale}
-                stealth={stealth}
-                onFire={withRecord(c)}
+                  onFire={withRecord(c)}
               />
             ))}
           </div>

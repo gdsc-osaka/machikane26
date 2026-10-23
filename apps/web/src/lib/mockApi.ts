@@ -88,6 +88,9 @@ function mkInitialObservations(): Observation[] {
     ["A", 590, "HIGH", "BLUE", "SHALLOW"],
     ["B", 590, "HIGH", "PURPLE", "OVERHEAD"],
     ["C", 590, "HIGH", "BLUE", "DIAGONAL"],
+    // 4地点そろった状態から始める。揃っていないと演出画面に押せる合図が
+    // 1つも無く、画面を触るときに見た目を確認できない
+    ["D", 590, "HIGH", "RED", "OVERHEAD"],
   ];
   return seed.map(([pointId, wavelength, sensitivity, filter, angle]) => ({
     observationId: uid(),
