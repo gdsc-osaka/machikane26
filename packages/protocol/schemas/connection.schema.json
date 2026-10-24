@@ -364,7 +364,7 @@
         "phase",
         "teamId",
         "wavelength",
-        "sync",
+        "sensitivity",
         "interferenceCleared",
         "finalPuzzleUnlocked",
         "coordinatesRevealed",
@@ -390,10 +390,10 @@
           "$ref": "./common.schema.json#/$defs/teamId"
         },
         "wavelength": {
-          "$ref": "./common.schema.json#/$defs/measurementValue"
+          "$ref": "./common.schema.json#/$defs/wavelengthValue"
         },
-        "sync": {
-          "$ref": "./common.schema.json#/$defs/measurementValue"
+        "sensitivity": {
+          "$ref": "./common.schema.json#/$defs/sensitivityValue"
         },
         "interferenceCleared": {
           "type": "boolean"
@@ -594,7 +594,7 @@
       "required": [
         "teamId",
         "wavelength",
-        "sync",
+        "sensitivity",
         "interferenceCleared",
         "finalPuzzleUnlocked",
         "coordinatesRevealed",
@@ -606,10 +606,10 @@
           "$ref": "./common.schema.json#/$defs/teamId"
         },
         "wavelength": {
-          "$ref": "./common.schema.json#/$defs/measurementValue"
+          "$ref": "./common.schema.json#/$defs/wavelengthValue"
         },
-        "sync": {
-          "$ref": "./common.schema.json#/$defs/measurementValue"
+        "sensitivity": {
+          "$ref": "./common.schema.json#/$defs/sensitivityValue"
         },
         "interferenceCleared": {
           "type": "boolean"

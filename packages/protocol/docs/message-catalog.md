@@ -114,7 +114,7 @@ Participant Web向け:
     "phase": "INTERFERENCE",
     "teamId": "A",
     "wavelength": null,
-    "sync": null,
+    "sensitivity": null,
     "interferenceCleared": false,
     "finalPuzzleUnlocked": false,
     "coordinatesRevealed": false,
@@ -142,7 +142,7 @@ Staff Web向け:
       {
         "teamId": "A",
         "wavelength": null,
-        "sync": null,
+        "sensitivity": null,
         "interferenceCleared": false,
         "finalPuzzleUnlocked": false,
         "coordinatesRevealed": false,
@@ -211,6 +211,10 @@ Hardware向け:
   }
 }
 ```
+
+中謎の `wavelength` は単位を nm とし、候補値を `450`、`420`、`590`、`640` とします。色の目安は `450` = 青、`420` = 紫〜青、`590` = 黄〜橙、`640` = 赤です。また、`sensitivity` は「感度」を表し、候補値を `Low`、`Mid`、`High`、`Max` とします。これはゲーム上の4択候補であり、request / result payload の確定とは別に扱います。
+
+正解設定は全team共通で `wavelength: 590`、`sensitivity: High` です。Serverだけが正解として参照し、Participant向けの状態同期や通常ログへ正解設定を含めません。
 
 ## 3. 観測
 
@@ -304,7 +308,7 @@ Participant Webは警告画面へ遷移し、ARはノイズ表示を開始し、
 
 ### 4.2 INTERFERENCE_CLEARED
 
-Serverがwavelengthとsyncの両方を正解と判定したとき、該当teamのARへ送ります。ARはノイズ除去演出を開始します。
+Serverがwavelengthとsensitivity（感度）の両方を正解と判定したとき、該当teamのARへ送ります。ARはノイズ除去演出を開始します。
 
 ```json
 {
@@ -385,7 +389,9 @@ session内の全teamの中謎完了をServerが確認したとき、session全�
 
 ### 5.1 FINAL_PUZZLE_COMPLETED / RESULT
 
-AR内で3 Stepすべてに成功し、妨害線をすべて消したときに1回だけ送ります。各Stepのfilter・角度と途中経過はAR内だけで判定・管理し、Serverへ送りません。
+AR内で3 Stepすべてに成功し、妨害線をすべて消したときに1回だけ送ります。物理フィルターは赤・青・緑・黄色の4種類で、正解順はStep 1が青、Step 2が赤、Step 3が紫（赤＋青）です。各Stepのfilter・角度と途中経過はAR内だけで判定・管理し、Serverへ送りません。
+
+正解角度はStep順に水平（Yaw）90° → 135° → 210°、仰角（Elevation）は全Step45°です。210°はARの計測表示では−150°と同じ向きです。最終入力のRA・DECとは別の角度であり、通信payloadは引き続き空オブジェクトです。角度基準・許容幅は [ゲーム進行](./game-flow.md#7-大謎) を参照してください。
 
 AR → Server:
 
