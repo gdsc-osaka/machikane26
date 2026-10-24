@@ -14,14 +14,14 @@ import { ObservationForm } from "./observation-form";
 function buildScreen(teamId: string) {
   return {
     tag: "Mission 1 · 初回観測",
-    title: "星座を確かめよう",
+    title: "輝く角度を探そう",
     taskHeading: "いまやること",
     taskLines: [
       `観測孔 ${teamId} を観測端末で観測し、反応色に対応する観測FILTERをスキャンしよう。`,
-      "表面の模様がどの星座か確かめよう。",
+      "端末の角度を変えながら、物質がいちばん強く輝く角度を探そう。",
     ],
     point: { name: teamId },
-    answerHeading: "見えた星座を選ぼう",
+    answerHeading: "物質が輝く角度を入力しよう",
   } as const;
 }
 
