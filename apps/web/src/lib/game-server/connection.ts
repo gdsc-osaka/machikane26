@@ -64,11 +64,19 @@ const MAX_RETRIES = 3;
 const UNREACHABLE_AFTER = 3;
 /** Server が認証・HELLO 期限で切るときの close code（apps/game-server の safeClose） */
 const POLICY_VIOLATION = 1008;
+/**
+ * 同じ Cookie の新しい接続に置き換えられたときの close code（protocol-design 3.2）。
+ * 自動で再接続すると今度は新しい接続を閉じてしまい、互いに閉じ合うので、
+ * この画面が前面に戻ったとき（参加者がこちらを使い始めたとき）だけ接続し直す。
+ */
+export const REPLACED_BY_NEWER_CONNECTION = 4000;
 
 export class GameServerConnection {
   private socket: WebSocket | null = null;
   private status: ConnectionStatus = "idle";
   private attempt = 0;
+  /** 別のタブ・画面の接続に置き換えられて、自動の再接続を止めている */
+  private replaced = false;
   /** 一度も開けずに切れた回数。開けたら 0 に戻す */
   private failedBeforeOpen = 0;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -149,6 +157,7 @@ export class GameServerConnection {
     socket.addEventListener("open", () => {
       if (this.socket !== socket) return;
       opened = true;
+      this.replaced = false;
       this.attempt = 0;
       this.failedBeforeOpen = 0;
       this.setStatus("open");
@@ -162,6 +171,11 @@ export class GameServerConnection {
     socket.addEventListener("close", (event) => {
       if (this.socket !== socket) return;
       this.socket = null;
+      if (event.code === REPLACED_BY_NEWER_CONNECTION) {
+        this.replaced = true;
+        this.setStatus("closed");
+        return;
+      }
       if (!opened) this.failedBeforeOpen += 1;
       // 認証切れで切られたら、何度つなぎ直しても同じなので待たずに案内を出す
       if (event.code === POLICY_VIOLATION) this.failedBeforeOpen = UNREACHABLE_AFTER;
@@ -243,6 +257,8 @@ export class GameServerConnection {
   private reconnectNow = () => {
     if (this.stopped || this.status === "open" || this.status === "connecting") return;
     if (this.socket) return; // つなぎ直しの途中
+    // 置き換えられた画面は、前面に戻るまで接続し直さない（電波の復帰だけでは取り返さない）
+    if (this.replaced && document.visibilityState !== "visible") return;
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
     this.open();
   };

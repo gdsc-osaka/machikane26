@@ -73,6 +73,13 @@ function snapshotPatch(message: Message): Partial<ParticipantStateSyncPayload> |
   switch (message.type) {
     case "INTERFERENCE_STARTED":
       return { phase: "INTERFERENCE", sessionStatus: "ACTIVE" };
+    case "INTERFERENCE_SETTINGS_SUBMITTED_RESULT":
+      // Server が保存した値と、両方正解して干渉を解除したか（正解の値は届かない）
+      return {
+        wavelength: message.payload.wavelength,
+        sensitivity: message.payload.sensitivity,
+        interferenceCleared: message.payload.interferenceCleared,
+      };
     case "FINAL_PUZZLE_UNLOCKED":
       // ノイズ除去の表示を AR が終えた後に届くので、干渉も解除済み
       return { interferenceCleared: true, finalPuzzleUnlocked: true };

@@ -25,7 +25,6 @@ export type { ParticipantGameState } from "./state";
 export {
   describeRequestError,
   NotSyncedError,
-  UnsupportedOperationError,
   type InterferenceValues,
   type ParticipantGameClient,
 } from "./client";

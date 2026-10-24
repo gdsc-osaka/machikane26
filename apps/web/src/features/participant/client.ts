@@ -33,10 +33,8 @@ export interface ParticipantGameClient {
   submitCoordinates(coordinates: Coordinates): Promise<CoordinatesResultPayload>;
 
   /**
-   * 中謎の wavelength・sensitivity（感度）を Server へ送る。
-   *
-   * protocol では request の形がまだ決まっていない（open-decisions 2.3）。
-   * 決まるまではモックでだけ動き、本物の Server では UnsupportedOperationError になる。
+   * INTERFERENCE_SETTINGS_SUBMITTED。中謎の wavelength・sensitivity（感度）を Server へ送る。
+   * Server が両方正解と判定すると snapshot の interferenceCleared が true になり、以後は変更できない。
    */
   updateInterference(values: InterferenceValues): Promise<void>;
 }
@@ -46,14 +44,6 @@ export type InterferenceValues = {
   wavelength: NonNullable<WavelengthValue>;
   sensitivity: NonNullable<SensitivityValue>;
 };
-
-/** protocol で未定義の操作を、本物の Server に対して呼んだとき */
-export class UnsupportedOperationError extends Error {
-  constructor(operation: string) {
-    super(`${operation} は通信仕様（packages/protocol）にまだ定義されていません`);
-    this.name = "UnsupportedOperationError";
-  }
-}
 
 /** まだ STATE_SYNC を受け取っておらず、送り先が決まっていないとき */
 export class NotSyncedError extends Error {

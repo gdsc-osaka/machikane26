@@ -7,12 +7,7 @@ import { useSessionState } from "@/app/(participant)/_components/session-state";
 import { useTeamSegment } from "@/app/(participant)/_components/use-team";
 import { Card, StatusChip, SunkenPanel } from "@/app/(participant)/_components/ui";
 import { WaitingNotice } from "@/app/(participant)/_components/waiting-notice";
-import {
-  describeRequestError,
-  UnsupportedOperationError,
-  useParticipantClient,
-  useParticipantState,
-} from "@/features/participant";
+import { describeRequestError, useParticipantClient, useParticipantState } from "@/features/participant";
 import {
   emptyInterference,
   interferenceValues,
@@ -25,7 +20,6 @@ type SendState =
   | { kind: "idle" }
   | { kind: "sending" }
   | { kind: "sent" }
-  | { kind: "unsupported" }
   | { kind: "error"; message: string };
 
 /**
@@ -71,11 +65,7 @@ export function SettingsForm({
       if (id === latest.current) setSend({ kind: "sent" });
     } catch (error) {
       if (id !== latest.current) return;
-      setSend(
-        error instanceof UnsupportedOperationError
-          ? { kind: "unsupported" }
-          : { kind: "error", message: describeRequestError(error) },
-      );
+      setSend({ kind: "error", message: describeRequestError(error) });
     }
   };
 
@@ -135,7 +125,7 @@ function SendStatus({
   }
 
   // 解除されるまでは、どの表示にも「干渉 継続中」を添えて、まだ終わっていないことを伝える
-  const warn = send.kind === "unsupported" || send.kind === "error";
+  const warn = send.kind === "error";
   const body =
     send.kind === "sending" ? (
       <p className="flex items-center gap-2 text-caption font-bold text-white">
@@ -143,11 +133,11 @@ function SendStatus({
         研究室サーバーに送信中…
       </p>
     ) : send.kind === "sent" ? (
-      // 一致しなければ Server からは何も届かない。待たせ続けず、選び直せることを伝える
+      // 送信できて解除されていなければ、Server の判定は不一致。その場で伝えて選び直してもらう
       <>
         <p className="text-caption font-bold text-white">{waitTitle}</p>
         <p className="text-caption font-medium text-text-muted">
-          一致すれば、すぐに干渉が解除されます。変化がなければ、研究資料を見直して選び直してください。
+          研究資料を見直して、観測波長と感度を選び直そう。
         </p>
       </>
     ) : (
@@ -155,7 +145,6 @@ function SendStatus({
         {
           {
             idle: "波長と感度を両方選ぶと、研究室サーバーに送られます",
-            unsupported: "この設定の送信方法がまだ決まっていません。スタッフに知らせてください",
             error: send.kind === "error" ? send.message : "",
           }[send.kind]
         }

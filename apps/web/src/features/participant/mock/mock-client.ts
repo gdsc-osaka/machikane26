@@ -138,15 +138,17 @@ export class MockParticipantClient implements ParticipantGameClient {
   updateInterference(values: InterferenceValues) {
     return this.respond(() => {
       const snapshot = this.requireSnapshot();
+      const solved =
+        values.wavelength === mockPuzzle.wavelength &&
+        values.sensitivity === mockPuzzle.sensitivity;
+      // 本物の Server の INTERFERENCE_SETTINGS_SUBMITTED_RESULT と同じく、判定結果をすぐ状態に反映する
       this.sendStateSync({
         ...snapshot,
         wavelength: values.wavelength,
         sensitivity: values.sensitivity,
+        interferenceCleared: snapshot.interferenceCleared || solved,
       });
 
-      const solved =
-        values.wavelength === mockPuzzle.wavelength &&
-        values.sensitivity === mockPuzzle.sensitivity;
       if (solved && !snapshot.interferenceCleared) {
         // Server が正解と判定 → AR がノイズ除去を表示 → 表示完了を受けて大謎を解放
         this.later(() => this.emit("FINAL_PUZZLE_UNLOCKED", { unlocked: true }), 2_500);

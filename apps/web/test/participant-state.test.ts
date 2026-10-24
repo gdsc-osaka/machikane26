@@ -86,6 +86,24 @@ test("停止波を送ったらクリア画面へ進め、全体演出が始ま�
   assert.equal(resolveStage(state.snapshot), "clear");
 });
 
+test("中謎の送信結果で、保存された値と干渉の解除を反映する（大謎へは FINAL_PUZZLE_UNLOCKED で進む）", () => {
+  const result = (wavelength: number, sensitivity: string, interferenceCleared: boolean) =>
+    message(
+      "INTERFERENCE_SETTINGS_SUBMITTED_RESULT",
+      { ok: true, wavelength, sensitivity, interferenceCleared },
+      { requestId: "0192f000-0000-7000-8000-000000000000" },
+    );
+  let state = synced({ phase: "INTERFERENCE" });
+  state = applyServerMessage(state, result(450, "High", false));
+  assert.equal(state.snapshot?.wavelength, 450);
+  assert.equal(state.snapshot?.interferenceCleared, false);
+  state = applyServerMessage(state, result(590, "High", true));
+  assert.equal(state.snapshot?.interferenceCleared, true);
+  assert.equal(resolveStage(state.snapshot), "mission2");
+  state = applyServerMessage(state, message("FINAL_PUZZLE_UNLOCKED", { unlocked: true }));
+  assert.equal(resolveStage(state.snapshot), "mission3");
+});
+
 test("OBSERVATION_RECORDED は全チーム分をためて、同じ id は重ねない", () => {
   let state = synced();
   const recorded = message("OBSERVATION_RECORDED", {

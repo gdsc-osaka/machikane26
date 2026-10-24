@@ -5,11 +5,7 @@ import {
   expectResult,
   type ConnectionStatus,
 } from "@/lib/game-server";
-import {
-  NotSyncedError,
-  UnsupportedOperationError,
-  type ParticipantGameClient,
-} from "./client";
+import { NotSyncedError, type InterferenceValues, type ParticipantGameClient } from "./client";
 import { rememberJoinedTeam } from "./join";
 import { participantSocketUrl } from "./server-url";
 import { applyServerMessage, initialParticipantState, type ParticipantGameState } from "./state";
@@ -81,8 +77,12 @@ export class WebSocketParticipantClient implements ParticipantGameClient {
     return result.payload;
   }
 
-  async updateInterference(): Promise<void> {
-    throw new UnsupportedOperationError("wavelength・sensitivity の送信");
+  async updateInterference(values: InterferenceValues) {
+    const response = await this.connection.request(
+      createRequest("INTERFERENCE_SETTINGS_SUBMITTED", values, this.target()),
+    );
+    // 結果（保存した値・干渉を解除したか）は onMessage から state.ts で状態に反映される
+    expectResult(response, "INTERFERENCE_SETTINGS_SUBMITTED_RESULT");
   }
 
   private target() {
