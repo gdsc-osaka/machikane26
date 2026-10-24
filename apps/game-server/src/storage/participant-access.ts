@@ -11,6 +11,7 @@ export type JoinResult =
 		readonly ok: true;
 		readonly sessionId: string;
 		readonly teamId: TeamId;
+		readonly participantAccessId: string;
 		readonly accessToken: string;
 		readonly expiresAt: string;
 	}
@@ -90,7 +91,7 @@ export async function redeemJoinCode(db: D1Database, joinCode: string, now = Dat
 		// Another request changed the code between the read and the batch.
 		return { ok: false, reason: joinCodeFailure(await findJoinCode(db, joinCodeHash), now) ?? "ALREADY_REDEEMED" };
 	}
-	return { ok: true, sessionId: row.session_id, teamId: row.team_id, accessToken, expiresAt };
+	return { ok: true, sessionId: row.session_id, teamId: row.team_id, participantAccessId: accessId, accessToken, expiresAt };
 }
 
 /** Verifies the Participant Cookie token against D1 (authentication-boundary.md). */

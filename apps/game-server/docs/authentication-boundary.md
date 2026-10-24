@@ -65,12 +65,13 @@ Content-Type: application/json
 | `400 INVALID_REQUEST` / `403 FORBIDDEN` / `503 UNAVAILABLE` | body不正 / 許可外のOrigin / D1障害 |
 
 - join codeの使用済み化、同じteamの旧Accessの失効、新Accessの発行を1つのD1 batch（transaction）で行います。1つのsession・teamで有効なAccessは常に1つです。
+- 交換に成功したら、Workerはsessionのdurable objectのRPC `closeRevokedParticipantSockets` を呼び、旧Accessでつながっている接続をclose code `4000` で閉じます。旧端末は再接続しても401になります。
 - 生のjoin code・Cookie tokenは保存せず、ログにも出しません。D1にはSHA-256 hashだけを置きます。
 - join codeの発行（Staff Web）は未実装です。ローカルでは `npm run dev:join-codes` で発行します（[Serverテスト](./testing.md)）。
 
 ## 重複接続
 
-同じParticipant Cookie（同じ `participantAccessId`）で新しいWebSocketが接続したら、古い接続をclose code `4000`（Replaced by a newer connection）で閉じます（protocol-design 3.2）。Participant Webは4000で閉じられたら自動で再接続せず、その画面が前面に戻ったときだけ接続し直します。
+同じParticipant Cookie（同じ `participantAccessId`）で新しいWebSocketが接続したとき、またはQRの再登録で同じteamのAccessが発行し直されたときは、古い接続をclose code `4000` で閉じます（protocol-design 3.2）。Participant Webは4000で閉じられたら自動で再接続せず、その画面が前面に戻ったときだけ接続し直します。
 
 ## 開発用Origin
 

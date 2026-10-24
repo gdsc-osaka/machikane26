@@ -13,17 +13,15 @@ function message(type, teamId, payload = {}) {
 	return { protocolVersion: "0.1", type, requestId: crypto.randomUUID(), sessionId, teamId, timestamp: new Date().toISOString(), payload };
 }
 
-async function participant(teamId) {
-	const client = await connectClient(baseUrl, "role=PARTICIPANT_WEB", {
-		Origin: "http://localhost:3000", Cookie: `machikane26_participant_access=fixture-participant:${sessionId}:${teamId}`,
-	});
+async function participant(teamId, cookie = `machikane26_participant_access=fixture-participant:${sessionId}:${teamId}`) {
+	const client = await connectClient(baseUrl, "role=PARTICIPANT_WEB", { Origin: "http://localhost:3000", Cookie: cookie });
 	sockets.push(client.socket);
 	await client.wait("STATE_SYNC");
 	return client;
 }
 
-async function setState(body) {
-	const response = await fetch(`${baseUrl}/_test/sessions/${sessionId}/state`, {
+async function setState(body, targetSession = sessionId) {
+	const response = await fetch(`${baseUrl}/_test/sessions/${targetSession}/state`, {
 		method: "POST", headers: { "X-Test-Signal-Token": "local-test-signal" }, body: JSON.stringify(body),
 	});
 	assert.equal(response.status, 200);
@@ -38,11 +36,11 @@ async function send(client, request, type) {
 
 try {
 	// Session, teams, answers (590 / High / RA 12 / DEC 35) and point configs in the local D1.
-	const issued = execFileSync(process.execPath, [
+	const issueJoinCode = () => /join\?code=(\S+)/.exec(execFileSync(process.execPath, [
 		fileURLToPath(new URL("../scripts/dev-issue-join-codes.mjs", import.meta.url)),
 		"--session", sessionId, "--teams", "A", "--config", "tests/wrangler.jsonc", "--persist-to", ".wrangler/integration-tests",
-	], { cwd: fileURLToPath(new URL("..", import.meta.url)), stdio: ["ignore", "pipe", "ignore"], encoding: "utf8" });
-	const joinCode = /join\?code=(\S+)/.exec(issued)[1];
+	], { cwd: fileURLToPath(new URL("..", import.meta.url)), stdio: ["ignore", "pipe", "ignore"], encoding: "utf8" }))[1];
+	const joinCode = issueJoinCode();
 
 	// QR join: the one-time code becomes the HttpOnly Participant Cookie.
 	const join = (code, origin = "http://localhost:3000") => fetch(`${baseUrl}/api/auth/participant/join`, {
@@ -54,6 +52,7 @@ try {
 	assert.equal(joined.status, 200);
 	assert.deepEqual(await joined.json(), { sessionId, teamId: "A" });
 	assert.match(joined.headers.get("set-cookie"), /^machikane26_participant_access=[^;]+; Path=\/; HttpOnly; SameSite=Lax; Expires=/);
+	const firstCookie = joined.headers.get("set-cookie").split(";")[0];
 	const reused = await join(joinCode);
 	assert.equal(reused.status, 409);
 	assert.deepEqual(await reused.json(), { error: "ALREADY_REDEEMED" });
@@ -121,7 +120,23 @@ try {
 	await participant("A");
 	assert.equal(await a.closed, 4000);
 
-	console.log("PASS: QR join, Observation, Interference settings, coordinates, resend/CONFLICT and connection replacement.");
+	// Re-registering the team from a new QR revokes the old Access and closes its live socket at once.
+	const oldDevice = await participant("A", firstCookie);
+	assert.equal((await join(issueJoinCode())).status, 200);
+	assert.equal(await oldDevice.closed, 4000);
+	await assert.rejects(participant("A", firstCookie), /Upgrade rejected: 401/);
+
+	// Missing answers are a Server setup problem: INTERNAL_ERROR (not a registration error), not retryable.
+	const unconfigured = `${sessionId}-unconfigured`;
+	await setState({ status: "ACTIVE", phase: "INTERFERENCE" }, unconfigured);
+	const lonely = await participant("A", `machikane26_participant_access=fixture-participant:${unconfigured}:A`);
+	const missing = await send(lonely, {
+		...message("INTERFERENCE_SETTINGS_SUBMITTED", "A", { wavelength: 590, sensitivity: "High" }), sessionId: unconfigured,
+	}, "INTERFERENCE_SETTINGS_SUBMITTED_RESULT");
+	assert.equal(missing.payload.code, "INTERNAL_ERROR");
+	assert.equal(missing.payload.retryable, false);
+
+	console.log("PASS: QR join, Observation, Interference settings, coordinates, resend/CONFLICT, connection replacement, Access reissue and missing answers.");
 } catch (error) {
 	console.error(error instanceof Error ? error.stack : error);
 	process.exitCode = 1;

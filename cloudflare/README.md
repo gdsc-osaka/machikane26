@@ -39,7 +39,7 @@ npm run typecheck
 npm run lint
 ```
 
-ビルド後、ターミナル1で `npm run dev:cloudflare:test`、ターミナル2で `npm run test:cloudflare:integration` を実行します。8790番のローカルWorkerに対して、HTML・静的ファイル・認証拒否・AR/HardwareのHELLO・初回同期・再同期を検証します。試験用tokenは起動時のCLI引数でのみ指定し、本番configには入れません。状態は `.wrangler/unified-tests` にローカル保存します。終了時はCtrl+Cで停止します。実ARの合格判定とは別です。
+ビルド後、ターミナル1で `npm run dev:cloudflare:test`、ターミナル2で `npm run test:cloudflare:integration` を実行します。8790番のローカルWorkerに対して、HTML・静的ファイル・Participantの参加登録（ローカルD1に `dev-issue-join-codes.mjs` で回とjoin codeを登録し、Cookieで `/ws` に接続）・認証拒否・AR/HardwareのHELLO・初回同期・再同期を検証します。試験用tokenは起動時のCLI引数でのみ指定し、本番configには入れません。状態は `.wrangler/unified-tests` にローカル保存します。終了時はCtrl+Cで停止します。実ARの合格判定とは別です。
 
 bindingを変更したら、ルートで `npm run cf-typegen` を実行します。統合Workerの型とNext.jsのDOM型は別のtsconfigで検証します。
 

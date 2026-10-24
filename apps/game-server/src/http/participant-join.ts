@@ -1,5 +1,7 @@
 import { isRecord } from "../auth/identity";
 import { sessionCookieAttributes, WEB_COOKIE_NAMES, type ConnectionConfig } from "../config/connection";
+import type { GameState } from "../durable-objects/game-state";
+import type { RuntimeEnv } from "../env";
 import { redeemJoinCode } from "../storage/participant-access";
 
 export const PARTICIPANT_JOIN_PATH = "/api/auth/participant/join";
@@ -20,7 +22,7 @@ function json(body: unknown, status: number, headers?: HeadersInit): Response {
  *
  * The raw join code and Cookie token are never logged.
  */
-export async function handleParticipantJoin(request: Request, db: D1Database, config: ConnectionConfig): Promise<Response> {
+export async function handleParticipantJoin(request: Request, env: RuntimeEnv, config: ConnectionConfig): Promise<Response> {
 	if (request.method !== "POST") return json({ error: "METHOD_NOT_ALLOWED" }, 405, { Allow: "POST" });
 	// A browser always sends Origin on a POST fetch; this also blocks cross-site form posts.
 	if (!config.allowedWebOrigins.includes(request.headers.get("Origin") ?? "")) return json({ error: "FORBIDDEN" }, 403);
@@ -38,12 +40,21 @@ export async function handleParticipantJoin(request: Request, db: D1Database, co
 
 	let result;
 	try {
-		result = await redeemJoinCode(db, joinCode.trim());
+		result = await redeemJoinCode(env.game_server_db, joinCode.trim());
 	} catch {
 		console.error("Participant join failed while accessing D1");
 		return json({ error: "UNAVAILABLE" }, 503);
 	}
 	if (!result.ok) return json({ error: result.reason }, result.reason === "ALREADY_REDEEMED" ? 409 : 401);
+
+	try {
+		// The team's previous Access was revoked in the same D1 batch; drop its live sockets too.
+		const game = env.GAME_STATE.getByName(result.sessionId) as unknown as DurableObjectStub<GameState>;
+		await game.closeRevokedParticipantSockets(result.teamId, result.participantAccessId);
+	} catch {
+		// The join itself succeeded; an old socket still fails its next Cookie check on reconnect.
+		console.error("Could not close sockets of the revoked Participant Access");
+	}
 
 	const cookie = [
 		`${WEB_COOKIE_NAMES.PARTICIPANT_WEB}=${result.accessToken}`,

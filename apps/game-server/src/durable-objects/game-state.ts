@@ -315,6 +315,20 @@ export class GameState extends DurableObject<RuntimeEnv> {
 		await this.sendStateSync(socket, authenticatedAttachment);
 	}
 
+	/**
+	 * Called by the Worker (DO RPC, not reachable from clients) after a QR join issued a new Access.
+	 * The team's previous Access is already revoked in D1; close its live sockets now instead of
+	 * letting them run until they disconnect (protocol-design 3.2: one Access per session and team).
+	 */
+	async closeRevokedParticipantSockets(teamId: TeamId, currentAccessId: string): Promise<void> {
+		for (const socket of this.ctx.getWebSockets()) {
+			const identity = getAttachment(socket)?.identity;
+			if (identity?.role === "PARTICIPANT_WEB" && identity.teamId === teamId && identity.participantAccessId !== currentAccessId) {
+				safeClose(socket, REPLACED_CONNECTION_CLOSE_CODE, "Participant access was reissued");
+			}
+		}
+	}
+
 	private closeReplacedParticipantSockets(participantAccessId: string): void {
 		for (const socket of this.ctx.getWebSockets()) {
 			const identity = getAttachment(socket)?.identity;
@@ -424,8 +438,10 @@ export class GameState extends DurableObject<RuntimeEnv> {
 		if ((await read()) === null) return rejectState();
 		const config = await findTeamPuzzleConfig(this.env.game_server_db, attachment.sessionId, identity.teamId);
 		if (config === null) {
+			// A setup problem on the Server, not the participant's registration (TEAM_NOT_FOUND would read
+			// as "registration not found" on the Web). Retrying does not help until staff register the config.
 			console.error("Team puzzle config is missing for the connected team");
-			this.sendError(socket, attachment, requestId, "TEAM_NOT_FOUND", "The team puzzle is not configured.", false);
+			this.sendError(socket, attachment, requestId, "INTERNAL_ERROR", "The team puzzle is not configured.", false);
 			return null;
 		}
 		const current = await read();

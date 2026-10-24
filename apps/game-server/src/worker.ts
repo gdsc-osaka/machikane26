@@ -17,7 +17,7 @@ export function createWorker(verifyWebSession?: WebSessionVerifier) {
 			const url = new URL(request.url);
 			const config = connectionConfig(env.APP_ENV, env.DEV_ALLOWED_ORIGINS);
 			if (url.pathname === PARTICIPANT_JOIN_PATH) {
-				return handleParticipantJoin(request, env.game_server_db, config);
+				return handleParticipantJoin(request, env, config);
 			}
 
 			if (url.pathname === WEBSOCKET_PATH && request.method === "GET") {
