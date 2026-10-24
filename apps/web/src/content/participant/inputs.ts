@@ -43,7 +43,7 @@ export const emptyObservation: ObservationInput = {
  * OBSERVATION_SUBMITTED に入れる値。
  *
  * protocol には角度（Yaw）の項目がなく、pointId・color・pattern の具体的な値もまだ決まっていない（open-decisions 2.1）。
- * 画面で入力するのは角度だけなので、それを pattern に「yaw:-150」の形で入れ、残りは仮の値にしている。
+ * 画面で入力するのは角度だけなので、それを pattern に「yaw:210」の形で入れ、残りは仮の値にしている。
  */
 export function observationPayload(teamId: string, input: ObservationInput) {
   return {

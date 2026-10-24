@@ -123,7 +123,7 @@ protocol 側で決まったら、ここに書いた場所だけを差し替え�
 | 項目 | いまの扱い | 差し替える場所 |
 |---|---|---|
 | Mission2 の wavelength・sensitivity を送る request（open-decisions 2.3） | モックでだけ動く。本物の Server では「送信方法が未定」と表示 | `websocket-client.ts` の `updateInterference` |
-| Observation の `pointId`・`color`・`pattern`（open-decisions 2.1）、小謎の角度（Yaw）の項目 | protocol に Yaw の項目がないため、入力した角度を `pattern` に `yaw:-150` の形で入れる。`pointId` は `<team>-1`、`color` は `UNSPECIFIED` | `content/participant/inputs.ts` の `observationPayload` |
+| Observation の `pointId`・`color`・`pattern`（open-decisions 2.1）、小謎の角度（Yaw）の項目 | protocol に Yaw の項目がないため、入力した角度（0〜360）を `pattern` に `yaw:210` の形で入れる。小謎の正解（210°）の判定は、`OBSERVATION_SUBMITTED_RESULT` に正誤の項目がないため未対応（#15 は画面内で判定）。`pointId` は `<team>-1`、`color` は `UNSPECIFIED` | `content/participant/inputs.ts` の `observationPayload` |
 | QR の join code を Cookie に交換する HTTP の形 | 上の「参加登録の HTTP」の案で呼ぶ | `features/participant/join.ts` |
 | Analysis 開始の message（open-decisions 2.2） | モックは STATE_SYNC で代用 | `mock/mock-client.ts` |
 | 大謎の途中経過（35% / 65%） | Server に届かないため「解析中」と表示し、完了時だけ 100% | `mission3/live-analysis.tsx` |
