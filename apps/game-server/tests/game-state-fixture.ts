@@ -1,5 +1,5 @@
 import { GameState as ProductionGameState } from "../src/durable-objects/game-state";
-import { isId } from "../src/domain/ids";
+import { isId, isTeamId } from "../src/domain/ids";
 import { getAttachment, receivesSessionEvent } from "../src/websocket/connection";
 import { PROTOCOL_VERSION, sendJson } from "../src/protocol/transport";
 
@@ -7,6 +7,7 @@ import { PROTOCOL_VERSION, sendJson } from "../src/protocol/transport";
 export class GameState extends ProductionGameState {
 	async fetch(request: Request): Promise<Response> {
 		const url = new URL(request.url);
+		if (request.method === "POST" && url.pathname === "/internal/test/state") return this.setTestState(request, url);
 		if (request.method !== "POST" || url.pathname !== "/internal/test/interference/start") {
 			return super.fetch(request);
 		}
@@ -32,5 +33,33 @@ export class GameState extends ProductionGameState {
 				["PARTICIPANT_WEB", "STAFF_WEB", "AR", "HARDWARE"])) sendJson(socket, event);
 		}
 		return Response.json({ type: event.type, sessionId, stateVersion: state.stateVersion });
+	}
+
+	/**
+	 * Stands in for the Staff / AR handlers that are not implemented yet: sets the session status,
+	 * phase and team flags directly so Participant requests can be tested in each phase. No event is sent.
+	 * Body: { status?, phase?, teams?: { A?: { coordinatesRevealed?: true, ... } } }
+	 */
+	private async setTestState(request: Request, url: URL): Promise<Response> {
+		const sessionId = url.searchParams.get("sessionId");
+		if (!isId(sessionId)) return new Response("Invalid sessionId", { status: 400 });
+		const body = await request.json() as {
+			status?: "WAITING" | "ACTIVE" | "FINISHED";
+			phase?: "OBSERVATION" | "ANALYSIS" | "INTERFERENCE" | "FINAL_TRANSMISSION" | "FINISHED";
+			teams?: Record<string, Record<string, unknown>>;
+		};
+		const current = await this.initialize(sessionId);
+		const updatedAt = new Date().toISOString();
+		const state = {
+			...current, status: body.status ?? current.status, phase: body.phase ?? current.phase,
+			stateVersion: current.stateVersion + 1, updatedAt,
+		};
+		const writes: Record<string, unknown> = { game_session_state: state };
+		for (const [teamId, changes] of Object.entries(body.teams ?? {})) {
+			if (!isTeamId(teamId)) return new Response("Invalid teamId", { status: 400 });
+			writes[`team_state:${teamId}`] = { ...(await this.initializeTeam(teamId)), ...changes, teamId, updatedAt };
+		}
+		await this.ctx.storage.put(writes);
+		return Response.json({ sessionId, stateVersion: state.stateVersion });
 	}
 }

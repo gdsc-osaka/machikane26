@@ -5,10 +5,10 @@ Web・AR・HardwareのWebSocket通信と、session単位のゲーム状態を扱
 ```text
 クライアント → /ws（接続・認証）→ sessionごとのDurable Object
                                ├─ WebSocket送受信・DO Storage
-                               └─ D1（設定・認証・履歴。保存層は未実装）
+                               └─ D1（参加登録・Participant Cookie・Observation・正解設定。端末認証・監査ログは未実装）
 ```
 
-現在はHELLO・再同期・Schema／権限検証とDOへの初期状態保存まで実装済みです。ゲーム操作は未実装のため `INVALID_STATE` で拒否します。ARへ座標値は送らず、ARが事前保持した固定RA・DECの表示解禁状態を通知します。
+現在はHELLO・再同期・Schema／権限検証とDOへの初期状態保存、およびParticipant Webとの通信（QR参加登録・Cookie照合・観測・中謎・座標入力・重複接続の整理）まで実装済みです。Staff操作とAR通知のゲーム処理は未実装のため `INVALID_STATE` で拒否します。ARへ座標値は送らず、ARが事前保持した固定RA・DECの表示解禁状態を通知します。
 
 このブランチの#19対応コードは再デプロイ待ちです。公開済みの旧版で疎通したことと、新版・実ARの確認を混同しないでください。
 

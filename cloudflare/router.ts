@@ -1,4 +1,5 @@
 import { WEBSOCKET_PATH } from "../apps/game-server/src/config/connection";
+import { PARTICIPANT_JOIN_PATH } from "../apps/game-server/src/http/participant-join";
 import type { RuntimeEnv } from "../apps/game-server/src/env";
 
 type FetchHandler<Env extends RuntimeEnv> = {
@@ -12,7 +13,9 @@ export function createUnifiedWorker<Env extends RuntimeEnv>(
   return {
     fetch(request, env, ctx) {
       // Do not fall through to Next.js after an authentication/upgrade error.
-      if (new URL(request.url).pathname === WEBSOCKET_PATH) {
+      // The QR join exchange issues the Participant Cookie from D1, so it belongs to the Game Server.
+      const { pathname } = new URL(request.url);
+      if (pathname === WEBSOCKET_PATH || pathname === PARTICIPANT_JOIN_PATH) {
         return game.fetch(request, env, ctx);
       }
       return web.fetch(request, env, ctx);

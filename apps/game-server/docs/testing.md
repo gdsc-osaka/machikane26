@@ -8,7 +8,18 @@ Server担当向け。AR担当の実装・実機確認は [AR接続ガイド](./r
 
 初回のみ `.dev.vars.example` を `.dev.vars` へコピーし、`npm run dev` で起動します。URLは起動ログで確認してください（標準8787）。`.dev.vars` はGit対象外でローカル専用です。
 
-通常entryはHELLO・再同期と初期状態保存のみ。Webの本番認証は未接続です。テストHTTP操作は通常Serverにありません。
+通常entryはHELLO・再同期、Participant Webの参加登録・Cookie照合・観測・中謎・座標入力を扱います。Staffの本番認証は未接続です。テストHTTP操作は通常Serverにありません。
+
+### ローカルでQRの参加コードを発行する
+
+```powershell
+npm run dev:join-codes                                   # session "local-session"、チームA〜D
+npm run dev:join-codes -- --session s2 --teams A,B --web-origin http://192.168.0.10:3000
+```
+
+ローカルD1にmigrationを適用し、回・チーム・正解設定（Mockの590 nm／High／RA 12・DEC 35）・観測地点（`A-1`〜`D-1`）を登録して、チームごとの `/join?code=...` を表示します。発行し直すと、そのチームの未使用のcodeは失効します。常に `--local` で動き、本番D1へは書きません。
+
+Participant Webから試すときは `apps/web/.env.local` に `NEXT_PUBLIC_GAME_SERVER_WS_URL=ws://localhost:8787/ws` を書いて `next dev` を起動し、表示されたURLを開きます。
 
 ## 単体試験・型・Schema同期
 
@@ -39,9 +50,10 @@ npm run test:websocket
 
 - `tests/websocket-integration.mjs`: Participant A/B・Staff・AR・Hardware、HELLOのrequestId、初回同期・再同期、同sessionへの配信・別sessionへの非配信。
 - `tests/websocket-errors.mjs`: 不正JSON・Schema・version・role・対象の拒否、状態非更新、サイズ超過・未認証・HELLO期限による切断。
+- `tests/participant-integration.mjs`: ローカルD1を使うParticipant Webの通信。QR参加登録（Origin・未知・使用済み）、観測の保存と全チームへの共有、中謎の不正解・正解・正解後の拒否とARへの `INTERFERENCE_CLEARED`、座標の未公開時の拒否・片側だけ正解・正解で `TEAM_READY`、同じrequestIdの再送・`CONFLICT`、同じCookieの重複接続（4000）。
 - `tests/support/websocket-client.mjs`: 接続・受信待機と全返信のSchema検証を共通化。
 
-試験専用の `tests/worker-entry.ts` がfixture Cookie認証とtoken付きHTTP操作を受け、`tests/game-state-fixture.ts` が試験状態を更新してイベントを配信します。HTTP操作のtoken不一致・同じ状態への二重開始も検証します。これらはゲーム本番handlerではありません。`src/` からimportせず、`tests/wrangler.jsonc` はデプロイしないでください。
+試験専用の `tests/worker-entry.ts` がfixture Cookie認証（fixtureでなければローカルD1のCookie）とtoken付きHTTP操作を受け、`tests/game-state-fixture.ts` が試験状態を更新します。`POST /_test/sessions/:id/interference/start` は未知信号を開始してイベントを配信し、`POST /_test/sessions/:id/state` はStaff操作・AR通知の代わりにstatus・phase・teamの状態を直接書き換えます（イベントは送りません）。HTTP操作のtoken不一致・同じ状態への二重開始も検証します。これらはゲーム本番handlerではありません。`src/` からimportせず、`tests/wrangler.jsonc` はデプロイしないでください。
 
 HELLO期限は10秒ですが、ローカルworkerdではCloseフレーム後のTCP終了に時間がかかる場合があります。試験はERRORを15秒、closeイベントを追加35秒まで待ちます。通信期限を延長したわけではありません。
 

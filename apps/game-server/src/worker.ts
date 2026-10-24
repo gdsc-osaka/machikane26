@@ -1,22 +1,32 @@
+import { d1WebSessionVerifier } from "./auth/d1-web-session";
 import { authenticateWebConnection } from "./auth/web-session";
-import { isWebRole, unavailableWebSessionVerifier, type WebSessionVerifier } from "./auth/identity";
+import { isWebRole, type WebSessionVerifier } from "./auth/identity";
 import { connectionConfig, WEBSOCKET_PATH } from "./config/connection";
 import { isId } from "./domain/ids";
 import type { RuntimeEnv } from "./env";
+import { handleParticipantJoin, PARTICIPANT_JOIN_PATH } from "./http/participant-join";
 import { requestForDurableObject } from "./websocket/connection";
 
-/** Tests replace the verifier through code; no public header/env flag injects an identity. */
-export function createWorker(verifyWebSession: WebSessionVerifier = unavailableWebSessionVerifier) {
+/**
+ * Tests replace the verifier through code; no public header/env flag injects an identity.
+ * Without one, Web Cookies are verified against D1 (`d1WebSessionVerifier`).
+ */
+export function createWorker(verifyWebSession?: WebSessionVerifier) {
 	return {
 		async fetch(request: Request, env: RuntimeEnv): Promise<Response> {
 			const url = new URL(request.url);
+			const config = connectionConfig(env.APP_ENV, env.DEV_ALLOWED_ORIGINS);
+			if (url.pathname === PARTICIPANT_JOIN_PATH) {
+				return handleParticipantJoin(request, env.game_server_db, config);
+			}
+
 			if (url.pathname === WEBSOCKET_PATH && request.method === "GET") {
 				if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
 					return new Response("Expected WebSocket upgrade", { status: 426 });
 				}
 				const role = url.searchParams.get("role");
 				if (isWebRole(role)) {
-					const result = await authenticateWebConnection(request, connectionConfig(env.APP_ENV), verifyWebSession);
+					const result = await authenticateWebConnection(request, config, verifyWebSession ?? d1WebSessionVerifier(env));
 					if (!result.ok) return Response.json({ error: result.reason }, { status: result.status });
 					return env.GAME_STATE.getByName(result.connection.sessionId).fetch(requestForDurableObject(request, result.connection));
 				}

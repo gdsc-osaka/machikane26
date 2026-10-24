@@ -8,6 +8,12 @@ import type { AuthenticatedWebConnection } from "../auth/web-session";
 // This header is written only by the Worker before calling its private DO binding.
 export const INTERNAL_WEB_CONNECTION_HEADER = "x-machikane-web-connection";
 
+/**
+ * Close code for a Participant socket replaced by a newer connection with the same Cookie
+ * (protocol-design 3.2). The closed client must not reconnect automatically.
+ */
+export const REPLACED_CONNECTION_CLOSE_CODE = 4000;
+
 export interface ConnectionAttachment {
 	readonly sessionId: string;
 	readonly requestedTeamId: TeamId | null;
