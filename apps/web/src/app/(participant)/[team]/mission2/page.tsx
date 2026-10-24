@@ -24,7 +24,7 @@ function buildScreen(teamId: string) {
     target: {
       label: "再観測対象",
       point: teamId,
-      message: "信号到来方向を特定するため、再観測してください。",
+      message: "信号の来た方向を特定するため、観測設定を変えてから再観測しよう。",
     },
     action: "観測設定を開く",
   } as const;
@@ -39,7 +39,7 @@ export async function generateMetadata({
   const screen = buildScreen(parseTeamSegment(team) ?? "A");
   return {
     title: "EXTERNAL SIGNAL",
-    description: `観測孔 ${screen.target.point} を${screen.target.message}`,
+    description: `観測孔 ${screen.target.point}：${screen.target.message}`,
   };
 }
 

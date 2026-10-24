@@ -17,7 +17,7 @@ function buildScreen(teamId: string) {
     title: "輝く角度を探そう",
     taskHeading: "いまやること",
     taskLines: [
-      `観測孔 ${teamId} を観測端末で観測し、反応色に対応する観測FILTERをスキャンしよう。`,
+      `観測孔 ${teamId} を観測装置で観測し、反応色に対応する観測FILTERをスキャンしよう。`,
       "端末の角度を変えながら、物質がいちばん強く輝く角度を探そう。",
     ],
     point: { name: teamId },

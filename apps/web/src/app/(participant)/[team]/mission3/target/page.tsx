@@ -20,12 +20,12 @@ const screen = {
     state: "IDENTIFIED",
   },
   action: "照準を固定する",
-  note: "観測端末の RA・DEC を入力しよう。",
+  note: "観測装置の RA・DEC を入力しよう。",
 } as const;
 
 export const metadata: Metadata = {
   title: screen.title,
-  description: "観測端末の RA・DEC を入力して、停止信号の送信先を定める。",
+  description: "観測装置の RA・DEC を入力して、停止信号の送信先を定める。",
 };
 
 export default async function TargetInputPage({
