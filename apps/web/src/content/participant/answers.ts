@@ -2,14 +2,10 @@
  * 謎解きの正解値と、参加者が画面に入力する値。
  *
  * ここだけ書き換えれば、判定・不一致画面・完了画面すべてに反映される。
- * 星座の正解は仮の値。中謎の波長・感度の選択肢と正解は #17（答えの決定）の game-flow.md に合わせている。
+ * 小謎の角度は正誤を判定しない（観測結果として記録するだけ）。中謎の波長・感度の選択肢と正解は #17（答えの決定）の game-flow.md に合わせている。
  * 座標は AR（iOS）のモックと同じ RA 12 / DEC 35 にしている。
  */
 export const answers = {
-  /** Mission 1 · 観測結果（表面に見えた星座） */
-  observation: {
-    constellation: "ケンタウルス座",
-  },
   /** Mission 2 · 干渉を抑える観測条件 */
   interference: {
     wavelength: "590",
@@ -42,24 +38,25 @@ export function teamStoragePrefix(segment: string) {
   return `machikane26:${segment || "team?"}:`;
 }
 
-/** Mission 1 の選択肢。実在する星座から4つ。 */
-export const constellationOptions = [
-  "オリオン座",
-  "ケンタウルス座",
-  "さそり座",
-  "カシオペヤ座",
-] as const;
-
+/**
+ * Mission 1 の観測結果。物質がいちばん強く輝く水平の角度（Yaw）を、観測端末の表示から写す。
+ * 観測端末の Yaw は −180°〜180° で表示されるので、同じ範囲で受け付ける。
+ * 手打ちの途中（空欄・「-」だけなど）も保持できるよう、文字列のまま持つ。
+ */
 export type ObservationInput = {
-  constellation: string;
+  yaw: string;
 };
 
 export const emptyObservation: ObservationInput = {
-  constellation: "",
+  yaw: "",
 };
 
-export function isObservationCorrect(input: ObservationInput) {
-  return input.constellation === answers.observation.constellation;
+export const YAW_MIN = -180;
+export const YAW_MAX = 180;
+
+/** 整数で、−180〜180 の範囲に入っているか */
+export function isYawValid(value: string) {
+  return /^-?\d+$/.test(value) && Number(value) >= YAW_MIN && Number(value) <= YAW_MAX;
 }
 
 /** Mission 2 の観測波長（nm） */
