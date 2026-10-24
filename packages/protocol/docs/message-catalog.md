@@ -306,7 +306,44 @@ Server → 同じsessionのParticipant Web / Staff Web / 割り当て済みAR、
 
 Participant Webは警告画面へ遷移し、ARはノイズ表示を開始し、Hardwareは警告音などの固定演出を開始します。現在はHardware専用effect messageへ変換せず、全roleが同じeventを受け取ってroleごとの動作を行います。
 
-### 4.2 INTERFERENCE_CLEARED
+### 4.2 INTERFERENCE_SETTINGS_SUBMITTED / RESULT
+
+Participant Webで、wavelengthとsensitivity（感度）の両方を選んだとき、およびどちらかを選び直したときに送ります。片方だけが選ばれている間は送りません。
+
+Participant Web → Server:
+
+```json
+{
+  "type": "INTERFERENCE_SETTINGS_SUBMITTED",
+  "payload": {
+    "wavelength": 590,
+    "sensitivity": "High"
+  }
+}
+```
+
+Serverは対象teamの現在の値として保存し、両方が正解かを判定してから送信元へ返します。
+
+Server → 送信元Participant Web:
+
+```json
+{
+  "type": "INTERFERENCE_SETTINGS_SUBMITTED_RESULT",
+  "payload": {
+    "ok": true,
+    "wavelength": 590,
+    "sensitivity": "High",
+    "interferenceCleared": true
+  }
+}
+```
+
+- `interferenceCleared: true` は両方が正解したことを表します。Participant Webは「信号と一致・干渉を解除中」を表示し、`FINAL_PUZZLE_UNLOCKED` を待ちます。正解の値そのものは返しません。
+- 両方が初めて正解したとき、Serverは続けて該当teamのARへ `INTERFERENCE_CLEARED` を送ります。
+- 正解後は値を変更できません。正解後の送信、および `phase` が `INTERFERENCE` 以外のときの送信は `INVALID_STATE` で拒否します。
+- 保存した値はParticipant Web・Staff Web向け `STATE_SYNC` の `wavelength`・`sensitivity`・`interferenceCleared` に反映されます。
+
+### 4.3 INTERFERENCE_CLEARED
 
 Serverがwavelengthとsensitivity（感度）の両方を正解と判定したとき、該当teamのARへ送ります。ARはノイズ除去演出を開始します。
 
@@ -319,7 +356,7 @@ Serverがwavelengthとsensitivity（感度）の両方を正解と判定した�
 }
 ```
 
-### 4.3 INTERFERENCE_REMOVAL_PRESENTED / RESULT
+### 4.4 INTERFERENCE_REMOVAL_PRESENTED / RESULT
 
 ARがノイズ除去後の表示を完了したときに送ります。
 
@@ -372,7 +409,7 @@ session内の全teamの中謎完了をServerが確認したとき、session全�
 }
 ```
 
-### 4.4 FINAL_PUZZLE_UNLOCKED
+### 4.5 FINAL_PUZZLE_UNLOCKED
 
 ノイズ除去表示完了をServerが受理した後、該当teamのParticipant Webへ送ります。Participant Webは大謎画面へ遷移します。
 

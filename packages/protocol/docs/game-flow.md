@@ -75,7 +75,7 @@ Analysisを開始する条件と、その開始messageは [open-decisions.md](./
 
 ## 6. 中謎・ノイズ除去
 
-Participant Webでwavelengthとsensitivity（感度）を操作します。どちらかを更新するたびにServerが現在の両方の値を判定します。
+Participant Webでwavelengthとsensitivity（感度）を操作します。両方を選んだ後、どちらかを更新するたびに `INTERFERENCE_SETTINGS_SUBMITTED` で現在の両方の値を送り、Serverが判定します。両方が正解した後は値を変更できません。
 
 両方が初めて正解したとき:
 

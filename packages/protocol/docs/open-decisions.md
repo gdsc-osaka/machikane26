@@ -31,22 +31,14 @@ Status: Open
 - Analysis開始eventをどのroleへ送るか
 - request / result / eventの正式なtype名
 
-### 2.3 wavelength・sensitivity（感度）
-
-- 両方正解後に操作をロックするか
-- Participant Webへ「正解・AR確認待ち」をどう表示するか
-- request / resultの最終payload
-
-現在の推奨は、両方正解後に更新をロックし、追加更新を `INVALID_STATE` とすることです。
-
-### 2.4 停止波・ゲーム結果
+### 2.3 停止波・ゲーム結果
 
 - 停止波演出を何秒間行うか
 - `GAME_CLEARED` 時に各teamの `result` をどう確定するか
 
 開始時刻・終了時刻をServerが保存し、終了時刻に `GAME_CLEARED` とする流れは確定しています。
 
-### 2.5 session切り替え
+### 2.4 session切り替え
 
 - 次sessionをStaffが明示するか、Serverが自動選択するか
 - AR割り当てを切り替えrequestに含めるか、Staff画面で事前設定するか
@@ -54,7 +46,7 @@ Status: Open
 
 現在の推奨は、次sessionをStaffが明示し、AR割り当てをStaff画面で事前設定することです。
 
-### 2.6 最終入力座標・AR実機調整
+### 2.5 最終入力座標・AR実機調整
 
 - ARへ表示しParticipant Webへ入力する、本番RA・DECの値（現在の12h／+35°はMock）
 - 確定した大謎の正解角度に対する、会場・本番モデルでの結像と許容幅の検証

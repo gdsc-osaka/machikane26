@@ -177,6 +177,20 @@ export type InterferenceStartedPayload = {
   phase: "INTERFERENCE";
 };
 
+/** Participant Webで選んだ中謎のwavelength・sensitivity（感度）。両方そろったときだけ送る。 */
+export type InterferenceSettingsSubmittedPayload = {
+  wavelength: 450 | 420 | 590 | 640;
+  sensitivity: "Low" | "Mid" | "High" | "Max";
+};
+
+/** 保存した値と、両方正解して干渉を解除したか。正解の値そのものは返さない。 */
+export type InterferenceSettingsSubmittedResultPayload = {
+  ok: true;
+  wavelength: 450 | 420 | 590 | 640;
+  sensitivity: "Low" | "Mid" | "High" | "Max";
+  interferenceCleared: boolean;
+};
+
 export type InterferenceClearedPayload = {
   cleared: true;
 };
@@ -297,6 +311,8 @@ export const MESSAGE_TYPES = [
   "INTERFERENCE_START_REQUESTED",
   "INTERFERENCE_START_REQUESTED_RESULT",
   "INTERFERENCE_STARTED",
+  "INTERFERENCE_SETTINGS_SUBMITTED",
+  "INTERFERENCE_SETTINGS_SUBMITTED_RESULT",
   "INTERFERENCE_CLEARED",
   "INTERFERENCE_REMOVAL_PRESENTED",
   "INTERFERENCE_REMOVAL_PRESENTED_RESULT",
@@ -335,6 +351,8 @@ export interface PayloadByType {
   INTERFERENCE_START_REQUESTED: EmptyPayload;
   INTERFERENCE_START_REQUESTED_RESULT: InterferenceStartResultPayload;
   INTERFERENCE_STARTED: InterferenceStartedPayload;
+  INTERFERENCE_SETTINGS_SUBMITTED: InterferenceSettingsSubmittedPayload;
+  INTERFERENCE_SETTINGS_SUBMITTED_RESULT: InterferenceSettingsSubmittedResultPayload;
   INTERFERENCE_CLEARED: InterferenceClearedPayload;
   INTERFERENCE_REMOVAL_PRESENTED: EmptyPayload;
   INTERFERENCE_REMOVAL_PRESENTED_RESULT: InterferenceRemovalPresentedResultPayload;

@@ -24,6 +24,7 @@ Schemaが決めるのは、実際に通信へ流すJSONの形です。確定済�
 | `STATE_SYNC_REQUESTED`、`STATE_SYNC` | [`connection.schema.json`](./connection.schema.json) |
 | `OBSERVATION_SUBMITTED`、そのRESULT、`OBSERVATION_RECORDED` | [`observation.schema.json`](./observation.schema.json) |
 | `INTERFERENCE_START_REQUESTED`、そのRESULT・開始通知 | [`interference.schema.json`](./interference.schema.json) |
+| `INTERFERENCE_SETTINGS_SUBMITTED`、そのRESULT | [`interference.schema.json`](./interference.schema.json) |
 | `INTERFERENCE_CLEARED` | [`interference.schema.json`](./interference.schema.json) |
 | `INTERFERENCE_REMOVAL_PRESENTED`、そのRESULT | [`interference.schema.json`](./interference.schema.json) |
 | `INTERFERENCE_COMPLETED`、`INTERFERENCE_ALL_TEAMS_COMPLETED` | [`interference.schema.json`](./interference.schema.json) |
@@ -59,6 +60,7 @@ SchemaはAR・Web・Serverなどの通信相手の組み合わせではなく、
 
 - `CLIENT_HELLO`、`STATE_SYNC`、共通 `ERROR`
 - Observationの送信・共有
+- 中謎のwavelength・sensitivityの送信と判定
 - 中謎終了から大謎解放まで
 - AR内で進行する3 Step大謎の完了通知とStaff強制遷移
 - 座標入力とTEAM_READY
