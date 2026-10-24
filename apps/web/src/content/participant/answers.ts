@@ -40,8 +40,7 @@ export function teamStoragePrefix(segment: string) {
 
 /**
  * Mission 1 の観測結果。物質がいちばん強く輝く水平の角度（Yaw）を、観測端末の表示から写す。
- * 観測端末の Yaw は −180°〜180° で表示されるので、同じ範囲で受け付ける。
- * 手打ちの途中（空欄・「-」だけなど）も保持できるよう、文字列のまま持つ。
+ * 手打ちの途中（空欄・「-」だけなど）も保持できるよう、文字列のまま持つ。範囲と判定は mission1/yaw-field.tsx。
  */
 export type ObservationInput = {
   yaw: string;
@@ -50,14 +49,6 @@ export type ObservationInput = {
 export const emptyObservation: ObservationInput = {
   yaw: "",
 };
-
-export const YAW_MIN = -180;
-export const YAW_MAX = 180;
-
-/** 整数で、−180〜180 の範囲に入っているか */
-export function isYawValid(value: string) {
-  return /^-?\d+$/.test(value) && Number(value) >= YAW_MIN && Number(value) <= YAW_MAX;
-}
 
 /** Mission 2 の観測波長（nm） */
 export const wavelengthOptions = [450, 420, 590, 640] as const;
