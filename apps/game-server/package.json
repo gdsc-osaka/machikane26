@@ -7,6 +7,7 @@
     "tail": "wrangler tail --config ../../wrangler.jsonc",
     "dev": "wrangler dev",
     "start": "wrangler dev",
+    "ops:ar-integration": "node scripts/ar-integration.mjs",
     "cf-typegen": "wrangler types",
     "typecheck": "tsc --noEmit",
     "test": "npm run protocol:check && node --require ./tests/register-typescript.cjs --test tests/*.test.cjs",

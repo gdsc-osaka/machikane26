@@ -2,20 +2,20 @@
 
 作成日: 2026-10-19  
 対象ブランチ: `feat/server-ar-game-events`（確認時のHEAD: `9a6cfe2`）  
-状態: 計画。以下のAPI・ファイルは新設案であり、まだ利用できない。
+状態: 第1〜3段階を実装し、OpenNext成果物を含む統合Workerのローカル結合試験まで完了。公開デプロイ・実機確認は第4段階。
 
 ## 1. 目的と現在地
 
 実ServerとiPadで確認済みのHELLO・初回STATE_SYNC・再同期に続き、干渉開始から大謎完了・座標表示解禁までを確認する。
 
-現コードでは `game-state.ts` が処理する要求は `CLIENT_HELLO` と `STATE_SYNC_REQUESTED` のみ。それ以外のゲーム要求は、Schemaと権限検証を通過しても `INVALID_STATE` を返す。状態の保存・再同期の土台はあるが、ゲーム状態を進める処理は未実装。
+現在の実装では、共通状態処理を通じて干渉開始・中謎正解確定・ノイズ除去表示完了・大謎完了までを処理する。運営APIとAR WebSocket要求は同じDurable Objectの状態遷移・保存・配信処理を使う。
 
 ### 公開構成の確認結果
 
 - 公開設定の正本はルートの `wrangler.jsonc`。
 - Worker名は **`machikane26`**、公開ホストは **`machi26.gdgoc-osaka.jp`**。
 - `cloudflare/worker.ts` がOpenNextのWebとGame Serverを統合し、同Workerから `GameState` をexportしている。
-- `cloudflare/router.ts` は現在、`/ws` のみGame Serverへ送り、それ以外はNext.jsへ送る。
+- `cloudflare/router.ts` は `/ws` と限定された `/api/ops/ar-integration/*` だけをGame Serverへ送り、それ以外はNext.jsへ送る。
 - `GAME_STATE` bindingでsession単位のDOへ接続する。今回も同じbinding・DO名前空間を使う。
 - `/api/*` は既に `assets.run_worker_first` の対象。ただしこれはGame Serverへの振り分けではないため、ルーターの追加対応が必要。
 
@@ -111,8 +111,12 @@
 | `cloudflare/router.ts` | 運営APIの限定prefixだけGame Serverへ追加転送 |
 | `apps/game-server/src/worker.ts` | 運営APIの受付と既存WebSocket入口を接続 |
 | `apps/game-server/src/ops/ar-integration.ts`（新規） | operator認証、対象session制限、HTTP入出力検証 |
-| `apps/game-server/src/durable-objects/game-state.ts` | 3種のWS要求のdispatch、運営操作の内部呼出し、snapshotとの接続 |
-| `apps/game-server/src/domain/game-actions.ts`（新規） | 状態遷移と配信対象の定義。HTTPとWSで処理を共有 |
+| `apps/game-server/src/durable-objects/game-state.ts` | WebSocket接続管理、AR要求のdispatch、状態snapshotと配信の接続 |
+| `apps/game-server/src/domain/game-state.ts`（新規） | ゲーム状態・team状態の型と初期team状態の生成 |
+| `apps/game-server/src/domain/game-actions.ts`（新規） | ゲーム状態遷移、domain event、操作結果。通信方式から独立させてHTTPとWSで共有 |
+| `apps/game-server/src/application/game-action-commands.ts`（新規） | 認証済みAR identityと受信protocol messageからdomain commandを生成 |
+| `apps/game-server/src/application/game-action-messages.ts`（新規） | domain event/resultをprotocol messageとWebSocket配信対象に変換 |
+| `apps/game-server/src/protocol/envelope.ts`（新規） | 各層から共有するprotocol messageのenvelope生成 |
 | `apps/game-server/src/storage/processed-requests.ts`（新規） | transaction内で使う処理済み要求の読書き・hash照合 |
 | `apps/game-server/src/env.ts`、`cloudflare/worker-configuration.d.ts` | 運営Secret・対象sessionと必要に応じて型付きDO bindingを反映 |
 | `apps/game-server/scripts/ar-integration.mjs`（新規） | prepare/start/clearを起動するServer担当用CLI |
@@ -123,17 +127,19 @@ Schemaは既存形式を原則維持する。変更が必要な場合だけproto
 
 ## 8. 実装順と検証
 
-### 第1段階: 共通状態処理
+### 第1段階: 共通状態処理（実装済み）
 
 状態遷移、transaction、要求結果保存、配信対象を実装する。正常系に加え、不正順序・他team/session・同一要求の同時到着・保存失敗で状態が半端に変わらないことを単体試験する。
 
-### 第2段階: iPadからの通知受付
+`src/domain/game-state.ts` にゲーム状態とteam状態の型を定義し、`src/domain/game-actions.ts` に状態遷移・domain event・操作結果を定義する。`src/application/game-action-messages.ts` でprotocol messageと配信対象へ変換し、共通envelope生成は `src/protocol/envelope.ts` に置く。`GameState.applyGameAction` は `src/storage/processed-requests.ts` 経由で状態とrequest結果を同一transactionに保存し、成功後にイベントを配信する。運営APIのprepareも進行状態と全teamの初期化をtransactionで保存し、requestIdを記録する。
 
-ノイズ除去表示完了と大謎完了を本番の `webSocketMessage` へ接続する。RESULTのrequestId・payload、受理前後のフラグ、座標値非配信を確認する。未認証・未割り当てAR・不正roleは既存境界で拒否する。
+### 第2段階: iPadからの通知受付（実装済み）
+
+`INTERFERENCE_REMOVAL_PRESENTED` と `FINAL_PUZZLE_COMPLETED` を本番の `webSocketMessage` へ接続した。認証済みAR identityからdomain commandを生成し、保存後に同じrequestIdのRESULTを返す。状態不整合とrequestId競合はERRORを返す。RESULTのrequestId・payload、状態フラグ、team/sessionごとの配信先、座標値を送らないこと、未認証・未割り当てAR・不正roleの拒否を単体試験で確認した。第2段階の時点では未接続だったStaff要求と運営APIは第3段階で接続した。
 
 ### 第3段階: 統合Workerの操作入口
 
-運営API・CLIと干渉開始WS要求を接続する。既存fixtureの独自状態更新を今回のゲーム処理の合格根拠にせず、統合entryが使う処理を通してローカル結合試験する。
+運営API・CLIと干渉開始WS要求を接続した。prepareは新規sessionのみを `ACTIVE / ANALYSIS` に進め、進行済みsessionを巻き戻さない。HTTP start/clearとStaffの `INTERFERENCE_START_REQUESTED` は共通game action経路を使う。運営APIは統合Workerの限定prefixにだけ振り分け、operator Secretと完全一致するsession IDの両方を要求する。
 
 - `/ws` と運営API以外のページ・assets・`/api/auth/*` が既存の行き先へ届く。
 - operator Secret未設定・誤り、対象外session、不正team、GETで状態が変わらない。
@@ -142,6 +148,8 @@ Schemaは既存形式を原則維持する。変更が必要な場合だけproto
 - 4team完了通知は最終teamの初回表示完了時だけ送る。
 - 保存済み状態から再同期・DO再生成しても3フラグと二重処理防止が復元する。
 - HTTP認証エラーをNext.jsへフォールスルーさせない。従来の `/_test` は404を維持する。
+
+単体試験49件ではsession guard、requestId重複、全team通知、Staff WS要求を検証した。OpenNext build成果物を含む統合Worker結合試験ではHTML/assets、運営認証・scope、prepare/start/clear、AR/Hardwareへの配信、AR要求、再同期、`/_test` 404を確認した。Cloudflare router試験4件とGame Server・Cloudflare型検査も通過。Staffの実Web認証はまだつながっていないため、Staff WS要求はGameStateの認証済みidentityを使う単体試験までとする。公開Workerへのdeployや実AR試験は行っていない。
 
 既存の `npm run typecheck`、`npm run test --workspace machikane26-game-server`、`npm run test:cloudflare` を通し、ローカルWebSocket試験と統合Worker試験を拡張して実行する。統合entryは `build:cloudflare` 後のOpenNext成果物を含めて検証する。
 

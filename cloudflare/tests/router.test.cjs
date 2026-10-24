@@ -35,3 +35,21 @@ test("/ws including rejected/non-GET requests stays at the existing Game Server 
     assert.equal(await worker.fetch(request, env, ctx), expected);
   }
 });
+
+test("only the bounded operator API prefix goes to Game Server; other APIs still reach Next", async () => {
+  const paths = [
+    ["/api/ops/ar-integration/sessions/session-1/prepare", "game"],
+    ["/api/ops/ar-integration/unknown", "game"],
+    ["/api/ops/ar-integrations/sessions/session-1/prepare", "web"],
+    ["/api/auth/session", "web"],
+  ];
+  for (const [path, expectedTarget] of paths) {
+    let reached;
+    const worker = createUnifiedWorker({ fetch: () => { reached = "web"; return new Response("web"); } }, {
+      fetch: () => { reached = "game"; return new Response("game"); },
+    });
+    const response = await worker.fetch(new Request(`https://example.test${path}`), {}, {});
+    assert.equal(reached, expectedTarget);
+    assert.equal(await response.text(), expectedTarget);
+  }
+});
