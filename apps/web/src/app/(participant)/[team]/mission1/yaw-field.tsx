@@ -77,7 +77,7 @@ export function YawField({
       </SunkenPanel>
 
       <p id={`${inputId}-help`} className="text-pretty text-caption text-text-muted">
-        観測端末に表示される YAW の値（{YAW_MIN}〜{YAW_MAX}）を入力してください。
+        観測装置に表示される YAW の値（{YAW_MIN}〜{YAW_MAX}）を入力してください。
       </p>
     </>
   );

@@ -14,7 +14,7 @@ const screen = {
   },
   rejected: {
     en: "TARGET MISMATCH",
-    jp: "発信源と一致しません。観測端末の座標をもう一度確かめよう",
+    jp: "発信源と一致しません。観測装置の座標をもう一度確かめよう",
   },
   action: "照準を固定する",
 } as const;

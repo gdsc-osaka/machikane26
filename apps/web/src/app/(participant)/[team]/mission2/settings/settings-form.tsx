@@ -113,11 +113,11 @@ function SendStatus({
       <StatusChip tone="danger">干渉 継続中</StatusChip>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         {bothSet ? (
-          // 一致しなければ何も起きない。待たせ続けず、選び直せることを伝える
+          // 一致しなかったときは、その場で伝えて選び直してもらう
           <>
             <p className="text-caption font-bold text-white">{waitTitle}</p>
             <p className="text-caption font-medium text-text-muted">
-              一致すれば、すぐに干渉が解除されます。変化がなければ、研究資料を見直して選び直してください。
+              研究資料を見直して、観測波長と感度を選び直そう。
             </p>
           </>
         ) : (

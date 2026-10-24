@@ -23,7 +23,7 @@ function Meter({ hint }: { hint?: string }) {
   return <AnalysisMeter percent={usePreviewUnlocked() ? 100 : null} hint={hint} />;
 }
 
-/** 逆探知の解析状態。途中の進み具合は観測端末の中だけで管理されるので、完了するまでは「解析中」を出す。 */
+/** 逆探知の解析状態。途中の進み具合は観測装置の中だけで管理されるので、完了するまでは「解析中」を出す。 */
 export function LiveAnalysisMeter({ hint }: { hint?: string }) {
   return (
     <Suspense fallback={<AnalysisMeter percent={null} hint={hint} />}>

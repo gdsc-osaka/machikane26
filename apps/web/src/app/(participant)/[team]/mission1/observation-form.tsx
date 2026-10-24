@@ -78,7 +78,7 @@ export function ObservationForm({ heading }: { heading: string }) {
 
         {rejected ? (
           <p role="alert" className="text-center text-caption font-bold text-danger-soft">
-            観測結果と一致しません。もう一度、輝きが強くなる角度を確かめよう。
+            まだ、いちばん強く輝く角度ではないようです。角度を変えながら、もう一度探してみよう。
           </p>
         ) : null}
       </Card>

@@ -3,7 +3,7 @@ import { Card } from "./ui";
 /**
  * 逆探知の解析状態。
  *
- * 途中の進み具合（35% / 65%）は観測端末（AR）の中だけで管理され、Server へは送られない
+ * 途中の進み具合（35% / 65%）は観測装置（AR）の中だけで管理され、Server へは送られない
  * （protocol: 大謎の途中 Step は AR 内で完結）。参加者 Web に届くのは完了だけなので、
  * percent に null を渡すと「解析中」の表示になる。
  */
@@ -38,7 +38,7 @@ export function AnalysisMeter({
             <span className="text-caption text-text-muted">%</span>
           </p>
         ) : (
-          <p className="text-body font-bold text-white">観測端末で解析中</p>
+          <p className="text-body font-bold text-white">観測装置で解析中</p>
         )}
       </div>
 

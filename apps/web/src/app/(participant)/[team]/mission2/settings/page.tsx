@@ -28,7 +28,7 @@ const screen = {
     options: sensitivityOptions.map((label) => ({ label })),
   },
   targetLabel: "再観測対象",
-  waitTitle: "研究室システムで照合しました",
+  waitTitle: "信号と一致しませんでした",
 } as const;
 
 export const metadata: Metadata = {
