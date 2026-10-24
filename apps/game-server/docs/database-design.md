@@ -103,7 +103,7 @@ session内の各teamの実行時状態。
 |---|---|---|
 | `team_id` | TEXT | PK / NOT NULL |
 | `wavelength` | INTEGER | NULL可。450 / 420 / 590 / 640 nm |
-| `sensitivity` | TEXT | NULL可。感度（`Low` / `Mid` / `High` / `Max`）。型確定後見直す |
+| `sensitivity` | TEXT | NULL可。感度（`Low` / `Mid` / `High` / `Max`） |
 | `interference_cleared` | INTEGER | Boolean / default 0 |
 | `final_puzzle_unlocked` | INTEGER | Boolean / default 0 |
 | `coordinates_revealed` | INTEGER | Boolean / default 0 |
@@ -447,7 +447,7 @@ Staff向けresultはServerが指示を送る処理を受理した結果であり
 
 以下はprotocol確定後に型とCHECK制約へ反映する。
 
-- `wavelength`、`sensitivity`、`color`、`pattern`のenum
+- `color`、`pattern`のenum
 - session/team/point等のID形式と最大長
 - 停止波演出の具体的な長さ。`stop_wave_effect_ends_at` は開始時にこの値から計算する
 - `GAME_CLEARED`時に各teamの `result` をどう確定するか
