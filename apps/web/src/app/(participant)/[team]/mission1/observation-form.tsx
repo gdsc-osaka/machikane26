@@ -8,6 +8,7 @@ import { ActionButton, Card, type ActionButtonState } from "@/app/(participant)/
 import { teamRoutes } from "@/content/participant/routes";
 import {
   emptyObservation,
+  isObservationCorrect,
   teamStorageKey,
   type ObservationInput,
 } from "@/content/participant/answers";
@@ -15,13 +16,14 @@ import { YawField, isYawValid } from "./yaw-field";
 
 /**
  * 物質がいちばん強く輝く角度（Yaw）を入力して送る。
- * 角度の正誤は判定しない（観測結果として記録するだけ）。送ったら、押したことが伝わる間を置いて解析結果へ進む。
+ * 正解と一致したら、押したことが伝わる間を置いて解析結果へ進む。違っていたら、角度を確かめ直すよう伝える。
  */
 export function ObservationForm({ heading }: { heading: string }) {
   const team = useTeamSegment();
   const router = useRouter();
   const routes = teamRoutes(team);
   const [saved, setSaved] = useState(false);
+  const [rejected, setRejected] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(
@@ -47,6 +49,10 @@ export function ObservationForm({ heading }: { heading: string }) {
 
   const submit = () => {
     if (!valid) return;
+    if (!isObservationCorrect({ yaw })) {
+      setRejected(true);
+      return;
+    }
     setSaved(true);
     timer.current = setTimeout(() => {
       router.push(routes.mission1Summary);
@@ -60,7 +66,21 @@ export function ObservationForm({ heading }: { heading: string }) {
           {heading}
         </h2>
 
-        <YawField value={yaw} onChange={(next) => setInput({ ...input, yaw: next })} disabled={saved} />
+        <YawField
+          value={yaw}
+          onChange={(next) => {
+            setRejected(false);
+            setInput({ ...input, yaw: next });
+          }}
+          disabled={saved}
+          invalid={rejected}
+        />
+
+        {rejected ? (
+          <p role="alert" className="text-center text-caption font-bold text-danger-soft">
+            観測結果と一致しません。もう一度、輝きが強くなる角度を確かめよう。
+          </p>
+        ) : null}
       </Card>
 
       <ActionButton state={button.state} onClick={submit}>

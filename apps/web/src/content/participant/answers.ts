@@ -2,10 +2,14 @@
  * 謎解きの正解値と、参加者が画面に入力する値。
  *
  * ここだけ書き換えれば、判定・不一致画面・完了画面すべてに反映される。
- * 小謎の角度は正誤を判定しない（観測結果として記録するだけ）。中謎の波長・感度の選択肢と正解は #17（答えの決定）の game-flow.md に合わせている。
+ * 小謎の角度の正解は 210°。中謎の波長・感度の選択肢と正解は #17（答えの決定）の game-flow.md に合わせている。
  * 座標は AR（iOS）のモックと同じ RA 12 / DEC 35 にしている。
  */
 export const answers = {
+  /** Mission 1 · 物質がいちばん強く輝く角度（Yaw） */
+  observation: {
+    yaw: 210,
+  },
   /** Mission 2 · 干渉を抑える観測条件 */
   interference: {
     wavelength: "590",
@@ -49,6 +53,10 @@ export type ObservationInput = {
 export const emptyObservation: ObservationInput = {
   yaw: "",
 };
+
+export function isObservationCorrect(input: ObservationInput) {
+  return /^\d+$/.test(input.yaw) && Number(input.yaw) === answers.observation.yaw;
+}
 
 /** Mission 2 の観測波長（nm） */
 export const wavelengthOptions = [450, 420, 590, 640] as const;
