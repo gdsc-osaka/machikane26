@@ -27,33 +27,29 @@ export function teamStoragePrefix(segment: string) {
   return `machikane26:${segment || "team?"}:`;
 }
 
-/** Mission 1 の選択肢。実在する星座から4つ。 */
-export const constellationOptions = [
-  "オリオン座",
-  "ケンタウルス座",
-  "さそり座",
-  "カシオペヤ座",
-] as const;
-
+/**
+ * Mission 1 の観測結果。物質がいちばん強く輝く水平の角度（Yaw）を、観測端末の表示から写す。
+ * 手打ちの途中（空欄・「-」だけなど）も保持できるよう、文字列のまま持つ。範囲と判定は mission1/yaw-field.tsx。
+ */
 export type ObservationInput = {
-  constellation: string;
+  yaw: string;
 };
 
 export const emptyObservation: ObservationInput = {
-  constellation: "",
+  yaw: "",
 };
 
 /**
  * OBSERVATION_SUBMITTED に入れる値。
  *
- * protocol では pointId・color・pattern の具体的な値がまだ決まっていない（open-decisions 2.1）。
- * 画面で選ぶのは星座だけなので、それを pattern に入れ、残りは仮の値にしている。
+ * protocol には角度（Yaw）の項目がなく、pointId・color・pattern の具体的な値もまだ決まっていない（open-decisions 2.1）。
+ * 画面で入力するのは角度だけなので、それを pattern に「yaw:-150」の形で入れ、残りは仮の値にしている。
  */
 export function observationPayload(teamId: string, input: ObservationInput) {
   return {
     pointId: `${teamId}-1`,
     color: "UNSPECIFIED",
-    pattern: input.constellation,
+    pattern: `yaw:${Number(input.yaw)}`,
   };
 }
 
