@@ -98,7 +98,7 @@ Content-Type: application/json
 | Mission2 | （未定義。下の 4 を参照） | `FINAL_PUZZLE_UNLOCKED` で大謎へ |
 | Mission3 | — | `FINAL_PUZZLE_COMPLETION_CONFIRMED` で解析 100%・座標入力へ |
 | 座標入力 | `COORDINATES_SUBMITTED`（RA 0〜23 / DEC 0〜90） | `COORDINATES_SUBMITTED_RESULT` の `correct`、`TEAM_READY` |
-| 停止波 | なし（ボタンは Web 内だけの演出。送ったらクリア画面へ） | `FINAL_TRANSMISSION_STARTED`、`STOP_WAVE_EFFECT_STARTED`（全体演出は観測端末で見せ、Web はクリア画面にそろえる）、`GAME_CLEARED` |
+| 停止波 | なし（ボタンは Web 内だけの演出。送ったらクリア画面へ） | `FINAL_TRANSMISSION_STARTED`、`STOP_WAVE_EFFECT_STARTED`（全体演出は観測装置で見せ、Web はクリア画面にそろえる）、`GAME_CLEARED` |
 
 送信が `ERROR` で返ったときは、`ERROR.message`（開発者向けの英語）ではなく `code` から参加者向けの文を出す（`client.ts` の `describeRequestError`）。
 

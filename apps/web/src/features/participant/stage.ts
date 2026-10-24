@@ -61,7 +61,7 @@ export function allowedRoutes(
   snapshot: ParticipantStateSyncPayload | null,
 ): readonly TeamRouteKey[] {
   if (stage === "connecting") return [];
-  // 全体演出は観測端末の最終演出画面で見せる。始まったら、送信ボタンを押していなくても参加者 Web はクリア画面へそろえる
+  // 全体演出は観測装置の最終演出画面で見せる。始まったら、送信ボタンを押していなくても参加者 Web はクリア画面へそろえる
   if (stage === "transmission" && snapshot?.stopWaveEffectStarted) {
     return ["complete"];
   }

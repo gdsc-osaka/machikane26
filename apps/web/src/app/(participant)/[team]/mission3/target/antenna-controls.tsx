@@ -121,7 +121,7 @@ function FieldRow({
 }
 
 /**
- * 観測端末に表示された座標を入力して送る（COORDINATES_SUBMITTED）。
+ * 観測装置に表示された座標を入力して送る（COORDINATES_SUBMITTED）。
  *
  * 正誤は Server が判定し、両方の正誤（correct）と RA・DEC それぞれの正誤を返す（正解の値は返らない）。
  * 合っている側は「確定」にして固定し、違う側だけを入れ直してもらう。

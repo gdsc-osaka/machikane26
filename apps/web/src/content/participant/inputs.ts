@@ -28,7 +28,7 @@ export function teamStoragePrefix(segment: string) {
 }
 
 /**
- * Mission 1 の観測結果。物質がいちばん強く輝く水平の角度（Yaw）を、観測端末の表示から写す。
+ * Mission 1 の観測結果。物質がいちばん強く輝く水平の角度（Yaw）を、観測装置の表示から写す。
  * 手打ちの途中（空欄・「-」だけなど）も保持できるよう、文字列のまま持つ。範囲と判定は mission1/yaw-field.tsx。
  */
 export type ObservationInput = {
@@ -93,7 +93,7 @@ export function interferenceValues(input: InterferenceInput) {
 }
 
 /**
- * Mission 3 の座標（観測端末に表示された値を手で写す）。
+ * Mission 3 の座標（観測装置に表示された値を手で写す）。
  * 手打ちの途中（空欄など）も保持できるよう、文字列のまま持つ。
  */
 export type TargetInput = {
