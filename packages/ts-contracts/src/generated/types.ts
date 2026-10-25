@@ -299,6 +299,28 @@ export type GameClearedPayload = {
   clearedAt: Timestamp;
 };
 
+// ---------- participant-join.schema.json ----------
+
+/** QRを発行するteam。Envelopeの teamId はStaff発のためnull。 */
+export type ParticipantJoinQrRequestedPayload = {
+  teamId: TeamId;
+};
+
+/** Serverがjoin codeを発行し、対象ARへ配信したこと。ARの表示完了は保証しない。join code・参加URLはStaffへ返さない。 */
+export type ParticipantJoinQrRequestedResultPayload = {
+  ok: true;
+  teamId: TeamId;
+  expiresAt: Timestamp;
+};
+
+/** ARがQRコードにして表示する参加URL。joinUrlは1回だけ使え、expiresAtで失効する。issueRequestIdは元Staff requestのIDで、ARは新しい指示を受けたら前のQRを置き換える。 */
+export type ParticipantJoinQrSetPayload = {
+  issueRequestId: RequestId;
+  /** Participant Webの参加登録URL（例: https://machi26.gdgoc-osaka.jp/join?code=...）。中身を解釈せず、そのままQRコードにする。 */
+  joinUrl: string;
+  expiresAt: Timestamp;
+};
+
 // ---------- message type と payload の対応 ----------
 
 export const PROTOCOL_VERSION = "0.1";
@@ -339,6 +361,9 @@ export const MESSAGE_TYPES = [
   "STOP_WAVE_EFFECT_REQUESTED_RESULT",
   "STOP_WAVE_EFFECT_STARTED",
   "GAME_CLEARED",
+  "PARTICIPANT_JOIN_QR_REQUESTED",
+  "PARTICIPANT_JOIN_QR_REQUESTED_RESULT",
+  "PARTICIPANT_JOIN_QR_SET",
 ] as const;
 
 export type MessageType = (typeof MESSAGE_TYPES)[number];
@@ -379,4 +404,7 @@ export interface PayloadByType {
   STOP_WAVE_EFFECT_REQUESTED_RESULT: StopWaveEffectResultPayload;
   STOP_WAVE_EFFECT_STARTED: StopWaveEffectPayload;
   GAME_CLEARED: GameClearedPayload;
+  PARTICIPANT_JOIN_QR_REQUESTED: ParticipantJoinQrRequestedPayload;
+  PARTICIPANT_JOIN_QR_REQUESTED_RESULT: ParticipantJoinQrRequestedResultPayload;
+  PARTICIPANT_JOIN_QR_SET: ParticipantJoinQrSetPayload;
 }

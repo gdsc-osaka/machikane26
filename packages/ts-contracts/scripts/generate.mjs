@@ -29,6 +29,7 @@ const FEATURE_FILES = [
   "interference",
   "final-puzzle",
   "final-transmission",
+  "participant-join",
 ];
 const ENTRY_FILE = "websocket-message";
 

@@ -35,6 +35,7 @@ Schemaが決めるのは、実際に通信へ流すJSONの形です。確定済�
 | `FINAL_TRANSMISSION_REQUESTED`、そのRESULT・停止波ボタン画面への遷移通知 | [`final-transmission.schema.json`](./final-transmission.schema.json) |
 | `STOP_WAVE_EFFECT_REQUESTED`、そのRESULT・開始通知 | [`final-transmission.schema.json`](./final-transmission.schema.json) |
 | `GAME_CLEARED` | [`final-transmission.schema.json`](./final-transmission.schema.json) |
+| `PARTICIPANT_JOIN_QR_REQUESTED`、そのRESULT・ARへのQR表示指示 | [`participant-join.schema.json`](./participant-join.schema.json) |
 
 [`common.schema.json`](./common.schema.json) は単独で送信する信号ではありません。各messageから共通利用するID、日時、座標などの部品を定義しています。たとえば `coordinates` はParticipant Webの `COORDINATES_SUBMITTED` で使う、`ra`・`dec`を持つ座標の共通型です。
 
@@ -47,6 +48,7 @@ Schemaが決めるのは、実際に通信へ流すJSONの形です。確定済�
 - [`interference.schema.json`](./interference.schema.json): 中謎の完了、ノイズ除去、大謎の解放
 - [`final-puzzle.schema.json`](./final-puzzle.schema.json): 大謎3 Step、座標入力、TEAM_READY
 - [`final-transmission.schema.json`](./final-transmission.schema.json): 停止波、全体演出、GAME_CLEARED
+- [`participant-join.schema.json`](./participant-join.schema.json): Staffの操作による参加用QRの発行と、ARへのQR表示
 
 Draft 2020-12を使用し、messageの `type` に応じてpayloadを検証します。TypeScript型・Zodは将来 `packages/ts-contracts` から生成または同期します。
 
@@ -65,6 +67,7 @@ SchemaはAR・Web・Serverなどの通信相手の組み合わせではなく、
 - AR内で進行する3 Step大謎の完了通知とStaff強制遷移
 - 座標入力とTEAM_READY
 - Staffによる停止波全体演出、GAME_CLEARED
+- Staffによる参加用QR（join code）の発行と、対象teamのARへのQR表示
 
 ## 未確定のため未収録または暫定型のもの
 

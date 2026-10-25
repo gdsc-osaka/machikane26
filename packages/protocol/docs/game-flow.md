@@ -51,7 +51,7 @@ teamごとの観測・中謎・大謎・READYは独立して進みます。最�
 
 ## 3. 参加・端末準備
 
-Participant Webはsession・team固有のQRから参加します。ServerがCookieへrole・session・teamを紐づけます。
+Participant Webはsession・team固有のQRから参加します。QRはStaffの操作でServerがteamごとに発行し、そのteamのARに表示します（message-catalog 7）。ServerがCookieへrole・session・teamを紐づけます。
 
 StaffはStaff Webへログインし、AR端末をsession・teamへ割り当てます。Hardwareは特定teamへ割り当てません。
 
