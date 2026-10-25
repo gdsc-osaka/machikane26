@@ -98,22 +98,34 @@ public enum ProductionScanDecision: Equatable {
 /// Snapshot judgement shared by the participant UI and Foundation tests.
 /// Distance is deliberately absent from this API.
 public enum ProductionScanGate {
+    public static func phaseAllowsScan(_ phase: String?) -> Bool {
+        phase != "FINAL_TRANSMISSION" && phase != "FINISHED"
+    }
     public static func evaluate(step: Int, selection: OpticalSelection, yaw: Float, elevation: Float,
-                                observationAge: TimeInterval?, tracking: Bool, floorAvailable: Bool,
+                                observedAt: Date?, pressedAt: Date = Date(), tracking: Bool, floorAvailable: Bool,
                                 online: Bool, unlocked: Bool, animating: Bool,
+                                phase: String? = nil,
                                 config: FinalPuzzleConfig = FinalPuzzleConfig()) -> ProductionScanDecision {
         guard online else { return .offline }
-        guard unlocked else { return .locked }
+        guard unlocked, phaseAllowsScan(phase) else { return .locked }
         guard !animating else { return .busy }
         guard step < 3 else { return .completed }
         guard tracking, floorAvailable, yaw.isFinite, elevation.isFinite,
-              let age = observationAge, age.isFinite, age >= 0, age <= 0.5 else { return .staleTracking }
+              let observedAt else { return .staleTracking }
+        let age = pressedAt.timeIntervalSince(observedAt)
+        guard age.isFinite, age >= 0, age <= 0.5 else { return .staleTracking }
         guard let filter = selection.filter else { return .invalidMixture }
         guard let target = config.config(forStep: step + 1) else { return .locked }
         guard filter == target.requiredFilter else { return .wrongFilter }
         guard AngleCalculator.isWithinTolerance(current: yaw, target: target.targetYawDegrees, tolerance: target.yawToleranceDegrees),
               abs(elevation - target.targetElevationDegrees) <= target.elevationToleranceDegrees else { return .wrongAngle }
         return .accepted(step: step + 1)
+    }
+    public static func canContinuePeel(_ ticket: ProductionPeelTicket, generation: Int,
+                                       sessionId: String?, teamId: String?, completedStep: Int,
+                                       online: Bool, unlocked: Bool, phase: String?) -> Bool {
+        online && unlocked && phaseAllowsScan(phase)
+            && ticket.isCurrent(generation: generation, sessionId: sessionId, teamId: teamId, completedStep: completedStep)
     }
 }
 

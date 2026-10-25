@@ -39,7 +39,7 @@ struct ProductionContentView: View {
                 if let qr = session.joinQR { ParticipantQRView(value: qr.joinUrl).padding(.top, 14) }
                 if let error = session.tracking.errorMessage { Text(error).font(.caption).foregroundStyle(.orange).padding(12).background(.black.opacity(0.75)) }
                 Spacer()
-                Text(session.notice).font(.caption).foregroundStyle(.white.opacity(0.85))
+                Text(session.presentationNotice).font(.caption).foregroundStyle(.white.opacity(0.85))
                     .padding(.horizontal, 14).padding(.vertical, 7).background(.black.opacity(0.6), in: Capsule())
                     .padding(.bottom, 12)
                     .opacity(session.filterPanelOpen || session.injector.isBusy ? 0 : 1)

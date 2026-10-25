@@ -462,14 +462,15 @@
   },
   "config": {
     "version": "production-marker-local-20261026",
-    "provisional": true,
+    "provisional": false,
     "provisionalScope": [
-      "azimuth calibration",
-      "whole-substance placement calibration"
+      "printed physical width and mounting yaw still require operator calibration"
     ],
     "elevationFixed": true,
     "elevationFixedDeg": 45,
-    "purpleProjectorPreserved": true,
+    "purpleProjectorPreserved": false,
+    "purpleShapePreserved": true,
+    "productionGameplaySHA": "6e096d3df9f0665ead4ec84ce447f6145dbc762b",
     "source": "main FinalPuzzleConfig / protocol game-flow: marker +Z=0, positive toward +X; all elevations45. Shape and 17-star topology preserved, projector axes rotated to production angles.",
     "originMainSHA": "7de6404ae752623856ef38177ed03e12d62f1831",
     "sourceURL": "https://github.com/gdsc-osaka/machikane26/blob/7de6404ae752623856ef38177ed03e12d62f1831/apps/ar-ios/MachikaneAR.swiftpm/Sources/Game/FinalPuzzleConfig.swift",

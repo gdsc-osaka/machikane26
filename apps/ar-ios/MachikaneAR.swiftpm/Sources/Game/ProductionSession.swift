@@ -50,6 +50,15 @@ public final class ProductionSession: ObservableObject {
     public var stopWaveClock: ProductionStopWaveClock.State {
         ProductionStopWaveClock.state(start: communication.stopWaveStartedAt, end: communication.stopWaveEndsAt, now: now)
     }
+    public var presentationNotice: String {
+        switch stopWaveClock {
+        case .waiting: return "停止波の送信開始時刻を待っています"
+        case .playing: return "停止波を送信しています"
+        case .ended: return "停止波の送信シーケンスが終了しました"
+        case .idle:
+            return communication.phase == "FINAL_TRANSMISSION" ? "停止波の送信開始を待っています" : notice
+        }
+    }
     public var isPeeling: Bool { peelTicket != nil }
     public func configureFloor(_ config: ProductionFloorConfiguration) {
         guard config.isReady else { notice = "印刷した床マーカーの実寸・地点を入力してください"; return }
@@ -75,20 +84,22 @@ public final class ProductionSession: ObservableObject {
         guard !isPeeling else { return }; closeFilters(); selection.clear(); tracking.setFilter(.none)
     }
     public func scan() {
-        let age = tracking.lastObservationReceivedAt.map { now.timeIntervalSince($0) }
-        let phaseAllowsScan = communication.phase != "FINAL_TRANSMISSION" && communication.phase != "FINISHED"
+        // AR frames may arrive after the last 30Hz UI tick. Judge freshness at the button event.
+        let pressedAt = Date()
         let result = ProductionScanGate.evaluate(step: communication.completedSteps, selection: selection,
             yaw: tracking.relativeYawDegrees, elevation: tracking.relativeElevationDegrees,
-            observationAge: age, tracking: tracking.isTrackingNormal && tracking.isObservationPoseValid,
+            observedAt: tracking.lastObservationReceivedAt, pressedAt: pressedAt,
+            tracking: tracking.isTrackingNormal && tracking.isObservationPoseValid,
             floorAvailable: tracking.activeFloorPortalId != nil, online: online && foreground && presentationVisible,
-            unlocked: communication.finalPuzzleUnlocked && phaseAllowsScan, animating: isPeeling || injector.isBusy || !tracking.productionOpeningComplete)
+            unlocked: communication.finalPuzzleUnlocked, animating: isPeeling || injector.isBusy || !tracking.productionOpeningComplete,
+            phase: communication.phase)
         scanDecision = result
         guard case .accepted(let step) = result,
               let session = communication.assignedSessionId, let team = communication.assignedTeamId else {
             notice = feedback(result); return
         }
         peelTicket = ProductionPeelTicket(generation: communication.presentationGeneration, sessionId: session,
-            teamId: team, step: step, startedAt: now, fromProgress: displayProgress)
+            teamId: team, step: step, startedAt: pressedAt, fromProgress: displayProgress)
         notice = "解析中・光粒子を回収しています"
     }
     public func setForeground(_ active: Bool) {
@@ -118,9 +129,10 @@ public final class ProductionSession: ObservableObject {
         }
         if filterPanelOpen, !injector.isBusy, date.timeIntervalSince(lastFilterInteraction) >= 3.5 { closeFilters() }
         if let ticket = peelTicket {
-            guard online, ticket.isCurrent(generation: communication.presentationGeneration,
+            guard ProductionScanGate.canContinuePeel(ticket, generation: communication.presentationGeneration,
                 sessionId: communication.assignedSessionId, teamId: communication.assignedTeamId,
-                completedStep: communication.completedSteps) else { cancelLocalPresentation(); return }
+                completedStep: communication.completedSteps, online: online, unlocked: communication.finalPuzzleUnlocked,
+                phase: communication.phase) else { cancelLocalPresentation(); return }
             let p = ticket.fraction(at: date)
             displayProgress = ticket.progress(at: date); peakProgress = max(peakProgress, displayProgress)
             tracking.setProductionVisuals(step: communication.completedSteps, peelingStep: ticket.step, peel: Float(p))
@@ -155,6 +167,9 @@ public final class ProductionSession: ObservableObject {
         let changed = old.presentationGeneration != value.presentationGeneration
             || old.assignedSessionId != value.assignedSessionId || old.assignedTeamId != value.assignedTeamId
         communication = value
+        if peelTicket != nil && (!value.finalPuzzleUnlocked || !ProductionScanGate.phaseAllowsScan(value.phase)) {
+            cancelLocalPresentation()
+        }
         if value.completedSteps != old.completedSteps { cancelLocalPresentation() }
         if changed {
             cancelLocalPresentation(); selection.clear(); tracking.setFilter(.none)

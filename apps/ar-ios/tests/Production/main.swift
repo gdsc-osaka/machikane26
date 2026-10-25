@@ -10,8 +10,10 @@ func selected(_ channels: [OpticalChannel]) -> OpticalSelection {
 func scan(_ step: Int, _ colors: [OpticalChannel], _ yaw: Float, _ el: Float = 45,
           age: Double? = 0.1, tracking: Bool = true, floor: Bool = true,
           online: Bool = true, unlocked: Bool = true, busy: Bool = false) -> ProductionScanDecision {
-    ProductionScanGate.evaluate(step: step, selection: selected(colors), yaw: yaw, elevation: el,
-        observationAge: age, tracking: tracking, floorAvailable: floor, online: online, unlocked: unlocked, animating: busy)
+    let pressedAt = Date(timeIntervalSince1970:10000)
+    return ProductionScanGate.evaluate(step: step, selection: selected(colors), yaw: yaw, elevation: el,
+        observedAt: age.map { pressedAt.addingTimeInterval(-$0) }, pressedAt: pressedAt,
+        tracking: tracking, floorAvailable: floor, online: online, unlocked: unlocked, animating: busy)
 }
 check(selected([]).filter == MarkerFilter.none, "empty is OFF")
 check(selected([.red,.blue]).filter == .purple, "red+blue purple")
@@ -41,6 +43,15 @@ check(scan(0,[.blue],90,busy:true) == .busy,"duplicate scan")
 check(scan(0,[.red,.green],90) == .invalidMixture,"invalid mixture")
 check(scan(0,[],90) == .wrongFilter,"OFF cannot pass")
 check(scan(3,[.blue],90) == .completed,"completed guard")
+let oldUITick = Date(timeIntervalSince1970:10000)
+let nextARFrame = oldUITick.addingTimeInterval(0.015)
+let buttonEvent = oldUITick.addingTimeInterval(0.020)
+check(ProductionScanGate.evaluate(step:0,selection:selected([.blue]),yaw:90,elevation:45,
+    observedAt:nextARFrame,pressedAt:buttonEvent,tracking:true,floorAvailable:true,online:true,unlocked:true,animating:false) == .accepted(step:1),
+    "AR frame newer than UI clock is fresh at the actual button event")
+check(ProductionScanGate.evaluate(step:0,selection:selected([.blue]),yaw:90,elevation:45,
+    observedAt:buttonEvent.addingTimeInterval(0.01),pressedAt:buttonEvent,tracking:true,floorAvailable:true,online:true,unlocked:true,animating:false) == .staleTracking,
+    "genuinely future observation still rejected")
 let t = Date(timeIntervalSince1970:1000)
 var injection = OpticalInjector()
 injection.setHeld([.red],at:t)
@@ -82,6 +93,15 @@ check(ticket.isCurrent(generation:2,sessionId:"s",teamId:"A",completedStep:1),"c
 check(!ticket.isCurrent(generation:3,sessionId:"s",teamId:"A",completedStep:1),"reset invalidates")
 check(!ticket.isCurrent(generation:2,sessionId:"s",teamId:"B",completedStep:1),"team invalidates")
 check(!ticket.isCurrent(generation:2,sessionId:"s",teamId:"A",completedStep:2),"staff advance invalidates")
+func continuing(_ phase: String, online: Bool = true, unlocked: Bool = true) -> Bool {
+    ProductionScanGate.canContinuePeel(ticket,generation:2,sessionId:"s",teamId:"A",completedStep:1,
+        online:online,unlocked:unlocked,phase:phase)
+}
+check(continuing("INTERFERENCE"),"same active puzzle may finish its peel")
+check(!continuing("FINAL_TRANSMISSION"),"transmission transition cancels old peel completion")
+check(!continuing("FINISHED"),"finished phase cannot commit old peel")
+check(!continuing("INTERFERENCE",online:false),"disconnect cancels old peel completion")
+check(!continuing("INTERFERENCE",unlocked:false),"server relock cancels old peel completion")
 let callback = ProductionPresentationToken(generation:2,sessionId:"s",teamId:"A")
 check(!callback.isCurrent(generation:3,sessionId:"s",teamId:"A"),"old rendered callback invalidated")
 check(!ProductionFloorConfiguration().isReady,"no guessed size")

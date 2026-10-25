@@ -55,8 +55,8 @@ public enum PortalGeometry {
         root.addChild(try AdoptedSurface.makeCavity())
         root.addChild(try AdoptedPeelParticles.makeEntity())
 
-        // Ground Reference Marker at y = 0
-        root.addChild(makeGroundReferenceMarker())
+        // Calibration geometry belongs only to explicit mask-debug rendering.
+        if revealMask { root.addChild(makeGroundReferenceMarker()) }
 
         return root
     }
