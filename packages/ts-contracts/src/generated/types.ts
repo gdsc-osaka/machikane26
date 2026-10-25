@@ -35,6 +35,9 @@ export type Coordinates = {
   dec: number;
 };
 
+/** 観測装置が表示する水平角。度。 */
+export type Yaw = number;
+
 export type NullableCoordinates = Coordinates | null;
 
 export type NullableTimestamp = Timestamp | null;
@@ -145,24 +148,25 @@ export type StaffTeamState = {
 
 // ---------- observation.schema.json ----------
 
+/** 参加者が観測結果を確定したときに送る。入力するのは水平角だけで、反応色はAR端末が扱う。 */
 export type ObservationSubmittedPayload = {
   pointId: Id;
-  color: string;
-  pattern: string;
+  yaw: Yaw;
 };
 
+/** correct は小謎の正解の角度と一致したか。正解の値そのものは返さない。 */
 export type ObservationSubmittedResultPayload = {
   ok: true;
   observationId: Id;
   submittedAt: Timestamp;
+  correct: boolean;
 };
 
 export type ObservationRecordedPayload = {
   observationId: Id;
   teamId: TeamId;
   pointId: Id;
-  color: string;
-  pattern: string;
+  yaw: Yaw;
   submittedAt: Timestamp;
 };
 

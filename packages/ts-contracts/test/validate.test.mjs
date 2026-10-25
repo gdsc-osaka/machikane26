@@ -43,13 +43,11 @@ test("STATE_SYNC は stateVersion が必須", () => {
   assert.equal(validate(envelope("STATE_SYNC", participantSync)), false);
 });
 
-test("OBSERVATION_SUBMITTED を受け付ける", () => {
-  const message = envelope(
-    "OBSERVATION_SUBMITTED",
-    { pointId: "A-1", color: "RED", pattern: "STRIPED" },
-    { requestId },
-  );
-  assert.equal(validate(message), true);
+test("OBSERVATION_SUBMITTED は水平角 yaw（0〜360）を受け付ける", () => {
+  const ok = envelope("OBSERVATION_SUBMITTED", { pointId: "A-1", yaw: 210 }, { requestId });
+  assert.equal(validate(ok), true);
+  const outOfRange = envelope("OBSERVATION_SUBMITTED", { pointId: "A-1", yaw: 361 }, { requestId });
+  assert.equal(validate(outOfRange), false);
 });
 
 test("COORDINATES_SUBMITTED は RA 0〜23 / DEC 0〜90", () => {
@@ -81,7 +79,7 @@ test("知らない type と余分な field を弾く", () => {
 
 test("日時と UUID の形式を検証する", () => {
   const badTime = envelope("STATE_SYNC", participantSync, { stateVersion: 1, timestamp: "yesterday" });
-  const badId = envelope("OBSERVATION_SUBMITTED", { pointId: "A-1", color: "RED", pattern: "X" }, { requestId: "abc" });
+  const badId = envelope("OBSERVATION_SUBMITTED", { pointId: "A-1", yaw: 210 }, { requestId: "abc" });
   assert.equal(validate(badTime), false);
   assert.equal(validate(badId), false);
 });

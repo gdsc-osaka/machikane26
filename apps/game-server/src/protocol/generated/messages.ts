@@ -468,22 +468,33 @@ export interface HardwareStateSyncPayload {
    */
   activeEffects: {}[];
 }
+/**
+ * 参加者が観測結果を確定したときに送る。入力するのは水平角だけで、反応色はAR端末が扱う。
+ */
 export interface ObservationSubmittedPayload {
   pointId: string;
-  color: string;
-  pattern: string;
+  /**
+   * 観測装置が表示する水平角。度。
+   */
+  yaw: number;
 }
+/**
+ * correct は小謎の正解の角度と一致したか。正解の値そのものは返さない。
+ */
 export interface ObservationSubmittedResultPayload {
   ok: true;
   observationId: string;
   submittedAt: string;
+  correct: boolean;
 }
 export interface ObservationRecordedPayload {
   observationId: string;
   teamId: "A" | "B" | "C" | "D";
   pointId: string;
-  color: string;
-  pattern: string;
+  /**
+   * 観測装置が表示する水平角。度。
+   */
+  yaw: number;
   submittedAt: string;
 }
 export interface InterferenceStartResultPayload {

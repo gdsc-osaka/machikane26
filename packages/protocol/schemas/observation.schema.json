@@ -190,31 +190,30 @@
       ]
     },
     "observationSubmittedPayload": {
+      "description": "参加者が観測結果を確定したときに送る。入力するのは水平角だけで、反応色はAR端末が扱う。",
       "type": "object",
       "required": [
         "pointId",
-        "color",
-        "pattern"
+        "yaw"
       ],
       "properties": {
         "pointId": {
           "$ref": "./common.schema.json#/$defs/id"
         },
-        "color": {
-          "type": "string"
-        },
-        "pattern": {
-          "type": "string"
+        "yaw": {
+          "$ref": "./common.schema.json#/$defs/yaw"
         }
       },
       "additionalProperties": false
     },
     "observationSubmittedResultPayload": {
+      "description": "correct は小謎の正解の角度と一致したか。正解の値そのものは返さない。",
       "type": "object",
       "required": [
         "ok",
         "observationId",
-        "submittedAt"
+        "submittedAt",
+        "correct"
       ],
       "properties": {
         "ok": {
@@ -225,6 +224,9 @@
         },
         "submittedAt": {
           "$ref": "./common.schema.json#/$defs/timestamp"
+        },
+        "correct": {
+          "type": "boolean"
         }
       },
       "additionalProperties": false
@@ -235,8 +237,7 @@
         "observationId",
         "teamId",
         "pointId",
-        "color",
-        "pattern",
+        "yaw",
         "submittedAt"
       ],
       "properties": {
@@ -249,11 +250,8 @@
         "pointId": {
           "$ref": "./common.schema.json#/$defs/id"
         },
-        "color": {
-          "type": "string"
-        },
-        "pattern": {
-          "type": "string"
+        "yaw": {
+          "$ref": "./common.schema.json#/$defs/yaw"
         },
         "submittedAt": {
           "$ref": "./common.schema.json#/$defs/timestamp"

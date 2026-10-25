@@ -18,11 +18,11 @@ Status: Open
 
 ### 2.1 Observation
 
-- `color` と `pattern` の具体的な選択肢
 - Observation履歴をHTTPとWebSocketのどちらで再取得するか
 - `OBSERVATION_RECORDED` をStaff Webにも配信するか
+- 小謎の角度に許容幅を設けるか（現在は完全一致）
 
-現在は `color` と `pattern` を暫定的にstringとしてSchema化しています。
+観測の入力は水平角（`yaw`）だけになり、`color`・`pattern` はなくなりました。
 
 ### 2.2 Analysis開始
 
