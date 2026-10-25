@@ -2,6 +2,7 @@ import type {
   Coordinates,
   CoordinatesResultPayload,
   ObservationSubmittedPayload,
+  ObservationSubmittedResultPayload,
   SensitivityValue,
   WavelengthValue,
 } from "@machikane26/ts-contracts";
@@ -23,8 +24,11 @@ export interface ParticipantGameClient {
   subscribe(listener: () => void): () => void;
   getState(): ParticipantGameState;
 
-  /** OBSERVATION_SUBMITTED。Server は記録して全チームへ共有する（正誤は判定しない） */
-  submitObservation(observation: ObservationSubmittedPayload): Promise<void>;
+  /**
+   * OBSERVATION_SUBMITTED。Server は小謎の正解の角度と照合して correct を返す（正解の値は返らない）。
+   * 正解のときだけ、全チームへ OBSERVATION_RECORDED で共有される
+   */
+  submitObservation(observation: ObservationSubmittedPayload): Promise<ObservationSubmittedResultPayload>;
 
   /**
    * COORDINATES_SUBMITTED。正解なら続いて TEAM_READY が届く。

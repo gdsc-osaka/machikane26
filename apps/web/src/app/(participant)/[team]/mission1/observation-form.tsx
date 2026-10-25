@@ -22,13 +22,14 @@ type SendState =
   | { kind: "idle" }
   | { kind: "sending" }
   | { kind: "sent"; yaw: string }
+  | { kind: "rejected"; yaw: string }
   | { kind: "error"; message: string };
 
 /**
  * 物質がいちばん強く輝く角度（Yaw）を入力して送る（OBSERVATION_SUBMITTED）。
  *
- * Server は観測結果を記録して全チームへ共有するだけで、正誤は判定しない。
- * 送り直すと新しい結果として記録され、最新のものが使われる。
+ * 正誤は Server が判定する。正解なら解析が始まるのを待ち（段階の切り替えは StageGuard が行う）、
+ * 違っていたら、角度を確かめ直すよう伝える。
  */
 export function ObservationForm({ heading }: { heading: string }) {
   const team = useTeamSegment();
@@ -43,7 +44,9 @@ export function ObservationForm({ heading }: { heading: string }) {
   // 古いセッションに別の形で残っていても文字列として扱う
   const yaw = typeof input.yaw === "string" ? input.yaw : "";
   const valid = isYawValid(yaw);
-  const alreadySent = send.kind === "sent" && send.yaw === yaw;
+  const alreadySent = send.kind === "sent";
+  // 不正解と言われた角度のままなら、入力し直すまで枠を赤くする
+  const rejected = send.kind === "rejected" && send.yaw === yaw;
   const button: { state: ActionButtonState; label: string } = alreadySent
     ? { state: "done", label: "送信しました" }
     : send.kind === "sending"
@@ -58,8 +61,8 @@ export function ObservationForm({ heading }: { heading: string }) {
     if (!snapshot || !valid) return;
     setSend({ kind: "sending" });
     try {
-      await client.submitObservation(observationPayload(snapshot.teamId, { yaw }));
-      setSend({ kind: "sent", yaw });
+      const result = await client.submitObservation(observationPayload(snapshot.teamId, { yaw }));
+      setSend(result.correct ? { kind: "sent", yaw } : { kind: "rejected", yaw });
     } catch (error) {
       setSend({
         kind: "error",
@@ -78,8 +81,15 @@ export function ObservationForm({ heading }: { heading: string }) {
         <YawField
           value={yaw}
           onChange={(next) => setInput({ ...input, yaw: next })}
-          disabled={send.kind === "sending"}
+          disabled={send.kind === "sending" || alreadySent}
+          invalid={rejected}
         />
+
+        {rejected ? (
+          <p role="alert" className="text-center text-caption font-bold text-danger-soft">
+            まだ、いちばん強く輝く角度ではないようです。角度を変えながら、もう一度探してみよう。
+          </p>
+        ) : null}
 
         {send.kind === "error" ? (
           <p role="alert" className="text-center text-caption font-bold text-danger-soft">
@@ -95,7 +105,7 @@ export function ObservationForm({ heading }: { heading: string }) {
       {alreadySent ? (
         <WaitingNotice
           title="研究室で解析が始まるのを待っています"
-          detail="観測結果は記録されました。角度を入れ直すと、送り直すこともできます。"
+          detail="いちばん強く輝く角度が記録されました。画面は自動で切り替わります。"
         />
       ) : null}
     </>

@@ -96,7 +96,7 @@ Content-Type: application/json
 
 | 画面 | 送る | 受け取って変わるもの |
 |---|---|---|
-| Mission1 | `OBSERVATION_SUBMITTED`（送り直し可。正誤判定なし） | `OBSERVATION_RECORDED` を全チーム分ためる |
+| Mission1 | `OBSERVATION_SUBMITTED`（`pointId`・`yaw`）。Server が小謎の正解の角度と照合する | RESULT の `correct`（違えば角度を探し直すよう案内、正解なら解析待ち）。正解の観測だけが `OBSERVATION_RECORDED` で全チームに共有され、ためておく |
 | Mission2 | `INTERFERENCE_SETTINGS_SUBMITTED`（両方選んだとき・選び直したとき） | RESULT の `interferenceCleared`（不一致ならその場で選び直しを案内、正解なら解除待ち）。`FINAL_PUZZLE_UNLOCKED` で大謎へ |
 | Mission3 | — | `FINAL_PUZZLE_COMPLETION_CONFIRMED` で解析 100%・座標入力へ |
 | 座標入力 | `COORDINATES_SUBMITTED`（RA 0〜23 / DEC 0〜90） | `COORDINATES_SUBMITTED_RESULT` の `correct`、`TEAM_READY` |
@@ -121,7 +121,7 @@ protocol 側で決まったら、ここに書いた場所だけを差し替え�
 
 | 項目 | いまの扱い | 差し替える場所 |
 |---|---|---|
-| Observation の `pointId`・`color`・`pattern`（open-decisions 2.1）、小謎の角度（Yaw）の項目 | protocol に Yaw の項目がないため、入力した角度（0〜360）を `pattern` に `yaw:210` の形で入れる。小謎の正解（210°）の判定は、`OBSERVATION_SUBMITTED_RESULT` に正誤の項目がないため未対応（#15 は画面内で判定）。`pointId` は `<team>-1`、`color` は `UNSPECIFIED` | `content/participant/inputs.ts` の `observationPayload` |
+| 観測地点の `pointId` | 1チーム1地点として `<team>-1` を送る | `content/participant/inputs.ts` の `observationPayload` |
 | Analysis 開始の message（open-decisions 2.2） | モックは STATE_SYNC で代用 | `mock/mock-client.ts` |
 | 大謎の途中経過（35% / 65%） | Server に届かないため「解析中」と表示し、完了時だけ 100% | `mission3/live-analysis.tsx` |
 | 残り時間 | 未知信号の警告を表示した時点から、Web 内で 20 分を数える（Server の時刻は STATE_SYNC にない） | `_components/mission-timer.tsx` |

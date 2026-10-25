@@ -107,7 +107,7 @@ test("中謎の送信結果で、保存された値と干渉の解除を反映�
 test("OBSERVATION_RECORDED は全チーム分をためて、同じ id は重ねない", () => {
   let state = synced();
   const recorded = message("OBSERVATION_RECORDED", {
-    observationId: "o1", teamId: "B", pointId: "B-1", color: "RED", pattern: "オリオン座", submittedAt: "2026-10-16T00:00:00.000Z",
+    observationId: "o1", teamId: "B", pointId: "B-1", yaw: 210, submittedAt: "2026-10-16T00:00:00.000Z",
   });
   state = applyServerMessage(state, recorded);
   state = applyServerMessage(state, recorded);

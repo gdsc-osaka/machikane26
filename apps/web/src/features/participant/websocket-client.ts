@@ -65,7 +65,7 @@ export class WebSocketParticipantClient implements ParticipantGameClient {
     const response = await this.connection.request(
       createRequest("OBSERVATION_SUBMITTED", observation, this.target()),
     );
-    expectResult(response, "OBSERVATION_SUBMITTED_RESULT");
+    return expectResult(response, "OBSERVATION_SUBMITTED_RESULT").payload;
   }
 
   async submitCoordinates(coordinates: Coordinates) {

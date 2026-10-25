@@ -114,12 +114,12 @@ export class MockParticipantClient implements ParticipantGameClient {
 
   submitObservation(observation: ObservationSubmittedPayload) {
     return this.respond(() => {
-      this.emit("OBSERVATION_RECORDED", {
-        observationId: uuidV7(),
-        teamId: this.teamId,
-        ...observation,
-        submittedAt: new Date().toISOString(),
-      });
+      const observationId = uuidV7();
+      const submittedAt = new Date().toISOString();
+      const correct = observation.yaw === mockPuzzle.observationYaw;
+      // 本物の Server と同じく、正解の観測結果だけを全チームへ共有する
+      if (correct) this.emit("OBSERVATION_RECORDED", { observationId, teamId: this.teamId, ...observation, submittedAt });
+      return { ok: true as const, observationId, submittedAt, correct };
     });
   }
 
