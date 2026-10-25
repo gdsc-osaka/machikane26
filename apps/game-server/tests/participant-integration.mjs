@@ -132,6 +132,28 @@ try {
 	assert.equal(await oldDevice.closed, 4000);
 	await assert.rejects(participant("A", firstCookie), /Upgrade rejected: 401/);
 
+	// Staff issues the team's QR: only the team's AR gets the join URL, and its code joins team A once.
+	const qrRequest = message("PARTICIPANT_JOIN_QR_REQUESTED", null, { teamId: "A" });
+	const qrResult = await send(staff, qrRequest, "PARTICIPANT_JOIN_QR_REQUESTED_RESULT");
+	assert.equal(qrResult.payload.ok, true);
+	const qr = await ar.wait("PARTICIPANT_JOIN_QR_SET");
+	assert.equal(qr.payload.issueRequestId, qrRequest.requestId);
+	assert.equal(qr.payload.expiresAt, qrResult.payload.expiresAt);
+	const qrUrl = new URL(qr.payload.joinUrl);
+	assert.equal(`${qrUrl.origin}${qrUrl.pathname}`, "http://localhost:3000/join");
+	const qrJoin = await join(qrUrl.searchParams.get("code"));
+	assert.equal(qrJoin.status, 200);
+	assert.deepEqual(await qrJoin.json(), { sessionId, teamId: "A" });
+	assert.equal((await join(qrUrl.searchParams.get("code"))).status, 409);
+	// A newer QR revokes the unused one still on screen.
+	await send(staff, message("PARTICIPANT_JOIN_QR_REQUESTED", null, { teamId: "A" }), "PARTICIPANT_JOIN_QR_REQUESTED_RESULT");
+	const replaced = new URL((await ar.wait("PARTICIPANT_JOIN_QR_SET")).payload.joinUrl).searchParams.get("code");
+	await send(staff, message("PARTICIPANT_JOIN_QR_REQUESTED", null, { teamId: "A" }), "PARTICIPANT_JOIN_QR_REQUESTED_RESULT");
+	await ar.wait("PARTICIPANT_JOIN_QR_SET");
+	assert.deepEqual(await (await join(replaced)).json(), { error: "REVOKED" });
+	// Team B has no AR connected: nothing is issued.
+	assert.equal((await send(staff, message("PARTICIPANT_JOIN_QR_REQUESTED", null, { teamId: "B" }), "PARTICIPANT_JOIN_QR_REQUESTED_RESULT")).payload.code, "INVALID_STATE");
+
 	// Missing answers are a Server setup problem: INTERNAL_ERROR (not a registration error), not retryable.
 	const unconfigured = `${sessionId}-unconfigured`;
 	await setState({ status: "ACTIVE", phase: "INTERFERENCE" }, unconfigured);
@@ -142,7 +164,7 @@ try {
 	assert.equal(missing.payload.code, "INTERNAL_ERROR");
 	assert.equal(missing.payload.retryable, false);
 
-	console.log("PASS: QR join, Observation, Interference settings, coordinates, resend/CONFLICT, connection replacement, Access reissue and missing answers.");
+	console.log("PASS: QR join, Staff-issued AR QR, Observation, Interference settings, coordinates, resend/CONFLICT, connection replacement, Access reissue and missing answers.");
 } catch (error) {
 	console.error(error instanceof Error ? error.stack : error);
 	process.exitCode = 1;

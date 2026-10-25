@@ -35,6 +35,36 @@ interface AccessRow {
 }
 
 const MAX_JOIN_CODE_LENGTH = 128;
+/** A join code is usable right away and expires after 25 minutes even if unused (protocol-design 3.2). */
+export const JOIN_CODE_LIFETIME_MS = 25 * 60 * 1000;
+
+export type IssueJoinCodeResult =
+	| { readonly ok: true; readonly joinCode: string; readonly expiresAt: string }
+	| { readonly ok: false; readonly reason: "TEAM_NOT_FOUND" };
+
+/**
+ * Issues a one-time join code for the team's QR (database-design 4.7). The team's unused codes are
+ * revoked in the same D1 batch, so only the newest QR works. Only the hash is stored; the raw code
+ * is returned once for the QR and is not kept anywhere on the Server.
+ */
+export async function issueJoinCode(db: D1Database, sessionId: string, teamId: TeamId, now = Date.now()): Promise<IssueJoinCodeResult> {
+	const team = await db.prepare("SELECT 1 FROM session_teams WHERE session_id = ? AND team_id = ?").bind(sessionId, teamId).first();
+	if (team === null) return { ok: false, reason: "TEAM_NOT_FOUND" };
+	const issuedAt = new Date(now).toISOString();
+	const expiresAt = new Date(now + JOIN_CODE_LIFETIME_MS).toISOString();
+	const joinCode = randomToken(18);
+	await db.batch([
+		db.prepare(
+			`UPDATE participant_join_codes SET revoked_at = ?
+			WHERE session_id = ? AND team_id = ? AND redeemed_at IS NULL AND revoked_at IS NULL`,
+		).bind(issuedAt, sessionId, teamId),
+		db.prepare(
+			`INSERT INTO participant_join_codes (join_code_hash, session_id, team_id, issued_at, expires_at, redeemed_at, revoked_at)
+			VALUES (?, ?, ?, ?, ?, NULL, NULL)`,
+		).bind(await sha256Hex(joinCode), sessionId, teamId, issuedAt, expiresAt),
+	]);
+	return { ok: true, joinCode, expiresAt };
+}
 
 function joinCodeFailure(row: JoinCodeRow | null, now: number): JoinFailure | null {
 	if (row === null) return "UNAUTHENTICATED";

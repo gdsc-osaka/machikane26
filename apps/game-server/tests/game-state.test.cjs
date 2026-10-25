@@ -174,3 +174,88 @@ test("DO converts storage failures to retryable INTERNAL_ERROR without leaking e
   assert.equal(JSON.stringify(socket.sent).includes("database-password-secret"), false);
   assert.equal(socket.closed[0].code, 1011);
 });
+
+function setupJoinQr({ arTeamId = "A", teamRegistered = true } = {}) {
+  const staffIdentity = { role: "STAFF_WEB", staffSessionId: "staff-01", expiresAt: "2099-01-01T00:00:00Z" };
+  const socketFor = (attachment) => ({
+    readyState: 1, sent: [], attachment,
+    deserializeAttachment() { return this.attachment; },
+    send(raw) { const value = JSON.parse(raw); assert.equal(isMessage(value), true); this.sent.push(value); },
+    close() { this.readyState = 3; },
+  });
+  const staff = socketFor({ sessionId: "session-01", requestedTeamId: null, identity: staffIdentity });
+  const ar = socketFor({
+    sessionId: "session-01", requestedTeamId: arTeamId,
+    identity: { role: "AR", clientId: "ar-01", expiresAt: null, assignment: { sessionId: "session-01", teamId: arTeamId } },
+  });
+  const values = new Map();
+  const batches = [];
+  const db = {
+    prepare: (sql) => ({
+      bind: (...params) => ({ sql, params, first: async () => (teamRegistered ? { 1: 1 } : null) }),
+    }),
+    batch: async (statements) => { batches.push(statements); return statements.map(() => ({ meta: { changes: 1 } })); },
+  };
+  const ctx = {
+    getWebSockets: () => [staff, ar],
+    storage: { get: async (key) => values.get(key), put: async (key, value) => values.set(key, value) },
+  };
+  const state = new GameState(ctx, { game_server_db: db, APP_ENV: "development" });
+  const request = (teamId = "A", requestId = randomUUID()) => message("PARTICIPANT_JOIN_QR_REQUESTED", {
+    requestId, sessionId: "session-01", teamId: null, payload: { teamId },
+  });
+  return { state, staff, ar, values, batches, request };
+}
+
+test("Staff QR request issues a join code and shows its URL only on the team's AR", async () => {
+  const { state, staff, ar, values, batches, request } = setupJoinQr();
+  const input = request("A");
+  await state.webSocketMessage(staff, JSON.stringify(input));
+  const [result] = staff.sent;
+  assert.equal(result.type, "PARTICIPANT_JOIN_QR_REQUESTED_RESULT");
+  assert.equal(result.requestId, input.requestId);
+  assert.equal(result.payload.teamId, "A");
+  assert.equal(JSON.stringify(result).includes("join?code="), false);
+  const [shown] = ar.sent;
+  assert.equal(shown.type, "PARTICIPANT_JOIN_QR_SET");
+  assert.equal(shown.teamId, "A");
+  assert.equal(shown.payload.issueRequestId, input.requestId);
+  assert.equal(shown.payload.expiresAt, result.payload.expiresAt);
+  const lifetime = Date.parse(shown.payload.expiresAt) - Date.now();
+  assert.ok(lifetime > 24 * 60_000 && lifetime <= 25 * 60_000);
+  const code = /^http:\/\/localhost:3000\/join\?code=([A-Za-z0-9_-]{24})$/.exec(shown.payload.joinUrl)?.[1];
+  assert.ok(code);
+  // One batch: revoke the team's unused codes, then store only the new code's hash.
+  assert.equal(batches.length, 1);
+  assert.match(batches[0][0].sql, /UPDATE participant_join_codes SET revoked_at/);
+  assert.equal(batches[0][1].params.includes(code), false);
+  assert.equal(batches[0][1].params[0], require("node:crypto").createHash("sha256").update(code).digest("hex"));
+
+  // A resend returns the saved result without a new code or a second QR on the AR.
+  await state.webSocketMessage(staff, JSON.stringify(input));
+  assert.deepEqual(staff.sent[1].payload, result.payload);
+  assert.equal(batches.length, 1);
+  assert.equal(ar.sent.length, 1);
+  await state.webSocketMessage(staff, JSON.stringify({ ...input, payload: { teamId: "B" } }));
+  assert.equal(staff.sent[2].payload.code, "CONFLICT");
+  assert.equal(values.size, 1);
+});
+
+test("Staff QR request is rejected without the team's AR, for an unregistered team, and from other roles", async () => {
+  const noAr = setupJoinQr({ arTeamId: "B" });
+  await noAr.state.webSocketMessage(noAr.staff, JSON.stringify(noAr.request("A")));
+  assert.equal(noAr.staff.sent[0].payload.code, "INVALID_STATE");
+  assert.equal(noAr.batches.length, 0);
+  assert.equal(noAr.ar.sent.length, 0);
+
+  const unregistered = setupJoinQr({ teamRegistered: false });
+  await unregistered.state.webSocketMessage(unregistered.staff, JSON.stringify(unregistered.request("A")));
+  assert.equal(unregistered.staff.sent[0].payload.code, "TEAM_NOT_FOUND");
+  assert.equal(unregistered.ar.sent.length, 0);
+  assert.equal(unregistered.values.size, 0);
+
+  const fromAr = setupJoinQr();
+  await fromAr.state.webSocketMessage(fromAr.ar, JSON.stringify(fromAr.request("A")));
+  assert.equal(fromAr.ar.sent[0].payload.code, "FORBIDDEN");
+  assert.equal(fromAr.batches.length, 0);
+});

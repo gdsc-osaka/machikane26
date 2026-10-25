@@ -67,7 +67,7 @@ Content-Type: application/json
 - join codeの使用済み化、同じteamの旧Accessの失効、新Accessの発行を1つのD1 batch（transaction）で行います。1つのsession・teamで有効なAccessは常に1つです。
 - 交換に成功したら、Workerはsessionのdurable objectのRPC `closeRevokedParticipantSockets` を呼び、旧Accessでつながっている接続をclose code `4000` で閉じます。旧端末は再接続しても401になります。
 - 生のjoin code・Cookie tokenは保存せず、ログにも出しません。D1にはSHA-256 hashだけを置きます。
-- join codeの発行（Staff Web）は未実装です。ローカルでは `npm run dev:join-codes` で発行します（[Serverテスト](./testing.md)）。
+- join codeは、Staff Webの `PARTICIPANT_JOIN_QR_REQUESTED`（message-catalog 7）でServerが発行し、そのteamのARへ参加URL（`<webOrigin>/join?code=...`）を `PARTICIPANT_JOIN_QR_SET` で送ります（`src/storage/participant-access.ts` の `issueJoinCode`）。同じteamの未使用のcodeは同じbatchで失効させます。対象teamのARが未接続なら発行しません。`webOrigin` は本番 `https://machi26.gdgoc-osaka.jp`、開発は `http://localhost:3000`（`DEV_ALLOWED_ORIGINS` があればその先頭）です。Staff Webのボタンは未実装のため、ローカルでは `npm run dev:join-codes` でも発行できます（[Serverテスト](./testing.md)）。
 
 ## 重複接続
 

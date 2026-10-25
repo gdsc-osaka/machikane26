@@ -1,13 +1,14 @@
 import { DurableObject } from "cloudflare:workers";
 import { identityTeamId, isIdentityExpired, type DeviceIdentity, type ParticipantIdentity } from "../auth/identity";
 import { sha256Hex } from "../auth/tokens";
-import { WEBSOCKET_PATH } from "../config/connection";
+import { connectionConfig, WEBSOCKET_PATH } from "../config/connection";
 import { isId, isTeamId, type TeamId } from "../domain/ids";
 import type { RuntimeEnv } from "../env";
 import { TRANSPORT_POLICY } from "../config/transport";
 import { authorizeMessage } from "../protocol/permissions";
 import { parseMessage, requestIdOf, safeClose, sendJson, PROTOCOL_VERSION, type ErrorCode, type WebSocketMessage } from "../protocol/transport";
 import type { ParticipantStateSyncPayload, StaffStateSyncPayload } from "../protocol/generated/messages";
+import { issueJoinCode } from "../storage/participant-access";
 import { findTeamPuzzleConfig, insertObservation, observationPointExists } from "../storage/puzzle";
 import {
 	getAttachment, helloExpired, INTERNAL_WEB_CONNECTION_HEADER, readWebConnection,
@@ -86,8 +87,9 @@ function now(): string {
 
 type MessageOf<T extends WebSocketMessage["type"]> = Extract<WebSocketMessage, { type: T }>;
 type ParticipantRequest = MessageOf<"OBSERVATION_SUBMITTED" | "INTERFERENCE_SETTINGS_SUBMITTED" | "COORDINATES_SUBMITTED">;
+type StaffRequest = MessageOf<"PARTICIPANT_JOIN_QR_REQUESTED">;
 
-function requestHash(message: ParticipantRequest): Promise<string> {
+function requestHash(message: ParticipantRequest | StaffRequest): Promise<string> {
 	return sha256Hex(canonicalJson({ type: message.type, sessionId: message.sessionId, teamId: message.teamId, payload: message.payload }));
 }
 
@@ -237,6 +239,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 				|| message.type === "COORDINATES_SUBMITTED") {
 				return await this.handleParticipantRequest(socket, attachment, message);
 			}
+			if (message.type === "PARTICIPANT_JOIN_QR_REQUESTED") return await this.handleJoinQrRequest(socket, attachment, message);
 			// Recognized and authorized, but game handlers belong to A-7 / Web BE.
 			this.sendError(socket, attachment, requestIdOf(message), "INVALID_STATE", "This operation is not available yet.", false);
 		} catch {
@@ -381,6 +384,64 @@ export class GameState extends DurableObject<RuntimeEnv> {
 		if (message.type === "OBSERVATION_SUBMITTED") return this.handleObservation(socket, attachment, identity, message, record);
 		if (message.type === "INTERFERENCE_SETTINGS_SUBMITTED") return this.handleInterferenceSettings(socket, attachment, identity, message, record);
 		return this.handleCoordinates(socket, attachment, identity, message, record);
+	}
+
+	/**
+	 * Staff issues the team's QR join code and the Server shows its join URL on the team's AR
+	 * (message-catalog 7.1 / 7.2). The raw code goes only to the AR; Staff gets the expiry.
+	 */
+	private async handleJoinQrRequest(socket: WebSocket, attachment: ConnectionAttachment, message: StaffRequest): Promise<void> {
+		const { teamId } = message.payload;
+		const hash = await requestHash(message);
+		const processed = await this.ctx.storage.get<ProcessedRequest>(processedRequestKey(message.requestId));
+		if (processed !== undefined) {
+			if (processed.requestHash !== hash || processed.requestType !== message.type) {
+				this.sendError(socket, attachment, message.requestId, "CONFLICT", "The requestId was already used for a different request.", false);
+				return;
+			}
+			// A resend gets the saved result; no new code is issued and the AR is not told again.
+			sendJson(socket, {
+				protocolVersion: PROTOCOL_VERSION, type: processed.resultType, requestId: message.requestId,
+				sessionId: attachment.sessionId, teamId: null, timestamp: now(),
+				stateVersion: processed.stateVersion, payload: processed.resultPayload,
+			});
+			return;
+		}
+		const receivesQr = (target: ConnectionAttachment) => receivesTeamEvent(target, attachment.sessionId, teamId, ["AR"]);
+		const state = await this.readState(attachment.sessionId);
+		if (state.status === "FINISHED") {
+			this.sendError(socket, attachment, message.requestId, "INVALID_STATE", "The session has finished.", false);
+			return;
+		}
+		// Without the team's AR nobody can scan the code; do not revoke a QR that may still be on screen.
+		const arConnected = this.ctx.getWebSockets().some((target) => {
+			const targetAttachment = getAttachment(target);
+			return target.readyState === 1 && targetAttachment !== null && receivesQr(targetAttachment);
+		});
+		if (!arConnected) {
+			this.sendError(socket, attachment, message.requestId, "INVALID_STATE", "The team's AR is not connected.", false);
+			return;
+		}
+		const issued = await issueJoinCode(this.env.game_server_db, attachment.sessionId, teamId);
+		if (!issued.ok) {
+			this.sendError(socket, attachment, message.requestId, "TEAM_NOT_FOUND", "The team is not registered for this session.", false);
+			return;
+		}
+		const config = connectionConfig(this.env.APP_ENV, this.env.DEV_ALLOWED_ORIGINS);
+		const joinUrl = `${config.webOrigin}/join?code=${encodeURIComponent(issued.joinCode)}`;
+		const payload = { ok: true as const, teamId, expiresAt: issued.expiresAt };
+		await this.ctx.storage.put(processedRequestKey(message.requestId), {
+			requestType: message.type, requestHash: hash, resultType: "PARTICIPANT_JOIN_QR_REQUESTED_RESULT",
+			resultPayload: payload, stateVersion: state.stateVersion, processedAt: now(),
+		} satisfies ProcessedRequest);
+		sendJson(socket, createEnvelope("PARTICIPANT_JOIN_QR_REQUESTED_RESULT", {
+			sessionId: attachment.sessionId, teamId: null, requestId: message.requestId, stateVersion: state.stateVersion, payload,
+		}));
+		// The raw code is not stored, so a reconnecting AR does not get it again in STATE_SYNC; Staff issues a new one.
+		this.broadcast(createEnvelope("PARTICIPANT_JOIN_QR_SET", {
+			sessionId: attachment.sessionId, teamId, stateVersion: state.stateVersion,
+			payload: { issueRequestId: message.requestId, joinUrl, expiresAt: issued.expiresAt },
+		}), receivesQr);
 	}
 
 	private async handleObservation(
