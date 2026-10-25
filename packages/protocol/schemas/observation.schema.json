@@ -255,11 +255,13 @@
       "additionalProperties": false
     },
     "observationSubmittedResultPayload": {
+      "description": "correct は小謎の正解の角度と一致したか。正解の値そのものは返さない。",
       "type": "object",
       "required": [
         "ok",
         "observationId",
-        "submittedAt"
+        "submittedAt",
+        "correct"
       ],
       "properties": {
         "ok": {
@@ -270,6 +272,9 @@
         },
         "submittedAt": {
           "$ref": "./common.schema.json#/$defs/timestamp"
+        },
+        "correct": {
+          "type": "boolean"
         }
       },
       "additionalProperties": false
@@ -324,12 +329,14 @@
       "additionalProperties": false
     },
     "observationOverrideResultPayload": {
+      "description": "代理入力も参加者の入力と同じ基準で判定する。correct が false のとき共有されない。",
       "type": "object",
       "required": [
         "ok",
         "teamId",
         "observationId",
-        "submittedAt"
+        "submittedAt",
+        "correct"
       ],
       "properties": {
         "ok": {
@@ -343,6 +350,9 @@
         },
         "submittedAt": {
           "$ref": "./common.schema.json#/$defs/timestamp"
+        },
+        "correct": {
+          "type": "boolean"
         }
       },
       "additionalProperties": false

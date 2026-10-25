@@ -216,7 +216,9 @@ Hardware向け:
 
 ### 3.1 OBSERVATION_SUBMITTED / OBSERVATION_SUBMITTED_RESULT
 
-参加者が観測結果を確定したときに送ります。小謎は正誤を判定せず、入力されたことだけを扱います。
+参加者が観測結果を確定したときに送ります。Serverが `yaw` を小謎の正解の角度と比べ、結果を `correct` で返します。正解の角度そのものは返しません。
+
+正誤に関わらず保存しますが、`OBSERVATION_RECORDED` で全Participant Webへ共有するのは正解だけです。
 
 `yaw` は観測装置が表示する水平角（0〜360度）です。反応色はAR端末が扱うため、Participant Webからは送りません。模様（`pattern`）はこのmessageでは扱いません。
 
@@ -240,7 +242,8 @@ Server → 送信元Participant Web:
   "payload": {
     "ok": true,
     "observationId": "observation-001",
-    "submittedAt": "2026-09-14T07:55:00.000Z"
+    "submittedAt": "2026-09-14T07:55:00.000Z",
+    "correct": true
   }
 }
 ```
@@ -266,7 +269,9 @@ Observation保存後、送信元を含む同じsessionの全Participant Webへ�
 
 参加者端末が使えないなどで観測を登録できないとき、Staffが代わりに送ります。対象teamはpayloadで指定し、Envelopeの `teamId` は `null` にします。
 
-Serverは通常の `OBSERVATION_SUBMITTED` と同じようにObservationを保存し、`OBSERVATION_RECORDED` を同じsessionの全Participant Webへ配信します。
+Serverは通常の `OBSERVATION_SUBMITTED` と同じようにObservationを保存し、同じ基準で判定します。代理入力だからといって判定を飛ばしません。正解のときだけ `OBSERVATION_RECORDED` を同じsessionの全Participant Webへ配信します。
+
+Staffは正解の角度を知っている前提の操作です。`correct` が `false` なら共有されないので、画面にそのまま出して入れ直せるようにします。
 
 Staff Web → Server:
 
@@ -290,7 +295,8 @@ Server → 送信元Staff Web:
     "ok": true,
     "teamId": "A",
     "observationId": "observation-001",
-    "submittedAt": "2026-09-14T07:55:00.000Z"
+    "submittedAt": "2026-09-14T07:55:00.000Z",
+    "correct": true
   }
 }
 ```

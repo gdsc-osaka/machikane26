@@ -598,10 +598,14 @@ export interface ObservationSubmittedPayload {
    */
   yaw: number;
 }
+/**
+ * correct は小謎の正解の角度と一致したか。正解の値そのものは返さない。
+ */
 export interface ObservationSubmittedResultPayload {
   ok: true;
   observationId: string;
   submittedAt: string;
+  correct: boolean;
 }
 export interface ObservationRecordedPayload {
   observationId: string;
@@ -624,11 +628,15 @@ export interface ObservationOverridePayload {
    */
   yaw: number;
 }
+/**
+ * 代理入力も参加者の入力と同じ基準で判定する。correct が false のとき共有されない。
+ */
 export interface ObservationOverrideResultPayload {
   ok: true;
   teamId: "A" | "B" | "C" | "D";
   observationId: string;
   submittedAt: string;
+  correct: boolean;
 }
 export interface InterferenceStartResultPayload {
   ok: true;
