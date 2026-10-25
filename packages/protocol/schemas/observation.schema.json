@@ -238,7 +238,7 @@
       ]
     },
     "observationSubmittedPayload": {
-      "description": "参加者が観測結果を確定したときに送る。小謎は正誤を判定せず、入力されたことだけを扱う。",
+      "description": "参加者が観測結果を確定したときに送る。入力するのは水平角だけで、反応色はAR端末が扱う。",
       "type": "object",
       "required": [
         "pointId",
@@ -250,12 +250,6 @@
         },
         "yaw": {
           "$ref": "./common.schema.json#/$defs/yaw"
-        },
-        "color": {
-          "type": "string"
-        },
-        "pattern": {
-          "type": "string"
         }
       },
       "additionalProperties": false
@@ -301,12 +295,6 @@
         },
         "yaw": {
           "$ref": "./common.schema.json#/$defs/yaw"
-        },
-        "color": {
-          "type": "string"
-        },
-        "pattern": {
-          "type": "string"
         },
         "submittedAt": {
           "$ref": "./common.schema.json#/$defs/timestamp"

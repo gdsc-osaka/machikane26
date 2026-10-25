@@ -589,7 +589,7 @@ export interface HardwareStateSyncPayload {
   activeEffects: {}[];
 }
 /**
- * 参加者が観測結果を確定したときに送る。小謎は正誤を判定せず、入力されたことだけを扱う。
+ * 参加者が観測結果を確定したときに送る。入力するのは水平角だけで、反応色はAR端末が扱う。
  */
 export interface ObservationSubmittedPayload {
   pointId: string;
@@ -597,8 +597,6 @@ export interface ObservationSubmittedPayload {
    * 観測装置が表示する水平角。度。
    */
   yaw: number;
-  color?: string;
-  pattern?: string;
 }
 export interface ObservationSubmittedResultPayload {
   ok: true;
@@ -613,8 +611,6 @@ export interface ObservationRecordedPayload {
    * 観測装置が表示する水平角。度。
    */
   yaw: number;
-  color?: string;
-  pattern?: string;
   submittedAt: string;
 }
 /**

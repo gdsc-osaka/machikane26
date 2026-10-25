@@ -44,8 +44,6 @@ CREATE TABLE observations (
     team_id TEXT NOT NULL,
     point_id TEXT NOT NULL,
     yaw INTEGER NOT NULL CHECK (yaw BETWEEN 0 AND 360),
-    color TEXT,
-    pattern TEXT,
     submitted_at TEXT NOT NULL,
     UNIQUE (session_id, request_id),
     FOREIGN KEY (session_id, team_id) REFERENCES session_teams(session_id, team_id),

@@ -208,7 +208,7 @@ CHECK (correct_dec BETWEEN 0 AND 90)
 
 ### 4.5 observations
 
-Participant Webから送られた観測結果を上書きせず全件保存する。
+Participant Webから送られた観測結果を上書きせず全件保存する。入力されるのは水平角だけで、反応色はAR端末が扱うため保存しない。
 
 | column | type | constraint / meaning |
 |---|---|---|
@@ -218,8 +218,6 @@ Participant Webから送られた観測結果を上書きせず全件保存す�
 | `team_id` | TEXT | FK / NOT NULL |
 | `point_id` | TEXT | FK / NOT NULL |
 | `yaw` | INTEGER | NOT NULL。0〜360 |
-| `color` | TEXT | NULL可。値の決め方が未決 |
-| `pattern` | TEXT | NULL可。値の決め方が未決 |
 | `submitted_at` | TEXT | NOT NULL。Server時刻 |
 
 - UNIQUE: `(session_id, request_id)`

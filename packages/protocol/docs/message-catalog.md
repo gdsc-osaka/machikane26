@@ -218,7 +218,7 @@ Hardware向け:
 
 参加者が観測結果を確定したときに送ります。小謎は正誤を判定せず、入力されたことだけを扱います。
 
-`yaw` は観測装置が表示する水平角（0〜360度）です。`color`・`pattern` は値の決め方が未決のため任意とし、送らなくてもかまいません（[open-decisions 2.1](./open-decisions.md)）。
+`yaw` は観測装置が表示する水平角（0〜360度）です。反応色はAR端末が扱うため、Participant Webからは送りません。模様（`pattern`）はこのmessageでは扱いません。
 
 Participant Web → Server:
 
