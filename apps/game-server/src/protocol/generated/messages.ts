@@ -448,20 +448,14 @@ export type WebSocketMessage =
       payload: TeamResetEventPayload;
     };
 /**
- * Staffが参加者の代わりにwavelength・syncを入れる。指定した側だけ更新し、通常の入力と同じ判定を通す。
+ * Staffが参加者の代わりにwavelength・sensitivityを入れる。指定した側だけ更新し、通常の入力と同じ判定を通す。値は通常の入力と同じ4択。
  */
 export type InterferenceSettingsOverridePayload = {
   [k: string]: unknown;
 } & {
   teamId: "A" | "B" | "C" | "D";
-  /**
-   * wavelength・syncの具体型確定までの暫定型。
-   */
-  wavelength?: string | number | null;
-  /**
-   * wavelength・syncの具体型確定までの暫定型。
-   */
-  sync?: string | number | null;
+  wavelength?: 450 | 420 | 590 | 640;
+  sensitivity?: "Low" | "Mid" | "High" | "Max";
 };
 
 export interface ClientHelloPayload {

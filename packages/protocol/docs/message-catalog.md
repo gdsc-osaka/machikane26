@@ -422,7 +422,7 @@ session内の全teamの中謎完了をServerが確認したとき、session全�
 
 ### 4.5 INTERFERENCE_SETTINGS_OVERRIDE_REQUESTED / RESULT
 
-中謎の `wavelength`・`sync` をStaffが代わりに入れます。指定した項目だけを更新し、指定しない項目は変更しません。更新後はServerが通常の入力と同じ判定を行い、両方が正解になった時点で `INTERFERENCE_CLEARED` 以降の通常の流れに入ります。
+中謎の `wavelength`・`sensitivity` をStaffが代わりに入れます。指定した項目だけを更新し、指定しない項目は変更しません。値は参加者の入力と同じ4択で、範囲外は `INVALID_MESSAGE` になります。更新後はServerが通常の入力と同じ判定を行い、両方が正解になった時点で `INTERFERENCE_CLEARED` 以降の通常の流れに入ります。
 
 Staff Web → Server:
 
@@ -432,7 +432,7 @@ Staff Web → Server:
   "payload": {
     "teamId": "A",
     "wavelength": 590,
-    "sync": "HIGH"
+    "sensitivity": "High"
   }
 }
 ```

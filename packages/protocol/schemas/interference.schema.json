@@ -535,7 +535,7 @@
       "additionalProperties": false
     },
     "interferenceSettingsOverridePayload": {
-      "description": "Staffが参加者の代わりにwavelength・syncを入れる。指定した側だけ更新し、通常の入力と同じ判定を通す。",
+      "description": "Staffが参加者の代わりにwavelength・sensitivityを入れる。指定した側だけ更新し、通常の入力と同じ判定を通す。値は通常の入力と同じ4択。",
       "type": "object",
       "required": [
         "teamId"
@@ -548,7 +548,7 @@
         },
         {
           "required": [
-            "sync"
+            "sensitivity"
           ]
         }
       ],
@@ -557,10 +557,22 @@
           "$ref": "./common.schema.json#/$defs/teamId"
         },
         "wavelength": {
-          "$ref": "./common.schema.json#/$defs/measurementValue"
+          "type": "integer",
+          "enum": [
+            450,
+            420,
+            590,
+            640
+          ]
         },
-        "sync": {
-          "$ref": "./common.schema.json#/$defs/measurementValue"
+        "sensitivity": {
+          "type": "string",
+          "enum": [
+            "Low",
+            "Mid",
+            "High",
+            "Max"
+          ]
         }
       },
       "additionalProperties": false
