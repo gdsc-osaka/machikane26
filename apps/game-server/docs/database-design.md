@@ -217,8 +217,9 @@ Participant Webから送られた観測結果を上書きせず全件保存す�
 | `session_id` | TEXT | FK / NOT NULL |
 | `team_id` | TEXT | FK / NOT NULL |
 | `point_id` | TEXT | FK / NOT NULL |
-| `color` | TEXT | NOT NULL |
-| `pattern` | TEXT | NOT NULL |
+| `yaw` | INTEGER | NOT NULL。0〜360 |
+| `color` | TEXT | NULL可。値の決め方が未決 |
+| `pattern` | TEXT | NULL可。値の決め方が未決 |
 | `submitted_at` | TEXT | NOT NULL。Server時刻 |
 
 - UNIQUE: `(session_id, request_id)`

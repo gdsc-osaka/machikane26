@@ -588,10 +588,17 @@ export interface HardwareStateSyncPayload {
    */
   activeEffects: {}[];
 }
+/**
+ * 参加者が観測結果を確定したときに送る。小謎は正誤を判定せず、入力されたことだけを扱う。
+ */
 export interface ObservationSubmittedPayload {
   pointId: string;
-  color: string;
-  pattern: string;
+  /**
+   * 観測装置が表示する水平角。度。
+   */
+  yaw: number;
+  color?: string;
+  pattern?: string;
 }
 export interface ObservationSubmittedResultPayload {
   ok: true;
@@ -602,8 +609,12 @@ export interface ObservationRecordedPayload {
   observationId: string;
   teamId: "A" | "B" | "C" | "D";
   pointId: string;
-  color: string;
-  pattern: string;
+  /**
+   * 観測装置が表示する水平角。度。
+   */
+  yaw: number;
+  color?: string;
+  pattern?: string;
   submittedAt: string;
 }
 /**
@@ -613,9 +624,9 @@ export interface ObservationOverridePayload {
   teamId: "A" | "B" | "C" | "D";
   pointId: string;
   /**
-   * 小謎で参加者が選ぶ観測角度。浅い角度・斜め・真上の3択。
+   * 観測装置が表示する水平角。度。
    */
-  angle: "SHALLOW" | "DIAGONAL" | "OVERHEAD";
+  yaw: number;
 }
 export interface ObservationOverrideResultPayload {
   ok: true;
@@ -743,7 +754,7 @@ export interface GameClearedPayload {
   clearedAt: string;
 }
 /**
- * 対象teamを参加前の状態へ戻す。Envelopeのteam idはnullにする。
+ * 対象teamの進捗（フラグ・観測）を消す。sessionのphaseは変えない。Envelopeのteam idはnullにする。
  */
 export interface TeamResetPayload {
   teamId: "A" | "B" | "C" | "D";
@@ -753,7 +764,7 @@ export interface TeamResetResultPayload {
   teamId: "A" | "B" | "C" | "D";
 }
 /**
- * Serverが保存を終えた後、対象teamのParticipant Web・割り当て済みAR・Staff Webへ送る。
+ * Serverが保存を終えた後、対象teamのParticipant Web・割り当て済みAR・Staff Webへ送る。受け取ったclientはSTATE_SYNCで現在状態を取り直す。
  */
 export interface TeamResetEventPayload {
   reset: true;

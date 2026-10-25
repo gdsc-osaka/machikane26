@@ -216,7 +216,9 @@ Hardware向け:
 
 ### 3.1 OBSERVATION_SUBMITTED / OBSERVATION_SUBMITTED_RESULT
 
-参加者が観測結果を確定したときに送ります。
+参加者が観測結果を確定したときに送ります。小謎は正誤を判定せず、入力されたことだけを扱います。
+
+`yaw` は観測装置が表示する水平角（0〜360度）です。`color`・`pattern` は値の決め方が未決のため任意とし、送らなくてもかまいません（[open-decisions 2.1](./open-decisions.md)）。
 
 Participant Web → Server:
 
@@ -225,8 +227,7 @@ Participant Web → Server:
   "type": "OBSERVATION_SUBMITTED",
   "payload": {
     "pointId": "A-1",
-    "color": "RED",
-    "pattern": "STRIPED"
+    "yaw": 210
   }
 }
 ```
@@ -255,8 +256,7 @@ Observation保存後、送信元を含む同じsessionの全Participant Webへ�
     "observationId": "observation-001",
     "teamId": "A",
     "pointId": "A-1",
-    "color": "RED",
-    "pattern": "STRIPED",
+    "yaw": 210,
     "submittedAt": "2026-09-14T07:55:00.000Z"
   }
 }
@@ -266,9 +266,7 @@ Observation保存後、送信元を含む同じsessionの全Participant Webへ�
 
 参加者端末が使えないなどで観測を登録できないとき、Staffが代わりに送ります。対象teamはpayloadで指定し、Envelopeの `teamId` は `null` にします。
 
-Serverは通常の `OBSERVATION_SUBMITTED` と同じようにObservationを保存し、`OBSERVATION_RECORDED` を同じsessionの全Participant Webへ配信します。小謎は正誤を判定せず、登録されたかどうかだけを扱います。
-
-参加者が入力するのは観測角度だけです。`OBSERVATION_SUBMITTED` のpayloadは `color`・`pattern` のままで角度を持たないため、両者の形が揃っていません。整合は別途見直します（[open-decisions 2.1](./open-decisions.md)）。
+Serverは通常の `OBSERVATION_SUBMITTED` と同じようにObservationを保存し、`OBSERVATION_RECORDED` を同じsessionの全Participant Webへ配信します。
 
 Staff Web → Server:
 
@@ -278,7 +276,7 @@ Staff Web → Server:
   "payload": {
     "teamId": "A",
     "pointId": "A-1",
-    "angle": "SHALLOW"
+    "yaw": 210
   }
 }
 ```
@@ -787,7 +785,11 @@ Participant Webはクリア画面へ遷移します。`GAME_CLEARED`と、参加
 
 ### 7.1 TEAM_RESET_REQUESTED / RESULT / TEAM_RESET
 
-1teamだけを参加前の状態へ戻します。試験運用で繰り返し回すときと、当日1teamだけやり直すときに使います。session全体の切り替えは別途決めます（[open-decisions 2.5](./open-decisions.md)）。
+1teamの進捗（TeamStateのフラグとObservation）を消します。**sessionの `phase` は変えません。** そのteamは現在のphaseから再開します。
+
+公演中に1teamだけ時間を巻き戻すことはできないため、「参加前へ戻す」ではなく「進捗を消す」操作として定義します。回ごとのやり直しはsession全体の切り替えで扱います（[open-decisions 2.5](./open-decisions.md)）。
+
+参加者セッション（Cookie）は失効させません。端末ごと配り直す場合は、QRの再発行で別途行います。
 
 ServerはそのteamのTeamStateとObservationを初期化し、保存後に対象teamのParticipant Web・割り当て済みAR・Staff Webへ `TEAM_RESET` を送ります。受け取ったclientは `STATE_SYNC` で現在状態を取り直します。
 

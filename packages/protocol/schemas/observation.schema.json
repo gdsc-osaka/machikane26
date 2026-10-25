@@ -238,15 +238,18 @@
       ]
     },
     "observationSubmittedPayload": {
+      "description": "参加者が観測結果を確定したときに送る。小謎は正誤を判定せず、入力されたことだけを扱う。",
       "type": "object",
       "required": [
         "pointId",
-        "color",
-        "pattern"
+        "yaw"
       ],
       "properties": {
         "pointId": {
           "$ref": "./common.schema.json#/$defs/id"
+        },
+        "yaw": {
+          "$ref": "./common.schema.json#/$defs/yaw"
         },
         "color": {
           "type": "string"
@@ -283,8 +286,7 @@
         "observationId",
         "teamId",
         "pointId",
-        "color",
-        "pattern",
+        "yaw",
         "submittedAt"
       ],
       "properties": {
@@ -296,6 +298,9 @@
         },
         "pointId": {
           "$ref": "./common.schema.json#/$defs/id"
+        },
+        "yaw": {
+          "$ref": "./common.schema.json#/$defs/yaw"
         },
         "color": {
           "type": "string"
@@ -315,7 +320,7 @@
       "required": [
         "teamId",
         "pointId",
-        "angle"
+        "yaw"
       ],
       "properties": {
         "teamId": {
@@ -324,8 +329,8 @@
         "pointId": {
           "$ref": "./common.schema.json#/$defs/id"
         },
-        "angle": {
-          "$ref": "./common.schema.json#/$defs/observationAngle"
+        "yaw": {
+          "$ref": "./common.schema.json#/$defs/yaw"
         }
       },
       "additionalProperties": false

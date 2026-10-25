@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://machikane26.example/protocol/v0.1/session.schema.json",
   "title": "machikane26 session recovery messages v0.1",
-  "description": "進行が止まったteamをStaffが参加前へ戻すmessage定義。session全体の切り替えはopen-decisions 2.5で扱う。",
+  "description": "進行が止まったteamの進捗をStaffが消すmessage定義。sessionのphaseは変えない。session全体の切り替えはopen-decisions 2.5で扱う。",
   "type": "object",
   "required": [
     "protocolVersion",
@@ -193,7 +193,7 @@
       ]
     },
     "teamResetPayload": {
-      "description": "対象teamを参加前の状態へ戻す。Envelopeのteam idはnullにする。",
+      "description": "対象teamの進捗（フラグ・観測）を消す。sessionのphaseは変えない。Envelopeのteam idはnullにする。",
       "type": "object",
       "required": [
         "teamId"
@@ -222,7 +222,7 @@
       "additionalProperties": false
     },
     "teamResetEventPayload": {
-      "description": "Serverが保存を終えた後、対象teamのParticipant Web・割り当て済みAR・Staff Webへ送る。",
+      "description": "Serverが保存を終えた後、対象teamのParticipant Web・割り当て済みAR・Staff Webへ送る。受け取ったclientはSTATE_SYNCで現在状態を取り直す。",
       "type": "object",
       "required": [
         "reset"
