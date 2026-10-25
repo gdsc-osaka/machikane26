@@ -11,8 +11,6 @@ import {
   EventType,
   Team,
   ObservationPointId,
-  FilterColor,
-  ObservationAngle,
 } from "@machikane/core";
 
 export interface GameApi {
@@ -82,10 +80,10 @@ export interface GameApi {
   resetSession(): Promise<void>;
 
   // ---- 小謎（Phase 1-2）の復旧 ----
-  /** 観測結果をスタッフが代理登録・訂正する。同じ観測孔は上書きになる */
-  submitObservation(input: {
-    pointId: ObservationPointId;
-    filter: FilterColor;
-    angle: ObservationAngle | null;
-  }): Promise<void>;
+  /**
+   * 観測結果をスタッフが代理登録・訂正する。同じ観測孔は上書きになる。
+   *
+   * 送るのは水平角だけ。反応色はAR端末が持っていて、こちらは値を知らない。
+   */
+  submitObservation(input: { pointId: ObservationPointId; yaw: number }): Promise<void>;
 }

@@ -3,15 +3,12 @@
 import { useState } from "react";
 import {
   Team,
-  ObservationAngle,
   Wavelength,
   Sensitivity,
   WAVELENGTHS,
   SENSITIVITIES,
 } from "@machikane/core";
 import {
-  ANGLE_LABEL,
-  ANGLE_OPTIONS,
   PROGRESS_LABEL,
   PROGRESS_TONE,
 } from "@/features/staff/labels";
@@ -41,7 +38,7 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
     送られて参加者の入力を消してしまう。
     空欄は「変更しない」として扱い、入っている値は下の表示とプレースホルダで見る。
   */
-  const [obsAngle, setObsAngle] = useState<ObservationAngle | "">("");
+  const [obsYaw, setObsYaw] = useState("");
   const puzzle = teamPuzzle(session, team.teamId);
   // null は「情報が無い」。切断と区別する
   const arConnected = isArConnected(session, team.teamId);
@@ -110,12 +107,17 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
                   <>
                     <span className="text-signal-green">入力済み</span>
                     <span className="text-white">
-                      {observation.angle ? ANGLE_LABEL[observation.angle] : "—"}
+                      {observation.yaw !== null ? `${observation.yaw}°` : "—"}
                     </span>
                   </>
                 ) : (
                   <span className="text-signal-amber">未入力</span>
                 )}
+              </div>
+              {/* 正解はServerだけが持つ。STATE_SYNCで届くまでは「—」のまま */}
+              <div className="flex flex-wrap items-baseline gap-x-2 text-signal-dim">
+                <span className="w-10">正解</span>
+                <span>{puzzle?.correctObservationYaw != null ? `${puzzle.correctObservationYaw}°` : "—"}</span>
               </div>
             </div>
           ))}
@@ -195,45 +197,42 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
               </div>
 
               {/*
-                小謎で参加者が入れるのは角度だけ。フィルターはAR端末が認識するので
-                欄を出さない。上書きしてもフィルターは今の値のまま送る
+                小謎で参加者が入れるのは水平角だけ。反応色はAR端末が認識するので
+                こちらは値を持たない（protocol の OBSERVATION_SUBMITTED も同じ）
               */}
               <div>
-                <div className="mb-1 text-xs text-signal-dim">小謎（観測角度）</div>
+                <div className="mb-1 text-xs text-signal-dim">小謎（水平角）</div>
                 {observations.map(({ pointId, observation }) => (
                   <div key={pointId} className="flex items-end gap-2">
                     <label className="flex min-w-0 flex-1 flex-col gap-1 text-xs text-signal-dim">
-                      観測角度
-                      <select
-                        value={obsAngle}
-                        onChange={(e) => setObsAngle(e.target.value as ObservationAngle | "")}
+                      水平角（0〜360）
+                      <input
+                        value={obsYaw}
+                        onChange={(e) => setObsYaw(e.target.value)}
+                        inputMode="numeric"
+                        type="number"
+                        min={0}
+                        max={360}
+                        placeholder={
+                          observation?.yaw !== null && observation?.yaw !== undefined
+                            ? `いまの値 ${observation.yaw} のまま`
+                            : puzzle?.correctObservationYaw != null
+                              ? `正解は ${puzzle.correctObservationYaw}`
+                              : "0〜360"
+                        }
                         className="w-full min-w-0 rounded border border-base-line bg-base-panel2 px-2 py-1 font-mono text-xs text-white"
-                      >
-                        <option value="">
-                          {observation?.angle
-                            ? `いまの値（${ANGLE_LABEL[observation.angle]}）のまま`
-                            : "選んでください"}
-                        </option>
-                        {ANGLE_OPTIONS.map((a) => (
-                          <option key={a} value={a}>
-                            {ANGLE_LABEL[a]}
-                          </option>
-                        ))}
-                      </select>
+                      />
                     </label>
                     <button
                       onClick={() =>
                         run(async () => {
-                          if (obsAngle === "") return;
-                          await api.submitObservation({
-                            pointId,
-                            filter: observation?.filter ?? null,
-                            angle: obsAngle,
-                          });
-                          setObsAngle("");
+                          const yaw = Number(obsYaw);
+                          if (obsYaw === "" || !Number.isInteger(yaw) || yaw < 0 || yaw > 360) return;
+                          await api.submitObservation({ pointId, yaw });
+                          setObsYaw("");
                         })
                       }
-                      disabled={busy || obsAngle === ""}
+                      disabled={busy || obsYaw === ""}
                       className="shrink-0 whitespace-nowrap rounded border border-base-line bg-base-panel2 px-3 py-1.5 text-xs text-white transition hover:border-signal-amber disabled:opacity-50"
                     >
                       上書き
