@@ -4,6 +4,8 @@ import type { TeamId } from "../domain/ids";
 // Answers never go into client messages, STATE_SYNC or logs.
 
 export interface TeamPuzzleConfig {
+	/** Small puzzle (Mission 1): the yaw where the matter glows brightest. null = not registered. */
+	readonly observationYaw: number | null;
 	readonly wavelength: number;
 	readonly sensitivity: string;
 	readonly ra: number;
@@ -12,9 +14,10 @@ export interface TeamPuzzleConfig {
 
 export async function findTeamPuzzleConfig(db: D1Database, sessionId: string, teamId: TeamId): Promise<TeamPuzzleConfig | null> {
 	const row = await db.prepare(
-		`SELECT correct_wavelength, correct_sensitivity, correct_ra, correct_dec
+		`SELECT correct_observation_yaw, correct_wavelength, correct_sensitivity, correct_ra, correct_dec
 		FROM team_puzzle_configs WHERE session_id = ? AND team_id = ?`,
 	).bind(sessionId, teamId).first<{
+		correct_observation_yaw: number | null;
 		correct_wavelength: number | string;
 		correct_sensitivity: string;
 		correct_ra: number;
@@ -22,6 +25,7 @@ export async function findTeamPuzzleConfig(db: D1Database, sessionId: string, te
 	}>();
 	if (row === null) return null;
 	return {
+		observationYaw: row.correct_observation_yaw === null ? null : Number(row.correct_observation_yaw),
 		wavelength: Number(row.correct_wavelength),
 		sensitivity: row.correct_sensitivity,
 		ra: Number(row.correct_ra),
@@ -33,8 +37,7 @@ export interface ObservationRecord {
 	readonly observationId: string;
 	readonly teamId: TeamId;
 	readonly pointId: string;
-	readonly color: string;
-	readonly pattern: string;
+	readonly yaw: number;
 	readonly submittedAt: string;
 }
 
@@ -54,22 +57,22 @@ export async function insertObservation(
 ): Promise<ObservationRecord> {
 	await db.prepare(
 		`INSERT INTO observations
-		(observation_id, request_id, session_id, team_id, point_id, color, pattern, submitted_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		(observation_id, request_id, session_id, team_id, point_id, yaw, submitted_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (session_id, request_id) DO NOTHING`,
 	).bind(
 		observation.observationId, requestId, sessionId, observation.teamId,
-		observation.pointId, observation.color, observation.pattern, observation.submittedAt,
+		observation.pointId, observation.yaw, observation.submittedAt,
 	).run();
 	const saved = await db.prepare(
-		`SELECT observation_id, team_id, point_id, color, pattern, submitted_at
+		`SELECT observation_id, team_id, point_id, yaw, submitted_at
 		FROM observations WHERE session_id = ? AND request_id = ?`,
 	).bind(sessionId, requestId).first<{
-		observation_id: string; team_id: TeamId; point_id: string; color: string; pattern: string; submitted_at: string;
+		observation_id: string; team_id: TeamId; point_id: string; yaw: number; submitted_at: string;
 	}>();
 	if (saved === null) throw new Error("Observation was not saved");
 	return {
 		observationId: saved.observation_id, teamId: saved.team_id, pointId: saved.point_id,
-		color: saved.color, pattern: saved.pattern, submittedAt: saved.submitted_at,
+		yaw: Number(saved.yaw), submittedAt: saved.submitted_at,
 	};
 }

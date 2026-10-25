@@ -17,7 +17,7 @@ const DATABASE = "game-server-db";
 const JOIN_CODE_LIFETIME_MS = 25 * 60 * 1000;
 // Mock answers shared with the Web mock (apps/web/src/features/participant/mock/puzzle.ts).
 // The production RA/DEC are not decided yet (open-decisions 2.5); never register these in production.
-const DEV_ANSWERS = { wavelength: 590, sensitivity: "High", ra: 12, dec: 35 };
+const DEV_ANSWERS = { observationYaw: 210, wavelength: 590, sensitivity: "High", ra: 12, dec: 35 };
 const AFTER_STORY_AVAILABLE_UNTIL = "2027-01-01T00:00:00+09:00";
 
 function option(name, fallback) {
@@ -52,8 +52,11 @@ const sql = [
 	VALUES (${quote(sessionId)}, NULL, NULL, ${quote(AFTER_STORY_AVAILABLE_UNTIL)}, ${quote(issuedAt)}, ${quote(issuedAt)});`,
 	...["A", "B", "C", "D"].flatMap((teamId) => [
 		`INSERT OR IGNORE INTO session_teams (session_id, team_id, created_at) VALUES (${quote(sessionId)}, ${quote(teamId)}, ${quote(issuedAt)});`,
-		`INSERT OR IGNORE INTO team_puzzle_configs (session_id, team_id, correct_wavelength, correct_sensitivity, correct_ra, correct_dec)
-		VALUES (${quote(sessionId)}, ${quote(teamId)}, ${DEV_ANSWERS.wavelength}, ${quote(DEV_ANSWERS.sensitivity)}, ${DEV_ANSWERS.ra}, ${DEV_ANSWERS.dec});`,
+		`INSERT OR IGNORE INTO team_puzzle_configs (session_id, team_id, correct_observation_yaw, correct_wavelength, correct_sensitivity, correct_ra, correct_dec)
+		VALUES (${quote(sessionId)}, ${quote(teamId)}, ${DEV_ANSWERS.observationYaw}, ${DEV_ANSWERS.wavelength}, ${quote(DEV_ANSWERS.sensitivity)}, ${DEV_ANSWERS.ra}, ${DEV_ANSWERS.dec});`,
+		// Sessions registered before migration 0002 have no small-puzzle answer yet.
+		`UPDATE team_puzzle_configs SET correct_observation_yaw = ${DEV_ANSWERS.observationYaw}
+		WHERE session_id = ${quote(sessionId)} AND team_id = ${quote(teamId)} AND correct_observation_yaw IS NULL;`,
 		// Participant Web sends pointId "<team>-1" until the Observation choices are decided (open-decisions 2.1).
 		`INSERT OR IGNORE INTO observation_point_configs (point_id, material_color, correct_filter, pattern)
 		VALUES (${quote(`${teamId}-1`)}, 'DEV', 'DEV', 'DEV');`,

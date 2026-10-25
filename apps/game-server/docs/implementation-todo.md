@@ -182,7 +182,7 @@ HELLO期限はattachmentへ保存し、DO Alarmで無通信の未認証接続も
 | [ ] Staffログイン・ログアウト、Cookie発行・検証・10時間失効 | Staff Web → HTTP → Web BE | D1保存層、WebSocketへの認証情報受け渡し |
 | [ ] QR発行・再発行、join codeの1回限り交換、Participant Accessの発行・失効・後日談期限 | Staff／Participant Web → HTTP → Web BE | 交換（`POST /api/auth/participant/join`）・Access発行と旧Access失効・Cookie照合は実装済み。Staff Webからの発行・再発行と、接続中の失効の反映が残る |
 | [ ] session作成・一覧・選択、端末登録・credential発行／失効・AR割り当ての管理機能 | Staff Web → 管理HTTP API等 → D1／接続管理 | API形式は担当間で確定。保存・接続管理はA |
-| [x] 観測の入力受理、保存成功後のresultと `OBSERVATION_RECORDED`、履歴取得 | Participant Web → Server → 同sessionのParticipant Web | 受理・D1保存・再送・共有は実装済み。履歴の再取得経路・Staffへの配信はDで未決 |
+| [x] 観測の入力受理、保存成功後のresultと `OBSERVATION_RECORDED`、履歴取得 | Participant Web → Server → 同sessionのParticipant Web | 受理・小謎の角度の判定（`correct`）・D1保存・再送・正解だけの共有は実装済み。履歴の再取得経路・Staffへの配信・許容幅はDで未決 |
 | [ ] Observation終了／Analysis開始、通常の開始・終了条件 | Staff Web → Server → 確定した対象role | 条件とmessageがDで未決 |
 | [ ] `INTERFERENCE_START_REQUESTED`、result、`INTERFERENCE_STARTED` | Staff Web → Server → 同sessionのWeb／割り当て済みAR・共有Hardware | 正常な前phaseの検証、DO transaction、共通配信。テスト入口を本番handlerと同一視しない |
 | [x] 波長・感度の更新受理、正誤判定、正解後ロック、初回 `INTERFERENCE_CLEARED` | Participant Web → Server → 対象teamのAR | `INTERFERENCE_SETTINGS_SUBMITTED`／RESULT をprotocolへ追加して実装 |

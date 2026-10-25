@@ -400,16 +400,27 @@ export class GameState extends DurableObject<RuntimeEnv> {
 			this.sendError(socket, attachment, message.requestId, "INVALID_MESSAGE", "Unknown observation point.", false, { field: "pointId" });
 			return;
 		}
+		const config = await findTeamPuzzleConfig(db, attachment.sessionId, identity.teamId);
+		if (config === null || config.observationYaw === null) {
+			console.error("Small puzzle answer is missing for the connected team");
+			this.sendError(socket, attachment, message.requestId, "INTERNAL_ERROR", "The team puzzle is not configured.", false);
+			return;
+		}
 		// D1 is the record of Observations; the request succeeds only after the INSERT (database-design 6.2).
+		// Every answer is kept as history, right or wrong.
 		const saved = await insertObservation(db, attachment.sessionId, message.requestId, {
 			observationId: crypto.randomUUID(), teamId: identity.teamId, ...message.payload, submittedAt: now(),
 		});
-		const payload = { ok: true as const, observationId: saved.observationId, submittedAt: saved.submittedAt };
+		// The small puzzle: only whether the yaw matches is returned, never the answer (message-catalog 3.1).
+		const correct = saved.yaw === config.observationYaw;
+		const payload = { ok: true as const, observationId: saved.observationId, submittedAt: saved.submittedAt, correct };
 		await this.ctx.storage.put(processedRequestKey(message.requestId), record("OBSERVATION_SUBMITTED_RESULT", payload, state.stateVersion));
 		sendJson(socket, createEnvelope("OBSERVATION_SUBMITTED_RESULT", {
 			sessionId: attachment.sessionId, teamId: identity.teamId, requestId: message.requestId,
 			stateVersion: state.stateVersion, payload,
 		}));
+		// Other teams build on the shared Observations, so a wrong angle is not shared (message-catalog 3.2).
+		if (!correct) return;
 		this.broadcast(createEnvelope("OBSERVATION_RECORDED", {
 			sessionId: attachment.sessionId, teamId: saved.teamId, stateVersion: state.stateVersion, payload: { ...saved },
 		}), (target) => receivesSessionEvent(target, attachment.sessionId, ["PARTICIPANT_WEB"]));

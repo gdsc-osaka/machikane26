@@ -17,7 +17,7 @@ npm run dev:join-codes                                   # session "local-sessio
 npm run dev:join-codes -- --session s2 --teams A,B --web-origin http://192.168.0.10:3000
 ```
 
-ローカルD1にmigrationを適用し、回・チーム・正解設定（Mockの590 nm／High／RA 12・DEC 35）・観測地点（`A-1`〜`D-1`）を登録して、チームごとの `/join?code=...` を表示します。発行し直すと、そのチームの未使用のcodeは失効します。常に `--local` で動き、本番D1へは書きません。
+ローカルD1にmigrationを適用し、回・チーム・正解設定（Mockの小謎210°／590 nm／High／RA 12・DEC 35）・観測地点（`A-1`〜`D-1`）を登録して、チームごとの `/join?code=...` を表示します。発行し直すと、そのチームの未使用のcodeは失効します。常に `--local` で動き、本番D1へは書きません。
 
 Participant Webから試すときは `apps/web/.env.local` に `NEXT_PUBLIC_GAME_SERVER_WS_URL=ws://localhost:8787/ws` を書いて `next dev` を起動し、表示されたURLを開きます。
 

@@ -71,19 +71,25 @@ try {
 	}), sessionId: null }));
 	await ar.wait("STATE_SYNC");
 
-	// Observation: only during ACTIVE / OBSERVATION; saved to D1 and shared with every Participant.
-	const observation = { pointId: "A-1", color: "UNSPECIFIED", pattern: "yaw:210" };
+	// Observation: only during ACTIVE / OBSERVATION; judged against the small-puzzle answer (210),
+	// saved to D1 either way, and shared with every Participant only when correct.
+	const observation = { pointId: "A-1", yaw: 210 };
 	assert.equal((await send(a, message("OBSERVATION_SUBMITTED", "A", observation), "OBSERVATION_SUBMITTED_RESULT")).payload.code, "INVALID_STATE");
 	await setState({ status: "ACTIVE", phase: "OBSERVATION" });
+	const wrongYaw = await send(a, message("OBSERVATION_SUBMITTED", "A", { pointId: "A-1", yaw: 90 }), "OBSERVATION_SUBMITTED_RESULT");
+	assert.equal(wrongYaw.payload.correct, false);
+	await delay(150);
+	assert.equal(b.queue.some((event) => event.type === "OBSERVATION_RECORDED"), false);
 	const observed = message("OBSERVATION_SUBMITTED", "A", observation);
 	const saved = await send(a, observed, "OBSERVATION_SUBMITTED_RESULT");
 	assert.equal(saved.payload.ok, true);
+	assert.equal(saved.payload.correct, true);
 	const recorded = await b.wait("OBSERVATION_RECORDED");
 	assert.deepEqual(recorded.payload, { observationId: saved.payload.observationId, teamId: "A", ...observation, submittedAt: saved.payload.submittedAt });
 	await a.wait("OBSERVATION_RECORDED");
 	// Resend with the same requestId: the saved result, not a second row; a changed body is a CONFLICT.
 	assert.deepEqual((await send(a, observed, "OBSERVATION_SUBMITTED_RESULT")).payload, saved.payload);
-	assert.equal((await send(a, { ...observed, payload: { ...observation, pattern: "yaw:90" } }, "OBSERVATION_SUBMITTED_RESULT")).payload.code, "CONFLICT");
+	assert.equal((await send(a, { ...observed, payload: { ...observation, yaw: 90 } }, "OBSERVATION_SUBMITTED_RESULT")).payload.code, "CONFLICT");
 	assert.equal((await send(a, message("OBSERVATION_SUBMITTED", "A", { ...observation, pointId: "unknown" }), "OBSERVATION_SUBMITTED_RESULT")).payload.details.field, "pointId");
 
 	// Interference: wrong answer is saved, the right one clears it, then the inputs are locked.

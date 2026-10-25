@@ -195,6 +195,7 @@ Serverだけが参照するsession・teamごとの正解設定。`correct_ra`・
 | `correct_sensitivity` | TEXT | NOT NULL |
 | `correct_ra` | INTEGER | NOT NULL / 0〜23 |
 | `correct_dec` | INTEGER | NOT NULL / 0〜90 |
+| `correct_observation_yaw` | INTEGER | NULL可 / 0〜360。小謎（観測）の、物質がいちばん強く輝く水平角。完全一致で判定する。未登録のteamの観測は `INTERNAL_ERROR` |
 
 `correct_wavelength` は中謎の4択の正解を表し、値は次の波長（単位: nm）のいずれかです。
 
@@ -232,8 +233,7 @@ Participant Webから送られた観測結果を上書きせず全件保存す�
 | `session_id` | TEXT | FK / NOT NULL |
 | `team_id` | TEXT | FK / NOT NULL |
 | `point_id` | TEXT | FK / NOT NULL |
-| `color` | TEXT | NOT NULL |
-| `pattern` | TEXT | NOT NULL |
+| `yaw` | INTEGER | 0〜360。入力された水平角（migration `0002` で追加。正誤に関係なく保存する） |
 | `submitted_at` | TEXT | NOT NULL。Server時刻 |
 
 - UNIQUE: `(session_id, request_id)`
