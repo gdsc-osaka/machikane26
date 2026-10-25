@@ -1,0 +1,95 @@
+import Foundation
+var total = 0
+func check(_ condition: @autoclosure () -> Bool, _ label: String) {
+    total += 1
+    guard condition() else { print("FAIL: \(label)"); exit(1) }
+}
+func selected(_ channels: [OpticalChannel]) -> OpticalSelection {
+    var s = OpticalSelection(); for c in channels { s.toggle(c) }; return s
+}
+func scan(_ step: Int, _ colors: [OpticalChannel], _ yaw: Float, _ el: Float = 45,
+          age: Double? = 0.1, tracking: Bool = true, floor: Bool = true,
+          online: Bool = true, unlocked: Bool = true, busy: Bool = false) -> ProductionScanDecision {
+    ProductionScanGate.evaluate(step: step, selection: selected(colors), yaw: yaw, elevation: el,
+        observationAge: age, tracking: tracking, floorAvailable: floor, online: online, unlocked: unlocked, animating: busy)
+}
+check(selected([]).filter == MarkerFilter.none, "empty is OFF")
+check(selected([.red,.blue]).filter == .purple, "red+blue purple")
+for mask in 0..<16 {
+ let channels = OpticalChannel.allCases.enumerated().compactMap { mask & (1 << $0.offset) != 0 ? $0.element : nil }
+ let valid = channels.count <= 1 || Set(channels) == Set([OpticalChannel.red,.blue])
+ check((selected(channels).filter != nil) == valid, "all 16 mixtures \(mask)")
+}
+for (step,colors,yaw) in [(0,[OpticalChannel.blue],Float(90)),(1,[.red],135),(2,[.red,.blue],210)] {
+ check(scan(step,colors,yaw) == .accepted(step: step+1), "centre \(step)")
+ for dy: Float in [-15,15] { for de: Float in [-12,12] {
+   check(scan(step,colors,yaw+dy,45+de) == .accepted(step: step+1), "inclusive tolerance \(step)")
+ }}
+ check(scan(step,colors,yaw+15.01) == .wrongAngle, "outside yaw")
+ check(scan(step,colors,yaw,57.01) == .wrongAngle, "outside elevation")
+}
+check(scan(2,[.red,.blue],-150) == .accepted(step:3), "210=-150")
+check(scan(0,[.blue],90,age:0.5) == .accepted(step:1), "500ms inclusive")
+for age: Double in [-0.001,0.5001,.infinity,.nan] { check(scan(0,[.blue],90,age:age) == .staleTracking, "stale/future/nonfinite") }
+check(scan(0,[.blue],.nan) == .staleTracking,"nonfinite yaw")
+check(scan(0,[.blue],90,age:nil) == .staleTracking,"no observation")
+check(scan(0,[.blue],90,tracking:false) == .staleTracking,"lost tracking")
+check(scan(0,[.blue],90,floor:false) == .staleTracking,"no floor")
+check(scan(0,[.blue],90,online:false) == .offline,"offline")
+check(scan(0,[.blue],90,unlocked:false) == .locked,"locked")
+check(scan(0,[.blue],90,busy:true) == .busy,"duplicate scan")
+check(scan(0,[.red,.green],90) == .invalidMixture,"invalid mixture")
+check(scan(0,[],90) == .wrongFilter,"OFF cannot pass")
+check(scan(3,[.blue],90) == .completed,"completed guard")
+let t = Date(timeIntervalSince1970:1000)
+var injection = OpticalInjector()
+injection.setHeld([.red],at:t)
+check(injection.tick(at:t.addingTimeInterval(1.0)) == nil,"no early apply")
+injection.setHeld([],at:t.addingTimeInterval(1.0))
+check(injection.tick(at:t.addingTimeInterval(1.31)) == nil && injection.fraction == 0,"early release drains")
+injection.setHeld([.red],at:t.addingTimeInterval(2))
+check(injection.tick(at:t.addingTimeInterval(3.36)) == nil,"formed plane has not crossed camera yet")
+check(injection.tick(at:t.addingTimeInterval(3.84))?.filter == .red,"plane crossing auto applies red")
+check(injection.tick(at:t.addingTimeInterval(4)) == nil,"100 percent commits once")
+injection.setHeld([],at:t.addingTimeInterval(4))
+injection.setHeld([.blue],at:t.addingTimeInterval(5))
+check(injection.fraction == 0,"every new gesture begins at zero")
+check(injection.tick(at:t.addingTimeInterval(6.36)) == nil,"blue forming")
+check(injection.tick(at:t.addingTimeInterval(6.84))?.filter == .blue,"blue never inherits applied red")
+injection.setHeld([],at:t.addingTimeInterval(7))
+injection.setHeld([.red],at:t.addingTimeInterval(8))
+_ = injection.tick(at:t.addingTimeInterval(9.3))
+injection.setHeld([.red,.blue],at:t.addingTimeInterval(9.3))
+check(injection.fraction == 0,"chord change cannot steal nearly completed single color")
+check(injection.tick(at:t.addingTimeInterval(9.5)) == nil,"chord must be held for full duration")
+check(injection.tick(at:t.addingTimeInterval(10.66)) == nil,"purple forms before passing")
+check(injection.tick(at:t.addingTimeInterval(11.14))?.filter == .purple,"two-finger hold applies purple after crossing")
+injection.setHeld([.blue],at:t.addingTimeInterval(11.2))
+check(injection.tick(at:t.addingTimeInterval(13)) == nil,"first finger release cannot reapply remaining blue")
+injection.cancel()
+check(injection.held.isEmpty && injection.fraction == 0,"background/reset cancels hold")
+let redTransmission = OpticalColorant.transmission(.red)
+let blueTransmission = OpticalColorant.transmission(.blue)
+let purpleTransmission = OpticalColorant.transmission(Set([OpticalChannel.red,.blue]))
+check(purpleTransmission == redTransmission * blueTransmission,"subtractive product")
+check(purpleTransmission.x <= redTransmission.x && purpleTransmission.z <= blueTransmission.z,"mix does not add light")
+check(purpleTransmission.x > purpleTransmission.y && purpleTransmission.z > purpleTransmission.y,"virtual colorant overlap is purple")
+let ticket = ProductionPeelTicket(generation:2,sessionId:"s",teamId:"A",step:2,startedAt:t,fromProgress:31)
+check(ticket.fraction(at:t.addingTimeInterval(0.44)) == 0,"lead-in")
+check(abs(ticket.fraction(at:t.addingTimeInterval(1.85))-0.5)<0.00001,"peel halfway")
+check(ticket.progress(at:t.addingTimeInterval(4)) == 65,"peel final progress")
+check(ticket.isCurrent(generation:2,sessionId:"s",teamId:"A",completedStep:1),"current ticket")
+check(!ticket.isCurrent(generation:3,sessionId:"s",teamId:"A",completedStep:1),"reset invalidates")
+check(!ticket.isCurrent(generation:2,sessionId:"s",teamId:"B",completedStep:1),"team invalidates")
+check(!ticket.isCurrent(generation:2,sessionId:"s",teamId:"A",completedStep:2),"staff advance invalidates")
+let callback = ProductionPresentationToken(generation:2,sessionId:"s",teamId:"A")
+check(!callback.isCurrent(generation:3,sessionId:"s",teamId:"A"),"old rendered callback invalidated")
+check(!ProductionFloorConfiguration().isReady,"no guessed size")
+check(!ProductionFloorConfiguration(widthMeters:.nan,pointId:"A-1").isReady,"bad width")
+check(ProductionFloorConfiguration(widthMeters:0.3,pointId:"A-4").isReady,"explicit config")
+let a = "2026-10-26T00:00:00.000Z", b = "2026-10-26T00:00:15.000Z", start = ProtocolDateFormatter.date(from:a)!
+check(ProductionStopWaveClock.state(start:a,end:b,now:start.addingTimeInterval(-1)) == .waiting,"future stop wave")
+check(ProductionStopWaveClock.state(start:a,end:b,now:start.addingTimeInterval(7)) == .playing(elapsed:7,duration:15),"resume position")
+check(ProductionStopWaveClock.state(start:a,end:b,now:start.addingTimeInterval(15)) == .ended,"no replay after end")
+check(ProductionStopWaveClock.state(start:nil,end:nil,now:start) == .idle,"transmission alone not playback")
+print("Production logic: \(total)/\(total) passed")

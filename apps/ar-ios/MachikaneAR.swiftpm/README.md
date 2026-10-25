@@ -2,6 +2,8 @@
 
 # MachikaneAR（iPad Swift Playgrounds 用 ARKit アプリ）
 
+> **2026-10-26 本番統合候補**: 通常の起動先をProductionContentViewへ変更。実通信POC、新床マーカー、90/135/210°の採用メッシュ投影、非常設の長押しフィルター形成を接続した。下記は旧Mock版の履歴。現在の操作と未検証事項は [本番統合手順](../docs/production-20261026/README.md) を参照。実iPad/公開Serverの通し合格は未確認。
+
 > 2026-10-16更新: 大謎の正解角度をYaw 90° → 135° → 210°、仰角全Step45°へ変更しました。許容幅はYaw ±15°／Elevation ±12°を維持します。過去のCI・Gate合格は変更前の実績であり、変更後の再検証は別途必要です。本番RA/DECは未確定です。
 
 `MachikaneAR.swiftpm` は、Apple 標準 API（ARKit、RealityKit、SwiftUI）だけで動く iPad アプリ Playground です。外部パッケージ、Unity、WebAR、MindAR、A-Frame は使っていません。`.swiftpm` フォルダーをそのまま Swift Playgrounds に渡して開く想定です。

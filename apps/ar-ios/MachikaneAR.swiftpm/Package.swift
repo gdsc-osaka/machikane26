@@ -31,7 +31,9 @@ let package = Package(
             name: "MachikaneAR",
             path: "Sources",
             resources: [
-                .process("Resources")
+                .process("Resources"),
+                .process("Shaders"),
+                .copy("StopWaveHUD")
             ]
         )
     ]

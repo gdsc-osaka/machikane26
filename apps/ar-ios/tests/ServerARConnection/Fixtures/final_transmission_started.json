@@ -1,0 +1,11 @@
+{
+  "protocolVersion": "0.1",
+  "type": "FINAL_TRANSMISSION_STARTED",
+  "sessionId": "session-001",
+  "teamId": null,
+  "timestamp": "2026-10-17T03:10:00.000Z",
+  "stateVersion": 6,
+  "payload": {
+    "phase": "FINAL_TRANSMISSION"
+  }
+}

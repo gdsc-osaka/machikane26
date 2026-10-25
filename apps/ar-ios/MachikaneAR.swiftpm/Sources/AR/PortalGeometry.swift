@@ -50,24 +50,10 @@ public enum PortalGeometry {
         scanBorder.name = "SCAN_APERTURE_BORDER"
         root.addChild(scanBorder)
 
-        // Subterranean shaft wall (dark underground cavity)
-        let wall = ModelEntity(
-            mesh: try innerWall(radius: openingRadius, top: 0, bottom: -bottomDepth),
-            materials: [SimpleMaterial(color: UIColor(white: 0.12, alpha: 1.0), roughness: 0.9, isMetallic: false)]
-        )
-        wall.name = "INWARD_FACING_WALL"
-        root.addChild(wall)
-
-        // Subterranean bottom floor
-        let bottom = ModelEntity(
-            mesh: try disk(radius: openingRadius, y: -bottomDepth),
-            materials: [SimpleMaterial(color: UIColor(white: 0.08, alpha: 1.0), roughness: 1.0, isMetallic: false)]
-        )
-        bottom.name = "UPWARD_FACING_BOTTOM"
-        root.addChild(bottom)
-
         // 3-layer Unknown Substance Hierarchy
-        root.addChild(try makeUnknownSubstanceHierarchy())
+        root.addChild(try AdoptedSurface.makeEntity())
+        root.addChild(try AdoptedSurface.makeCavity())
+        root.addChild(try AdoptedPeelParticles.makeEntity())
 
         // Ground Reference Marker at y = 0
         root.addChild(makeGroundReferenceMarker())
@@ -156,8 +142,14 @@ public enum PortalGeometry {
     public static func updateSubstanceVisuals(
         portalRoot: Entity,
         filter: MarkerFilter,
-        step: Int
+        step: Int,
+        distance: Float = 1.1,
+        peelingStep: Int? = nil,
+        peel: Float = 0,
+        openingTime: Float = 6.5
     ) {
+        AdoptedPeelParticles.update(root: portalRoot, step: peelingStep, fraction: peel, distance: distance)
+        if AdoptedSurface.update(root: portalRoot, filter: filter, step: step, distance: distance, peelingStep: peelingStep, peel: peel, openingTime: openingTime) { return }
         // NOTE: Global filter/step early return removed so freshly recreated portal entities
         // receive initial visual setup correctly. ARSessionCoordinator caches per coordinator instance.
 

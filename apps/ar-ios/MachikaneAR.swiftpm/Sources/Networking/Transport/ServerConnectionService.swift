@@ -1,0 +1,633 @@
+import Foundation
+import Combine
+
+/// ネットワーク層とUIを繋ぐ接続サービス
+@MainActor
+public final class ServerConnectionService: NSObject, ObservableObject, URLSessionWebSocketDelegate {
+    @Published public private(set) var status: ConnectionStatus = .disconnected(reason: .userInitiated)
+    @Published public private(set) var initialSyncCount: Int = 0
+    @Published public private(set) var additionalSyncCount: Int = 0
+    @Published public private(set) var latestSyncData: ARStateSyncData? = nil
+    @Published public private(set) var isSyncing: Bool = false
+
+    // MARK: - Communication POC B APIs for C
+    @Published public private(set) var progress = ARCommunicationState()
+    @Published public var automaticReconnectEnabled: Bool = true {
+        didSet { if !automaticReconnectEnabled { cancelReconnectTask() } }
+    }
+    @Published public private(set) var reconnectAttempt: Int = 0
+
+    private let stateMachine = ConnectionStateMachine()
+    private let reconnectPolicy = ReconnectPolicy()
+    private var webSocketTask: URLSessionWebSocketTask? = nil
+    private var session: URLSession? = nil
+    private var activeGeneration: UUID = UUID()
+
+    private var timerWorkItems: [TimerType: DispatchWorkItem] = [:]
+    private var timerTokens: [TimerType: UUID] = [:]
+
+    private var reconnectWorkItem: DispatchWorkItem? = nil
+    private var reconnectToken: UUID?
+    private var retrySuppressed = false
+    private var isBackground = false
+    private var noticeDeadlines: [String: (token: UUID, work: DispatchWorkItem)] = [:]
+
+    private struct MemoryConnectionConfig {
+        var urlString: String
+        var clientId: String
+        var clientVersion: String
+        var deviceToken: String
+        var endpoint: ValidConnectionEndpoint
+    }
+    private var lastConfig: MemoryConnectionConfig? = nil
+    private var wasConnectedOrConnectingBeforeBackground: Bool = false
+
+    public override init() {
+        super.init()
+    }
+
+    /// 接続を開始
+    public func connect(
+        urlString: String,
+        clientId: String,
+        clientVersion: String,
+        deviceToken: String
+    ) {
+        cancelReconnectTask()
+        retrySuppressed = false
+        self.reconnectAttempt = 0
+
+        // 既存タスクがあれば切断し、同期データとカウンターを初期化
+        if webSocketTask != nil || session != nil || status.isConnectedOrConnecting {
+            disconnect(reason: .userInitiated)
+        }
+        self.latestSyncData = nil
+        self.initialSyncCount = 0
+        self.additionalSyncCount = 0
+
+        // トークン空チェック
+        guard !deviceToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            SafeLogger.shared.log(event: "VALIDATION_FAILED", details: "reason=EMPTY_TOKEN")
+            self.status = .error(code: "EMPTY_TOKEN", retryable: false)
+            return
+        }
+
+        // clientId チェック
+        let trimmedClientId = clientId.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedClientId.isEmpty && ConnectionStateMachine.isValidClientId(trimmedClientId) else {
+            SafeLogger.shared.log(event: "VALIDATION_FAILED", details: "reason=INVALID_CLIENT_ID")
+            self.status = .error(code: "INVALID_CLIENT_ID", retryable: false)
+            return
+        }
+
+        // clientVersion チェック
+        let trimmedVersion = clientVersion.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedVersion.isEmpty && trimmedVersion.count <= 32 else {
+            SafeLogger.shared.log(event: "VALIDATION_FAILED", details: "reason=INVALID_CLIENT_VERSION")
+            self.status = .error(code: "INVALID_CLIENT_VERSION", retryable: false)
+            return
+        }
+
+        // URL バリデーション (未割り当てARのための missing team 許容)
+        let validationResult = URLValidator.validate(urlString: urlString, allowMissingTeam: true)
+        switch validationResult {
+        case .failure(let err):
+            SafeLogger.shared.log(event: "URL_VALIDATION_ERROR", details: "reason=\(err.safeDescription)")
+            self.status = .error(code: "INVALID_URL", retryable: false)
+            return
+        case .success(let endpoint):
+            SafeLogger.shared.log(event: "ENDPOINT_VALIDATED", details: "session=\(endpoint.sessionId) team=\(endpoint.teamId ?? "null")")
+
+            self.lastConfig = MemoryConnectionConfig(
+                urlString: urlString,
+                clientId: trimmedClientId,
+                clientVersion: trimmedVersion,
+                deviceToken: deviceToken,
+                endpoint: endpoint
+            )
+
+            startSession(endpoint: endpoint, clientId: trimmedClientId, clientVersion: trimmedVersion, deviceToken: deviceToken)
+        }
+    }
+
+    private func startSession(
+        endpoint: ValidConnectionEndpoint,
+        clientId: String,
+        clientVersion: String,
+        deviceToken: String
+    ) {
+        // ephemeral session 作成 (Cookie・認証ストレージ無効、Origin付与なし)
+        let config = URLSessionConfiguration.ephemeral
+        config.httpCookieAcceptPolicy = .never
+        config.httpShouldSetCookies = false
+        config.httpCookieStorage = nil
+        config.urlCredentialStorage = nil
+        config.httpAdditionalHeaders = [:]
+
+        let session = URLSession(configuration: config, delegate: self, delegateQueue: nil)
+        self.session = session
+
+        // 状態マシン開始
+        let actions = stateMachine.startConnection(
+            endpoint: endpoint,
+            clientId: clientId,
+            clientVersion: clientVersion,
+            deviceToken: deviceToken
+        )
+
+        let gen = stateMachine.currentGeneration
+        self.activeGeneration = gen
+
+        // WebSocket タスク作成
+        let task = session.webSocketTask(with: endpoint.url)
+        task.maximumMessageSize = 65536
+        self.webSocketTask = task
+
+        // 重要: HELLO送信前に receive loop を起動する
+        listenForMessages(task: task, generation: gen)
+
+        // タスク開始
+        task.resume()
+
+        // アクション実行
+        executeActions(actions, generation: gen)
+    }
+
+    /// 再同期要求
+    public func requestSync() {
+        guard status.canRequestSync && !isSyncing else {
+            SafeLogger.shared.log(event: "SYNC_REQUEST_BLOCKED", details: "status=\(status.displayTitle) isSyncing=\(isSyncing)")
+            return
+        }
+        isSyncing = true
+        let actions = stateMachine.requestSync(generation: activeGeneration)
+        executeActions(actions, generation: activeGeneration)
+    }
+
+    /// 切断処理
+    public func disconnect(reason: DisconnectReason) {
+        cancelAllTimers()
+        cancelReconnectTask()
+        isSyncing = false
+        progress.setConnectionReady(false)
+
+        if reason == .userInitiated {
+            reconnectAttempt = 0
+            lastConfig = nil
+        }
+
+        let actions = stateMachine.disconnect(reason: reason, generation: activeGeneration)
+        executeActions(actions, generation: activeGeneration)
+
+        webSocketTask?.cancel(with: .normalClosure, reason: nil)
+        webSocketTask = nil
+        session?.invalidateAndCancel()
+        session = nil
+
+    }
+
+    /// バックグラウンド移行時の切断
+    public func handleBackgroundTransition() {
+        isBackground = true
+        wasConnectedOrConnectingBeforeBackground = status.isConnectedOrConnecting || (reconnectWorkItem != nil)
+        cancelReconnectTask()
+        if status.isConnectedOrConnecting {
+            SafeLogger.shared.log(event: "BACKGROUND_TRANSITION", details: "auto-disconnect")
+            disconnect(reason: .backgroundTransition)
+        }
+    }
+
+    /// フォアグラウンド復帰時の自動再開
+    public func handleForegroundTransition() {
+        isBackground = false
+        SafeLogger.shared.log(event: "FOREGROUND_TRANSITION", details: "resume-check")
+        if automaticReconnectEnabled && !retrySuppressed && wasConnectedOrConnectingBeforeBackground, let config = lastConfig {
+            wasConnectedOrConnectingBeforeBackground = false
+            reconnectAttempt = 0
+            SafeLogger.shared.log(event: "FOREGROUND_RESUME", details: "reconnecting")
+            startSession(
+                endpoint: config.endpoint,
+                clientId: config.clientId,
+                clientVersion: config.clientVersion,
+                deviceToken: config.deviceToken
+            )
+        } else {
+            wasConnectedOrConnectingBeforeBackground = false
+        }
+    }
+
+    /// デバッグアクションの実行 (UI用)
+    public func performDebugAction(_ action: ARDebugAction) {
+        guard status == .synced, progress.canPerform(action) else {
+            SafeLogger.shared.log(event: "DEBUG_ACTION_BLOCKED", details: "action=\(action.rawValue)")
+            return
+        }
+        let effects = progress.perform(action)
+        executeEffects(effects)
+    }
+
+    /// Only call from the current, completed visual-removal generation.
+    public func finishNoisePresentation() {
+        guard status == .synced else { return }
+        executeEffects(progress.finishNoisePresentation())
+    }
+
+    /// The participant SCAN gate and peel completion are checked by ProductionSession.
+    public func commitValidatedScan(step: Int) {
+        guard status == .synced else { return }
+        executeEffects(progress.commitValidatedScan(step: step))
+    }
+
+    // MARK: - 自動再接続管理
+
+    private func scheduleReconnectIfNeeded(reason: DisconnectReason) {
+        guard automaticReconnectEnabled && !retrySuppressed && !isBackground else { return }
+        guard ReconnectPolicy.isRetryable(reason: reason) else { return }
+        guard lastConfig != nil else { return }
+
+        cancelReconnectTask()
+        reconnectAttempt += 1
+
+        let delay = reconnectPolicy.delayWithJitter(forAttempt: reconnectAttempt - 1)
+        SafeLogger.shared.log(event: "RECONNECT_SCHEDULED", details: "attempt=\(reconnectAttempt) delay=\(String(format: "%.2f", delay))s")
+
+        let token = UUID()
+        reconnectToken = token
+        let workItem = DispatchWorkItem { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self = self, self.reconnectToken == token, !self.isBackground, !self.retrySuppressed else { return }
+                self.reconnectToken = nil
+                self.reconnectWorkItem = nil
+                guard self.automaticReconnectEnabled else { return }
+                guard let currentConfig = self.lastConfig else { return }
+                SafeLogger.shared.log(event: "RECONNECT_ATTEMPT_START", details: "attempt=\(self.reconnectAttempt)")
+                self.startSession(
+                    endpoint: currentConfig.endpoint,
+                    clientId: currentConfig.clientId,
+                    clientVersion: currentConfig.clientVersion,
+                    deviceToken: currentConfig.deviceToken
+                )
+            }
+        }
+        self.reconnectWorkItem = workItem
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: workItem)
+    }
+
+    private func cancelReconnectTask() {
+        reconnectToken = nil
+        reconnectWorkItem?.cancel()
+        reconnectWorkItem = nil
+    }
+
+    // MARK: - メッセージ受信ループ
+
+    private func listenForMessages(task: URLSessionWebSocketTask, generation: UUID) {
+        task.receive { [weak self, weak task] result in
+            Task { @MainActor [weak self] in
+                guard let self = self, let currentTask = task, self.activeGeneration == generation else {
+                    return
+                }
+
+                switch result {
+                case .failure:
+                    let closeCode = currentTask.closeCode
+                    let codeInt: Int? = (closeCode == .invalid) ? nil : closeCode.rawValue
+                    let actions = self.stateMachine.disconnect(
+                        reason: .transportClosed(code: codeInt),
+                        generation: generation
+                    )
+                    self.executeActions(actions, generation: generation)
+
+                case .success(let message):
+                    switch message {
+                    case .string(let text):
+                        if let data = text.data(using: .utf8) {
+                            self.processIncomingData(data, generation: generation)
+                        } else {
+                            SafeLogger.shared.log(event: "INVALID_UTF8_MESSAGE")
+                        }
+                    case .data(let data):
+                        self.processIncomingData(data, generation: generation)
+                    @unknown default:
+                        break
+                    }
+
+                    // 接続が継続していれば次のメッセージを待機
+                    if self.status.isConnectedOrConnecting && self.activeGeneration == generation {
+                        self.listenForMessages(task: currentTask, generation: generation)
+                    }
+                }
+            }
+        }
+    }
+
+    private func processIncomingData(_ data: Data, generation: UUID) {
+        // 1. EnvelopeHeader で type を判定
+        guard let header = try? JSONDecoder().decode(EnvelopeHeader.self, from: data) else {
+            SafeLogger.shared.log(event: "INVALID_JSON_RECEIVED")
+            return
+        }
+
+        if ["CLIENT_HELLO_RESULT", "STATE_SYNC", "ERROR"].contains(header.type),
+           !ConnectionWireValidation.validate(data, type: header.type) {
+            disconnect(reason: .protocolViolation(reasonCode: "INVALID_CONNECTION_ENVELOPE"))
+            return
+        }
+        switch header.type {
+        case "CLIENT_HELLO_RESULT":
+            do {
+                let envelope = try JSONDecoder().decode(ClientHelloResultEnvelope.self, from: data)
+                let actions = stateMachine.handleHelloResult(envelope: envelope, generation: generation)
+                executeActions(actions, generation: generation)
+            } catch {
+                let actions = stateMachine.disconnect(reason: .protocolViolation(reasonCode: "RESULT_DECODE_ERROR"), generation: generation)
+                executeActions(actions, generation: generation)
+            }
+
+        case "STATE_SYNC":
+            if header.requestId != nil {
+                let actions = stateMachine.disconnect(reason: .protocolViolation(reasonCode: "STATE_SYNC_CONTAINS_REQUEST_ID"), generation: generation)
+                executeActions(actions, generation: generation)
+                return
+            }
+            do {
+                let envelope = try JSONDecoder().decode(StateSyncEnvelope.self, from: data)
+                let actions = stateMachine.handleStateSync(envelope: envelope, generation: generation)
+                executeActions(actions, generation: generation)
+
+                if self.status == .synced, actions.contains(where: {
+                    if case .updateSyncData = $0 { return true }; return false
+                }) {
+                    self.reconnectAttempt = 0
+                    self.progress.setConnectionReady(true)
+                    if let syncData = self.latestSyncData {
+                        let effects = self.progress.applySnapshot(syncData)
+                        self.executeEffects(effects)
+
+                        // 動的 assignment 更新があれば内部 endpoint を更新
+                        if let conf = self.lastConfig {
+                            let updated = conf.endpoint.updatingAssignment(sessionId: syncData.sessionId ?? conf.endpoint.sessionId, teamId: syncData.teamId)
+                            self.lastConfig?.endpoint = updated
+                        }
+                    }
+                }
+            } catch {
+                let actions = stateMachine.disconnect(reason: .protocolViolation(reasonCode: "STATE_SYNC_DECODE_ERROR"), generation: generation)
+                executeActions(actions, generation: generation)
+            }
+
+        case "ERROR":
+            do {
+                let envelope = try JSONDecoder().decode(ErrorEnvelope.self, from: data)
+                let rawCode = envelope.payload.code
+                let safeCode = ProtocolConstants.allowedErrorCodes.contains(rawCode) ? rawCode : "UNKNOWN_ERROR"
+
+                guard envelope.protocolVersion == "0.1", ProtocolDateFormatter.isValidISO8601(envelope.timestamp),
+                      envelope.requestId == nil || UUID(uuidString: envelope.requestId!) != nil else {
+                    disconnect(reason: .protocolViolation(reasonCode: "INVALID_ERROR_ENVELOPE"))
+                    return
+                }
+                if self.status == .synced && !ReconnectPolicy.isPermanentErrorCode(safeCode) {
+                    guard envelope.sessionId == progress.assignedSessionId, envelope.teamId == progress.assignedTeamId else {
+                        SafeLogger.shared.log(event: "ERROR_SCOPE_IGNORED")
+                        return
+                    }
+                    SafeLogger.shared.log(event: "GAMEPLAY_ERROR_RECEIVED", details: "code=\(safeCode)")
+                    let effects = self.progress.handleError(requestId: envelope.requestId, code: safeCode, retryable: envelope.payload.retryable)
+                    self.executeEffects(effects)
+                } else {
+                    retrySuppressed = !envelope.payload.retryable || ReconnectPolicy.isPermanentErrorCode(safeCode)
+                    let actions = stateMachine.handleError(envelope: envelope, generation: generation)
+                    executeActions(actions, generation: generation)
+                }
+            } catch {
+                let actions = stateMachine.disconnect(reason: .protocolViolation(reasonCode: "ERROR_DECODE_ERROR"), generation: generation)
+                executeActions(actions, generation: generation)
+            }
+
+        default:
+            // 7種類の gameplay メッセージの受信処理
+            if ARGameplayEnvelope.supportedTypes.contains(header.type) {
+                guard status == .synced else {
+                    SafeLogger.shared.log(event: "GAMEPLAY_BEFORE_SYNC_IGNORED")
+                    return
+                }
+                do {
+                    let envelope = try ARGameplayEnvelope.decode(data)
+                    let previousEpoch = self.progress.presentationGeneration
+                    let effects = self.progress.receive(envelope)
+                    if previousEpoch != self.progress.presentationGeneration,
+                       case .teamReset(let team) = envelope.payload {
+                        self.stateMachine.expectTeamResetSnapshot(sessionId: envelope.sessionId, teamId: team, generation: generation)
+                    }
+                    self.executeEffects(effects)
+                } catch {
+                    SafeLogger.shared.log(event: "GAMEPLAY_DECODE_ERROR", details: "type=\(header.type)")
+                }
+            } else {
+                // 未知のメッセージを受信した場合は安全に記録して継続
+                let actions = stateMachine.handleUnknownType(typeName: header.type, generation: generation)
+                executeActions(actions, generation: generation)
+            }
+        }
+    }
+
+    // MARK: - エフェクト実行
+
+    private func executeEffects(_ effects: [ARCommunicationEffect]) {
+        for effect in effects {
+            switch effect {
+            case .sendNotice(let notice):
+                do {
+                    let data = try notice.encodedData()
+                    sendNoticeData(data, type: notice.type, requestId: notice.requestId)
+                } catch {
+                    SafeLogger.shared.log(event: "NOTICE_ENCODE_FAILED", details: "type=\(notice.type)")
+                }
+            case .requestSync:
+                requestSync()
+            case .log(let event, let details):
+                SafeLogger.shared.log(event: event, details: details)
+            }
+        }
+        pruneNoticeDeadlines()
+    }
+
+    private func sendNoticeData(_ data: Data, type: String, requestId: String) {
+        pruneNoticeDeadlines()
+        guard status == .synced, let socket = webSocketTask,
+              let text = String(data: data, encoding: .utf8) else { return }
+        let generation = activeGeneration
+        noticeDeadlines[requestId]?.work.cancel()
+        let token = UUID()
+        let deadline = DispatchWorkItem { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self = self, self.activeGeneration == generation,
+                      self.noticeDeadlines[requestId]?.token == token,
+                      self.progress.pendingNotices.contains(where: { $0.requestId == requestId }) else { return }
+                SafeLogger.shared.log(event: "NOTICE_RESULT_TIMEOUT", details: "reqId=\(requestId)")
+                self.disconnect(reason: .transportClosed(code: nil))
+            }
+        }
+        noticeDeadlines[requestId] = (token, deadline)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 10, execute: deadline)
+        socket.send(.string(text)) { [weak self, weak socket] error in
+            Task { @MainActor [weak self] in
+                guard let self = self, self.activeGeneration == generation,
+                      let socket = socket, socket === self.webSocketTask else { return }
+                if error != nil {
+                    SafeLogger.shared.log(event: "NOTICE_SEND_FAILED", details: "type=\(type) reqId=\(requestId)")
+                    self.disconnect(reason: .transportClosed(code: nil))
+                } else {
+                    SafeLogger.shared.log(event: "NOTICE_SENT", details: "type=\(type) reqId=\(requestId)")
+                }
+            }
+        }
+    }
+
+    private func pruneNoticeDeadlines() {
+        let pending = Set(progress.pendingNotices.map { $0.requestId })
+        for id in Array(noticeDeadlines.keys) where !pending.contains(id) {
+            noticeDeadlines.removeValue(forKey: id)?.work.cancel()
+        }
+    }
+
+    // MARK: - アクション実行
+
+    private func executeActions(_ actions: [StateMachineAction], generation: UUID) {
+        guard activeGeneration == generation else { return }
+
+        for action in actions {
+            switch action {
+            case .none:
+                break
+
+            case .sendHello(_, let envelopeData):
+                if let jsonString = String(data: envelopeData, encoding: .utf8) {
+                    webSocketTask?.send(.string(jsonString)) { [weak self] error in
+                        if error != nil {
+                            Task { @MainActor [weak self] in
+                                guard let self = self, self.activeGeneration == generation else { return }
+                                SafeLogger.shared.log(event: "SEND_FAILED")
+                                let sendFailActions = self.stateMachine.disconnect(
+                                    reason: .transportClosed(code: nil),
+                                    generation: generation
+                                )
+                                self.executeActions(sendFailActions, generation: generation)
+                            }
+                        }
+                    }
+                }
+
+            case .startTimer(let timerType, let timeoutSeconds):
+                startTimer(timerType: timerType, seconds: timeoutSeconds, generation: generation)
+
+            case .cancelTimer(let timerType):
+                cancelTimer(timerType: timerType)
+
+            case .cancelAllTimers:
+                cancelAllTimers()
+
+            case .updateSyncData(let data, let isInitial):
+                self.latestSyncData = data
+                if isInitial {
+                    self.initialSyncCount = stateMachine.initialSyncCount
+                } else {
+                    self.additionalSyncCount = stateMachine.additionalSyncCount
+                }
+                self.isSyncing = false
+
+            case .closeTransport(let reason):
+                webSocketTask?.cancel(with: .normalClosure, reason: nil)
+                webSocketTask = nil
+                session?.invalidateAndCancel()
+                session = nil
+                self.activeGeneration = UUID()
+                self.cancelAllTimers()
+                self.isSyncing = false
+                self.progress.setConnectionReady(false)
+                self.status = .disconnected(reason: reason)
+                if reason != .userInitiated && reason != .backgroundTransition {
+                    self.scheduleReconnectIfNeeded(reason: reason)
+                }
+
+            case .notifyStatusChange(let newStatus):
+                self.status = newStatus
+
+            case .log(let event, let details):
+                SafeLogger.shared.log(event: event, details: details)
+            }
+        }
+    }
+
+    // MARK: - タイマー管理
+
+    private func startTimer(timerType: TimerType, seconds: Double, generation: UUID) {
+        cancelTimer(timerType: timerType)
+        let timerToken = UUID()
+        timerTokens[timerType] = timerToken
+
+        let workItem = DispatchWorkItem { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self = self, self.activeGeneration == generation,
+                      self.timerTokens[timerType] == timerToken else { return }
+                self.timerTokens.removeValue(forKey: timerType)
+                self.timerWorkItems.removeValue(forKey: timerType)
+                let actions = self.stateMachine.handleTimeout(timerType: timerType, generation: generation)
+                self.executeActions(actions, generation: generation)
+            }
+        }
+
+        timerWorkItems[timerType] = workItem
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: workItem)
+    }
+
+    private func cancelTimer(timerType: TimerType) {
+        timerTokens.removeValue(forKey: timerType)
+        if let work = timerWorkItems.removeValue(forKey: timerType) {
+            work.cancel()
+        }
+    }
+
+    private func cancelAllTimers() {
+        for (_, work) in timerWorkItems {
+            work.cancel()
+        }
+        for deadline in noticeDeadlines.values { deadline.work.cancel() }
+        noticeDeadlines.removeAll()
+        timerWorkItems.removeAll()
+        timerTokens.removeAll()
+    }
+
+    // MARK: - URLSessionWebSocketDelegate
+
+    nonisolated public func urlSession(
+        _ session: URLSession,
+        webSocketTask: URLSessionWebSocketTask,
+        didOpenWithProtocol protocol: String?
+    ) {
+        Task { @MainActor [weak self] in
+            guard let self = self else { return }
+            guard webSocketTask === self.webSocketTask && session === self.session else { return }
+            SafeLogger.shared.log(event: "WS_CONNECTED")
+        }
+    }
+
+    nonisolated public func urlSession(
+        _ session: URLSession,
+        webSocketTask: URLSessionWebSocketTask,
+        didCloseWith closeCode: URLSessionWebSocketTask.CloseCode,
+        reason: Data?
+    ) {
+        Task { @MainActor [weak self] in
+            guard let self = self else { return }
+            guard webSocketTask === self.webSocketTask && session === self.session else { return }
+            let codeStr = (closeCode == .invalid) ? "unknown" : "\(closeCode.rawValue)"
+            SafeLogger.shared.log(event: "WS_CLOSED", details: "code=\(codeStr)")
+            if self.status.isConnectedOrConnecting {
+                let codeInt: Int? = (closeCode == .invalid) ? nil : closeCode.rawValue
+                self.disconnect(reason: .transportClosed(code: codeInt))
+            }
+        }
+    }
+}

@@ -4,7 +4,7 @@ import SwiftUI
 struct MachikaneARApp: App {
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            ProductionContentView()
         }
     }
 }

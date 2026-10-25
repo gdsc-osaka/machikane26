@@ -13,6 +13,7 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
     private var floorWorldAnchor: ARAnchor?
     private var floorAnchorEntity: AnchorEntity?
     private var portalContentEntity: Entity?
+    private var portalOpenedAt: Date?
     private var activeFloorDefinition: MarkerDefinition?
 
     // --- Tracking & Stability Filtering ---
@@ -155,7 +156,18 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
         }
 
         do {
-            let markers = try MarkerLoader.load()
+            let definitions = gameState.productionModeEnabled
+                ? MarkerDefinition.productionFloor(gameState.productionFloorConfiguration) : MarkerDefinition.catalog
+            if gameState.productionModeEnabled && definitions.isEmpty {
+                loadedMarkers = nil
+                clearFloorPortal()
+                let configuration = ARWorldTrackingConfiguration()
+                configuration.planeDetection = [.horizontal]
+                arView.session.run(configuration, options: [.resetTracking, .removeExistingAnchors])
+                updateState { $0.setDebugStatus("床マーカーの印刷実寸と地点を設定してください") }
+                return
+            }
+            let markers = try MarkerLoader.load(definitions: definitions)
             loadedMarkers = markers
             trackedImageIDs.removeAll()
             clearFloorPortal()
@@ -227,6 +239,13 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
             let camLocalPos = SIMD3<Float>(camLocal4.x, camLocal4.y, camLocal4.z)
 
             let localSubstanceCenter = currentOffsetPosition + SIMD3<Float>(0, -PortalGeometry.substanceCenterDepth, 0)
+            if gameState.productionModeEnabled, let view = arView, view.bounds.width > 0, view.bounds.height > 0 {
+                let world = simd_mul(worldAnchor.transform, SIMD4<Float>(localSubstanceCenter,1))
+                let point = view.project(SIMD3<Float>(world.x,world.y,world.z))
+                updateState { state in
+                    state.setProductionScreenCentre(point.map { SIMD2(Float($0.x/view.bounds.width),Float($0.y/view.bounds.height)) })
+                }
+            }
 
             let pose = AngleCalculator.computePose(substanceCenter: localSubstanceCenter, cameraPosition: camLocalPos)
             updateState { state in
@@ -236,20 +255,27 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
             // Update substance visuals ONLY when filter or step has changed to avoid material churning
             let currentFilter = gameState.currentFilter
             let currentStep = gameState.finalPuzzleStep
-            if currentFilter != lastVisualFilter || currentStep != lastVisualStep {
+            if gameState.productionModeEnabled || currentFilter != lastVisualFilter || currentStep != lastVisualStep {
                 lastVisualFilter = currentFilter
                 lastVisualStep = currentStep
                 if let portalEntity = portalContentEntity {
+                    let openingTime = Float(portalOpenedAt.map { observedAt.timeIntervalSince($0) } ?? 0)
+                    if gameState.productionModeEnabled { updateState { $0.setProductionOpeningComplete(openingTime >= 6.5) } }
                     PortalGeometry.updateSubstanceVisuals(
                         portalRoot: portalEntity,
                         filter: currentFilter,
-                        step: currentStep
+                        step: currentStep,
+                        distance: gameState.relativeDistanceMeters,
+                        peelingStep: gameState.productionPeelingStep,
+                        peel: gameState.productionPeel,
+                        openingTime: gameState.productionModeEnabled ? openingTime : 6.5
                     )
                 }
             }
         } else {
             updateState { state in
                 state.invalidateObservationPose()
+                state.setProductionScreenCentre(nil)
             }
         }
     }
@@ -380,7 +406,11 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
 
     private func placeFloorPortal(imagePose: simd_float4x4, definition: MarkerDefinition) {
         guard let arView else { return }
-        guard let snappedTransform = snapToHorizontalPlane(imagePose: imagePose) else { return }
+        guard var snappedTransform = snapToHorizontalPlane(imagePose: imagePose) else { return }
+        if gameState.productionModeEnabled, let config = gameState.productionFloorConfiguration {
+            let rotation = simd_float4x4(simd_quatf(angle: config.yawOffsetDegrees * .pi / 180, axis: SIMD3<Float>(0, 1, 0)))
+            snappedTransform = snappedTransform * rotation
+        }
 
         clearFloorPortal()
 
@@ -397,6 +427,7 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
             floorWorldAnchor = anchor
             floorAnchorEntity = entity
             portalContentEntity = portalGeometry
+            portalOpenedAt = Date()
             activeFloorDefinition = definition
             currentOffsetPosition = .zero
             lastVisualFilter = gameState.currentFilter

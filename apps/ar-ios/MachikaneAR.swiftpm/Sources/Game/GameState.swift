@@ -14,6 +14,27 @@ public enum InterferencePresentationState: String, Codable, CaseIterable {
 /// Strictly decoupled: ARCoordinator only publishes raw tracking facts and camera transforms.
 /// Game Server client (or Mock) drives server-level transitions.
 public final class GameState: ObservableObject {
+    @Published public private(set) var productionModeEnabled = false
+    @Published public private(set) var productionFloorConfiguration: ProductionFloorConfiguration?
+    @Published public private(set) var productionPeelingStep: Int?
+    @Published public private(set) var productionPeel: Float = 0
+    @Published public private(set) var productionScreenCentre: SIMD2<Float>?
+    @Published public private(set) var productionOpeningComplete = false
+    public func setProductionScreenCentre(_ value: SIMD2<Float>?) { productionScreenCentre = value }
+    public func setProductionOpeningComplete(_ value: Bool) { if productionOpeningComplete != value { productionOpeningComplete = value } }
+
+    public func enableProductionMode() { productionModeEnabled = true }
+    public func configureProductionFloor(_ config: ProductionFloorConfiguration) {
+        guard config.isReady else { return }
+        productionFloorConfiguration = config
+        productionOpeningComplete = false
+        resetGeneration += 1
+        invalidateObservationPose()
+    }
+    public func setProductionVisuals(step: Int, peelingStep: Int?, peel: Float) {
+        finalPuzzleStep = step; productionPeelingStep = peelingStep; productionPeel = peel
+    }
+
     // --- Session & Team Context ---
     @Published public private(set) var teamId: String = "A"
     @Published public private(set) var sessionId: String = UUID().uuidString
@@ -445,6 +466,7 @@ public final class GameState: ObservableObject {
     // MARK: - Filter Detection Dialog Flow
 
     public func detectFilter(_ filter: MarkerFilter) {
+        guard !productionModeEnabled else { return }
         // Lock filter actions while interference is active or recovering
         guard interferencePresentation == .none || interferencePresentation == .cleared else { return }
         guard filter == .red || filter == .blue || filter == .green || filter == .yellow else { return }
@@ -469,6 +491,7 @@ public final class GameState: ObservableObject {
     }
 
     public func acceptPendingFilter() {
+        guard !productionModeEnabled else { return }
         guard let pendingFilter, filterPromptKind != nil else { return }
         currentFilter = pendingFilter
         clearPendingFilterPrompt()
