@@ -268,7 +268,9 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
                         distance: gameState.relativeDistanceMeters,
                         peelingStep: gameState.productionPeelingStep,
                         peel: gameState.productionPeel,
-                        openingTime: gameState.productionModeEnabled ? openingTime : 6.5
+                        openingTime: gameState.productionModeEnabled ? openingTime : 6.5,
+                        filterPass: gameState.productionFilterPass,
+                        observedAt: observedAt
                     )
                 }
             }

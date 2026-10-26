@@ -72,16 +72,23 @@ enum AdoptedSurface {
     }
     @discardableResult
     static func update(root: Entity, filter: MarkerFilter, step: Int, distance: Float,
-                       peelingStep: Int?, peel: Float, openingTime: Float = 6.5) -> Bool {
+                       peelingStep: Int?, peel: Float, openingTime: Float = 6.5,
+                       filterPass: OpticalFilterPass? = nil, observedAt: Date = Date()) -> Bool {
         guard let entity = root.findEntity(named: "ADOPTED_MINERAL") as? ModelEntity,
               var model = entity.model, var material = model.materials.first as? CustomMaterial else { return false }
-        let index: Float
-        switch filter { case .none: index = 0; case .blue: index = 1; case .red: index = 2; case .green: index = 3; case .yellow: index = 4; case .purple: index = 5 }
+        func index(_ filter: MarkerFilter) -> Float {
+            switch filter { case .none: return 0; case .blue: return 1; case .red: return 2; case .green: return 3; case .yellow: return 4; case .purple: return 5 }
+        }
+        let extent = filterPass?.halfExtent(at: observedAt)
+        let packed = index(filter) + (extent == nil ? 0 : 64 + 8 * index(filterPass!.target))
         let a: Float = step >= 1 ? 1 : peelingStep == 1 ? peel : 0
         let b: Float = step >= 2 ? 1 : peelingStep == 2 ? peel : 0
         let d = distance.isFinite && distance > 0 ? max(0.5, min(2.5, distance)) : 1.1
         // Uniforms change projection distance only; projector yaw/elevation remain fixed.
-        material.custom.value = SIMD4(d, step >= 3 ? 2 : a, b, index + max(0, min(6.5, openingTime)) / 10)
+        material.custom.value = SIMD4(d, step >= 3 ? 2 : a, b, packed + max(0, min(6.5, openingTime)) / 10)
+        // Unlit shader uses roughness as a linear scalar, without UIColor/sRGB conversion.
+        material.roughness = .init(floatLiteral: Float(extent ?? 0))
+        material.metallic = .init(floatLiteral: Float(filterPass?.formedFraction ?? 0))
         model.materials = [material]; entity.model = model
         if let cavity = root.findEntity(named: "ADOPTED_CAVITY") as? ModelEntity,
            var component = cavity.model, var mat = component.materials.first as? CustomMaterial {

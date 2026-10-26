@@ -139,12 +139,20 @@ float2 project_uv(float3 p,float3 right,float3 up,float3 forward,float distance)
 }
 [[visible]] void adopted_surface(realitykit::surface_parameters params) {
  float4 u=params.uniforms().custom_parameter();float d=clamp(u.x,.5,2.5),pa=clamp(u.y,0.,1.),pb=clamp(u.z,0.,1.);
- int filter=int(floor(u.w));float opening=clamp(fract(u.w)*10.,0.,6.5);
+ int packedFilter=int(floor(u.w)),filter=packedFilter%8;float opening=clamp(fract(u.w)*10.,0.,6.5);
  float2 packed=params.geometry().uv0();uint triangle=uint(floor(packed.x));float bx=fract(packed.x)*4.;float3 bary=float3(bx,packed.y,1.-bx-packed.y);
  float3 mask=float3(params.textures().custom().read(uint2(triangle,0)).rgb);
  float3 altitude=float3(params.textures().custom().read(uint2(triangle,1)).rgb);
  float3 native=params.geometry().model_position(),p=float3(native.x,-native.z,native.y);
  float4x4 mv=params.uniforms().model_to_view();float3 viewP=(mv*float4(native,1.)).xyz;
+ // Match the expanding SwiftUI film in normalized screen coordinates, changing the actual pattern under it.
+ if(packedFilter>=64){
+  float4 clip=params.uniforms().view_to_projection()*float4(viewP,1.);
+  float2 uv=clip.xy/clip.w*float2(.5,-.5)+.5;
+  float extent=float(params.material_constants().roughness_scale());
+  float formed=float(params.material_constants().metallic_scale());
+  if(all(abs(uv-float2(.5,.46))<=extent)&&uv.y>=.46+extent-2.*extent*formed)filter=(packedFilter/8)%8;
+ }
  float3x3 rot=float3x3(mv[0].xyz,mv[1].xyz,mv[2].xyz);float3 vn=normalize(transpose(rot)*normalize(-viewP));float3 V=normalize(float3(vn.x,-vn.z,vn.y));
  float3 n=normalize(cross(dfdx(p),dfdy(p)));if(dot(n,V)<0.)n=-n;
  float3 base=evalBlackBismuth(p,n,p+V,bary,mask,altitude,float3(0.),0.,float3(0.));

@@ -48,6 +48,31 @@ public enum OpticalFilmMotion {
         guard holdFraction.isFinite else { return 0 }
         return max(0,min(1,(holdFraction * 1.35-firstArrival)/(1.35-firstArrival)))
     }
+    public static func scale(at age: TimeInterval) -> Double {
+        let p = max(0, min(1, age / OpticalInjector.passDuration)), q = p*p*(3-2*p)
+        return 1 / max(0.012, 1-q)
+    }
+}
+
+/// Presentation only: the logical selection is committed after the plane finishes its pass.
+public struct OpticalFilterPass: Equatable {
+    public let target: MarkerFilter
+    public let completedAt: Date?
+    public let formedFraction: Double
+    public init(target: MarkerFilter, completedAt: Date? = nil, formedFraction: Double = 1) {
+        self.target = target; self.completedAt = completedAt; self.formedFraction = max(0,min(1,formedFraction))
+    }
+    public func halfExtent(at now: Date) -> Double? {
+        let age = completedAt.map { now.timeIntervalSince($0) } ?? 0
+        // Keep the visual target latched until the session commits it and clears this pass.
+        // An AR frame can be newer than the UI tick; expiring here would flash the old color back.
+        guard age >= 0 else { return nil }
+        return min(1, 0.13 * OpticalFilmMotion.scale(at: age))
+    }
+    public func normalizedRegion(at now: Date) -> SIMD4<Double>? {
+        guard formedFraction > 0, let extent = halfExtent(at: now) else { return nil }
+        return SIMD4(0.5-extent,0.46+extent-2*extent*formedFraction,0.5+extent,0.46+extent)
+    }
 }
 
 /// One fresh injection per gesture. Existing applied color is deliberately not an input.

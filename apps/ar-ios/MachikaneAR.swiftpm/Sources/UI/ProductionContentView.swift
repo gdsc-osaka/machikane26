@@ -14,15 +14,26 @@ struct ProductionContentView: View {
                     let t = OpticalColorant.screenTransmission(session.selection.channels)
                     Color(red: t.x, green: t.y, blue: t.z)
                         .blendMode(.multiply)
-                        .mask(OpticalPassMask(completedAt: session.injector.completedAt, now: session.now))
+                        .mask(OpticalPassMask(presentation: session.filterPresentation, now: session.now))
                         .transaction { $0.animation = nil }
                         .ignoresSafeArea().allowsHitTesting(false)
                     RadialGradient(colors: [opticalColor(session.selection.channels).opacity(0.14),
                         opticalColor(session.selection.channels).opacity(0.30)],
                         center: .center, startRadius: 80, endRadius: 600)
-                        .mask(OpticalPassMask(completedAt: session.injector.completedAt, now: session.now))
+                        .mask(OpticalPassMask(presentation: session.filterPresentation, now: session.now))
                         .transaction { $0.animation = nil }
                         .ignoresSafeArea().allowsHitTesting(false)
+                }
+                if let presentation = session.filterPresentation {
+                    let channels = session.injector.formingChannels
+                    let t = OpticalColorant.screenTransmission(channels)
+                    Color(red: t.x, green: t.y, blue: t.z).blendMode(.multiply)
+                        .mask(OpticalPassMask(presentation: presentation, now: session.now, incoming: true))
+                        .transaction { $0.animation = nil }.ignoresSafeArea().allowsHitTesting(false)
+                    RadialGradient(colors: [opticalColor(channels).opacity(0.14), opticalColor(channels).opacity(0.30)],
+                        center: .center, startRadius: 80, endRadius: 600)
+                        .mask(OpticalPassMask(presentation: presentation, now: session.now, incoming: true))
+                        .transaction { $0.animation = nil }.ignoresSafeArea().allowsHitTesting(false)
                 }
             }.compositingGroup()
             ProductionInterferenceView(visible: session.communication.noiseVisible,
@@ -76,7 +87,7 @@ struct ProductionContentView: View {
                 }.padding(18).background(.ultraThinMaterial).opacity(isStopWavePlaying ? 0 : 1)
             }
             if session.filterPanelOpen || !session.injector.held.isEmpty, !isStopWavePlaying {
-                Color.black.opacity(session.filterPanelOpen ? 0.08 : 0).contentShape(Rectangle())
+                Color.clear.contentShape(Rectangle())
                     .onTapGesture { session.closeFilters() }.allowsHitTesting(session.filterPanelOpen)
                     .padding(.bottom, 104).ignoresSafeArea(edges: .top)
                 VStack {
@@ -92,7 +103,7 @@ struct ProductionContentView: View {
                     ResonanceChamber(injector: session.injector, now: session.now, nodes: geometry[anchor],
                         panelOpen: session.filterPanelOpen, openedAt: session.filterOpenedAt)
                 }
-            }.allowsHitTesting(false)
+            }.ignoresSafeArea().allowsHitTesting(false)
         }.preferredColorScheme(.dark)
             .animation(.easeOut(duration: 0.22), value: session.filterPanelOpen)
             .sheet(isPresented: $setup) { ProductionSetupView(session: session) }

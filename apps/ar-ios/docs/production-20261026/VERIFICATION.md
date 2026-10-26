@@ -4,10 +4,10 @@
 
 個人repoの既存 `AR iOS build` ワークフローを再利用した。全体repoのワークフロー・CIスクリプトは変更していない。個人側だけ既存のテストスクリプトへ追加スイートを接続し、元のアプリビルドを行う。
 
-- ソース: `TITANdayo/machikaneAR_TITANdayo` / `e98b5e7fd9bf298c9a9f99a2ebed4358016b86bf`
-- [成功run 40250984715](https://github.com/TITANdayo/machikaneAR_TITANdayo/actions/runs/40250984715)
-- 検証済みSwiftPMのGit tree: `7b0ad53fd8b8ce3baba57cccdaf209cb7059c579`。提出候補はこのtreeと照合する。
-- ARLogic **68/68**、POC＋QR/reset等 **322/322**、Production **99/99**、合計 **489/489**。
+- ソース: `TITANdayo/machikaneAR_TITANdayo` / `2e8a4fbdb39a0c2ce6766e6536a1fb36a54f63c2`
+- [成功run 40253286308](https://github.com/TITANdayo/machikaneAR_TITANdayo/actions/runs/40253286308)
+- 検証済みSwiftPMのGit tree: `b741c9b049853874ef5aba8f1bcccb49f6ee3341`。提出候補はこのtreeと照合する。
+- ARLogic **68/68**、POC＋QR/reset等 **322/322**、Production **105/105**、合計 **495/495**。
 - Xcode16.4 / macOS15のgeneric iOS向けunsigned build成功。
 - Camera usage / iPad family / 全Resources / `default.metallib` / ローカルE37 `StopWaveHUD/index.html`・`scene.js`の同梱検査成功。
 
@@ -38,11 +38,11 @@
 6. RED+BLUEの2点タッチでPURPLE、適用後に自動収納。
 7. OFFで復帰。ページエラー0。
 
-UIKitの実指入力、実カメラへの減法フィルターの見やすさとは別。r3録画は1024×768 / 30fps / 9秒 / 無音 / 893,914 bytes。操作の確認用で、全編PVやiPad実機録画ではない。
+UIKitの実指入力、実カメラへの減法フィルターの見やすさとは別。r3録画は1024×768 / 30fps / 9秒 / 無音 / 941,366 bytes。操作の確認用で、全編PVやiPad実機録画ではない。
 
 ## Argonレビュー
 
-[5案→選定・実装→再評価の記録](ARGON-REVIEWS.md)。Agy Argonで5ジョブ実施。静止画の誤読や仕様と矛盾する提案は採用しなかった。
+[5案→選定・実装→再評価の記録](ARGON-REVIEWS.md)。Agy Argonで6ジョブ実施。静止画の誤読や仕様と矛盾する提案は採用しなかった。
 
 ## 未検証
 
@@ -50,10 +50,26 @@ UIKitの実指入力、実カメラへの減法フィルターの見やすさと
 
 実装APIの参照: [Apple CustomMaterial](https://developer.apple.com/documentation/realitykit/custommaterial)、[Custom material rendering](https://developer.apple.com/documentation/realitykit/modifying-realitykit-rendering-using-custom-materials)、[MeshDescriptor](https://developer.apple.com/documentation/realitykit/meshdescriptor)。
 
-## r3の画面色・入力の再現試験
+## r3の画面色・入力の再現試験（履歴・下地はr4で廃止）
 
 RED適用→BLUE単色650ms保持の状態は、applied=[RED]、forming=[BLUE]。遮光下地上のBLUEはRGB(38,148,255)で、形成キャンバス下部の青成分が赤の2倍以上、未形成上部は無彩色の暗色を維持する。全画面の色ベールが非空で、次の適用かOFFまで保持されることを確認した。
 
 保持したノードの実描画パケット数>0、最初の200ms飛行後の下→上形成、途中離指の未適用/0%復帰、100%後480msの適用、CDPの実2点タッチによるPURPLE、ページ例外0を確認。証拠は [状態と画素](proof/filter-r3-browser-checks.json)、[RED上のBLUE形成](proof/filter-r3-blue-on-red.png)、[画面全体へのRED保持](proof/filter-r3-red-applied.png)。
 
 iPad版は同じ状態機械と色係数を使用し、UIKit指追跡・SwiftUI Canvasの供給粒子/積層・旧画面色の通過マスク・220ms展開をコンパイル済み。実指と実カメラ上の見え方は未確認。
+
+## r4：形成/拡大領域から新フィルターと新模様を適用
+
+ブラウザーの実Mouse/二点Touch入力と、試験ページだけの固定RAF時計で、同じ画面位置を画素比較した。元の実装コードにテスト専用の状態変更APIは追加していない。
+
+- 未操作で開いた中央と、閉じた素の中央：最大差0（黒窓なし）。
+- RED→BLUE接近150msのカード内側と、最終BLUEの同じ位置：最大差1/255（ブラウザーの合成丸め範囲）。
+- 同フレームの領域外と、元REDの同じ位置：差0。
+- 100%形成＋450ms（論理適用前）と＋481ms（直後）の表示領域1024×570：差0。最後の切替で色計算が変わらない。
+- 形成中の供給粒子と着弾光、途中離指の0%復帰/旧選択維持、二点タッチPURPLE、ページ例外0を確認。
+
+[画素比較と状態](proof/filter-r4-browser-checks.json)、[RED上のBLUE形成](proof/filter-r4-growing.png)、[接近中の新BLUE領域](proof/filter-r4-expanding.png)。録画は1024×768・30fps・9秒・無音・941,366 bytes。ブラウザー参考でありiPad録画ではない。
+
+Nativeは同じ正規化矩形をSwiftUIの画面色マスクとMetalの模様色切替に使う。ARフレームがUI時計より進んでも、論理適用の前に新色を期限切れにしない。形成0%、下側1/4の領域、全画面到達、未来の開始、通過後の保持をFoundation試験に追加した。画面への投影には [Apple公式Metal RealityKit API](https://developer.apple.com/metal/Metal-RealityKit-APIs.pdf) のmodel_to_view / view_to_projectionを使用し、roughness/metallicの線形スカラーをunlit材質の領域パラメーターに使う。実カメラと同じ画面位置に合うこと・実指・fpsはiPadで別確認が必要。
+
+r4初回のiOSビルドでは走査光のCGFloat/Double式が曖昧と検出され、座標変換を明示して修正。上記の修正版で495項目とunsigned本体ビルド・素材同梱が成功した。失敗した初回runを合格の証拠には使っていない。

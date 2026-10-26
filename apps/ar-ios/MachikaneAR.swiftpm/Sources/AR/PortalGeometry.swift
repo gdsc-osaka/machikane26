@@ -146,10 +146,12 @@ public enum PortalGeometry {
         distance: Float = 1.1,
         peelingStep: Int? = nil,
         peel: Float = 0,
-        openingTime: Float = 6.5
+        openingTime: Float = 6.5,
+        filterPass: OpticalFilterPass? = nil,
+        observedAt: Date = Date()
     ) {
         AdoptedPeelParticles.update(root: portalRoot, step: peelingStep, fraction: peel, distance: distance)
-        if AdoptedSurface.update(root: portalRoot, filter: filter, step: step, distance: distance, peelingStep: peelingStep, peel: peel, openingTime: openingTime) { return }
+        if AdoptedSurface.update(root: portalRoot, filter: filter, step: step, distance: distance, peelingStep: peelingStep, peel: peel, openingTime: openingTime, filterPass: filterPass, observedAt: observedAt) { return }
         // NOTE: Global filter/step early return removed so freshly recreated portal entities
         // receive initial visual setup correctly. ARSessionCoordinator caches per coordinator instance.
 

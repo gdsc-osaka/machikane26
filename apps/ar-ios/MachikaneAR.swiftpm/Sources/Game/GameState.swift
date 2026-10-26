@@ -20,6 +20,10 @@ public final class GameState: ObservableObject {
     @Published public private(set) var productionPeel: Float = 0
     @Published public private(set) var productionScreenCentre: SIMD2<Float>?
     @Published public private(set) var productionOpeningComplete = false
+    @Published public private(set) var productionFilterPass: OpticalFilterPass?
+    public func setProductionFilterPass(_ value: OpticalFilterPass?) {
+        if productionFilterPass != value { productionFilterPass = value }
+    }
     public func setProductionScreenCentre(_ value: SIMD2<Float>?) { productionScreenCentre = value }
     public func setProductionOpeningComplete(_ value: Bool) { if productionOpeningComplete != value { productionOpeningComplete = value } }
 

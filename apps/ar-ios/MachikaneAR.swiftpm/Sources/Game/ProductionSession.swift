@@ -76,10 +76,18 @@ public final class ProductionSession: ObservableObject {
         guard !isPeeling else { return }
         injector.cancel(); lastFilterInteraction = Date(); filterOpenedAt = lastFilterInteraction; filterPanelOpen = true
     }
-    public func closeFilters() { injector.cancel(); filterPanelOpen = false }
+    public func closeFilters() { injector.cancel(); filterPanelOpen = false; tracking.setProductionFilterPass(nil) }
     public var filterTrayOpacity: Double {
         guard let completion = injector.completedAt else { return 1 }
         return max(0, 1 - now.timeIntervalSince(completion) / 0.18)
+    }
+    public var filterPresentation: OpticalFilterPass? {
+        let formed = OpticalFilmMotion.filledFraction(injector.fraction)
+        guard formed > 0 else { return nil }
+        if let completion = injector.completedAt, now.timeIntervalSince(completion) >= OpticalInjector.passDuration { return nil }
+        var forming = OpticalSelection()
+        for channel in injector.formingChannels { forming.toggle(channel) }
+        return .init(target: forming.filter ?? MarkerFilter.none, completedAt: injector.completedAt, formedFraction: formed)
     }
     public func clearFilters() {
         guard !isPeeling else { return }; closeFilters(); selection.clear(); tracking.setFilter(.none)
@@ -128,6 +136,7 @@ public final class ProductionSession: ObservableObject {
             filterPanelOpen = false
             notice = applied.filter == nil ? "非共鳴の波長です" : applied.filter == .purple ? "PURPLE FILTER [複合波長] · SIGNAL LOCKED // TRACE RATE ×4" : "\((applied.filter ?? .none).rawValue) FILTER 適用完了"
         }
+        tracking.setProductionFilterPass(filterPresentation)
         if filterPanelOpen, !injector.isBusy, date.timeIntervalSince(lastFilterInteraction) >= 3.5 { closeFilters() }
         if let ticket = peelTicket {
             guard ProductionScanGate.canContinuePeel(ticket, generation: communication.presentationGeneration,

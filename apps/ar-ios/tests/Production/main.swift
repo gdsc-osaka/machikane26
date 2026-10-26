@@ -91,6 +91,15 @@ check(redCue.x > redCue.y*3 && redCue.x > redCue.z*3,"red assembly must read red
 check(OpticalFilmMotion.filledFraction(0.1) == 0,"first packet arrives before any film is deposited")
 check(OpticalFilmMotion.filledFraction(1) == 1,"upward deposition still completes within the 1.35 second hold")
 check(OpticalFilmMotion.filledFraction(.nan) == 0,"nonfinite progress cannot form a screen filter")
+let quarterFilm = OpticalFilterPass(target: .blue, formedFraction: 0.25).normalizedRegion(at: t)!
+check(abs(quarterFilm.x-0.37)<0.00001 && abs(quarterFilm.z-0.63)<0.00001,"formed film keeps its horizontal aperture")
+check(abs(quarterFilm.y-0.525)<0.00001 && abs(quarterFilm.w-0.59)<0.00001,"only the bottom quarter receives the new filter")
+check(OpticalFilterPass(target: .blue,formedFraction: 0).normalizedRegion(at: t) == nil,"zero deposition has no dark window or filter region")
+let crossing = OpticalFilterPass(target: .blue, completedAt: t)
+check(crossing.halfExtent(at: t.addingTimeInterval(-0.01)) == nil,"future pass cannot affect the scene")
+let covered = crossing.normalizedRegion(at: t.addingTimeInterval(0.4))!
+check(covered.x <= 0 && covered.y <= 0 && covered.z >= 1 && covered.w >= 1,"new color covers the whole viewport before logical commit")
+check(crossing.halfExtent(at: t.addingTimeInterval(0.51)) == 1,"a newer AR frame cannot expire the new color back to the old color")
 let ticket = ProductionPeelTicket(generation:2,sessionId:"s",teamId:"A",step:2,startedAt:t,fromProgress:31)
 check(ticket.fraction(at:t.addingTimeInterval(0.44)) == 0,"lead-in")
 check(abs(ticket.fraction(at:t.addingTimeInterval(1.85))-0.5)<0.00001,"peel halfway")
