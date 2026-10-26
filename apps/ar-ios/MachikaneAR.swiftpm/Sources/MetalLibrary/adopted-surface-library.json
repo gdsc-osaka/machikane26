@@ -1,0 +1,14 @@
+{
+  "formatVersion": 1,
+  "platform": "iphoneos",
+  "minimumIOS": "16.0",
+  "source": "Sources/Resources/adopted-surface.metal.txt",
+  "sourceSHA256": "93b9cbed6c896542bd0f755cd58809a24d1de92864b9618e62455b0b5f580433",
+  "librarySHA256": "8768ee905b60f82c4ff56ff9aa7a70d850ed41127a5a269fdf0c336259d07e51",
+  "functions": [
+    "adopted_surface",
+    "adopted_cavity"
+  ],
+  "xcode": "Xcode 16.4\nBuild version 16F6",
+  "target": "air64-apple-ios16.0"
+}

@@ -10,6 +10,20 @@ enum AdoptedSurface {
     private static var materialCache: CustomMaterial?
     private static var cavityCache: MeshResource?
     private static var cavityMaterial: CustomMaterial?
+    private static var shaderLibraryCache: MTLLibrary?
+
+    /// iPad Swift Playgrounds cannot build .metal source files. Load the bundled iOS library.
+    private static func shaderLibrary() throws -> MTLLibrary {
+        if let library = shaderLibraryCache { return library }
+        guard let device = MTLCreateSystemDefaultDevice() else { throw NSError(domain: "AdoptedSurface", code: 3) }
+        guard let url = Bundle.main.url(forResource: "adopted-surface", withExtension: "metallib", subdirectory: "MetalLibrary") else {
+            throw NSError(domain: "AdoptedSurface", code: 4,
+                userInfo: [NSLocalizedDescriptionKey: "Metalライブラリがありません。GitHub配布のSwiftPM専用ZIPを展開し直してください。"])
+        }
+        let library = try device.makeLibrary(URL: url)
+        shaderLibraryCache = library
+        return library
+    }
 
     static func resource(_ name: String, _ ext: String) throws -> URL {
         if let url = Bundle.main.url(forResource: name, withExtension: ext) { return url }
@@ -39,8 +53,7 @@ enum AdoptedSurface {
     static func makeEntity() throws -> Entity {
         if meshCache == nil { meshCache = try mesh(name: "adopted-mineral-mesh", edgeMetadata: true) }
         if materialCache == nil {
-            guard let device = MTLCreateSystemDefaultDevice() else { throw NSError(domain: "AdoptedSurface", code: 3) }
-            let library = try device.makeDefaultLibrary(bundle: Bundle.main)
+            let library = try shaderLibrary()
             let shader = CustomMaterial.SurfaceShader(named: "adopted_surface", in: library)
             var material = try CustomMaterial(surfaceShader: shader, lightingModel: .unlit)
             let texture = try TextureResource.load(contentsOf: resource("adopted-edge-data", "png"), options: .init(semantic: .raw))
@@ -58,8 +71,7 @@ enum AdoptedSurface {
     static func makeCavity() throws -> Entity {
         if cavityCache == nil { cavityCache = try mesh(name: "adopted-cavity-mesh", edgeMetadata: false) }
         if cavityMaterial == nil {
-            guard let device = MTLCreateSystemDefaultDevice() else { throw NSError(domain: "AdoptedSurface", code: 3) }
-            let library = try device.makeDefaultLibrary(bundle: Bundle.main)
+            let library = try shaderLibrary()
             var material = try CustomMaterial(surfaceShader: .init(named: "adopted_cavity", in: library), lightingModel: .unlit)
             material.custom.texture = .init(try TextureResource.load(contentsOf: resource("adopted-cavity-color", "png"), options: .init(semantic: .color)))
             material.custom.value = SIMD4(6.5,0,0,0)

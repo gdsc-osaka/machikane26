@@ -32,7 +32,7 @@ let package = Package(
             path: "Sources",
             resources: [
                 .process("Resources"),
-                .process("Shaders"),
+                .copy("MetalLibrary"),
                 .copy("StopWaveHUD")
             ]
         )

@@ -1,0 +1,21 @@
+{
+  "source": "67914739fa048b92a82a5091d92c5da154ec538a",
+  "appTree": "db2b3bc5b13b4c0a356c2b93124942d2e5ea472d",
+  "run": 40279658646,
+  "url": "https://github.com/TITANdayo/machikaneAR_TITANdayo/actions/runs/40279658646",
+  "conclusion": "success",
+  "tests": {
+    "arLogic": 68,
+    "transport": 322,
+    "production": 105,
+    "total": 495
+  },
+  "unsignedBuild": true,
+  "bundledIOSLibrary": true,
+  "rawMetalFiles": 0,
+  "zipFileCount": 64,
+  "zipSHA256": "492834378c4b1b4c1139fe1348c34a8d4ef17e0a3798f616d5aec515f22e4cd6",
+  "deviceTest": false,
+  "release": "https://github.com/TITANdayo/machikaneAR_TITANdayo/releases/tag/ipad-production-2026-10-26-r5",
+  "download": "https://github.com/TITANdayo/machikaneAR_TITANdayo/releases/download/ipad-production-2026-10-26-r5/MachikaneAR-iPad-6791473.zip"
+}

@@ -4,12 +4,12 @@
 
 個人repoの既存 `AR iOS build` ワークフローを再利用した。全体repoのワークフロー・CIスクリプトは変更していない。個人側だけ既存のテストスクリプトへ追加スイートを接続し、元のアプリビルドを行う。
 
-- ソース: `TITANdayo/machikaneAR_TITANdayo` / `2e8a4fbdb39a0c2ce6766e6536a1fb36a54f63c2`
-- [成功run 40253286308](https://github.com/TITANdayo/machikaneAR_TITANdayo/actions/runs/40253286308)
-- 検証済みSwiftPMのGit tree: `b741c9b049853874ef5aba8f1bcccb49f6ee3341`。提出候補はこのtreeと照合する。
+- ソース: `TITANdayo/machikaneAR_TITANdayo` / `67914739fa048b92a82a5091d92c5da154ec538a`
+- [成功run 40279658646](https://github.com/TITANdayo/machikaneAR_TITANdayo/actions/runs/40279658646)
+- 検証済みSwiftPMのGit tree: `db2b3bc5b13b4c0a356c2b93124942d2e5ea472d`。提出候補はこのtreeと照合する。
 - ARLogic **68/68**、POC＋QR/reset等 **322/322**、Production **105/105**、合計 **495/495**。
 - Xcode16.4 / macOS15のgeneric iOS向けunsigned build成功。
-- Camera usage / iPad family / 全Resources / `default.metallib` / ローカルE37 `StopWaveHUD/index.html`・`scene.js`の同梱検査成功。
+- Camera usage / iPad family / 全Resources / `MetalLibrary/adopted-surface.metallib` / ローカルE37 `StopWaveHUD/index.html`・`scene.js`の同梱検査成功。
 
 元POCで報告された302試験と、本版の322試験を混同しない。最初の移植時にfixtureのコピー漏れ、7種類から9種類へ増えたtype一覧の期待値、QRイベントにrequestId:nullを誤って付けた試験入力が検出された。元の厳密decoderを弱めず、fixtureと契約に合う試験入力を修正した。Staff新規IDの指定受理はユーザー確認後に元POCの動作へ戻した。
 
@@ -73,3 +73,15 @@ iPad版は同じ状態機械と色係数を使用し、UIKit指追跡・SwiftUI 
 Nativeは同じ正規化矩形をSwiftUIの画面色マスクとMetalの模様色切替に使う。ARフレームがUI時計より進んでも、論理適用の前に新色を期限切れにしない。形成0%、下側1/4の領域、全画面到達、未来の開始、通過後の保持をFoundation試験に追加した。画面への投影には [Apple公式Metal RealityKit API](https://developer.apple.com/metal/Metal-RealityKit-APIs.pdf) のmodel_to_view / view_to_projectionを使用し、roughness/metallicの線形スカラーをunlit材質の領域パラメーターに使う。実カメラと同じ画面位置に合うこと・実指・fpsはiPadで別確認が必要。
 
 r4初回のiOSビルドでは走査光のCGFloat/Double式が曖昧と検出され、座標変換を明示して修正。上記の修正版で495項目とunsigned本体ビルド・素材同梱が成功した。失敗した初回runを合格の証拠には使っていない。
+
+## r5：iPadのMetalソース非対応エラーと専用ZIP
+
+ユーザーの実iPadで「Metal shader file adopted-surface.metal not supported」を確認。r4はXcodeのMetalビルドが成功していたが、iPad Swift Playgroundsでの読み込みを保証しない。Package.swiftがShadersをprocessし、生の.metalを含め、実行時もmakeDefaultLibraryへ依存していたことが原因の構成差だった。
+
+生の.metalを配布SwiftPMから削除し、編集元のadopted-surface.metal.txtからmacOS/Xcodeのiphoneos向けMetalツールで事前コンパイルした。ライブラリはMetalLibraryディレクトリをcopyして同梱し、[Apple makeLibrary(URL:)](https://developer.apple.com/documentation/metal/mtldevice/makelibrary(url:))で明示的に読み込む。実行時コンパイルや描画を単純な代替モデルへ置換する回避策は使っていない。
+
+最終CIはコミット済みライブラリを再生成せず、その実物と入力テキストのSHA256対応を検査して495項目・unsigned iOSビルド・バンドル内ライブラリの一致に合格した。追加したのは個人側の既存CIの検査/ZIP出力で、全体側のCIには変更なし。
+
+配布ZIPはtools/playgrounds/package-ipad.mjsでGitの64ファイルをバイト単位で書き出す。直下はMachikaneAR.swiftpm/だけ、raw .metalは0。Windows .NETの別ZIPリーダーで全64ファイルをGit SHA256と照合し一致。ファイルMachikaneAR-iPad-6791473.zip、19,792,979 bytes、SHA256 492834378c4b1b4c1139fe1348c34a8d4ef17e0a3798f616d5aec515f22e4cd6。
+
+本修正版を実iPadのSwift Playgroundsで開いて実行する最終確認はユーザー側で必要。Xcode成功を実iPad合格とは報告しない。

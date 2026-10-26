@@ -6,7 +6,9 @@
 
 ## 起動
 
-1. `MachikaneAR.swiftpm` フォルダー全体をiPadへ転送し、Swift Playgroundsで開く。ZIPの場合は展開後に開く。署名なしCIの `.app` を直接インストールする手順ではない。
+[修正済みSwiftPM専用ZIP](https://github.com/TITANdayo/machikaneAR_TITANdayo/releases/download/ipad-production-2026-10-26-r5/MachikaneAR-iPad-6791473.zip) / [Releaseページ](https://github.com/TITANdayo/machikaneAR_TITANdayo/releases/tag/ipad-production-2026-10-26-r5)。Safariで個人GitHubにログインして開く。
+
+1. 個人GitHubのReleaseに添付したSwiftPM専用ZIPをiPadのSafari（GitHubへログイン済み）でダウンロードし、ファイルアプリで展開。現れる `MachikaneAR.swiftpm` フォルダーをSwift Playgroundsで開く。古いエラー版のコピーを開かない。署名なしCIの `.app` を直接インストールする手順ではない。
 2. カメラを許可し、初回の「端末設定」を開く。実ServerのWebSocket URL、端末clientId、**AR_DEVICE_TOKEN**を端末上で入力する。PCのoperator tokenやCloudflare API tokenは使わない。tokenをソース・スクリーンショット・引継メモへ保存しない。
 3. 床マーカー画像を印刷し、**画像そのものの横幅を実測してcm入力**する。外側の余白を足さない。ピクセル数から実寸を決めていない。地点A-1〜A-4、設置方向の較正を選び「床設定を適用」。実幅未入力では認識・SCANを準備完了にしない。
 4. 新マーカーを水平な床へ置き、安定捕捉する。設置方向0/90/180/270°は現場の基準軸に合わせて選び、既知位置から表示Yawを照合する。Yaw0はマーカーローカル+Z、正方向は+X。地理的な方位や最終RAではない。
@@ -80,3 +82,9 @@ node .\tools\production-preview\serve.mjs --port 8794
 黒い形成窓は廃止した。ノードから飛来する粒子が作った下側の面だけが、新しいフィルター越しの景色へ変わる。100%後は、その面が画面の縦横比のまま手前へ接近し、覆った場所から模様も画面色も新しい状態になる。全画面到達前後で同じ色計算を使い、最後の色飛びを防ぐ。適用の論理確定は480ms後のままで、SCAN/Server進行を先取りしない。
 
 VFXは押下コロナ・収束粒子・着弾光・薄膜の積層・走査光・完成ロック・斜めグレア・輪郭残像・プリズム状の縁を追加。常時の装飾や先に出る黒窓はなく、操作している間だけ働く。実測の分光やカメラ像の屈折再現ではない。iPad版の材質/入力/性能は現場試験を要する。
+
+## iPad向け配布の作成・公開
+
+生の.metalファイルはSwiftPMに入れない。編集元はSources/Resources/adopted-surface.metal.txt、配布するiOSライブラリと入力ハッシュはSources/MetalLibrary/。シェーダーを変更する場合はmacOS/XcodeでARルートからbash tools/playgrounds/compile-metal-library.shを実行し、バイナリとメタデータをコミットする。
+
+ARルートで node tools/playgrounds/package-ipad.mjs --out <出力フォルダー> を実行する。依存追加不要、Gitへ確定したSwiftPMだけをZIP化する。JSON/SHAの証拠はZIPの外へ出し、ZIP内にリポジトリや動画・外部docsを混ぜない。GitHubへ反映する際は、個人側のReleaseへこのZIPを添付し、ダウンロードリンクを案内する。個人の既存CIも同じ専用ZIPをartifactとして出力する。全体repoのCIには追加しない。
