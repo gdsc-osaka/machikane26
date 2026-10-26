@@ -25,9 +25,9 @@ import {
 /**
  * Analysis を実行してよいか（全4地点の観測が揃い、未実行で、探索フェーズ中）。
  *
- * 件数で見るのは暫定。開始条件は protocol の open-decisions 2.2 で未決で、
- * 「全チームが小謎の角度を入力したら開く」運用にする方針だけ決まっている。
- * 必要なpointIdで判定するかも含めて確定したら、ここを差し替える。
+ * 件数で見ることは合意済み。観測孔は1チームにつき1つなので、4件そろうことは
+ * 全チームが入力したことと同じになる。protocol の open-decisions 2.2 にまだ
+ * 書けていないので、記載は別途行う。
  */
 export function canStartAnalysis(s: GameSession): boolean {
   return (
