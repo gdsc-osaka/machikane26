@@ -30,6 +30,8 @@ public struct ARCommunicationState: Sendable {
     public private(set) var stopWaveStartedAt: String?
     public private(set) var stopWaveEndsAt: String?
     public private(set) var lastErrorCode: String?
+    /// A terminal notice rejection requires a deliberate operator retry.
+    public private(set) var rejectedNoticeType: String?
     public private(set) var pendingNotices: [AROutgoingNotice]
 
     // MARK: - Internal state
@@ -82,6 +84,7 @@ public struct ARCommunicationState: Sendable {
             resetKeys.removeAll()
             processedEvents.removeAll()
             finalCompletionRejected = false
+            rejectedNoticeType = nil
             // 割り当て変更または未割り当て化時はローカル途中進行・pending・重複IDをリセット
             completedSteps = 0
             pendingNotices.removeAll()
@@ -98,14 +101,18 @@ public struct ARCommunicationState: Sendable {
         stopWaveEndsAt = snapshot.stopWaveEffectStarted == true ? snapshot.stopWaveEffectEndsAt : nil
         lastStateVersion = snapshot.stateVersion
         awaitingResetSnapshot = false
-        lastErrorCode = nil
+        if rejectedNoticeType == nil { lastErrorCode = nil }
 
         // ノイズ表示フラグ: INTERFERENCE フェーズかつノイズ未解除
         noiseVisible = snapshot.assigned && (snapshot.phase == "INTERFERENCE") && !(snapshot.interferenceCleared ?? false)
 
         if coordinatesRevealed {
             finalCompletionRejected = false
+            if rejectedNoticeType == "FINAL_PUZZLE_COMPLETED" { rejectedNoticeType = nil; lastErrorCode = nil }
             completedSteps = 3
+        }
+        if finalPuzzleUnlocked && rejectedNoticeType == "INTERFERENCE_REMOVAL_PRESENTED" {
+            rejectedNoticeType = nil; lastErrorCode = nil
         }
 
         // pendingNotices のリコンサイル
@@ -169,7 +176,8 @@ public struct ARCommunicationState: Sendable {
             presentationGeneration += 1
             awaitingResetSnapshot = true
             completedSteps = 0; pendingNotices.removeAll(); appliedOverrideRequestIds.removeAll(); processedEvents.removeAll()
-            finalCompletionRejected = false; interferenceCleared = false; finalPuzzleUnlocked = false; coordinatesRevealed = false
+            finalCompletionRejected = false; rejectedNoticeType = nil; lastErrorCode = nil
+            interferenceCleared = false; finalPuzzleUnlocked = false; coordinatesRevealed = false
             noiseVisible = false; stopWaveStartedAt = nil; stopWaveEndsAt = nil; participantJoinQR = nil
             lastStateVersion = nil; isConnectionReady = false
             return [.requestSync, .log(event: "TEAM_RESET_APPLIED", details: "")]
@@ -220,6 +228,7 @@ public struct ARCommunicationState: Sendable {
             phase = newPhase
             noiseVisible = true
             interferenceCleared = false
+            if rejectedNoticeType == "INTERFERENCE_REMOVAL_PRESENTED" { rejectedNoticeType = nil; lastErrorCode = nil }
             effects.append(.log(event: "INTERFERENCE_STARTED", details: "phase=\(newPhase)"))
 
         case .interferenceCleared(let cleared):
@@ -236,6 +245,7 @@ public struct ARCommunicationState: Sendable {
             }) {
                 pendingNotices.remove(at: index)
                 finalPuzzleUnlocked = unlocked
+                if rejectedNoticeType == "INTERFERENCE_REMOVAL_PRESENTED" { rejectedNoticeType = nil; lastErrorCode = nil }
                 effects.append(.log(event: "RESULT_ACCEPTED", details: "type=INTERFERENCE_REMOVAL_PRESENTED_RESULT reqId=\(message.requestId ?? "")"))
             } else {
                 effects.append(.log(event: "RESULT_IGNORED", details: "type=INTERFERENCE_REMOVAL_PRESENTED_RESULT reqId=\(message.requestId ?? "")"))
@@ -250,6 +260,7 @@ public struct ARCommunicationState: Sendable {
             }) {
                 pendingNotices.remove(at: index)
                 coordinatesRevealed = accepted
+                if rejectedNoticeType == "FINAL_PUZZLE_COMPLETED" { rejectedNoticeType = nil; lastErrorCode = nil }
                 effects.append(.log(event: "RESULT_ACCEPTED", details: "type=FINAL_PUZZLE_COMPLETED_RESULT reqId=\(message.requestId ?? "")"))
             } else {
                 effects.append(.log(event: "RESULT_IGNORED", details: "type=FINAL_PUZZLE_COMPLETED_RESULT reqId=\(message.requestId ?? "")"))
@@ -266,6 +277,8 @@ public struct ARCommunicationState: Sendable {
             if step == 3 {
                 coordinatesRevealed = true
                 pendingNotices.removeAll(where: { $0.type == "FINAL_PUZZLE_COMPLETED" })
+                finalCompletionRejected = false
+                if rejectedNoticeType == "FINAL_PUZZLE_COMPLETED" { rejectedNoticeType = nil; lastErrorCode = nil }
             }
             effects.append(.log(event: "STEP_OVERRIDDEN", details: "overrideRequestId=\(overrideRequestId) step=\(step)"))
 
@@ -307,12 +320,14 @@ public struct ARCommunicationState: Sendable {
 
         switch action {
         case .removalPresented:
-            return interferenceCleared && !finalPuzzleUnlocked && !pendingNotices.contains(where: { $0.type == "INTERFERENCE_REMOVAL_PRESENTED" })
+            return interferenceCleared && !finalPuzzleUnlocked && rejectedNoticeType != "INTERFERENCE_REMOVAL_PRESENTED"
+                && !pendingNotices.contains(where: { $0.type == "INTERFERENCE_REMOVAL_PRESENTED" })
 
         case .advanceFinalPuzzleStep:
             return finalPuzzleUnlocked && completedSteps < 3 && !coordinatesRevealed && !pendingNotices.contains(where: { $0.type == "FINAL_PUZZLE_COMPLETED" })
 
         case .retryPendingNotices:
+            if rejectedNoticeType == "INTERFERENCE_REMOVAL_PRESENTED" && interferenceCleared && !finalPuzzleUnlocked { return true }
             if finalCompletionRejected && finalPuzzleUnlocked && completedSteps == 3 && !coordinatesRevealed { return true }
             guard !pendingNotices.isEmpty else { return false }
             for notice in pendingNotices {
@@ -369,11 +384,19 @@ public struct ARCommunicationState: Sendable {
 
         case .retryPendingNotices:
             var effects: [ARCommunicationEffect] = []
+            if rejectedNoticeType == "INTERFERENCE_REMOVAL_PRESENTED" && interferenceCleared && !finalPuzzleUnlocked {
+                let notice = AROutgoingNotice(type: "INTERFERENCE_REMOVAL_PRESENTED", requestId: UUID().uuidString, sessionId: sessionId, teamId: teamId)
+                pendingNotices.append(notice)
+                rejectedNoticeType = nil; lastErrorCode = nil
+                effects.append(.sendNotice(notice))
+                return effects
+            }
             // A terminal rejection ends the old request. A deliberate new attempt gets a new UUID.
             if finalCompletionRejected && finalPuzzleUnlocked && completedSteps == 3 && !coordinatesRevealed {
                 let notice = AROutgoingNotice(type: "FINAL_PUZZLE_COMPLETED", requestId: UUID().uuidString, sessionId: sessionId, teamId: teamId)
                 pendingNotices.append(notice)
                 finalCompletionRejected = false
+                rejectedNoticeType = nil; lastErrorCode = nil
                 effects.append(.sendNotice(notice))
                 return effects
             }
@@ -399,8 +422,9 @@ public struct ARCommunicationState: Sendable {
         if let reqId = requestId {
             if !retryable {
                 // 再試行不可能なエラーは無限ループを防ぐため pendingNotices から削除
-                if pendingNotices.contains(where: { $0.requestId == reqId && $0.type == "FINAL_PUZZLE_COMPLETED" }) {
-                    finalCompletionRejected = true
+                if let rejected = pendingNotices.first(where: { $0.requestId == reqId }) {
+                    rejectedNoticeType = rejected.type
+                    if rejected.type == "FINAL_PUZZLE_COMPLETED" { finalCompletionRejected = true }
                 }
                 pendingNotices.removeAll(where: { $0.requestId == reqId })
             }

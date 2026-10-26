@@ -117,6 +117,14 @@ check(!continuing("FINAL_TRANSMISSION"),"transmission transition cancels old pee
 check(!continuing("FINISHED"),"finished phase cannot commit old peel")
 check(!continuing("INTERFERENCE",online:false),"disconnect cancels old peel completion")
 check(!continuing("INTERFERENCE",unlocked:false),"server relock cancels old peel completion")
+check(!ProductionScanGate.canContinuePeel(ticket,generation:2,sessionId:"s",teamId:"A",completedStep:1,
+    online:true,unlocked:true,phase:"INTERFERENCE",tracking:false),"tracking loss cancels old peel completion")
+check(!ProductionScanGate.canContinuePeel(ticket,generation:2,sessionId:"s",teamId:"A",completedStep:1,
+    online:true,unlocked:true,phase:"INTERFERENCE",floorAvailable:false),"lost floor cancels old peel completion")
+check(!ProductionScanGate.canContinuePeel(ticket,generation:2,sessionId:"s",teamId:"A",completedStep:1,
+    online:true,unlocked:true,phase:"INTERFERENCE",observedAt:t,now:t.addingTimeInterval(0.51)),"stale observation cancels old peel completion")
+check(ProductionScanGate.canContinuePeel(ticket,generation:2,sessionId:"s",teamId:"A",completedStep:1,
+    online:true,unlocked:true,phase:"INTERFERENCE",observedAt:t,now:t.addingTimeInterval(0.5)),"freshness boundary permits peel")
 let callback = ProductionPresentationToken(generation:2,sessionId:"s",teamId:"A")
 check(!callback.isCurrent(generation:3,sessionId:"s",teamId:"A"),"old rendered callback invalidated")
 check(!ProductionFloorConfiguration().isReady,"no guessed size")

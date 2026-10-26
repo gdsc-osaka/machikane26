@@ -59,10 +59,19 @@ public final class ProductionSession: ObservableObject {
         case .playing: return "停止波を送信しています"
         case .ended: return "停止波の送信シーケンスが終了しました"
         case .idle:
+            if communication.rejectedNoticeType != nil { return "通信が拒否されました。スタッフにお知らせください" }
             return communication.phase == "FINAL_TRANSMISSION" ? "停止波の送信開始を待っています" : notice
         }
     }
     public var isPeeling: Bool { peelTicket != nil }
+    public var canRetryRejectedNotice: Bool {
+        communication.rejectedNoticeType != nil && online && communication.canPerform(.retryPendingNotices)
+    }
+    /// Recovery is an operator action after inspecting the server error.
+    public func retryRejectedNotice() {
+        guard canRetryRejectedNotice else { return }
+        connection.performDebugAction(.retryPendingNotices)
+    }
     public func rescanFloor() {
         cancelLocalPresentation()
         tracking.rescanProductionFloor()
@@ -155,7 +164,15 @@ public final class ProductionSession: ObservableObject {
             guard ProductionScanGate.canContinuePeel(ticket, generation: communication.presentationGeneration,
                 sessionId: communication.assignedSessionId, teamId: communication.assignedTeamId,
                 completedStep: communication.completedSteps, online: online, unlocked: communication.finalPuzzleUnlocked,
-                phase: communication.phase) else { cancelLocalPresentation(); return }
+                phase: communication.phase, tracking: tracking.isTrackingNormal && tracking.isObservationPoseValid,
+                floorAvailable: tracking.activeFloorPortalId != nil,
+                observedAt: tracking.lastObservationReceivedAt, now: date) else {
+                let lostTracking = !tracking.isTrackingNormal || !tracking.isObservationPoseValid || tracking.activeFloorPortalId == nil
+                    || tracking.lastObservationReceivedAt.map { date.timeIntervalSince($0) > 0.5 } != false
+                cancelLocalPresentation()
+                if lostTracking { notice = "床の追跡を再確認してから、もう一度スキャンしてください" }
+                return
+            }
             let p = ticket.fraction(at: date)
             displayProgress = ticket.progress(at: date); peakProgress = max(peakProgress, displayProgress)
             tracking.setProductionVisuals(step: communication.completedSteps, peelingStep: ticket.step, peel: Float(p))
@@ -209,7 +226,10 @@ public final class ProductionSession: ObservableObject {
         else if value.noiseVisible { notice = "干渉信号を検出" }
     }
     private func cancelLocalPresentation() {
-        if let ticket = peelTicket { displayProgress = ticket.fromProgress; peakProgress = ticket.fromProgress }
+        if let ticket = peelTicket {
+            displayProgress = ticket.fromProgress; peakProgress = ticket.fromProgress
+            tracking.offlinePeelColor = 0
+        }
         closeFilters()
         peelTicket = nil; removalStartedAt = nil; removalToken = nil
         tracking.setProductionVisuals(step: communication.completedSteps, peelingStep: nil, peel: 0)

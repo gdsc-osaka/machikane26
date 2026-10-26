@@ -13,6 +13,23 @@ private func reviewEvent(_ type: String, version: Int, team: String? = "A", requ
         stateVersion: version, payload: payload)
 }
 public func runReviewRegressionTests() {
+    var rejectedRemoval = ARCommunicationState()
+    rejectedRemoval.setConnectionReady(true)
+    _ = rejectedRemoval.applySnapshot(reviewSnapshot(1, cleared: true))
+    _ = rejectedRemoval.finishNoisePresentation()
+    guard let firstRemoval = rejectedRemoval.pendingNotices.first else { assertTest(false, "Initial removal notice exists"); return }
+    _ = rejectedRemoval.handleError(requestId: firstRemoval.requestId, code: "INVALID_STATE", retryable: false)
+    assertEqual(rejectedRemoval.rejectedNoticeType, "INTERFERENCE_REMOVAL_PRESENTED", "Removal rejection is visible to operator")
+    for _ in 0..<5 { _ = rejectedRemoval.finishNoisePresentation() }
+    assertTest(rejectedRemoval.pendingNotices.isEmpty && !rejectedRemoval.canPerform(.removalPresented), "Terminal removal rejection never creates new automatic attempts")
+    _ = rejectedRemoval.applySnapshot(reviewSnapshot(2, cleared: true))
+    assertTest(rejectedRemoval.rejectedNoticeType != nil && rejectedRemoval.lastErrorCode == "INVALID_STATE", "Same-assignment reconnect preserves terminal rejection")
+    assertTest(rejectedRemoval.canPerform(.retryPendingNotices), "Operator can deliberately retry rejected removal")
+    _ = rejectedRemoval.perform(.retryPendingNotices)
+    guard let retriedRemoval = rejectedRemoval.pendingNotices.first else { assertTest(false, "Manual removal retry exists"); return }
+    assertTest(retriedRemoval.requestId != firstRemoval.requestId && rejectedRemoval.rejectedNoticeType == nil, "Manual retry clears rejection and creates one new request")
+    _ = rejectedRemoval.receive(reviewEvent("INTERFERENCE_REMOVAL_PRESENTED_RESULT", version: 3, request: retriedRemoval.requestId, payload: .interferenceRemovalPresentedResult(ok: true, finalPuzzleUnlocked: true)))
+    assertTest(rejectedRemoval.finalPuzzleUnlocked && rejectedRemoval.pendingNotices.isEmpty, "Accepted manual retry unlocks after matching result")
     var state = ARCommunicationState()
     state.setConnectionReady(true)
     _ = state.applySnapshot(reviewSnapshot(5))
@@ -49,10 +66,11 @@ public func runReviewRegressionTests() {
     guard let completion = state.pendingNotices.first else { assertTest(false, "Completion notice must exist"); return }
     assertTest(!state.coordinatesRevealed, "Local completion never reveals coordinates before server acceptance")
     _ = state.handleError(requestId: completion.requestId, code: "INVALID_STATE", retryable: false)
+    assertEqual(state.rejectedNoticeType, "FINAL_PUZZLE_COMPLETED", "Final completion rejection is visible to operator")
     assertTest(state.canPerform(.retryPendingNotices), "Terminal rejection permits a deliberate new completion attempt")
     _ = state.perform(.retryPendingNotices)
     guard let replacement = state.pendingNotices.first else { assertTest(false, "Replacement notice must exist"); return }
-    assertTest(replacement.requestId != completion.requestId, "A new action after terminal rejection uses a new UUID")
+    assertTest(replacement.requestId != completion.requestId && state.rejectedNoticeType == nil, "A new action after terminal rejection uses a new UUID and clears rejection")
     _ = state.receive(reviewEvent("FINAL_PUZZLE_COMPLETED_RESULT", version: 10, request: replacement.requestId, payload: .finalPuzzleCompletedResult(accepted: true)))
     assertTest(state.coordinatesRevealed, "Only matching accepted result reveals coordinates")
     _ = state.applySnapshot(reviewSnapshot(9, cleared: true, unlocked: true))

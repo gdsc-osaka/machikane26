@@ -176,8 +176,16 @@ public enum ProductionScanGate {
     }
     public static func canContinuePeel(_ ticket: ProductionPeelTicket, generation: Int,
                                        sessionId: String?, teamId: String?, completedStep: Int,
-                                       online: Bool, unlocked: Bool, phase: String?) -> Bool {
-        online && unlocked && phaseAllowsScan(phase)
+                                       online: Bool, unlocked: Bool, phase: String?,
+                                       tracking: Bool = true, floorAvailable: Bool = true,
+                                       observedAt: Date? = nil, now: Date? = nil) -> Bool {
+        guard tracking, floorAvailable else { return false }
+        if let now {
+            guard let observedAt else { return false }
+            let age = now.timeIntervalSince(observedAt)
+            guard age.isFinite, age >= 0, age <= 0.5 else { return false }
+        }
+        return online && unlocked && phaseAllowsScan(phase)
             && ticket.isCurrent(generation: generation, sessionId: sessionId, teamId: teamId, completedStep: completedStep)
     }
 }

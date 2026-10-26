@@ -24,6 +24,12 @@ enum DeviceControlPolicy {
               let expires, expires > now else { return false }
         return true
     }
+    static func shouldInvalidateQR(visibleIssue: String?, incomingIssue: String?,
+                                   currentGeneration: Int?, incomingGeneration: Int) -> Bool {
+        guard visibleIssue != nil else { return false }
+        if let currentGeneration, currentGeneration != incomingGeneration { return true }
+        return visibleIssue != incomingIssue
+    }
     static func reportData(assignment: DeviceAssignment, status: String, issue: String?,
                            error: String? = nil, retryable: Bool? = nil,
                            requestId: String, timestamp: String) throws -> Data {

@@ -184,6 +184,15 @@ private struct ProductionSetupView: View {
                     Label(session.connection.status.displayTitle, systemImage: session.online ? "checkmark.circle" : "wifi.exclamationmark")
                     Text(session.communication.assignedTeamId.map { "TEAM " + $0 } ?? "未割当")
                 }
+                if let rejected = session.communication.rejectedNoticeType {
+                    Section("通信の復旧") {
+                        Text(rejected == "INTERFERENCE_REMOVAL_PRESENTED" ? "干渉解除の通知が拒否されました。" : "解析完了の通知が拒否されました。")
+                        Text("理由: \(session.communication.lastErrorCode ?? "UNKNOWN_ERROR")。サーバー状態を確認してから再送してください。")
+                            .font(.caption).foregroundStyle(.orange)
+                        Button("スタッフが確認して再送") { session.retryRejectedNotice() }.disabled(!session.canRetryRejectedNotice)
+                        if !session.canRetryRejectedNotice { Text("接続とゲームの状態を確認してください。").font(.caption) }
+                    }
+                }
                 ProductionTrackingControls(tracking: session.tracking, rescan: session.rescanFloor)
                 DeviceControlSetupSection(control: control)
                 Section("実Serverへ接続") {

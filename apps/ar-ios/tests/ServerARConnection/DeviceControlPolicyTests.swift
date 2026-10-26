@@ -25,6 +25,14 @@ func runDeviceControlPolicyTests() {
     assertTest(!ready("new", "new", 1, false), "Disconnected management cannot report READY")
     assertTest(!ready("new", "new", 1, true, false), "Disconnected game cannot report READY")
     assertTest(!ready("new", "new", 1, true, true, false), "READY requires CONNECTED")
+    assertTest(DeviceControlPolicy.shouldInvalidateQR(visibleIssue: "old", incomingIssue: nil,
+        currentGeneration: 3, incomingGeneration: 4), "TEAM_RESET hides old QR")
+    assertTest(DeviceControlPolicy.shouldInvalidateQR(visibleIssue: "old", incomingIssue: nil,
+        currentGeneration: 3, incomingGeneration: 3), "QR removal hides current QR")
+    assertTest(DeviceControlPolicy.shouldInvalidateQR(visibleIssue: "old", incomingIssue: "new",
+        currentGeneration: 3, incomingGeneration: 3), "QR reissue replaces previous QR at same generation")
+    assertTest(!DeviceControlPolicy.shouldInvalidateQR(visibleIssue: "new", incomingIssue: "new",
+        currentGeneration: 3, incomingGeneration: 3), "Unchanged issue does not hide QR")
     assertTest(!ReconnectPolicy.isRetryable(reason: .transportClosed(code: 4000)), "Replaced connection does not fight new device")
     assertTest(!ReconnectPolicy.isRetryable(reason: .transportClosed(code: 4001)), "Reassigned game does not reconnect old session")
     let requestId = "11111111-1111-4111-8111-111111111111"
