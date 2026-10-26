@@ -222,12 +222,16 @@
       "additionalProperties": false
     },
     "teamResetEventPayload": {
-      "description": "Serverが保存を終えた後、対象teamのParticipant Web・割り当て済みAR・Staff Webへ送る。受け取ったclientはSTATE_SYNCで現在状態を取り直す。",
+      "description": "Serverが保存を終えた後、対象teamのParticipant Web・割り当て済みAR・Staff Webへ送る。受け取ったclientはteamIdの観測をローカルから破棄し、続けてSTATE_SYNC_REQUESTEDでフラグを取り直す。teamIdをpayloadに置くのは、Staff WebではEnvelopeのteam idがnullでどのteamか判別できないため。",
       "type": "object",
       "required": [
+        "teamId",
         "reset"
       ],
       "properties": {
+        "teamId": {
+          "$ref": "./common.schema.json#/$defs/teamId"
+        },
         "reset": {
           "const": true
         }

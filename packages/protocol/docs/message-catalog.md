@@ -451,7 +451,17 @@ Server → 送信元Staff Web:
 
 ### 4.6 INTERFERENCE_CLEAR_OVERRIDE_REQUESTED / RESULT
 
-代理入力でも中謎を通せないとき、Staffが突破扱いにします。Serverは `interference_cleared` と `final_puzzle_unlocked` を確定し、通常完了と同じeventを配信します。答えは記録しません。
+代理入力でも中謎を通せないとき、Staffが突破扱いにします。Serverは `interference_cleared` と `final_puzzle_unlocked` を確定します。答えは記録しません。
+
+通常完了はARの `INTERFERENCE_REMOVAL_PRESENTED` を受けてから大謎を解放しますが、この操作はその往復を飛ばして両方を同時に確定します。保存後の配信は次の順です。
+
+1. `INTERFERENCE_CLEAR_OVERRIDE_REQUESTED_RESULT` を送信元Staff Webへ。
+2. `INTERFERENCE_CLEARED` を対象teamのARへ。ARに残ったノイズを消すために送ります。**ARが接続していなければ送りません。** この操作はAR障害のときに使うため、未接続でも受け付けます。ARは次に繋いだとき `STATE_SYNC` の `interferenceCleared: true` で状態を揃えます。
+3. `INTERFERENCE_COMPLETED` をHardwareへ（成功音。teamごとに一度限り）。
+4. `FINAL_PUZZLE_UNLOCKED` を対象teamのParticipant Webへ。
+5. そのteamでsession内の全teamが中謎完了になったときだけ、`INTERFERENCE_ALL_TEAMS_COMPLETED` をHardwareへ（減光。sessionごとに一度限り）。
+
+この操作のあとにARから `INTERFERENCE_REMOVAL_PRESENTED` が届いても、すでに `final_puzzle_unlocked` なので二重に解放しません。ARへは通常どおり `finalPuzzleUnlocked: true` のresultを返します。
 
 Staff Web → Server:
 
@@ -797,7 +807,16 @@ Participant Webはクリア画面へ遷移します。`GAME_CLEARED`と、参加
 
 参加者セッション（Cookie）は失効させません。端末ごと配り直す場合は、QRの再発行で別途行います。
 
-ServerはそのteamのTeamStateとObservationを初期化し、保存後に対象teamのParticipant Web・割り当て済みAR・Staff Webへ `TEAM_RESET` を送ります。受け取ったclientは `STATE_SYNC` で現在状態を取り直します。
+ServerはそのteamのTeamStateとObservationを初期化し、保存後に対象teamのParticipant Web・割り当て済みAR・Staff Webへ `TEAM_RESET` を送ります。
+
+`TEAM_RESET` はそれ自体がローカル状態の破棄の指示です。`STATE_SYNC` にObservationは含まれないため、取り直すだけでは各clientが持つ古い観測が消えません。受け取ったclientは次を行います。
+
+- payloadの `teamId` の観測を、自分が保持している一覧から破棄する。ほかのteamの共有済み観測は無効になりません。
+- 続いて `STATE_SYNC_REQUESTED` を送り、フラグを取り直す。
+
+payloadに `teamId` を置くのは、Staff Webが受け取るときEnvelopeの `teamId` が `null` で、どのteamのリセットか判別できないためです。
+
+新しく接続したclientが過去の観測を復元する方法は、このmessageとは別の未決事項です（[open-decisions 2.1](./open-decisions.md) の「Observation履歴をHTTPとWebSocketのどちらで再取得するか」）。
 
 Staff Web → Server:
 
@@ -828,6 +847,7 @@ Server → 対象teamのParticipant Web / 割り当て済みAR / Staff Web:
 {
   "type": "TEAM_RESET",
   "payload": {
+    "teamId": "A",
     "reset": true
   }
 }
