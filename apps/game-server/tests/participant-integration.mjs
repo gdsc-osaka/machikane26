@@ -103,6 +103,11 @@ try {
 	const cleared = await ar.wait("INTERFERENCE_CLEARED");
 	assert.equal(cleared.teamId, "A");
 	assert.equal(cleared.stateVersion, right.stateVersion);
+	// The AR's game action (domain/game-actions.ts) builds on the Participant's answer.
+	const removal = message("INTERFERENCE_REMOVAL_PRESENTED", "A");
+	ar.socket.send(JSON.stringify(removal));
+	assert.equal((await ar.wait((value) => value.requestId === removal.requestId)).payload.finalPuzzleUnlocked, true);
+	assert.equal((await a.wait("FINAL_PUZZLE_UNLOCKED")).teamId, "A");
 	assert.equal((await send(a, settings(640, "Low"), "INTERFERENCE_SETTINGS_SUBMITTED_RESULT")).payload.code, "INVALID_STATE");
 	a.socket.send(JSON.stringify(message("STATE_SYNC_REQUESTED", "A")));
 	const synced = await a.wait("STATE_SYNC");

@@ -17,6 +17,7 @@
 		"APP_ENV": "development",
 		"TEST_SIGNAL_TOKEN": "local-test-signal",
 		"AR_DEVICE_TOKEN": "local-ar-token",
-		"HARDWARE_DEVICE_TOKEN": "local-hardware-token"
+		"HARDWARE_DEVICE_TOKEN": "local-hardware-token",
+		"AR_INTEGRATION_SESSION_ID": "ar-integration-20261024-run-01"
 	}
 }

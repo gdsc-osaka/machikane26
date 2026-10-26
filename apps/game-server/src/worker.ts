@@ -5,6 +5,7 @@ import { connectionConfig, WEBSOCKET_PATH } from "./config/connection";
 import { isId } from "./domain/ids";
 import type { RuntimeEnv } from "./env";
 import { handleParticipantJoin, PARTICIPANT_JOIN_PATH } from "./http/participant-join";
+import { handleArIntegrationOpsRequest, isArIntegrationOpsPath } from "./ops/ar-integration";
 import { requestForDurableObject } from "./websocket/connection";
 
 /**
@@ -19,6 +20,7 @@ export function createWorker(verifyWebSession?: WebSessionVerifier) {
 			if (url.pathname === PARTICIPANT_JOIN_PATH) {
 				return handleParticipantJoin(request, env, config);
 			}
+			if (isArIntegrationOpsPath(url.pathname)) return handleArIntegrationOpsRequest(request, env);
 
 			if (url.pathname === WEBSOCKET_PATH && request.method === "GET") {
 				if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
