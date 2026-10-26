@@ -29,9 +29,11 @@ public final class ProductionSession: ObservableObject {
     @Published public private(set) var now = Date()
     @Published public private(set) var removalToken: ProductionPresentationToken?
     /// Operator-provided fixed coordinates. Never taken from a gameplay RESULT.
-    @Published public var configuredCoordinates: CelestialCoordinates?
+    @Published public var configuredCoordinates: CelestialCoordinates? = CelestialCoordinates(ra: 217, dec: -62)
     private var cancellables = Set<AnyCancellable>()
     private var lastTick = Date()
+    private var visualCue: OfflineCue = .observation
+    private var visualCueStartedAt = Date()
     private var removalStartedAt: Date?
     private var foreground = true
     private var presentationVisible = false
@@ -74,10 +76,12 @@ public final class ProductionSession: ObservableObject {
     }
     public func holdChannels(_ channels: Set<OpticalChannel>) {
         guard !isPeeling, foreground, presentationVisible, filterPanelOpen || !injector.held.isEmpty else { return }
+        if !channels.isEmpty { tracking.offlinePeelColor=0 }
         lastFilterInteraction = Date()
         injector.setHeld(channels, at: Date())
     }
     public func openFilters() {
+        guard visualCue != .interference && visualCue != .removal else { return }
         guard !isPeeling else { return }
         injector.cancel(); lastFilterInteraction = Date(); filterOpenedAt = lastFilterInteraction; filterPanelOpen = true
     }
@@ -112,6 +116,7 @@ public final class ProductionSession: ObservableObject {
               let session = communication.assignedSessionId, let team = communication.assignedTeamId else {
             notice = feedback(result); return
         }
+        tracking.offlinePeelColor=step
         peelTicket = ProductionPeelTicket(generation: communication.presentationGeneration, sessionId: session,
             teamId: team, step: step, startedAt: pressedAt, fromProgress: displayProgress)
         notice = "解析中・光粒子を回収しています"
@@ -130,11 +135,14 @@ public final class ProductionSession: ObservableObject {
               token == removalToken,
               token.isCurrent(generation: communication.presentationGeneration,
                 sessionId: communication.assignedSessionId, teamId: communication.assignedTeamId) else { return }
+        guard visualCue == .removal, tracking.isTrackingNormal, tracking.isObservationPoseValid, let rendered=tracking.offlineLastMaterialDate,
+              rendered.timeIntervalSince(visualCueStartedAt)>=4 else { return }
         connection.finishNoisePresentation()
     }
     public func tick(_ date: Date) {
         let dt = max(0, min(0.1, date.timeIntervalSince(lastTick))); lastTick = date; now = date
         guard foreground, presentationVisible else { return }
+        updateOfflineVisuals(date)
         if let applied = injector.tick(at: date) {
             selection = applied
             tracking.setFilter(applied.filter ?? MarkerFilter.none)
@@ -175,13 +183,14 @@ public final class ProductionSession: ObservableObject {
     }
     public var removalFraction: Double {
         guard let start = removalStartedAt else { return 0 }
-        return max(0, min(1, now.timeIntervalSince(start) / 1.2))
+        return max(0, min(1, now.timeIntervalSince(start) / 4.0))
     }
     private func apply(_ value: ARCommunicationState) {
         let old = communication
         let changed = old.presentationGeneration != value.presentationGeneration
             || old.assignedSessionId != value.assignedSessionId || old.assignedTeamId != value.assignedTeamId
         communication = value
+        updateOfflineVisuals(Date())
         if peelTicket != nil && (!value.finalPuzzleUnlocked || !ProductionScanGate.phaseAllowsScan(value.phase)) {
             cancelLocalPresentation()
         }
@@ -217,5 +226,36 @@ public final class ProductionSession: ObservableObject {
         case .wrongAngle: return "観測位置を調整して再解析してください"
         case .completed: return "全ての層を解析済みです"
         }
+    }
+}
+
+
+extension ProductionSession {
+    private func setVisualCue(_ cue: OfflineCue, at date: Date) {
+        guard cue != visualCue else { return }
+        visualCue = cue; visualCueStartedAt = date
+    }
+    private func updateOfflineVisuals(_ date: Date) {
+        let desired: OfflineCue
+        switch stopWaveClock {
+        case .playing, .ended: desired = .stopWave
+        default:
+            if communication.coordinatesRevealed || communication.completedSteps >= 3 { desired = .identified }
+            else if communication.noiseVisible { desired = .interference }
+            else if communication.interferenceCleared && !communication.finalPuzzleUnlocked { desired = .removal }
+            else if communication.finalPuzzleUnlocked {
+                if visualCue == .removal || (visualCue == .resonance && date.timeIntervalSince(visualCueStartedAt) < 6.5) { desired = .resonance }
+                else { desired = communication.completedSteps == 2 ? .step3 : communication.completedSteps == 1 ? .step2 : .step1 }
+            } else { desired = .observation }
+        }
+        setVisualCue(desired, at: date)
+        if desired != .stopWave && (!tracking.productionOpeningComplete || !tracking.isTrackingNormal) { visualCueStartedAt = date }
+        let smallPuzzle = OfflineVisualTimeline.smallPuzzleCueEnabled(cue: desired, completedSteps: communication.completedSteps)
+        if tracking.offlineSmallPuzzleEnabled != smallPuzzle { tracking.offlineSmallPuzzleEnabled = smallPuzzle }
+        var sample = OfflineVisualTimeline.sample(cue: desired, elapsed: date.timeIntervalSince(visualCueStartedAt))
+        if peelTicket?.step == 3 && tracking.isTrackingNormal && tracking.isObservationPoseValid {
+            sample.finalScanProgress = OfflineVisualTimeline.finalScanStars(step: 3, progress: displayProgress)
+        }
+        if tracking.offlineVisual != sample { tracking.offlineVisual = sample }
     }
 }

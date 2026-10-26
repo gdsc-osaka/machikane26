@@ -231,7 +231,8 @@ public struct ARGameplayEnvelope: Sendable {
         case "PARTICIPANT_JOIN_QR_SET":
             guard Set(payloadDict.keys) == Set(["issueRequestId", "joinUrl", "expiresAt"]),
                   let id = payloadDict["issueRequestId"] as? String, UUID(uuidString: id) != nil,
-                  let text = payloadDict["joinUrl"] as? String, !text.isEmpty,
+                  let text = payloadDict["joinUrl"] as? String, !text.isEmpty, text.unicodeScalars.count <= 512,
+                  text.rangeOfCharacter(from: .whitespacesAndNewlines) == nil,
                   let url = URL(string: text), ["http", "https"].contains(url.scheme?.lowercased() ?? ""), url.host != nil,
                   let expiry = payloadDict["expiresAt"] as? String, ProtocolDateFormatter.isValidISO8601(expiry)
             else { throw ARGameplayDecodeError.invalidPayload }

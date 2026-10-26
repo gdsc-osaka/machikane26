@@ -85,7 +85,7 @@ enum AdoptedSurface {
     @discardableResult
     static func update(root: Entity, filter: MarkerFilter, step: Int, distance: Float,
                        peelingStep: Int?, peel: Float, openingTime: Float = 6.5,
-                       filterPass: OpticalFilterPass? = nil, observedAt: Date = Date()) -> Bool {
+                       filterPass: OpticalFilterPass? = nil, observedAt: Date = Date(), offlineVisual: OfflineVisualSample = .init(), offlinePeelColor: Int = 0, offlineSmallGlow: Float = 0) -> Bool {
         guard let entity = root.findEntity(named: "ADOPTED_MINERAL") as? ModelEntity,
               var model = entity.model, var material = model.materials.first as? CustomMaterial else { return false }
         func index(_ filter: MarkerFilter) -> Float {
@@ -101,10 +101,18 @@ enum AdoptedSurface {
         // Unlit shader uses roughness as a linear scalar, without UIColor/sRGB conversion.
         material.roughness = .init(floatLiteral: Float(extent ?? 0))
         material.metallic = .init(floatLiteral: Float(filterPass?.formedFraction ?? 0))
+        material.custom.value.y = OfflineGlowPreview.packedY(original: material.custom.value.y, step: step, peeling: peelingStep != nil, glow: offlineSmallGlow)
+        if extent == nil {
+            let scanningStars = peelingStep == 3 && offlineVisual.finalScanProgress >= 0
+            let materialMode = scanningStars ? 6 : offlineVisual.mode
+            let materialTime = scanningStars ? offlineVisual.finalScanProgress : offlineVisual.elapsed
+            material.roughness = .init(floatLiteral: Float(min(16,materialTime)/16))
+            material.metallic = .init(floatLiteral: Float(materialMode+8*offlinePeelColor)/32)
+        }
         model.materials = [material]; entity.model = model
         if let cavity = root.findEntity(named: "ADOPTED_CAVITY") as? ModelEntity,
            var component = cavity.model, var mat = component.materials.first as? CustomMaterial {
-            mat.custom.value.x = openingTime; component.materials = [mat]; cavity.model = component
+            mat.custom.value = SIMD4(openingTime,Float(offlineVisual.mode),Float(min(16,offlineVisual.elapsed)),0); component.materials = [mat]; cavity.model = component
         }
         return true
     }

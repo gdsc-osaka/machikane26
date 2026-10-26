@@ -1,5 +1,7 @@
 # 本番AR統合候補 — 2026-10-26
 
+> 2026-10-27の新しい候補は[こちら](../production-20261027/README.md)。このr6記録の座標範囲・端末接続方法・ZIPは旧版であり、最新仕様とは異なる。
+
 現在の起動先は `ProductionContentView`。実通信POCを使い、通常進行にMock応答・デバッグ進行ボタンを使わない。旧 `ContentView` / Mockは過去の単体試験用に保持している。
 
 この版はWindowsで制作し、個人repoの既存macOS CIでiOS unsigned buildを検証する。**本番モデルを載せた実iPad・公開Serverとの通し合格はまだない**。元POCの実機合格は、そのPOCの通信範囲だけの実績。

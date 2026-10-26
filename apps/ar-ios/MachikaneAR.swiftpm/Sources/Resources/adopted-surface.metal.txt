@@ -21,7 +21,8 @@ float3 evalBlackBismuth(
   float3 edgeAltitudes,
   float3 baseTexColor,
   float emissionMask,
-  float3 emissionColor
+  float3 emissionColor,
+  float edgeGain
 ) {
   float3 N = normalize(normal);
   float3 V = normalize(eyePos - worldPos);
@@ -66,7 +67,7 @@ float3 evalBlackBismuth(
   float grazing=smoothstep(.08,.88,1.-facing);
   float3 softReflection=float3(.012,.020,.035)*(.3+.7*abs(dot(N,normalize(float3(-.6,-.2,.8)))));
   float3 surface=diffColor+coldSpec+clearcoat+softReflection;
-  surface+=oxide*(film*.56+innerBand)*(.40+.60*grazing);
+  surface+=oxide*(film*.56+innerBand)*(.40+.60*grazing)*edgeGain;
 
   // Constellation emission
   if (emissionMask > 0.001) {
@@ -75,16 +76,21 @@ float3 evalBlackBismuth(
 
   return surface;
 }
-float lineProfile(float d, float feather) {
-  return (1.0 - smoothstep(0.00022, 0.00022 + feather, d)) + 0.18 * (1.0 - smoothstep(0.0004, 0.0012 + feather, d));
+float2 lineProfile(float d, float feather, float glow) {
+ float core=(1.-smoothstep(.00022,.00022+feather,d))+.18*(1.-smoothstep(.0004,.0012+feather,d));
+ float falloff=glow>0.?glow*(.65*exp(-pow(d/.003,2.))+.35*exp(-pow(d/.012,2.))):0.;
+ return float2(core,falloff);
 }
-float pointProfile(float d, float core, float outer) {
-  return (1.0 - smoothstep(core, outer, d)) + 0.18 * (1.0 - smoothstep(outer, outer + 0.0012, d));
+float2 pointProfile(float d,float core,float outer,float glow) {
+ float halo=glow>0.?glow*(.65*exp(-pow(d/.003,2.))+.35*exp(-pow(d/.012,2.))):0.;
+ return float2((1.-smoothstep(core,outer,d))+.18*(1.-smoothstep(outer,outer+.0012,d)),halo);
 }
-float2 patternStars(float2 coord) {
+float2 profileLine(float d,float aa,float glow){float falloff=glow>0.?glow*(.65*exp(-pow(d/.003,2.))+.35*exp(-pow(d/.012,2.))):0.;return float2(1.-smoothstep(.00025,.00025+aa,d),falloff);}
+float2 profilePoint(float d,float aa,float glow){float falloff=glow>0.?glow*(.65*exp(-pow(d/.003,2.))+.35*exp(-pow(d/.012,2.))):0.;return float2(1.-smoothstep(.00095,.0013+aa,d),falloff);}
+float3 patternStars(float2 coord,float glow) {
   float nearest = 1e6;
   float arrival = 0.0;
-  float pointMask = 0.0;
+  float2 pointMask = float2(0.);
 
   {float2 A=float2(-0.091556157,-0.075236271),B=float2(-0.051913852,-0.072122848),D=B-A;float t=clamp(dot(coord-A,D)/dot(D,D),0.,1.);float d=length(coord-A-t*D);if(d<nearest){nearest=d;arrival=mix(0.000000000,0.039764378,t);}}
   {float2 A=float2(-0.051913852,-0.072122848),B=float2(-0.025397853,-0.025473635),D=B-A;float t=clamp(dot(coord-A,D)/dot(D,D),0.,1.);float d=length(coord-A-t*D);if(d<nearest){nearest=d;arrival=mix(0.039764378,0.093422995,t);}}
@@ -103,39 +109,64 @@ float2 patternStars(float2 coord) {
   {float2 A=float2(0.075998066,-0.006940213),B=float2(0.113217113,-0.030861515),D=B-A;float t=clamp(dot(coord-A,D)/dot(D,D),0.,1.);float d=length(coord-A-t*D);if(d<nearest){nearest=d;arrival=mix(0.260661709,0.304905196,t);}}
   {float2 A=float2(0.113217113,-0.030861515),B=float2(0.112086759,-0.090000000),D=B-A;float t=clamp(dot(coord-A,D)/dot(D,D),0.,1.);float d=length(coord-A-t*D);if(d<nearest){nearest=d;arrival=mix(0.304905196,0.364054483,t);}}
 
-  pointMask=max(pointMask,pointProfile(length(coord-float2(0.113217113,-0.030861515)),0.000850,0.001250));
-  pointMask=max(pointMask,pointProfile(length(coord-float2(0.112086759,-0.090000000)),0.000850,0.001250));
-  pointMask=max(pointMask,pointProfile(length(coord-float2(0.075998066,-0.006940213)),0.000850,0.001250));
-  pointMask=max(pointMask,pointProfile(length(coord-float2(0.054195062,-0.003618544)),0.000850,0.001250));
-  pointMask=max(pointMask,pointProfile(length(coord-float2(0.039264581,0.004964533)),0.000850,0.001250));
-  pointMask=max(pointMask,pointProfile(length(coord-float2(-0.004027620,0.087687683)),0.000850,0.001250));
-  pointMask=max(pointMask,pointProfile(length(coord-float2(-0.015601214,0.069484970)),0.000850,0.001250));
-  pointMask=max(pointMask,pointProfile(length(coord-float2(-0.025397853,-0.025473635)),0.000850,0.001250));
-  pointMask=max(pointMask,pointProfile(length(coord-float2(-0.036051514,0.054082552)),0.000850,0.001250));
-  pointMask=max(pointMask,pointProfile(length(coord-float2(-0.036175443,0.048773542)),0.000850,0.001250));
-  pointMask=max(pointMask,pointProfile(length(coord-float2(-0.042737237,0.016254244)),0.000850,0.001250));
-  pointMask=max(pointMask,pointProfile(length(coord-float2(-0.046215037,0.033037133)),0.000850,0.001250));
-  pointMask=max(pointMask,pointProfile(length(coord-float2(-0.051913852,-0.072122848)),0.000850,0.001250));
-  pointMask=max(pointMask,pointProfile(length(coord-float2(-0.055081084,0.090000000)),0.000850,0.001250));
-  pointMask=max(pointMask,pointProfile(length(coord-float2(-0.087012900,0.050907266)),0.000850,0.001250));
-  pointMask=max(pointMask,pointProfile(length(coord-float2(-0.091556157,-0.075236271)),0.000850,0.001250));
-  pointMask=max(pointMask,pointProfile(length(coord-float2(-0.113217113,0.051269489)),0.000850,0.001250));
+  pointMask=max(pointMask,pointProfile(length(coord-float2(0.113217113,-0.030861515)),0.000850,0.001250,glow));
+  pointMask=max(pointMask,pointProfile(length(coord-float2(0.112086759,-0.090000000)),0.000850,0.001250,glow));
+  pointMask=max(pointMask,pointProfile(length(coord-float2(0.075998066,-0.006940213)),0.000850,0.001250,glow));
+  pointMask=max(pointMask,pointProfile(length(coord-float2(0.054195062,-0.003618544)),0.000850,0.001250,glow));
+  pointMask=max(pointMask,pointProfile(length(coord-float2(0.039264581,0.004964533)),0.000850,0.001250,glow));
+  pointMask=max(pointMask,pointProfile(length(coord-float2(-0.004027620,0.087687683)),0.000850,0.001250,glow));
+  pointMask=max(pointMask,pointProfile(length(coord-float2(-0.015601214,0.069484970)),0.000850,0.001250,glow));
+  pointMask=max(pointMask,pointProfile(length(coord-float2(-0.025397853,-0.025473635)),0.000850,0.001250,glow));
+  pointMask=max(pointMask,pointProfile(length(coord-float2(-0.036051514,0.054082552)),0.000850,0.001250,glow));
+  pointMask=max(pointMask,pointProfile(length(coord-float2(-0.036175443,0.048773542)),0.000850,0.001250,glow));
+  pointMask=max(pointMask,pointProfile(length(coord-float2(-0.042737237,0.016254244)),0.000850,0.001250,glow));
+  pointMask=max(pointMask,pointProfile(length(coord-float2(-0.046215037,0.033037133)),0.000850,0.001250,glow));
+  pointMask=max(pointMask,pointProfile(length(coord-float2(-0.051913852,-0.072122848)),0.000850,0.001250,glow));
+  pointMask=max(pointMask,pointProfile(length(coord-float2(-0.055081084,0.090000000)),0.000850,0.001250,glow));
+  pointMask=max(pointMask,pointProfile(length(coord-float2(-0.087012900,0.050907266)),0.000850,0.001250,glow));
+  pointMask=max(pointMask,pointProfile(length(coord-float2(-0.091556157,-0.075236271)),0.000850,0.001250,glow));
+  pointMask=max(pointMask,pointProfile(length(coord-float2(-0.113217113,0.051269489)),0.000850,0.001250,glow));
 
   float feather = max(length(fwidth(coord)) * 0.6, 0.00009);
-  float lineMask = lineProfile(nearest, feather);
-  return float2(max(lineMask, pointMask), arrival);
+  float2 lineMask = lineProfile(nearest, feather,glow);
+  return float3(max(lineMask.x,pointMask.x),arrival,max(lineMask.y,pointMask.y));
 }
 float segmentDistance(float2 p,float2 a,float2 b){float2 d=b-a;return length(p-a-clamp(dot(p-a,d)/dot(d,d),0.,1.)*d);}
 float arcDistance(float2 p,float2 center,float radius,float lo,float hi){float2 q=p-center;float a=atan2(q.y,q.x);if(a<lo)a+=6.283185307;return length(q-radius*float2(cos(clamp(a,lo,hi)),sin(clamp(a,lo,hi))));}
 float wipe(float along,float peel,float index,float count){if(peel<=0.)return 1.;if(peel>=1.)return 0.;float local=peel*count-index;if(local<=0.)return 1.;if(local>=1.)return 0.;return 1.-smoothstep(along-.08,along+.08,local);}
 float peelFront(float along,float peel,float index,float count){if(peel<=0.||peel>=1.)return 0.;return exp(-pow((peel*count-index-along)/.09,2.))*wipe(along,peel,index,count);}
-float patternA(float2 uv,float peel){float value=0.;float aa=max(length(fwidth(uv))*.65,.00009);{float2 a=float2(-0.099100000,-0.027900000),b=float2(0.089900000,0.046800000);float u=clamp(dot(uv-a,b-a)/dot(b-a,b-a),0.,1.);value=max(value,(1.-smoothstep(.00025,.00025+aa,segmentDistance(uv,a,b)))*wipe(u,peel,0.0,11.0));}{float2 a=float2(-0.053200000,-0.079200000),b=float2(0.038600000,0.084600000);float u=clamp(dot(uv-a,b-a)/dot(b-a,b-a),0.,1.);value=max(value,(1.-smoothstep(.00025,.00025+aa,segmentDistance(uv,a,b)))*wipe(u,peel,1.0,11.0));}{float2 a=float2(-0.085600000,0.070200000),b=float2(0.105200000,-0.043200000);float u=clamp(dot(uv-a,b-a)/dot(b-a,b-a),0.,1.);value=max(value,(1.-smoothstep(.00025,.00025+aa,segmentDistance(uv,a,b)))*wipe(u,peel,2.0,11.0));}{float2 q=uv-float2(-0.002800000,0.005400000);float theta=atan2(q.y,q.x);if(theta<-0.550000000)theta+=6.283185307;float u=clamp((theta-(-0.550000000))/3.050000000,0.,1.);value=max(value,(1.-smoothstep(.00025,.00025+aa,arcDistance(uv,float2(-0.002800000,0.005400000),0.065700000,-0.550000000,2.500000000)))*wipe(u,peel,3.0,11.0));}{float2 q=uv-float2(-0.002800000,0.005400000);float theta=atan2(q.y,q.x);if(theta<2.950000000)theta+=6.283185307;float u=clamp((theta-(2.950000000))/2.233185307,0.,1.);value=max(value,(1.-smoothstep(.00025,.00025+aa,arcDistance(uv,float2(-0.002800000,0.005400000),0.107100000,2.950000000,5.183185307)))*wipe(u,peel,4.0,11.0));}value=max(value,(1.-smoothstep(.00095,.0013+aa,length(uv-float2(-0.066700000,-0.053100000))))*wipe(.5,peel,5.0,11.0));value=max(value,(1.-smoothstep(.00095,.0013+aa,length(uv-float2(-0.055900000,0.046800000))))*wipe(.5,peel,6.0,11.0));value=max(value,(1.-smoothstep(.00095,.0013+aa,length(uv-float2(0.048500000,0.045900000))))*wipe(.5,peel,7.0,11.0));value=max(value,(1.-smoothstep(.00095,.0013+aa,length(uv-float2(0.062900000,-0.046800000))))*wipe(.5,peel,8.0,11.0));value=max(value,(1.-smoothstep(.00095,.0013+aa,length(uv-float2(-0.014500000,0.070200000))))*wipe(.5,peel,9.0,11.0));value=max(value,(1.-smoothstep(.00095,.0013+aa,length(uv-float2(0.016100000,-0.057600000))))*wipe(.5,peel,10.0,11.0));return value;}
-float patternB(float2 uv,float peel){float value=0.;float aa=max(length(fwidth(uv))*.65,.00009);{float2 a=float2(-0.124000000,0.005000000),b=float2(-0.054000000,-0.062000000);float u=clamp(dot(uv-a,b-a)/dot(b-a,b-a),0.,1.);value=max(value,(1.-smoothstep(.00025,.00025+aa,segmentDistance(uv,a,b)))*wipe(u,peel,0.0,12.0));}{float2 a=float2(-0.054000000,-0.062000000),b=float2(0.018000000,0.063000000);float u=clamp(dot(uv-a,b-a)/dot(b-a,b-a),0.,1.);value=max(value,(1.-smoothstep(.00025,.00025+aa,segmentDistance(uv,a,b)))*wipe(u,peel,1.0,12.0));}{float2 a=float2(0.018000000,0.063000000),b=float2(0.104000000,0.018000000);float u=clamp(dot(uv-a,b-a)/dot(b-a,b-a),0.,1.);value=max(value,(1.-smoothstep(.00025,.00025+aa,segmentDistance(uv,a,b)))*wipe(u,peel,2.0,12.0));}{float2 a=float2(-0.112000000,-0.065000000),b=float2(0.008000000,0.079000000);float u=clamp(dot(uv-a,b-a)/dot(b-a,b-a),0.,1.);value=max(value,(1.-smoothstep(.00025,.00025+aa,segmentDistance(uv,a,b)))*wipe(u,peel,3.0,12.0));}{float2 a=float2(0.008000000,0.079000000),b=float2(0.092000000,-0.071000000);float u=clamp(dot(uv-a,b-a)/dot(b-a,b-a),0.,1.);value=max(value,(1.-smoothstep(.00025,.00025+aa,segmentDistance(uv,a,b)))*wipe(u,peel,4.0,12.0));}{float2 a=float2(-0.104000000,0.029000000),b=float2(0.109000000,-0.017000000);float u=clamp(dot(uv-a,b-a)/dot(b-a,b-a),0.,1.);value=max(value,(1.-smoothstep(.00025,.00025+aa,segmentDistance(uv,a,b)))*wipe(u,peel,5.0,12.0));}value=max(value,(1.-smoothstep(.00095,.0013+aa,length(uv-float2(-0.096000000,0.029000000))))*wipe(.5,peel,6.0,12.0));value=max(value,(1.-smoothstep(.00095,.0013+aa,length(uv-float2(-0.054000000,-0.062000000))))*wipe(.5,peel,7.0,12.0));value=max(value,(1.-smoothstep(.00095,.0013+aa,length(uv-float2(0.018000000,0.063000000))))*wipe(.5,peel,8.0,12.0));value=max(value,(1.-smoothstep(.00095,.0013+aa,length(uv-float2(0.086000000,0.027000000))))*wipe(.5,peel,9.0,12.0));value=max(value,(1.-smoothstep(.00095,.0013+aa,length(uv-float2(0.067000000,-0.026000000))))*wipe(.5,peel,10.0,12.0));value=max(value,(1.-smoothstep(.00095,.0013+aa,length(uv-float2(-0.006000000,0.014000000))))*wipe(.5,peel,11.0,12.0));return value;}
+float2 patternA(float2 uv,float peel,float haloStrength){float2 value=float2(0.);float aa=max(length(fwidth(uv))*.65,.00009);{float2 a=float2(-0.099100000,-0.027900000),b=float2(0.089900000,0.046800000);float u=clamp(dot(uv-a,b-a)/dot(b-a,b-a),0.,1.);value=max(value,profileLine(segmentDistance(uv,a,b),aa,haloStrength)*wipe(u,peel,0.0,11.0));}{float2 a=float2(-0.053200000,-0.079200000),b=float2(0.038600000,0.084600000);float u=clamp(dot(uv-a,b-a)/dot(b-a,b-a),0.,1.);value=max(value,profileLine(segmentDistance(uv,a,b),aa,haloStrength)*wipe(u,peel,1.0,11.0));}{float2 a=float2(-0.085600000,0.070200000),b=float2(0.105200000,-0.043200000);float u=clamp(dot(uv-a,b-a)/dot(b-a,b-a),0.,1.);value=max(value,profileLine(segmentDistance(uv,a,b),aa,haloStrength)*wipe(u,peel,2.0,11.0));}{float2 q=uv-float2(-0.002800000,0.005400000);float theta=atan2(q.y,q.x);if(theta<-0.550000000)theta+=6.283185307;float u=clamp((theta-(-0.550000000))/3.050000000,0.,1.);value=max(value,profileLine(arcDistance(uv,float2(-0.002800000,0.005400000),0.065700000,-0.550000000,2.500000000),aa,haloStrength)*wipe(u,peel,3.0,11.0));}{float2 q=uv-float2(-0.002800000,0.005400000);float theta=atan2(q.y,q.x);if(theta<2.950000000)theta+=6.283185307;float u=clamp((theta-(2.950000000))/2.233185307,0.,1.);value=max(value,profileLine(arcDistance(uv,float2(-0.002800000,0.005400000),0.107100000,2.950000000,5.183185307),aa,haloStrength)*wipe(u,peel,4.0,11.0));}value=max(value,profilePoint(length(uv-float2(-0.066700000,-0.053100000)),aa,haloStrength)*wipe(.5,peel,5.0,11.0));value=max(value,profilePoint(length(uv-float2(-0.055900000,0.046800000)),aa,haloStrength)*wipe(.5,peel,6.0,11.0));value=max(value,profilePoint(length(uv-float2(0.048500000,0.045900000)),aa,haloStrength)*wipe(.5,peel,7.0,11.0));value=max(value,profilePoint(length(uv-float2(0.062900000,-0.046800000)),aa,haloStrength)*wipe(.5,peel,8.0,11.0));value=max(value,profilePoint(length(uv-float2(-0.014500000,0.070200000)),aa,haloStrength)*wipe(.5,peel,9.0,11.0));value=max(value,profilePoint(length(uv-float2(0.016100000,-0.057600000)),aa,haloStrength)*wipe(.5,peel,10.0,11.0));return value;}
+float2 patternB(float2 uv,float peel,float haloStrength){float2 value=float2(0.);float aa=max(length(fwidth(uv))*.65,.00009);{float2 a=float2(-0.124000000,0.005000000),b=float2(-0.054000000,-0.062000000);float u=clamp(dot(uv-a,b-a)/dot(b-a,b-a),0.,1.);value=max(value,profileLine(segmentDistance(uv,a,b),aa,haloStrength)*wipe(u,peel,0.0,12.0));}{float2 a=float2(-0.054000000,-0.062000000),b=float2(0.018000000,0.063000000);float u=clamp(dot(uv-a,b-a)/dot(b-a,b-a),0.,1.);value=max(value,profileLine(segmentDistance(uv,a,b),aa,haloStrength)*wipe(u,peel,1.0,12.0));}{float2 a=float2(0.018000000,0.063000000),b=float2(0.104000000,0.018000000);float u=clamp(dot(uv-a,b-a)/dot(b-a,b-a),0.,1.);value=max(value,profileLine(segmentDistance(uv,a,b),aa,haloStrength)*wipe(u,peel,2.0,12.0));}{float2 a=float2(-0.112000000,-0.065000000),b=float2(0.008000000,0.079000000);float u=clamp(dot(uv-a,b-a)/dot(b-a,b-a),0.,1.);value=max(value,profileLine(segmentDistance(uv,a,b),aa,haloStrength)*wipe(u,peel,3.0,12.0));}{float2 a=float2(0.008000000,0.079000000),b=float2(0.092000000,-0.071000000);float u=clamp(dot(uv-a,b-a)/dot(b-a,b-a),0.,1.);value=max(value,profileLine(segmentDistance(uv,a,b),aa,haloStrength)*wipe(u,peel,4.0,12.0));}{float2 a=float2(-0.104000000,0.029000000),b=float2(0.109000000,-0.017000000);float u=clamp(dot(uv-a,b-a)/dot(b-a,b-a),0.,1.);value=max(value,profileLine(segmentDistance(uv,a,b),aa,haloStrength)*wipe(u,peel,5.0,12.0));}value=max(value,profilePoint(length(uv-float2(-0.096000000,0.029000000)),aa,haloStrength)*wipe(.5,peel,6.0,12.0));value=max(value,profilePoint(length(uv-float2(-0.054000000,-0.062000000)),aa,haloStrength)*wipe(.5,peel,7.0,12.0));value=max(value,profilePoint(length(uv-float2(0.018000000,0.063000000)),aa,haloStrength)*wipe(.5,peel,8.0,12.0));value=max(value,profilePoint(length(uv-float2(0.086000000,0.027000000)),aa,haloStrength)*wipe(.5,peel,9.0,12.0));value=max(value,profilePoint(length(uv-float2(0.067000000,-0.026000000)),aa,haloStrength)*wipe(.5,peel,10.0,12.0));value=max(value,profilePoint(length(uv-float2(-0.006000000,0.014000000)),aa,haloStrength)*wipe(.5,peel,11.0,12.0));return value;}
 float frontA(float2 uv,float peel){float value=0.;float aa=max(length(fwidth(uv))*.65,.00009);{float2 a=float2(-0.099100000,-0.027900000),b=float2(0.089900000,0.046800000);float u=clamp(dot(uv-a,b-a)/dot(b-a,b-a),0.,1.);value=max(value,(1.-smoothstep(.00025,.00025+aa,segmentDistance(uv,a,b)))*peelFront(u,peel,0.0,11.0));}{float2 a=float2(-0.053200000,-0.079200000),b=float2(0.038600000,0.084600000);float u=clamp(dot(uv-a,b-a)/dot(b-a,b-a),0.,1.);value=max(value,(1.-smoothstep(.00025,.00025+aa,segmentDistance(uv,a,b)))*peelFront(u,peel,1.0,11.0));}{float2 a=float2(-0.085600000,0.070200000),b=float2(0.105200000,-0.043200000);float u=clamp(dot(uv-a,b-a)/dot(b-a,b-a),0.,1.);value=max(value,(1.-smoothstep(.00025,.00025+aa,segmentDistance(uv,a,b)))*peelFront(u,peel,2.0,11.0));}{float2 q=uv-float2(-0.002800000,0.005400000);float theta=atan2(q.y,q.x);if(theta<-0.550000000)theta+=6.283185307;float u=clamp((theta-(-0.550000000))/3.050000000,0.,1.);value=max(value,(1.-smoothstep(.00025,.00025+aa,arcDistance(uv,float2(-0.002800000,0.005400000),0.065700000,-0.550000000,2.500000000)))*peelFront(u,peel,3.0,11.0));}{float2 q=uv-float2(-0.002800000,0.005400000);float theta=atan2(q.y,q.x);if(theta<2.950000000)theta+=6.283185307;float u=clamp((theta-(2.950000000))/2.233185307,0.,1.);value=max(value,(1.-smoothstep(.00025,.00025+aa,arcDistance(uv,float2(-0.002800000,0.005400000),0.107100000,2.950000000,5.183185307)))*peelFront(u,peel,4.0,11.0));}value=max(value,(1.-smoothstep(.00095,.0013+aa,length(uv-float2(-0.066700000,-0.053100000))))*peelFront(.5,peel,5.0,11.0));value=max(value,(1.-smoothstep(.00095,.0013+aa,length(uv-float2(-0.055900000,0.046800000))))*peelFront(.5,peel,6.0,11.0));value=max(value,(1.-smoothstep(.00095,.0013+aa,length(uv-float2(0.048500000,0.045900000))))*peelFront(.5,peel,7.0,11.0));value=max(value,(1.-smoothstep(.00095,.0013+aa,length(uv-float2(0.062900000,-0.046800000))))*peelFront(.5,peel,8.0,11.0));value=max(value,(1.-smoothstep(.00095,.0013+aa,length(uv-float2(-0.014500000,0.070200000))))*peelFront(.5,peel,9.0,11.0));value=max(value,(1.-smoothstep(.00095,.0013+aa,length(uv-float2(0.016100000,-0.057600000))))*peelFront(.5,peel,10.0,11.0));return value;}
 float frontB(float2 uv,float peel){float value=0.;float aa=max(length(fwidth(uv))*.65,.00009);{float2 a=float2(-0.124000000,0.005000000),b=float2(-0.054000000,-0.062000000);float u=clamp(dot(uv-a,b-a)/dot(b-a,b-a),0.,1.);value=max(value,(1.-smoothstep(.00025,.00025+aa,segmentDistance(uv,a,b)))*peelFront(u,peel,0.0,12.0));}{float2 a=float2(-0.054000000,-0.062000000),b=float2(0.018000000,0.063000000);float u=clamp(dot(uv-a,b-a)/dot(b-a,b-a),0.,1.);value=max(value,(1.-smoothstep(.00025,.00025+aa,segmentDistance(uv,a,b)))*peelFront(u,peel,1.0,12.0));}{float2 a=float2(0.018000000,0.063000000),b=float2(0.104000000,0.018000000);float u=clamp(dot(uv-a,b-a)/dot(b-a,b-a),0.,1.);value=max(value,(1.-smoothstep(.00025,.00025+aa,segmentDistance(uv,a,b)))*peelFront(u,peel,2.0,12.0));}{float2 a=float2(-0.112000000,-0.065000000),b=float2(0.008000000,0.079000000);float u=clamp(dot(uv-a,b-a)/dot(b-a,b-a),0.,1.);value=max(value,(1.-smoothstep(.00025,.00025+aa,segmentDistance(uv,a,b)))*peelFront(u,peel,3.0,12.0));}{float2 a=float2(0.008000000,0.079000000),b=float2(0.092000000,-0.071000000);float u=clamp(dot(uv-a,b-a)/dot(b-a,b-a),0.,1.);value=max(value,(1.-smoothstep(.00025,.00025+aa,segmentDistance(uv,a,b)))*peelFront(u,peel,4.0,12.0));}{float2 a=float2(-0.104000000,0.029000000),b=float2(0.109000000,-0.017000000);float u=clamp(dot(uv-a,b-a)/dot(b-a,b-a),0.,1.);value=max(value,(1.-smoothstep(.00025,.00025+aa,segmentDistance(uv,a,b)))*peelFront(u,peel,5.0,12.0));}value=max(value,(1.-smoothstep(.00095,.0013+aa,length(uv-float2(-0.096000000,0.029000000))))*peelFront(.5,peel,6.0,12.0));value=max(value,(1.-smoothstep(.00095,.0013+aa,length(uv-float2(-0.054000000,-0.062000000))))*peelFront(.5,peel,7.0,12.0));value=max(value,(1.-smoothstep(.00095,.0013+aa,length(uv-float2(0.018000000,0.063000000))))*peelFront(.5,peel,8.0,12.0));value=max(value,(1.-smoothstep(.00095,.0013+aa,length(uv-float2(0.086000000,0.027000000))))*peelFront(.5,peel,9.0,12.0));value=max(value,(1.-smoothstep(.00095,.0013+aa,length(uv-float2(0.067000000,-0.026000000))))*peelFront(.5,peel,10.0,12.0));value=max(value,(1.-smoothstep(.00095,.0013+aa,length(uv-float2(-0.006000000,0.014000000))))*peelFront(.5,peel,11.0,12.0));return value;}
-float centaurusCore(float2 uv){float v=0.;{float d=length(uv-float2(0.113217113,-0.030861515));v=max(v,exp(-pow(d/0.000758950,2.))+.15*exp(-pow(d/0.001897375,2.)));}{float d=length(uv-float2(0.112086759,-0.090000000));v=max(v,exp(-pow(d/0.000979000,2.))+.15*exp(-pow(d/0.002447500,2.)));}{float d=length(uv-float2(0.075998066,-0.006940213));v=max(v,exp(-pow(d/0.001072000,2.))+.15*exp(-pow(d/0.002680000,2.)));}{float d=length(uv-float2(0.054195062,-0.003618544));v=max(v,exp(-pow(d/0.000863500,2.))+.15*exp(-pow(d/0.002158750,2.)));}{float d=length(uv-float2(0.039264581,0.004964533));v=max(v,exp(-pow(d/0.001124500,2.))+.15*exp(-pow(d/0.002811250,2.)));}{float d=length(uv-float2(-0.004027620,0.087687683));v=max(v,exp(-pow(d/0.001040500,2.))+.15*exp(-pow(d/0.002601250,2.)));}{float d=length(uv-float2(-0.015601214,0.069484970));v=max(v,exp(-pow(d/0.000868000,2.))+.15*exp(-pow(d/0.002170000,2.)));}{float d=length(uv-float2(-0.025397853,-0.025473635));v=max(v,exp(-pow(d/0.001105000,2.))+.15*exp(-pow(d/0.002762500,2.)));}{float d=length(uv-float2(-0.036051514,0.054082552));v=max(v,exp(-pow(d/0.000942100,2.))+.15*exp(-pow(d/0.002355250,2.)));}{float d=length(uv-float2(-0.036175443,0.048773542));v=max(v,exp(-pow(d/0.000935500,2.))+.15*exp(-pow(d/0.002338750,2.)));}{float d=length(uv-float2(-0.042737237,0.016254244));v=max(v,exp(-pow(d/0.001067500,2.))+.15*exp(-pow(d/0.002668750,2.)));}{float d=length(uv-float2(-0.046215037,0.033037133));v=max(v,exp(-pow(d/0.000869500,2.))+.15*exp(-pow(d/0.002173750,2.)));}{float d=length(uv-float2(-0.051913852,-0.072122848));v=max(v,exp(-pow(d/0.001363000,2.))+.15*exp(-pow(d/0.003407500,2.)));}{float d=length(uv-float2(-0.055081084,0.090000000));v=max(v,exp(-pow(d/0.001142500,2.))+.15*exp(-pow(d/0.002856250,2.)));}{float d=length(uv-float2(-0.087012900,0.050907266));v=max(v,exp(-pow(d/0.001103500,2.))+.15*exp(-pow(d/0.002758750,2.)));}{float d=length(uv-float2(-0.091556157,-0.075236271));v=max(v,exp(-pow(d/0.001448500,2.))+.15*exp(-pow(d/0.003621250,2.)));}{float d=length(uv-float2(-0.113217113,0.051269489));v=max(v,exp(-pow(d/0.000983500,2.))+.15*exp(-pow(d/0.002458750,2.)));}return v;}
+float centaurusCore(float2 uv,float widthScale){float v=0.;{float d=length(uv-float2(0.113217113,-0.030861515))/widthScale;v=max(v,exp(-pow(d/0.000758950,2.))+.15*exp(-pow(d/0.001897375,2.)));}{float d=length(uv-float2(0.112086759,-0.090000000))/widthScale;v=max(v,exp(-pow(d/0.000979000,2.))+.15*exp(-pow(d/0.002447500,2.)));}{float d=length(uv-float2(0.075998066,-0.006940213))/widthScale;v=max(v,exp(-pow(d/0.001072000,2.))+.15*exp(-pow(d/0.002680000,2.)));}{float d=length(uv-float2(0.054195062,-0.003618544))/widthScale;v=max(v,exp(-pow(d/0.000863500,2.))+.15*exp(-pow(d/0.002158750,2.)));}{float d=length(uv-float2(0.039264581,0.004964533))/widthScale;v=max(v,exp(-pow(d/0.001124500,2.))+.15*exp(-pow(d/0.002811250,2.)));}{float d=length(uv-float2(-0.004027620,0.087687683))/widthScale;v=max(v,exp(-pow(d/0.001040500,2.))+.15*exp(-pow(d/0.002601250,2.)));}{float d=length(uv-float2(-0.015601214,0.069484970))/widthScale;v=max(v,exp(-pow(d/0.000868000,2.))+.15*exp(-pow(d/0.002170000,2.)));}{float d=length(uv-float2(-0.025397853,-0.025473635))/widthScale;v=max(v,exp(-pow(d/0.001105000,2.))+.15*exp(-pow(d/0.002762500,2.)));}{float d=length(uv-float2(-0.036051514,0.054082552))/widthScale;v=max(v,exp(-pow(d/0.000942100,2.))+.15*exp(-pow(d/0.002355250,2.)));}{float d=length(uv-float2(-0.036175443,0.048773542))/widthScale;v=max(v,exp(-pow(d/0.000935500,2.))+.15*exp(-pow(d/0.002338750,2.)));}{float d=length(uv-float2(-0.042737237,0.016254244))/widthScale;v=max(v,exp(-pow(d/0.001067500,2.))+.15*exp(-pow(d/0.002668750,2.)));}{float d=length(uv-float2(-0.046215037,0.033037133))/widthScale;v=max(v,exp(-pow(d/0.000869500,2.))+.15*exp(-pow(d/0.002173750,2.)));}{float d=length(uv-float2(-0.051913852,-0.072122848))/widthScale;v=max(v,exp(-pow(d/0.001363000,2.))+.15*exp(-pow(d/0.003407500,2.)));}{float d=length(uv-float2(-0.055081084,0.090000000))/widthScale;v=max(v,exp(-pow(d/0.001142500,2.))+.15*exp(-pow(d/0.002856250,2.)));}{float d=length(uv-float2(-0.087012900,0.050907266))/widthScale;v=max(v,exp(-pow(d/0.001103500,2.))+.15*exp(-pow(d/0.002758750,2.)));}{float d=length(uv-float2(-0.091556157,-0.075236271))/widthScale;v=max(v,exp(-pow(d/0.001448500,2.))+.15*exp(-pow(d/0.003621250,2.)));}{float d=length(uv-float2(-0.113217113,0.051269489))/widthScale;v=max(v,exp(-pow(d/0.000983500,2.))+.15*exp(-pow(d/0.002458750,2.)));}return v;}
+// Only used near an igniting star: return its local UV offset for the short flare.
+float2 nearestCentaurusOffset(float2 uv){
+ float2 best=float2(0.);float bestD=1e6;
+ {float2 q=uv-float2(0.113217113,-0.030861515);float d=dot(q,q);if(d<bestD){bestD=d;best=q;}}
+ {float2 q=uv-float2(0.112086759,-0.090000000);float d=dot(q,q);if(d<bestD){bestD=d;best=q;}}
+ {float2 q=uv-float2(0.075998066,-0.006940213);float d=dot(q,q);if(d<bestD){bestD=d;best=q;}}
+ {float2 q=uv-float2(0.054195062,-0.003618544);float d=dot(q,q);if(d<bestD){bestD=d;best=q;}}
+ {float2 q=uv-float2(0.039264581,0.004964533);float d=dot(q,q);if(d<bestD){bestD=d;best=q;}}
+ {float2 q=uv-float2(-0.004027620,0.087687683);float d=dot(q,q);if(d<bestD){bestD=d;best=q;}}
+ {float2 q=uv-float2(-0.015601214,0.069484970);float d=dot(q,q);if(d<bestD){bestD=d;best=q;}}
+ {float2 q=uv-float2(-0.025397853,-0.025473635);float d=dot(q,q);if(d<bestD){bestD=d;best=q;}}
+ {float2 q=uv-float2(-0.036051514,0.054082552);float d=dot(q,q);if(d<bestD){bestD=d;best=q;}}
+ {float2 q=uv-float2(-0.036175443,0.048773542);float d=dot(q,q);if(d<bestD){bestD=d;best=q;}}
+ {float2 q=uv-float2(-0.042737237,0.016254244);float d=dot(q,q);if(d<bestD){bestD=d;best=q;}}
+ {float2 q=uv-float2(-0.046215037,0.033037133);float d=dot(q,q);if(d<bestD){bestD=d;best=q;}}
+ {float2 q=uv-float2(-0.051913852,-0.072122848);float d=dot(q,q);if(d<bestD){bestD=d;best=q;}}
+ {float2 q=uv-float2(-0.055081084,0.090000000);float d=dot(q,q);if(d<bestD){bestD=d;best=q;}}
+ {float2 q=uv-float2(-0.087012900,0.050907266);float d=dot(q,q);if(d<bestD){bestD=d;best=q;}}
+ {float2 q=uv-float2(-0.091556157,-0.075236271);float d=dot(q,q);if(d<bestD){bestD=d;best=q;}}
+ {float2 q=uv-float2(-0.113217113,0.051269489);float d=dot(q,q);if(d<bestD){bestD=d;best=q;}}
+ return best;
+}
 float2 project_uv(float3 p,float3 right,float3 up,float3 forward,float distance) {
- float3 r=p-float3(0.,0.,-.25);return float2(dot(r,right),dot(r,up))*distance/max(distance-dot(r,forward),.001);
+ // distance is measured from the accepted floor origin. Re-aim at the unchanged mineral center.
+ float3 eye=forward*distance+float3(0.,0.,.25);
+ float actualDistance=length(eye);float3 aim=eye/actualDistance,vertical=cross(aim,right);
+ float3 r=p-float3(0.,0.,-.25);return float2(dot(r,right),dot(r,vertical))*actualDistance/max(actualDistance-dot(r,aim),.001);
 }
 [[visible]] void adopted_surface(realitykit::surface_parameters params) {
  float4 u=params.uniforms().custom_parameter();float d=clamp(u.x,.5,2.5),pa=clamp(u.y,0.,1.),pb=clamp(u.z,0.,1.);
@@ -155,18 +186,109 @@ float2 project_uv(float3 p,float3 right,float3 up,float3 forward,float distance)
  }
  float3x3 rot=float3x3(mv[0].xyz,mv[1].xyz,mv[2].xyz);float3 vn=normalize(transpose(rot)*normalize(-viewP));float3 V=normalize(float3(vn.x,-vn.z,vn.y));
  float3 n=normalize(cross(dfdx(p),dfdy(p)));if(dot(n,V)<0.)n=-n;
- float3 base=evalBlackBismuth(p,n,p+V,bary,mask,altitude,float3(0.),0.,float3(0.));
+ float3 base=evalBlackBismuth(p,n,p+V,bary,mask,altitude,float3(0.),0.,float3(0.),filter>0?.28:1.);
  float2 ua=project_uv(p,rightA,upA,forwardA,d),ub=project_uv(p,rightB,upB,forwardB,d),uc=project_uv(p,rightC,upC,forwardC,d);
- float a=patternA(ua,pa),b=patternB(ub,pb),star=patternStars(uc).x;
+ // Calculate the adopted 3-layer mask once; skip it entirely without an active filter.
+ float a=0.,b=0.,star=0.,halo=0.;float3 graph=float3(0.);
  float3 tint=filter==1?float3(.12,.72,1.):filter==2?float3(1.,.15,.27):filter==3?float3(.12,.75,.32):filter==4?float3(.95,.8,.2):float3(.68,.35,.96);
- float active=filter>0&&filter<6?1.:0.;float signal=max(a,max(b,star))*active;
- float facing=.35+.65*pow(abs(dot(n,V)),.65);float front=max(frontA(ua,pa),frontB(ub,pb))*active;
+ float code=packedFilter>=64?0.:round(float(params.material_constants().metallic_scale())*32.);
+ int offlineMode=int(code)%8,peelColor=int(code)/8;
+ float effectTime=packedFilter>=64?0.:float(params.material_constants().roughness_scale())*16.;
+ if(peelColor==1)tint=mix(float3(.12,.72,1.),float3(1.,.15,.27),smoothstep(0.,1.,pa));
+ if(peelColor==2)tint=mix(float3(1.,.15,.27),float3(.68,.35,.96),smoothstep(0.,1.,pb));
+ float active=filter>0&&filter<6?1.:0.;
+ if(offlineMode==4)active*=mix(1.,.15,smoothstep(0.,1.,effectTime));
+ if(offlineMode==5)active=.12;;
+ float hot=filter==2&&offlineMode==0?clamp(-u.y,0.,1.):0.;
+ if(active>0.){float2 am=patternA(ua,pa,hot),bm=patternB(ub,pb,hot);a=am.x;b=bm.x;graph=patternStars(uc,hot);star=graph.x;halo=max(am.y,max(bm.y,graph.z));}
+ float signal=max(a,max(b,star))*active,signalDx=dfdx(signal);
+ float facing=.35+.65*pow(abs(dot(n,V)),.65);
+ float front=active>0.?max(pa>0.&&pa<1.?frontA(ua,pa):0.,pb>0.&&pb<1.?frontB(ub,pb):0.):0.;
  float starGain=filter==5?4.:1.;float boost=u.y>1.5?1.:0.;
- float3 color=min(base+tint*(max(a,b)+star*starGain)*active*facing+float3(.72,.9,1.)*front*facing+float3(.58,.78,.86)*centaurusCore(uc)*active*(.4+.6*boost),float3(.97));
+ // Reserve brightness for the acquired stars instead of clipping the entire
+ // purple constellation to white before the 65–100% reveal begins.
+ if(filter==5&&offlineMode==6)starGain=mix(4.,1.2,smoothstep(0.,.12,effectTime));
+ if(filter==5&&(offlineMode==4||offlineMode==5))starGain=1.2;
+ float normalGain=offlineMode==3?.35:(filter==2&&offlineMode==0?.70:1.35);
+ float core=max(a,max(b,star)),pulse=1.+.06*sin(params.uniforms().time()*3.5);
+ float3 color=base*mix(1.,.82,hot)+(tint*.9+float3(.14))*(max(a,b)+star*starGain)*active*facing*normalGain;
+ // Warm emission follows the material, with a wide, softly decaying reflected
+ // glow. Avoid saturating a white centre and a separate hard red outline.
+ float reflected=abs(dot(n,normalize(float3(.35,-.45,.82))));
+ color+=float3(.72,.24,.16)*core*hot*.70*facing*pulse*(.85+.35*reflected);
+ color+=float3(.62,.075,.045)*halo*(.70+.55*reflected)*hot;
+ color+=float3(.72,.9,1.)*front*facing;
+ float starWidth=offlineMode==6?mix(1.,2.5,smoothstep(0.,.12,effectTime)):(offlineMode==4||offlineMode==5)?2.5:1.;
+ float starPoints=active>0.?centaurusCore(uc,starWidth):0.;
+ if(active>0.)color+=float3(.58,.78,.86)*starPoints*active*(.4+.6*boost);
+ // The chart is illuminated on the same surface as the purple pattern.
+ // This avoids an independently projected 2D star/line drifting over the mesh.
+ if(active>0.&&(offlineMode==4||offlineMode==5||offlineMode==6)){
+  float learned=1.;
+  float ignition=0.;
+  if(offlineMode==6){
+   float progress=clamp(effectTime,0.,1.);
+   // Complete the wave early enough for every flare to settle before mode 4.
+   float front=progress*.46,age=front-graph.y;
+   learned=smoothstep(0.,.035,progress)*(1.-smoothstep(front-.012,front+.012,graph.y));
+   ignition=smoothstep(0.,.006,age)*(1.-smoothstep(.020,.070,age))*(1.-smoothstep(.86,1.,progress));
+  }
+  // Hold the acquired stars continuously as the scan transitions into identification.
+  color=max(color,base+float3(.16,.92,1.10)*starPoints*1.6*learned*facing);
+  if(ignition>.001 && starPoints>.000001){
+   // A short four-point glint plus soft local light, all on the same 3D surface.
+   float2 q=nearestCentaurusOffset(uc);
+   float glow=exp(-dot(q,q)/(.009*.009));
+   float horizontal=exp(-pow(q.y/.0012,2.)-pow(q.x/.014,2.));
+   float vertical=exp(-pow(q.x/.0012,2.)-pow(q.y/.009,2.));
+   color+=float3(.25,.75,1.)*(.55*glow+.68*(horizontal+vertical))*ignition*facing;
+  }
+  if(offlineMode==4||offlineMode==5){
+   float scan=offlineMode==5?1.:clamp(effectTime,0.,1.);
+   float eased=scan<.5?4.*scan*scan*scan:1.-pow(-2.*scan+2.,3.)*.5;
+   float front=mix(.105,-.105,eased);
+   float scanned=smoothstep(front-.004,front+.004,uc.y);
+   float3 cyan=base+float3(.10,.85,1.05)*(star*1.1+starPoints*.8)*facing;
+   color=mix(color,max(color,cyan),scanned);
+  }
+ }
+ // Ported E11/E14 material contamination and E15 graph propagation. The real camera is not moved.
+ float clear=offlineMode==2?smoothstep(.65,3.5,effectTime):0.;
+ float pollution=offlineMode==1?smoothstep(0.,1.3,effectTime):offlineMode==2?1.:0.;
+ float cleanRadius=-.04+.40*clear,dirty=pollution*smoothstep(cleanRadius-.018,cleanRadius+.018,length(p-float3(0.,0.,-.25)));
+ if(dirty>0.){
+  float time=params.uniforms().time();float facetNoise=sin(dot(p.xy,float2(120.,240.))+floor(time*25.)*.13)*.5+.5;
+  float3 anomaly=mix(float3(.92,.18,.14),float3(.15,.75,.90),facetNoise*.4);
+  float3 polluted=mix(tint,anomaly,dirty*.82);
+  color=min(base+polluted*signal*facing*(1.-.45*dirty)+anomaly*signal*facing*dirty*(.12+.16*facetNoise),float3(.97));
+  // Prism dispersion follows real facet normals and viewing angle, not horizontal slices.
+  float phase=sin(dot(n,float3(3.7,7.1,5.3))+dot(p,float3(37.,21.,29.))+time*4.5);
+  float2 displacement=float2(dot(n,float3(.7,.3,.2)),dot(n,float3(.2,.8,.4)))*(1.2+dirty*1.6)*dirty;
+  displacement*=.7+.3*phase;
+  float change=dfdx(signal)*displacement.x+dfdy(signal)*displacement.y;
+  float redSignal=clamp(signal+change,0.,1.2),cyanSignal=clamp(signal-change,0.,1.2);
+  float3 separated=base+float3(polluted.r*redSignal,polluted.g*cyanSignal,polluted.b*cyanSignal)*active*facing;
+  color=mix(color,separated,.65*dirty);
+ }
+ if(offlineMode==2){float sweep=exp(-pow((length(p-float3(0.,0.,-.25))-cleanRadius)/.008,2.));color+=float3(.48,.9,1.)*sweep*(signal*.65+max(bary.x,max(bary.y,bary.z))*.03)*facing;}
+ if(offlineMode==3){
+  // Original local four-node/three-edge motif: outward pulse, reverse echo, held trail.
+  const float localLength=.138610053;
+  float local=graph.y<=localLength+.0005?graph.x:0.,gradient=1.-.42*clamp(graph.y/localLength,0.,1.);
+  float wave=0.;
+  for(uint i=0;i<2;i++){
+   float phase=(effectTime-(i==0?2.:4.5))/1.9;
+   if(phase>0.&&phase<1.){float head=i==0?localLength*phase:localLength*(1.-phase);wave=max(wave,exp(-pow((graph.y-head)/.010,2.))*pow(sin(3.141592654*phase),2.));}
+  }
+  float trailDistance=localLength*smoothstep(2.,3.9,effectTime);
+  float trail=(1.-smoothstep(trailDistance-.006,trailDistance+.006,graph.y))*.68*smoothstep(2.,2.12,effectTime);
+  float light=max(wave,trail)*local*gradient;
+  color=max(color,base+float3(.68,.93,1.)*light*1.85*facing);
+ }
  float alpha=1.;if(opening<6.5){
-  float scanZ=mix(.10,-.50,smoothstep(0.,4.2,opening));if(p.z<scanZ)discard_fragment();
+  float scanZ=opening>=6.5?-.6:-.4*smoothstep(.7,3.5,opening);if(p.z<scanZ)discard_fragment();
   float radius=length(p-float3(0.,-.069090128,-.158703506))+sin(dot(p,float3(12.,9.,15.)))*.002;
-  float travel=max(0.,opening-4.25),materialRadius=.1*travel+.24*travel*travel;
+  float travel=max(0.,opening-4.25),materialRadius=-.018+.1*travel+.24*travel*travel;
   float material=opening<4.25?0.:1.-smoothstep(materialRadius-.009,materialRadius+.009,radius);
   float3 wire=1.-smoothstep(float3(0.),fwidth(bary)*1.15,bary);wire*=mask;
   float laser=exp(-pow((p.z-scanZ)/.0028,2.));alpha=mix(max(max(wire.x,max(wire.y,wire.z))*.88,laser*.92),1.,material);
@@ -193,5 +315,47 @@ constant float2 cavity_boundary[96]={float2(0.26017275,0.21829943),float2(0.2591
  float depth=mix(1.,.4,clamp(-p.z/.42,0.,1.)),contact=1.-.32*(1.-smoothstep(.17,.26,r))*smoothstep(.28,.36,-p.z);
  float3 dyed=mix(rock*lit*1.35*depth*contact,rock*lit*1.35*depth*contact*(float3(.08,.18,.28)*1.5+float3(.05,.10,.15)),.25);
  float front=exp(-pow((age-.04)/.06,2.));float3 color=mix(float3(lum)*.18,dyed,fade)+float3(.10,.28,.36)*front*.18;
+ int mode=int(round(params.uniforms().custom_parameter().y));float effect=params.uniforms().custom_parameter().z;
+ float clean=-.04+.40*smoothstep(.65,3.5,effect),dirty=mode==1?smoothstep(0.,1.3,effect):mode==2?1.-smoothstep(clean-.018,clean+.018,length(p-float3(0.,0.,-.25))):0.;
+ float noise=sin(dot(p.xy,float2(120.,240.))+floor(params.uniforms().time()*25.)*.13)*.5+.5;
+ color=mix(color,color*float3(1.25,.58,.72)+float3(.03,.05,.06)*noise,dirty*.55);
+ if(mode==2)color+=float3(.10,.28,.36)*exp(-pow((length(p-float3(0.,0.,-.25))-clean)/.008,2.))*.22;
  params.surface().set_emissive_color(half3(color));params.surface().set_opacity(half(time<4.25?0.:max(.12,fade*.95)));
+}
+
+// Same-frame signal tears inspired by the adopted E11 observation. Camera and HUD stay fixed.
+struct OfflineInterferenceUniforms { float4 state; float4 center; };
+float opticalHash(float2 p){return fract(sin(dot(p,float2(127.1,311.7)))*43758.5453);}
+kernel void offline_interference(texture2d<half,access::sample> source [[texture(0)]],
+                                 texture2d<half,access::write> destination [[texture(1)]],
+                                 constant OfflineInterferenceUniforms &u [[buffer(0)]],uint2 id [[thread_position_in_grid]]) {
+ uint width=destination.get_width(),height=destination.get_height();if(id.x>=width||id.y>=height)return;
+ constexpr sampler sampleFilter(coord::normalized,address::clamp_to_edge,filter::linear);
+ float2 size=float2(width,height),uv=(float2(id)+.5)/size,q=(uv-u.center.xy)*float2(size.x/size.y,1.);
+ float mode=u.state.x,elapsed=u.state.y,time=u.state.z,radius=length(q);
+ float cleared=smoothstep(.65,3.5,elapsed),front=mix(-.05,2.,cleared);
+ float dirty=mode<1.5?smoothstep(0.,1.3,elapsed):smoothstep(front-.035,front+.035,radius);
+ if(dirty<.001){destination.write(source.sample(sampleFilter,uv),id);return;}
+ // 7px horizontal portions sample the same observation, never a painted strip.
+ // A brief attack and rare burst are separated by quiet, readable intervals.
+ float cycle=fract(time/1.8),periodic=exp(-pow((cycle-.5)/.045,2.));
+ float attack=exp(-pow((elapsed-.85)/.13,2.));
+ float burst=max(attack,elapsed>1.4?periodic:0.);
+ float frame=floor(time*14.),band=floor(uv.y*height/7.);
+ float picked=step(.68,opticalHash(float2(band*1.31,frame)));
+ float direction=opticalHash(float2(band*3.77,frame))-.5;
+ float shift=picked*direction*(3.+15.*burst)/1280.*dirty;
+ float2 p=clamp(uv+float2(shift,0.),float2(.001),float2(.999));
+ float split=(1.4+4.*burst)/1280.*dirty;
+ float3 base=float3(source.sample(sampleFilter,p).rgb);
+ float3 separated=float3(float(source.sample(sampleFilter,p+float2(split,0.)).r),
+                         float2(source.sample(sampleFilter,p-float2(split,0.)).gb));
+ float3 color=mix(base,separated,.55*dirty);
+ float grain=opticalHash(floor(uv*size*.75)+float2(frame*47.,frame*13.))-.5;
+ float noisyBand=step(.96,opticalHash(float2(floor(uv.y*height/3.),frame+23.)))*burst;
+ color+=grain*(.018+.09*burst+.24*noisyBand)*dirty;
+ float trace=step(.992,opticalHash(float2(floor(uv.y*height/2.),frame+51.)))*burst*dirty;
+ color=mix(color,float3(.35,.42,.44),trace*.22);
+ if(mode>1.5){float boundary=exp(-pow((radius-front)/.018,2.));color+=float3(.06,.16,.18)*boundary;}
+ destination.write(half4(half3(max(color,float3(0.))),source.sample(sampleFilter,uv).a),id);
 }

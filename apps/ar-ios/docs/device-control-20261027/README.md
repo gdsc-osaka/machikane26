@@ -1,0 +1,25 @@
+# iPad 管理接続・セッション切替・参加QR
+
+対象仕様: 全体repository PR #34 の head `f1fb7c208ec499d2bb51d3c22d2968547e0acf2d` および同PRが取り込んだ #36。全体repositoryのCIには変更を加えていません。
+
+## 構成
+
+- `/ws/device-control` はゲームとは独立し、固定clientIdと端末credentialを `CLIENT_HELLO` で認証。端末credentialはKeychainに保存し、URL・clientId・固定teamはUserDefaultsに保存。join URLやcredentialをログに出さない。
+- 管理socketから正式な割当を受信するまでゲームsessionを新規作成しない。新しい割当versionは旧QRとゲーム接続・ゲーム進行を解除し、指定のsession/teamで既存 `/ws` に接続。ゲームのHELLOと最初のSTATE_SYNCで割当を照合してからCONNECTEDを報告する。
+- 同じversion・同じ指示は既存進行を初期化しない。古いversionを無視し、同じversionの矛盾や異なるteamの指示を拒否する。旧socket callbackはgeneration、旧QR描画callbackはissueRequestIdで除外する。
+- PR #34のゲームsocket `PARTICIPANT_JOIN_QR_SET` をURLを変更せずQR描画。期限・session・teamを確認し、QRのViewが可視になった後に管理socketからREADYを発行。QRが隠された場合・期限切れ・描画失敗はFAILEDとして報告。QRを読み取ったことは推測しない。明示ボタンで体験画面へ移れる。
+- 管理socketまたはゲームsocketの一時切断を分離。管理socket断では旧QRを隠し、ゲームsocketの自動再接続を停止してから、管理再接続後の最新割当を待つ。保管していた古いsessionを優先しない。
+
+## 端末設定
+
+1. Server担当に管理接続の `wss://<server>/ws/device-control`、登録済み固定clientId・固定teamSlot・端末固有credentialを用意してもらう。credentialの登録・更新はServer担当の運用手順に従う。
+2. iPadの端末設定「端末の管理接続」にURL、clientId、チーム、credentialを入力して「管理接続を開始」。URL・ID・teamは保存され、credentialはKeychainに保存される。既存の固定session接続は管理接続中に使用しない。
+3. Staffが新sessionと切替を実行した後、認証・同期が成功すると自動でCONNECTED。Staff側でQR発行を行い、iPadに表示されればREADY。代表スマートフォンで読み取り正しいチームへ参加できることを確認し、スタッフ操作で体験画面へ戻す。
+4. アプリを再起動すると保存済み端末設定で管理接続を復元し、Serverの最新割当を待つ。QRのURLは保存しないため、再起動時はStaffの新規QR発行が必要。
+
+## 確認状況・残り
+
+- 実装の分岐は `tests/ServerARConnection/DeviceControlPolicyTests.swift` で旧世代・同世代衝突・固定team・QR可視／期限・READY wireを検証する。既存 `ProductionTransportTests` はQR交換や旧team排除を検証する。
+- WindowsではSwift/iOSビルド・Playgrounds importを実行できないため、既存個人repoのmacOS Actions、iPad実機、PR #34の実Server/Workerdでの結合試験が別途必要。
+- 特に管理WSの切断・再接続、途中での複数切替、ゲーム初回sync timeout、QR再発行／期限切れ、非同期描画や旧socketのcallback、背景復帰、4台のteam別QRと参加者スマホの実読み取り、Staff画面の4/4を実機で確認する。これは未確認であり完了とは扱わない。
+- Staff Webの操作・Server本番D1 migration・端末登録・旧ACTIVE sessionの終了仕様は本iPad実装の範囲外。RA/DECはユーザー確認で「度・整数・RA 217／DEC -62」を採用。Server・参加者Webの契約変更と、各班の統合・実通信検証は別途必要（#34の従来Schemaはその値を受け付けない）。

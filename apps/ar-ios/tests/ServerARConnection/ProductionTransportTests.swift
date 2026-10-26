@@ -54,4 +54,8 @@ public func runProductionTransportTests() {
     assertTest((try? ARGameplayEnvelope.decode(JSONSerialization.data(withJSONObject:valid))) != nil,"QR exact wire accepted")
     var bad = valid;var payload = valid["payload"] as! [String:Any];payload["joinUrl"] = "javascript:alert(1)";bad["payload"] = payload
     assertTest((try? ARGameplayEnvelope.decode(JSONSerialization.data(withJSONObject:bad))) == nil,"Non-http QR rejected")
+    payload["joinUrl"] = "https://join.example.invalid/space here"; bad["payload"] = payload
+    assertTest((try? ARGameplayEnvelope.decode(JSONSerialization.data(withJSONObject:bad))) == nil,"Whitespace in join URL rejected by PR34 schema")
+    payload["joinUrl"] = "https://join.example.invalid/" + String(repeating: "x", count: 512); bad["payload"] = payload
+    assertTest((try? ARGameplayEnvelope.decode(JSONSerialization.data(withJSONObject:bad))) == nil,"Oversize join URL rejected by PR34 schema")
 }

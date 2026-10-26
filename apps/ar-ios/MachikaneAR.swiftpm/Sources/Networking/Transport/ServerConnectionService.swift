@@ -186,6 +186,17 @@ public final class ServerConnectionService: NSObject, ObservableObject, URLSessi
 
     }
 
+    /// Invalidate all old-game callbacks and notices before applying a new device assignment.
+    /// This deliberately does not affect the independent device-control socket.
+    public func prepareForDeviceAssignment() {
+        disconnect(reason: .userInitiated)
+        activeGeneration = UUID()
+        latestSyncData = nil
+        initialSyncCount = 0
+        additionalSyncCount = 0
+        progress = ARCommunicationState()
+    }
+
     /// バックグラウンド移行時の切断
     public func handleBackgroundTransition() {
         isBackground = true

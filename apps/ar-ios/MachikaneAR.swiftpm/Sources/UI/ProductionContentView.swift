@@ -2,7 +2,13 @@ import SwiftUI
 import CoreImage.CIFilterBuiltins
 
 struct ProductionContentView: View {
-    @StateObject private var session = ProductionSession()
+    @StateObject private var session: ProductionSession
+    @StateObject private var control: DeviceControlService
+    init() {
+        let session = ProductionSession()
+        _session = StateObject(wrappedValue: session)
+        _control = StateObject(wrappedValue: DeviceControlService(game: session.connection))
+    }
     @Environment(\.scenePhase) private var scenePhase
     @State private var setup = true
     private let clock = Timer.publish(every: 1.0 / 30, on: .main, in: .common).autoconnect()
@@ -13,12 +19,12 @@ struct ProductionContentView: View {
                 if !session.selection.channels.isEmpty {
                     let t = OpticalColorant.screenTransmission(session.selection.channels)
                     Color(red: t.x, green: t.y, blue: t.z)
-                        .blendMode(.multiply)
+                        .blendMode(.multiply).opacity(0.55)
                         .mask(OpticalPassMask(presentation: session.filterPresentation, now: session.now))
                         .transaction { $0.animation = nil }
                         .ignoresSafeArea().allowsHitTesting(false)
-                    RadialGradient(colors: [opticalColor(session.selection.channels).opacity(0.14),
-                        opticalColor(session.selection.channels).opacity(0.30)],
+                    RadialGradient(colors: [opticalColor(session.selection.channels).opacity(0.04),
+                        opticalColor(session.selection.channels).opacity(0.10)],
                         center: .center, startRadius: 80, endRadius: 600)
                         .mask(OpticalPassMask(presentation: session.filterPresentation, now: session.now))
                         .transaction { $0.animation = nil }
@@ -27,33 +33,25 @@ struct ProductionContentView: View {
                 if let presentation = session.filterPresentation {
                     let channels = session.injector.formingChannels
                     let t = OpticalColorant.screenTransmission(channels)
-                    Color(red: t.x, green: t.y, blue: t.z).blendMode(.multiply)
+                    Color(red: t.x, green: t.y, blue: t.z).blendMode(.multiply).opacity(0.55)
                         .mask(OpticalPassMask(presentation: presentation, now: session.now, incoming: true))
                         .transaction { $0.animation = nil }.ignoresSafeArea().allowsHitTesting(false)
-                    RadialGradient(colors: [opticalColor(channels).opacity(0.14), opticalColor(channels).opacity(0.30)],
+                    RadialGradient(colors: [opticalColor(channels).opacity(0.04), opticalColor(channels).opacity(0.10)],
                         center: .center, startRadius: 80, endRadius: 600)
                         .mask(OpticalPassMask(presentation: presentation, now: session.now, incoming: true))
                         .transaction { $0.animation = nil }.ignoresSafeArea().allowsHitTesting(false)
                 }
             }.compositingGroup()
-            ProductionInterferenceView(visible: session.communication.noiseVisible,
-                removal: session.removalFraction, now: session.now,
-                token: session.removalToken, completion: session.noiseRemovalRendered)
-                .allowsHitTesting(false)
-            NativeStopWaveHUD(state: session.stopWaveClock)
-                .opacity(isStopWavePlaying ? 1 : 0)
-                .allowsHitTesting(false)
-            if !isStopWavePlaying {
-                ProductionIdentificationView(tracking: session.tracking, completed: session.communication.completedSteps == 3,
-                    accepted: session.communication.coordinatesRevealed, coordinates: session.coordinates)
-            }
+            OfflineOverlayView(session: session,tracking: session.tracking).ignoresSafeArea().allowsHitTesting(false)
+            OfflineAngleReadout(tracking: session.tracking,dimmed: session.isPeeling || session.filterPanelOpen || session.injector.isBusy,now: session.now).ignoresSafeArea()
+            if isStopWavePlaying { NativeStopWaveHUD(state: session.stopWaveClock).allowsHitTesting(false) }
             VStack(spacing: 0) {
                 HStack {
                     Spacer()
                     Button { setup = true } label: { Image(systemName: "slider.horizontal.3").padding(10) }
                         .background(.ultraThinMaterial, in: Circle()).accessibilityLabel("運営・端末設定")
                 }.padding(.horizontal, 18).padding(.top, 8)
-                if let qr = session.joinQR { ParticipantQRView(value: qr.joinUrl).padding(.top, 14) }
+                if !control.isEnabled, let qr = session.joinQR { ParticipantQRView(value: qr.joinUrl).padding(.top, 14) }
                 if let error = session.tracking.errorMessage { Text(error).font(.caption).foregroundStyle(.orange).padding(12).background(.black.opacity(0.75)) }
                 Spacer()
                 Text(session.presentationNotice).font(.caption).foregroundStyle(.white.opacity(0.85))
@@ -69,21 +67,20 @@ struct ProductionContentView: View {
                         if !session.selection.channels.isEmpty { Button { session.clearFilters() } label: { Image(systemName: "xmark") }.accessibilityLabel("フィルターを解除") }
                     }.frame(width: 200, alignment: .leading).opacity(isStopWavePlaying ? 0 : 1).allowsHitTesting(!isStopWavePlaying)
                     if showsScanControls {
-                        ProductionGauge(session: session).frame(maxWidth: .infinity).padding(.bottom, 2)
+                        OfflineGauge(session: session).frame(maxWidth: .infinity).padding(.bottom, 2)
                     } else { Spacer(minLength: 0) }
                     VStack(alignment: .trailing, spacing: 7) {
-                        if session.tracking.isObservationPoseValid {
-                            Text(String(format: "YAW %6.1f° / EL %5.1f°", session.tracking.relativeYawDegrees, session.tracking.relativeElevationDegrees))
-                                .font(.caption2.monospaced())
-                        } else { Text("TRACKING —").font(.caption2.monospaced()).foregroundStyle(.orange) }
                         if showsScanControls { Button { session.scan() } label: {
                             Text(session.isPeeling ? "ANALYZING" : "SCAN / 解析")
                                 .font(.callout.weight(.semibold).monospaced()).frame(width: 145, height: 44)
                                 .background(.cyan.opacity(0.22), in: RoundedRectangle(cornerRadius: 6))
                                 .overlay(RoundedRectangle(cornerRadius: 6).stroke(.cyan.opacity(0.8)))
-                        }.disabled(session.isPeeling || session.injector.isBusy || session.filterPanelOpen || !session.tracking.productionOpeningComplete || !session.online || isStopWavePlaying) }
+                        }.disabled(session.isPeeling || session.injector.isBusy || session.filterPanelOpen || !session.tracking.productionOpeningComplete || !session.online || isStopWavePlaying || session.communication.completedSteps >= 3) }
                     }
                 }.padding(18).background(.ultraThinMaterial)
+            }
+            if !setup, scenePhase == .active, let issue = control.qrIssueId, let url = control.qrUrl, let team = control.qrTeam {
+                DeviceJoinQRView(control: control, issue: issue, team: team, url: url).id(issue)
             }
             if session.filterPanelOpen || !session.injector.held.isEmpty, !isStopWavePlaying {
                 Color.clear.contentShape(Rectangle())
@@ -105,15 +102,15 @@ struct ProductionContentView: View {
             }.ignoresSafeArea().allowsHitTesting(false)
         }.preferredColorScheme(.dark)
             .animation(.easeOut(duration: 0.22), value: session.filterPanelOpen)
-            .sheet(isPresented: $setup) { ProductionSetupView(session: session) }
-            .onAppear { session.setPresentationVisible(!setup) }
+            .sheet(isPresented: $setup) { ProductionSetupView(session: session, control: control) }
+            .onAppear { control.restore(); session.setPresentationVisible(!setup) }
             .onChange(of: setup) { session.setPresentationVisible(!$0) }
-            .onReceive(clock) { session.tick($0) }
-            .onChange(of: scenePhase) { phase in session.setForeground(phase == .active) }
+            .onReceive(clock) { session.tick($0); if let token=session.removalToken { session.noiseRemovalRendered(token) } }
+            .onChange(of: scenePhase) { phase in control.setForeground(phase == .active); session.setForeground(phase == .active) }
     }
-    private var isStopWavePlaying: Bool { if case .playing = session.stopWaveClock { return true }; return false }
+    private var isStopWavePlaying: Bool { switch session.stopWaveClock { case .playing, .ended: return true; default: return false } }
     private var showsScanControls: Bool {
-        session.communication.finalPuzzleUnlocked && !session.communication.coordinatesRevealed
+        session.communication.finalPuzzleUnlocked && (!session.communication.coordinatesRevealed || (session.tracking.offlineVisual.mode == 4 && session.tracking.offlineVisual.elapsed < 1))
             && ProductionScanGate.phaseAllowsScan(session.communication.phase) && !isStopWavePlaying
     }
 }
@@ -149,30 +146,6 @@ private struct ProductionGauge: View {
     }
 }
 
-private struct ProductionInterferenceView: View {
-    let visible: Bool
-    let removal: Double
-    let now: Date
-    let token: ProductionPresentationToken?
-    let completion: (ProductionPresentationToken) -> Void
-    var body: some View {
-        Canvas { ctx, size in
-            let strength = visible ? 1.0 : removal > 0 ? 1 - removal : 0
-            guard strength > 0 else { return }
-            ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(.black.opacity(0.18 * strength)))
-            for i in 0..<20 {
-                let phase = now.timeIntervalSince1970 * 7 + Double(i) * 3.71
-                let y = size.height * (Double(i) / 20 + sin(phase) * 0.006)
-                let x = sin(phase * 0.7) * size.width * 0.03 * strength
-                ctx.fill(Path(CGRect(x: x, y: y, width: size.width, height: i % 4 == 0 ? 3 : 1)), with: .color(.cyan.opacity(0.08 * strength)))
-            }
-        }.ignoresSafeArea()
-            .onChange(of: removal >= 1) { completed in
-                if completed, let token { DispatchQueue.main.async { completion(token) } }
-            }
-    }
-}
-
 private struct ParticipantQRView: View {
     let value: String
     var body: some View {
@@ -194,6 +167,7 @@ private struct ParticipantQRView: View {
 private struct ProductionSetupView: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject var session: ProductionSession
+    @ObservedObject var control: DeviceControlService
     @State private var url = ""
     @State private var clientId = ""
     @State private var token = ""
@@ -202,6 +176,7 @@ private struct ProductionSetupView: View {
     @State private var yaw = 0
     @State private var ra = ""
     @State private var dec = ""
+    @State private var coordinateError: String?
     var body: some View {
         NavigationStack {
             Form {
@@ -210,6 +185,7 @@ private struct ProductionSetupView: View {
                     Text(session.communication.assignedTeamId.map { "TEAM " + $0 } ?? "未割当")
                 }
                 ProductionTrackingControls(tracking: session.tracking, rescan: session.rescanFloor)
+                DeviceControlSetupSection(control: control)
                 Section("実Serverへ接続") {
                     TextField("wss://…/ws?sessionId=…&teamId=A", text: $url).textInputAutocapitalization(.never).autocorrectionDisabled()
                     TextField("端末のclientId", text: $clientId).textInputAutocapitalization(.never)
@@ -219,7 +195,7 @@ private struct ProductionSetupView: View {
                         token = ""
                     }
                     Button("現在状態を再同期") { session.connection.requestSync() }.disabled(!session.online)
-                }
+                }.disabled(control.isEnabled)
                 Section("新しい床マーカー") {
                     Text("印刷した画像の実幅を入力してください。画像のピクセル寸法からは推測しません。")
                     TextField("実幅（cm）", text: $width).keyboardType(.decimalPad)
@@ -231,12 +207,18 @@ private struct ProductionSetupView: View {
                     }
                 }
                 Section("事前に確定した本番座標") {
-                    Text("Serverは座標の表示解禁を通知します。未確定値やMock値を自動採用しません。")
-                    TextField("RA（時）", text: $ra).keyboardType(.numberPad)
-                    TextField("DEC（度）", text: $dec).keyboardType(.numberPad)
+                    Text("暫定値は RA 217° / DEC −62° です。Serverは座標の表示解禁を通知します。")
+                    TextField("RA（度、0〜359）", text: $ra).keyboardType(.numberPad)
+                    TextField("DEC（度、−90〜90）", text: $dec).keyboardType(.numbersAndPunctuation)
                     Button("確定座標を設定") {
-                        if let a = Int(ra), let d = Int(dec) { session.configuredCoordinates = CelestialCoordinates(ra: a, dec: d) }
+                        guard let a = Int(ra), let d = Int(dec), let coordinates = CelestialCoordinates(ra: a, dec: d) else {
+                            coordinateError = "RAは0〜359、DECは−90〜90の整数で入力してください。"
+                            return
+                        }
+                        coordinateError = nil
+                        session.configuredCoordinates = coordinates
                     }
+                    if let coordinateError { Text(coordinateError).foregroundStyle(.orange) }
                 }
                 Section { Text(session.notice) }
             }.navigationTitle("端末設定")

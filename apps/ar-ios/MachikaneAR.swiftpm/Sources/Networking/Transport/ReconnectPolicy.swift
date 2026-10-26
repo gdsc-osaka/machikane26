@@ -51,7 +51,9 @@ public struct ReconnectPolicy: Sendable {
         case .helloTimeout, .initialSyncTimeout, .additionalSyncTimeout:
             return true
         case .transportClosed(let code):
-            return code != 1008 && code != 1009
+            // 4000: another device connection replaced this one; 4001: assignment changed.
+            // Retrying the old socket would fight the new connection or rejoin the old session.
+            return code != 1008 && code != 1009 && code != 4000 && code != 4001
         }
     }
 

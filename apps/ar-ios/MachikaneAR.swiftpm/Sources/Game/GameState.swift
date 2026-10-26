@@ -14,6 +14,28 @@ public enum InterferencePresentationState: String, Codable, CaseIterable {
 /// Strictly decoupled: ARCoordinator only publishes raw tracking facts and camera transforms.
 /// Game Server client (or Mock) drives server-level transitions.
 public final class GameState: ObservableObject {
+    public var offlineSmallPuzzleEnabled=false
+    private var offlineGlow:Float=0
+    private var offlineGlowDate:Date?
+    public func updateOfflineGlow(target:Float,at date:Date)->Float {
+        let dt=date.timeIntervalSince(offlineGlowDate ?? date.addingTimeInterval(-1.0/30));offlineGlowDate=date
+        offlineGlow=OfflineVisualTimeline.smoothedGlow(current:offlineGlow,target:target,delta:dt)
+        return offlineGlow
+    }
+    @Published public private(set) var offlineObservationHeightCM=OfflineObservationReference.defaultHeightCM
+    public var offlineRenderDistanceMeters:Float=1.1
+    public func setOfflineObservationHeightCM(_ value:Double) {
+        let height=OfflineObservationReference.normalizedHeightCM(value)
+        guard height != offlineObservationHeightCM else { return }
+        offlineObservationHeightCM=height
+        invalidateObservationPose();offlineLastMaterialDate=nil
+        OfflineObservationReference.saveHeightCM(height)
+    }
+    public var offlineLastMaterialDate: Date?
+    @Published public var offlineVisual = OfflineVisualSample()
+    @Published public var offlineProjectionJSON = "{}"
+    @Published public var offlinePeelColor = 0
+    @Published public var productionOpeningSeconds: Double = 0
     @Published public private(set) var productionModeEnabled = false
     @Published public private(set) var productionFloorConfiguration: ProductionFloorConfiguration?
     @Published public private(set) var productionPeelingStep: Int?
@@ -32,6 +54,7 @@ public final class GameState: ObservableObject {
     public func rescanProductionFloor() {
         guard productionModeEnabled else { return }
         productionOpeningComplete = false
+        productionOpeningSeconds = 0
         productionScreenCentre = nil
         activeFloorPortalId = nil
         setTrackingNormal(false)
@@ -41,6 +64,7 @@ public final class GameState: ObservableObject {
         guard config.isReady else { return }
         productionFloorConfiguration = config
         productionOpeningComplete = false
+        productionOpeningSeconds = 0
         resetGeneration += 1
         invalidateObservationPose()
     }
@@ -348,6 +372,7 @@ public final class GameState: ObservableObject {
 
     public func invalidateObservationPose() {
         self.isObservationPoseValid = false
+        offlineProjectionJSON = "{}"
         self.lastPoseTimestamp = 0
         self.lastObservationReceivedAt = nil
     }

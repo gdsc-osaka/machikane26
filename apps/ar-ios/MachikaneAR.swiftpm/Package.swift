@@ -19,7 +19,7 @@ let package = Package(
             appIcon: .placeholder(icon: .camera),
             accentColor: .presetColor(.red),
             supportedDeviceFamilies: [.pad],
-            supportedInterfaceOrientations: [.portrait, .landscapeLeft, .landscapeRight],
+            supportedInterfaceOrientations: [.portrait, .portraitUpsideDown, .landscapeLeft, .landscapeRight],
             capabilities: [
                 .camera(purposeString: "床マーカーを認識してAR表示するためにカメラを使用します。")
             ],
@@ -33,7 +33,8 @@ let package = Package(
             resources: [
                 .process("Resources"),
                 .copy("MetalLibrary"),
-                .copy("StopWaveHUD")
+                .copy("StopWaveHUD"),
+                .copy("OfflineOverlay")
             ]
         )
     ]

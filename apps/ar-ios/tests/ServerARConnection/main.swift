@@ -727,6 +727,7 @@ runGameplayTests()
 runTransportPolicyTests()
 runReviewRegressionTests()
 runProductionTransportTests()
+runDeviceControlPolicyTests()
 
 print("\n==========================================")
 print("TEST SUMMARY: \(passedTests) / \(totalTests) passed, \(failedTests) failed.")

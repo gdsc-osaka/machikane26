@@ -45,6 +45,8 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
     // --- Reset Generation Tracking ---
     private var lastObservedResetGeneration: Int = 0
 
+    private var lastOfflineProjection = Date.distantPast
+    private var offlineInterference:OfflineInterferencePostProcess?
     private var startRetryCount = 0
     private var lifecycleObservers: [NSObjectProtocol] = []
 
@@ -62,10 +64,12 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
         arView.session.delegateQueue = DispatchQueue.main
         arView.session.delegate = self
         installLifecycleObservers()
+        do { offlineInterference=try OfflineInterferencePostProcess() } catch { gameState.setError("干渉の描画処理を初期化できません: \(error.localizedDescription)") }
         requestCameraAndStartIfNeeded()
     }
 
     func detach() {
+        if let view=arView { offlineInterference?.detach(view:view) };offlineInterference=nil
         startGate.detach()
         lifecycleObservers.forEach(NotificationCenter.default.removeObserver)
         lifecycleObservers.removeAll()
@@ -236,6 +240,7 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
         minimumFrameTimestamp = frame.timestamp
 
         let observedAt = Date()
+        if let view=arView { offlineInterference?.update(view:view,mode:gameState.offlineVisual.mode,elapsed:gameState.offlineVisual.elapsed,center:gameState.productionScreenCentre) }
         let isNormal: Bool
         if case .normal = frame.camera.trackingState {
             isNormal = true
@@ -250,6 +255,7 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
             lastCameraFrameTime = 0
             smoothedCameraSpeedMps = 0
             updateState { $0.invalidateObservationPose() }
+            if let root=portalContentEntity { OfflineCompass.update(root:root,tracking:gameState) }
             publishDiagnostics()
             return
         }
@@ -293,31 +299,40 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
                 }
             }
 
-            let pose = AngleCalculator.computePose(substanceCenter: localSubstanceCenter, cameraPosition: camLocalPos)
+            gameState.offlineRenderDistanceMeters=OfflineObservationReference.pose(cameraPosition:camLocalPos,placementOffset:currentOffsetPosition,heightCM:0).distanceMeters
+            let pose = OfflineObservationReference.pose(cameraPosition:camLocalPos,placementOffset:currentOffsetPosition,heightCM:gameState.offlineObservationHeightCM)
             updateState { state in
                 state.updateObservationPose(pose: pose, timestamp: frame.timestamp, observedAt: observedAt)
             }
 
+            if gameState.offlineVisual.mode >= 4, observedAt.timeIntervalSince(lastOfflineProjection) >= 1.0/30, let view=arView {
+                lastOfflineProjection=observedAt
+                gameState.offlineProjectionJSON=OfflineARProjection.json(view:view,anchor:worldAnchor.transform,offset:currentOffsetPosition,distance:gameState.offlineRenderDistanceMeters,yaw:pose.yawDegrees)
+            }
+            if let root=portalContentEntity { OfflineCompass.update(root:root,tracking:gameState) }
+
             // Update substance visuals ONLY when filter or step has changed to avoid material churning
             let currentFilter = gameState.currentFilter
             let currentStep = gameState.finalPuzzleStep
-            if gameState.productionModeEnabled || currentFilter != lastVisualFilter || currentStep != lastVisualStep {
+            if (gameState.productionModeEnabled && observedAt.timeIntervalSince(gameState.offlineLastMaterialDate ?? .distantPast) >= 1.0/30) || currentFilter != lastVisualFilter || currentStep != lastVisualStep {
                 lastVisualFilter = currentFilter
                 lastVisualStep = currentStep
                 if let portalEntity = portalContentEntity {
-                    let openingTime = Float(portalOpenedAt.map { observedAt.timeIntervalSince($0) } ?? 0)
+                    let openingTime = Float(gameState.offlineVisual.mode >= 4 ? 6.5 : (portalOpenedAt.map { observedAt.timeIntervalSince($0) } ?? 0))
+                    if gameState.productionOpeningSeconds < 6.5 { gameState.productionOpeningSeconds=Double(min(6.5,openingTime)) }
                     if gameState.productionModeEnabled { updateState { $0.setProductionOpeningComplete(openingTime >= 6.5) } }
                     PortalGeometry.updateSubstanceVisuals(
                         portalRoot: portalEntity,
                         filter: currentFilter,
                         step: currentStep,
-                        distance: gameState.relativeDistanceMeters,
+                        distance: gameState.offlineRenderDistanceMeters,
                         peelingStep: gameState.productionPeelingStep,
                         peel: gameState.productionPeel,
                         openingTime: gameState.productionModeEnabled ? openingTime : 6.5,
                         filterPass: gameState.productionFilterPass,
-                        observedAt: observedAt
+                        observedAt: observedAt, offlineVisual: gameState.offlineVisual, offlinePeelColor: gameState.offlinePeelColor, offlineSmallGlow: gameState.updateOfflineGlow(target: OfflineGlowPreview.target(normal: OfflineVisualTimeline.smallPuzzleGlow(yaw: pose.yawDegrees, elevation: pose.elevationDegrees, red: currentFilter == .red, enabled: gameState.offlineSmallPuzzleEnabled && openingTime >= 6.5 && gameState.isTrackingNormal && gameState.isObservationPoseValid), at: observedAt, eligible: OfflineGlowPreview.unavailableReason(red: currentFilter == .red, tracking: gameState.isTrackingNormal, poseValid: gameState.isObservationPoseValid, opening: openingTime >= 6.5, step: currentStep, peeling: gameState.productionPeelingStep != nil, mode: gameState.offlineVisual.mode) == nil),at:observedAt)
                     )
+                    gameState.offlineLastMaterialDate=observedAt
                 }
             }
         } else {

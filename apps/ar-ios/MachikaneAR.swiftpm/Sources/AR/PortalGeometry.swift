@@ -49,6 +49,7 @@ public enum PortalGeometry {
         )
         scanBorder.name = "SCAN_APERTURE_BORDER"
         root.addChild(scanBorder)
+        root.addChild(OfflineCompass.makeEntity())
 
         // 3-layer Unknown Substance Hierarchy
         root.addChild(try AdoptedSurface.makeEntity())
@@ -148,10 +149,10 @@ public enum PortalGeometry {
         peel: Float = 0,
         openingTime: Float = 6.5,
         filterPass: OpticalFilterPass? = nil,
-        observedAt: Date = Date()
+        observedAt: Date = Date(), offlineVisual: OfflineVisualSample = .init(), offlinePeelColor: Int = 0, offlineSmallGlow: Float = 0
     ) {
         AdoptedPeelParticles.update(root: portalRoot, step: peelingStep, fraction: peel, distance: distance)
-        if AdoptedSurface.update(root: portalRoot, filter: filter, step: step, distance: distance, peelingStep: peelingStep, peel: peel, openingTime: openingTime, filterPass: filterPass, observedAt: observedAt) { return }
+        if AdoptedSurface.update(root: portalRoot, filter: filter, step: step, distance: distance, peelingStep: peelingStep, peel: peel, openingTime: openingTime, filterPass: filterPass, observedAt: observedAt, offlineVisual: offlineVisual, offlinePeelColor: offlinePeelColor, offlineSmallGlow: offlineSmallGlow) { return }
         // NOTE: Global filter/step early return removed so freshly recreated portal entities
         // receive initial visual setup correctly. ARSessionCoordinator caches per coordinator instance.
 

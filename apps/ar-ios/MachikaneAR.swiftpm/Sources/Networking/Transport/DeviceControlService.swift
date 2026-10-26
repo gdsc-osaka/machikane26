@@ -1,0 +1,402 @@
+import Foundation
+import Combine
+import CoreFoundation
+import Security
+
+/// The fixed device identity belongs to the device, not a game session.
+private enum DeviceCredentialStore {
+    static func save(_ token: String, clientId: String) -> Bool {
+        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: "jp.machikane.ar.device-control", kSecAttrAccount as String: clientId]
+        let data = Data(token.utf8)
+        let status = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        if status == errSecSuccess { return true }
+        guard status == errSecItemNotFound else { return false }
+        var attributes = query
+        attributes[kSecValueData as String] = data
+        attributes[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        return SecItemAdd(attributes as CFDictionary, nil) == errSecSuccess
+    }
+    static func load(clientId: String) -> String? {
+        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: "jp.machikane.ar.device-control", kSecAttrAccount as String: clientId,
+            kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitOne]
+        var value: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &value) == errSecSuccess,
+              let data = value as? Data else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+}
+
+/// Independent management transport. A game socket is opened only for a server-provided assignment.
+@MainActor
+final class DeviceControlService: NSObject, ObservableObject {
+    @Published private(set) var status = "管理接続: 未接続"
+    @Published private(set) var currentAssignment: DeviceAssignment?
+    @Published private(set) var managementOnline = false
+    @Published private(set) var isEnabled = false
+    @Published private(set) var qrIssueId: String?
+    @Published private(set) var qrUrl: String?
+    @Published private(set) var qrTeam: String?
+    private let game: ServerConnectionService
+    private var subscriptions = Set<AnyCancellable>()
+    private var socket: URLSessionWebSocketTask?
+    private var transport: URLSession?
+    private var epoch = UUID()
+    private var clientId = ""
+    private var slot = ""
+    private var credential = ""
+    private var managementURL: URL?
+    private var helloId: String?
+    private var authenticated = false
+    private var foreground = true
+    private var wantsConnection = false
+    private var reconnectAttempt = 0
+    private var reconnectWork: DispatchWorkItem?
+    private var helloTimeout: DispatchWorkItem?
+    private var expiryWork: DispatchWorkItem?
+    private var pendingReports: [String: (data: Data, assignment: DeviceAssignment, status: String, retries: Int)] = [:]
+    private var reportedConnected = false
+    private var displayedIssue: String?
+    private var gameWasSynced = false
+    private var applying = false
+    private var qrExpiry: Date?
+    private var resumePlaying = false
+    private var missingQRFromRestart = false
+    private let defaults = UserDefaults.standard
+
+    init(game: ServerConnectionService) {
+        self.game = game
+        super.init()
+        game.$status.receive(on: DispatchQueue.main).sink { [weak self] value in
+            Task { @MainActor [weak self] in self?.gameStatusChanged(value) }
+        }.store(in: &subscriptions)
+        game.$progress.receive(on: DispatchQueue.main).sink { [weak self] value in
+            Task { @MainActor [weak self] in self?.gameProgressChanged(value) }
+        }.store(in: &subscriptions)
+    }
+
+    var savedClientId: String { defaults.string(forKey: "deviceControl.clientId") ?? "" }
+    var savedSlot: String { defaults.string(forKey: "deviceControl.slot") ?? "A" }
+    var savedURL: String { defaults.string(forKey: "deviceControl.url") ?? "" }
+    var hasCredential: Bool { DeviceCredentialStore.load(clientId: savedClientId) != nil }
+
+    func configure(urlString: String, clientId: String, slot: String, token: String) {
+        let id = clientId.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard ConnectionStateMachine.isValidClientId(id), ["A", "B", "C", "D"].contains(slot),
+              let c = URLComponents(string: urlString.trimmingCharacters(in: .whitespacesAndNewlines)),
+              c.scheme?.lowercased() == "wss", let host = c.host, !host.isEmpty,
+              c.path == "/ws/device-control", c.user == nil, c.password == nil,
+              c.query == nil, c.fragment == nil, let url = c.url else {
+            status = "管理設定が不正です（wss://…/ws/device-control、端末ID、所属A〜D）"; return
+        }
+        let trimmedToken = token.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmedToken.isEmpty, !DeviceCredentialStore.save(trimmedToken, clientId: id) {
+            status = "端末認証情報をKeychainに保存できません"; return
+        }
+        guard let stored = DeviceCredentialStore.load(clientId: id), !stored.isEmpty else {
+            status = "登録済み端末credentialを入力してください"; return
+        }
+        stop(clearGame: true)
+        self.clientId = id; self.slot = slot; credential = stored; managementURL = url
+        defaults.set(id, forKey: "deviceControl.clientId")
+        defaults.set(slot, forKey: "deviceControl.slot")
+        defaults.set(url.absoluteString, forKey: "deviceControl.url")
+        wantsConnection = true; isEnabled = true
+        start()
+    }
+    func restore() {
+        guard !wantsConnection else { return }
+        guard !savedURL.isEmpty, !savedClientId.isEmpty, hasCredential else { return }
+        configure(urlString: savedURL, clientId: savedClientId, slot: savedSlot, token: "")
+    }
+    func setForeground(_ active: Bool) {
+        foreground = active
+        if !active {
+            reconnectWork?.cancel(); reconnectWork = nil
+            closeTransport()
+            managementOnline = false
+            status = "管理接続: バックグラウンド"
+        } else if wantsConnection { start() }
+    }
+    func stop(clearGame: Bool = false) {
+        wantsConnection = false; isEnabled = false; reconnectWork?.cancel(); reconnectWork = nil
+        closeTransport(); currentAssignment = nil; pendingReports.removeAll()
+        clearQR(); reportedConnected = false; gameWasSynced = false
+        if clearGame { game.prepareForDeviceAssignment() }
+        status = "管理接続: 未接続"
+    }
+    private func closeTransport() {
+        epoch = UUID(); helloTimeout?.cancel(); helloTimeout = nil
+        socket?.cancel(with: .normalClosure, reason: nil); socket = nil
+        transport?.invalidateAndCancel(); transport = nil
+        authenticated = false; managementOnline = false; helloId = nil
+        if wantsConnection { game.automaticReconnectEnabled = false; clearQR() }
+    }
+    private func start() {
+        guard foreground, wantsConnection, let url = managementURL else { return }
+        closeTransport()
+        let config = URLSessionConfiguration.ephemeral
+        config.httpCookieAcceptPolicy = .never; config.httpShouldSetCookies = false
+        config.httpCookieStorage = nil; config.urlCredentialStorage = nil
+        let session = URLSession(configuration: config)
+        transport = session
+        let task = session.webSocketTask(with: url); task.maximumMessageSize = 65536
+        socket = task
+        let generation = epoch
+        let hello = ClientHelloEnvelope(payload: ClientHelloPayload(clientId: clientId, clientVersion: "production-20261027", deviceToken: credential))
+        helloId = hello.requestId
+        status = "管理接続: 認証中"
+        receive(task, generation: generation)
+        task.resume()
+        if let data = try? JSONEncoder().encode(hello), let text = String(data: data, encoding: .utf8) {
+            send(text, generation: generation)
+        } else { failTransport() }
+        let timeout = DispatchWorkItem { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self, self.epoch == generation, !self.authenticated else { return }
+                self.failTransport()
+            }
+        }
+        helloTimeout = timeout
+        DispatchQueue.main.asyncAfter(deadline: .now() + 10, execute: timeout)
+    }
+    private func receive(_ task: URLSessionWebSocketTask, generation: UUID) {
+        task.receive { [weak self, weak task] result in
+            Task { @MainActor [weak self] in
+                guard let self, let task, self.epoch == generation, task === self.socket else { return }
+                switch result {
+                case .failure:
+                    let code = task.closeCode.rawValue
+                    self.failTransport(permanent: code == 1008 || code == 1009 || code == 4000)
+                    return
+                case .success(let message):
+                    let data: Data?
+                    switch message {
+                    case .string(let text): data = text.data(using: .utf8)
+                    case .data(let bytes): data = bytes
+                    @unknown default: data = nil
+                    }
+                    if let data { self.handle(data) }
+                    if self.epoch == generation { self.receive(task, generation: generation) }
+                }
+            }
+        }
+    }
+    private func send(_ text: String, generation: UUID) {
+        socket?.send(.string(text)) { [weak self] error in
+            guard error != nil else { return }
+            Task { @MainActor [weak self] in
+                guard let self, self.epoch == generation else { return }; self.failTransport()
+            }
+        }
+    }
+    private func failTransport(permanent: Bool = false) {
+        closeTransport()
+        status = permanent ? "管理接続: 停止。端末設定や重複接続を確認してください" : "管理接続: 切断・再接続待ち"
+        guard !permanent, wantsConnection, foreground else { return }
+        reconnectAttempt += 1
+        let delay = min(30.0, pow(2.0, Double(min(reconnectAttempt, 5))))
+        let work = DispatchWorkItem { [weak self] in Task { @MainActor [weak self] in self?.start() } }
+        reconnectWork?.cancel(); reconnectWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+    private func handle(_ data: Data) {
+        guard let object = try? JSONSerialization.jsonObject(with: data), let d = object as? [String: Any],
+              d["protocolVersion"] as? String == "0.1", let type = d["type"] as? String,
+              d["sessionId"] is NSNull, d["teamId"] is NSNull,
+              let stamp = d["timestamp"] as? String, ProtocolDateFormatter.isValidISO8601(stamp),
+              let p = d["payload"] as? [String: Any] else { return }
+        if type == "CLIENT_HELLO_RESULT" {
+            guard Set(d.keys) == Set(["protocolVersion", "type", "requestId", "sessionId", "teamId", "timestamp", "payload"]),
+                  d["requestId"] as? String == helloId, p["accepted"] as? Bool == true,
+                  p["role"] as? String == "AR", p["clientId"] as? String == clientId else { failTransport(permanent: true); return }
+            authenticated = true; managementOnline = true; reconnectAttempt = 0; helloTimeout?.cancel()
+            status = "管理接続: 割当待ち"
+            // Wait for the authoritative assignment after every management reconnect.
+            return
+        }
+        guard authenticated else { return }
+        if type == "AR_SESSION_ASSIGNMENT_SET" {
+            guard Set(d.keys) == Set(["protocolVersion", "type", "sessionId", "teamId", "timestamp", "payload"]),
+                  Set(p.keys) == Set(["switchId", "assignmentVersion", "sessionId", "teamId"]),
+                  let switchId = p["switchId"] as? String, ConnectionStateMachine.isValidClientId(switchId),
+                  let n = p["assignmentVersion"] as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID(),
+                  n.doubleValue.rounded() == n.doubleValue, n.doubleValue >= 1, n.doubleValue <= 9_007_199_254_740_991,
+                  let sessionId = p["sessionId"] as? String, ConnectionStateMachine.isValidClientId(sessionId),
+                  let team = p["teamId"] as? String, ["A", "B", "C", "D"].contains(team) else { return }
+            apply(DeviceAssignment(switchId: switchId, version: n.intValue, sessionId: sessionId, teamId: team)); return
+        }
+        if type == "AR_SESSION_SWITCH_STATUS_RESULT", let req = d["requestId"] as? String,
+           let pending = pendingReports[req], p["ok"] as? Bool == true,
+           p["switchId"] as? String == pending.assignment.switchId,
+           p["assignmentVersion"] as? Int == pending.assignment.version {
+            pendingReports.removeValue(forKey: req); return
+        }
+        if type == "ERROR" {
+            if let request = d["requestId"] as? String, let pending = pendingReports[request] {
+                if p["retryable"] as? Bool == true, pending.assignment == currentAssignment, pending.retries < 3 {
+                    pendingReports[request] = (pending.data, pending.assignment, pending.status, pending.retries + 1)
+                    let generation = epoch
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+                        Task { @MainActor [weak self] in
+                            guard let self, self.epoch == generation, self.authenticated,
+                                  let same = self.pendingReports[request], same.assignment == self.currentAssignment,
+                                  let text = String(data: same.data, encoding: .utf8) else { return }
+                            self.send(text, generation: generation)
+                        }
+                    }
+                } else { pendingReports.removeValue(forKey: request) }
+            }
+            let code = p["code"] as? String ?? "UNKNOWN"
+            if code == "UNAUTHENTICATED" { failTransport(permanent: true) }
+            else { status = "管理接続: 報告が拒否されました (\(code))" }
+        }
+    }
+    private func apply(_ assignment: DeviceAssignment) {
+        switch DeviceControlPolicy.assignment(current: currentAssignment, incoming: assignment, slot: slot) {
+        case .stale: return
+        case .conflict: status = "同一世代の割当が矛盾しています"; return
+        case .duplicate:
+                guard assignment.teamId == slot else {
+                    report("FAILED", issue: nil, error: "ASSIGNMENT_MISMATCH", retryable: false); return
+                }
+                game.automaticReconnectEnabled = true
+                status = "管理接続: 同じ割当を確認"
+                if game.status == .synced {
+                    reportedConnected = false; gameStatusChanged(game.status)
+                    gameProgressChanged(game.progress)
+                }
+                else if !game.status.isConnectedOrConnecting { connectGame(assignment, reset: false) }
+                return
+        case .wrongSlot:
+            currentAssignment = assignment; clearQR(); game.prepareForDeviceAssignment()
+            report("FAILED", issue: nil, error: "ASSIGNMENT_MISMATCH", retryable: false)
+            status = "端末のチームと割当が一致しません"; return
+        case .apply: break
+        }
+        applying = true
+        currentAssignment = assignment; pendingReports.removeAll(); clearQR()
+        reportedConnected = false; gameWasSynced = false
+        let samePersistedAssignment = defaults.string(forKey: "deviceControl.lastSwitch") == assignment.switchId
+            && defaults.integer(forKey: "deviceControl.lastVersion") == assignment.version
+        resumePlaying = samePersistedAssignment && defaults.bool(forKey: "deviceControl.enteredExperience")
+        missingQRFromRestart = samePersistedAssignment && !resumePlaying && defaults.bool(forKey: "deviceControl.qrShown")
+        game.prepareForDeviceAssignment()
+        applying = false
+        game.automaticReconnectEnabled = true
+        connectGame(assignment, reset: false)
+    }
+    private func connectGame(_ assignment: DeviceAssignment, reset: Bool) {
+        guard var c = managementURL.flatMap({ URLComponents(url: $0, resolvingAgainstBaseURL: false) }) else { return }
+        c.path = "/ws"
+        c.queryItems = [URLQueryItem(name: "sessionId", value: assignment.sessionId), URLQueryItem(name: "teamId", value: assignment.teamId)]
+        guard let url = c.url else { return }
+        status = "ゲーム接続: 認証・同期中"
+        game.connect(urlString: url.absoluteString, clientId: clientId, clientVersion: "production-20261027", deviceToken: credential)
+    }
+    private func gameStatusChanged(_ value: ConnectionStatus) {
+        guard !applying, value == game.status, authenticated, let assignment = currentAssignment else { return }
+        if value == .synced {
+            guard let sync = game.latestSyncData, sync.assigned, sync.sessionId == assignment.sessionId,
+                  sync.teamId == assignment.teamId else { return }
+            if !gameWasSynced || !reportedConnected {
+                gameWasSynced = true; reportedConnected = true
+                report("CONNECTED", issue: nil)
+                status = "ゲーム同期完了・参加QR待ち"
+                if missingQRFromRestart {
+                    missingQRFromRestart = false
+                    report("FAILED", issue: nil, error: "QR_UNAVAILABLE", retryable: true)
+                    status = "QRを再発行してください"
+                }
+                if let issue = displayedIssue, qrIssueId == issue { report("READY", issue: issue) }
+            }
+        } else {
+            if gameWasSynced { reportedConnected = false; gameWasSynced = false; clearQR() }
+            switch value {
+            case .disconnected(let reason):
+                if reason == .backgroundTransition || reason == .userInitiated { return }
+                if reason == .transportClosed(code: 4001) { status = "新しいセッション割当を待っています"; return }
+                if reason == .transportClosed(code: 4000) {
+                    report("FAILED", issue: nil, error: "GAME_CONNECTION_FAILED", retryable: false)
+                    status = "別の接続に置き換わりました"; return
+                }
+                report("FAILED", issue: nil, error: reason == .initialSyncTimeout ? "STATE_SYNC_TIMEOUT" : "GAME_CONNECTION_FAILED", retryable: true)
+            case .error(let code, let retryable):
+                report("FAILED", issue: nil, error: code == "UNAUTHENTICATED" ? "GAME_AUTHENTICATION_FAILED" : "GAME_CONNECTION_FAILED", retryable: retryable)
+            default: break
+            }
+        }
+    }
+    private func gameProgressChanged(_ state: ARCommunicationState) {
+        guard authenticated, game.status == .synced, let assignment = currentAssignment, state.assignedSessionId == assignment.sessionId,
+              state.assignedTeamId == assignment.teamId else { return }
+        // The prepared GameState snapshot is already OBSERVATION, not WAITING.
+        // OBSERVATION alone therefore cannot indicate that participants scanned the QR.
+        if let phase = state.phase, phase != "OBSERVATION" { resumePlaying = true; clearQR(); return }
+        guard !resumePlaying, let qr = state.participantJoinQR else { return }
+        if qr.issueRequestId == qrIssueId { return }
+        guard let expiry = ProtocolDateFormatter.date(from: qr.expiresAt), expiry > Date() else {
+            clearQR(); report("FAILED", issue: qr.issueRequestId, error: "QR_EXPIRED", retryable: true); return
+        }
+        clearQR()
+        qrIssueId = qr.issueRequestId; qrUrl = qr.joinUrl; qrTeam = assignment.teamId; qrExpiry = expiry
+        let issue = qr.issueRequestId
+        let work = DispatchWorkItem { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self, self.qrIssueId == issue else { return }
+                self.clearQR(); self.report("FAILED", issue: issue, error: "QR_EXPIRED", retryable: true)
+            }
+        }
+        expiryWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(0, expiry.timeIntervalSinceNow), execute: work)
+    }
+    func qrRendered(issue: String, succeeded: Bool) {
+        guard DeviceControlPolicy.canReportReady(issue: issue, currentIssue: qrIssueId, expires: qrExpiry, now: Date(),
+            managementOnline: authenticated, gameSynced: game.status == .synced, connectedReported: reportedConnected) else { return }
+        guard succeeded else { report("FAILED", issue: issue, error: "QR_RENDER_FAILED", retryable: true); return }
+        guard displayedIssue != issue else { return }
+        displayedIssue = issue; status = "参加QRを表示中"
+        if let assignment = currentAssignment {
+            defaults.set(assignment.switchId, forKey: "deviceControl.lastSwitch")
+            defaults.set(assignment.version, forKey: "deviceControl.lastVersion")
+            defaults.set(true, forKey: "deviceControl.qrShown")
+            defaults.set(false, forKey: "deviceControl.enteredExperience")
+        }
+        report("READY", issue: issue)
+    }
+    func enterExperience() {
+        // An explicit operator action, never inferred from QR display or READY.
+        resumePlaying = true
+        defaults.set(true, forKey: "deviceControl.enteredExperience")
+        if let issue = qrIssueId { report("FAILED", issue: issue, error: "QR_UNAVAILABLE", retryable: true) }
+        clearQR()
+    }
+    func qrHidden(issue: String) {
+        guard qrIssueId == issue, displayedIssue == issue else { return }
+        displayedIssue = nil
+        report("FAILED", issue: issue, error: "QR_UNAVAILABLE", retryable: true)
+    }
+    private func clearQR() {
+        expiryWork?.cancel(); expiryWork = nil
+        pendingReports = pendingReports.filter { $0.value.status != "READY" }
+        qrIssueId = nil; qrUrl = nil; qrTeam = nil; qrExpiry = nil; displayedIssue = nil
+    }
+    private func report(_ statusValue: String, issue: String?, error: String? = nil, retryable: Bool? = nil) {
+        guard authenticated, let a = currentAssignment else { return }
+        let requestId = UUID().uuidString
+        guard let data = try? DeviceControlPolicy.reportData(assignment: a, status: statusValue, issue: issue, error: error,
+            retryable: retryable, requestId: requestId, timestamp: ProtocolDateFormatter.string(from: Date())),
+              let text = String(data: data, encoding: .utf8) else { return }
+        pendingReports[requestId] = (data, a, statusValue, 0); send(text, generation: epoch)
+        let generation = epoch
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self, self.epoch == generation, self.authenticated,
+                      let pending = self.pendingReports[requestId], pending.assignment == self.currentAssignment,
+                      let retry = String(data: pending.data, encoding: .utf8) else { return }
+                self.send(retry, generation: generation)
+            }
+        }
+    }
+}

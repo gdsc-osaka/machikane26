@@ -23,7 +23,7 @@ struct ProductionIdentificationView: View {
                     Text(accepted ? "CENTAURUS · 発信源同定" : "星図を照合しています")
                         .font(.caption.weight(.medium))
                     if accepted, let coordinates {
-                        Text("RA \(coordinates.ra)h / DEC +\(coordinates.dec)°").font(.caption.monospaced())
+                        Text("RA \(coordinates.ra)° / DEC \(coordinates.dec)°").font(.caption.monospaced())
                     } else if accepted { Text("座標情報を確認中").font(.caption2) }
                 }.padding(12).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:5))
                     .overlay(RoundedRectangle(cornerRadius:5).stroke(.cyan.opacity(0.35),lineWidth:0.7))
