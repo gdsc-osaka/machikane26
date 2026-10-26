@@ -85,12 +85,12 @@ function mkTeam(id: TeamId, name: string, progress: Partial<Team> = {}): Team {
  */
 function mkInitialObservations(): Observation[] {
   const seed: Array<[string, Wavelength, Sensitivity, FilterColor, ObservationAngle]> = [
-    ["A", 590, "HIGH", "BLUE", "SHALLOW"],
-    ["B", 590, "HIGH", "PURPLE", "OVERHEAD"],
-    ["C", 590, "HIGH", "BLUE", "DIAGONAL"],
+    ["A", 450, "LOW", "GREEN", "SHALLOW"],
+    ["B", 450, "LOW", "GREEN", "OVERHEAD"],
+    ["C", 450, "LOW", "GREEN", "DIAGONAL"],
     // 4地点そろった状態から始める。揃っていないと演出画面に押せる合図が
     // 1つも無く、画面を触るときに見た目を確認できない
-    ["D", 590, "HIGH", "RED", "OVERHEAD"],
+    ["D", 450, "LOW", "GREEN", "OVERHEAD"],
   ];
   return seed.map(([pointId, wavelength, sensitivity, filter, angle]) => ({
     observationId: uid(),
@@ -113,47 +113,51 @@ function mkInitialObservations(): Observation[] {
  * 観測孔の正解は孔に対して固定で、1チームにつき1孔ぶん存在する。
  */
 /**
- * 謎の正解。本番では D1 のテーブルにある。
+ * モックの謎の設定。
  *
- * STATE_SYNC に含まれないので、本物に繋ぐときもここを使い回す。
- * 取り方が決まったら差し替える。
+ * ここに本番の正解を置かない。クライアントの定数は公開JSに焼き込まれるので、
+ * 参加者がブラウザの開発者ツールで読める。本番の正解は D1 の
+ * team_puzzle_configs にだけ置き、Serverだけが参照する（database-design 4.4）。
+ *
+ * 入っている値はモックを動かすためのダミー。`points` のチーム対応だけは正解では
+ * なく画面の構造なので、本物に繋ぐときも使う。
  */
 export const puzzleConfig: PuzzleConfig = {
   points: [
-    { pointId: "A", teamId: "A", correctFilter: "BLUE", correctAngle: "SHALLOW" },
-    { pointId: "B", teamId: "B", correctFilter: "PURPLE", correctAngle: "OVERHEAD" },
-    { pointId: "C", teamId: "C", correctFilter: "BLUE", correctAngle: "DIAGONAL" },
-    { pointId: "D", teamId: "D", correctFilter: "RED", correctAngle: "OVERHEAD" },
+    { pointId: "A", teamId: "A", correctFilter: "GREEN", correctAngle: "SHALLOW" },
+    { pointId: "B", teamId: "B", correctFilter: "GREEN", correctAngle: "SHALLOW" },
+    { pointId: "C", teamId: "C", correctFilter: "GREEN", correctAngle: "SHALLOW" },
+    { pointId: "D", teamId: "D", correctFilter: "GREEN", correctAngle: "SHALLOW" },
   ],
   teams: [
     {
       teamId: "A",
-      correctWavelength: 590,
-      correctSensitivity: "HIGH",
+      correctWavelength: 450,
+      correctSensitivity: "LOW",
       // 赤経・赤緯の具体値は未確定
       correctRa: null,
       correctDec: null,
     },
     {
       teamId: "B",
-      correctWavelength: 590,
-      correctSensitivity: "HIGH",
+      correctWavelength: 450,
+      correctSensitivity: "LOW",
       // 赤経・赤緯の具体値は未確定
       correctRa: null,
       correctDec: null,
     },
     {
       teamId: "C",
-      correctWavelength: 590,
-      correctSensitivity: "HIGH",
+      correctWavelength: 450,
+      correctSensitivity: "LOW",
       // 赤経・赤緯の具体値は未確定
       correctRa: null,
       correctDec: null,
     },
     {
       teamId: "D",
-      correctWavelength: 590,
-      correctSensitivity: "HIGH",
+      correctWavelength: 450,
+      correctSensitivity: "LOW",
       // HARD は2組を求める
       // 赤経・赤緯の具体値は未確定
       correctRa: null,

@@ -230,7 +230,7 @@ export const FINAL_PUZZLE_STEPS: FinalPuzzleStepConfig[] = [
 /** チームごとの謎の設定 */
 export interface TeamPuzzleConfig {
   teamId: TeamId;
-  /** 中謎の正解。2026-10-16 に確定（全チーム共通で 590nm / HIGH） */
+  /** 中謎の正解。値はServerだけが持つ（database-design 4.4）。クライアントにはダミーを置く */
   correctWavelength: Wavelength;
   correctSensitivity: Sensitivity;
   /** 大謎で入力させる赤経・赤緯の正解。具体値が未確定のため null を許す */
