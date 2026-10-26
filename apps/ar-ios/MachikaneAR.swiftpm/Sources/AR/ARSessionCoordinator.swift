@@ -322,6 +322,8 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
             updateState { $0.detectFilter(.blue) }
         case "red":
             updateState { $0.detectFilter(.red) }
+        case "green":
+            updateState { $0.detectFilter(.green) }
         case "yellow":
             updateState { $0.detectFilter(.yellow) }
         default:

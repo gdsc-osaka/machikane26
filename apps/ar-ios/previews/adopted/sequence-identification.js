@@ -1,0 +1,6 @@
+// The original E26–28 shared presentation, kept in ONE iframe for the complete pass.
+// Individual gallery entries retain the original wrappers byte for byte.
+export const durationMs=6650,fixtures=['continuous-identification'];
+const instances=new WeakMap();
+export function render(host,{timeMs=0}={}){let s=instances.get(host);if(!s){const frame=document.createElement('iframe');frame.title='星図照合から発信源同定';frame.src='/working/black-bismuth-sequence/?embed=1&effect=FULL';frame.style.cssText='width:100%;height:100%;border:0;display:block';host.replaceChildren(frame);s={frame,time:0,ready:false};s.listener=e=>{if(e.origin!==location.origin||e.source!==frame.contentWindow||e.data?.type!=='CENTAURUS_PREVIEW_READY')return;s.ready=true;frame.contentWindow.postMessage({type:'CENTAURUS_PREVIEW_TIME',timeMs:s.time},location.origin)};window.addEventListener('message',s.listener);instances.set(host,s)}s.time=Math.max(0,Math.min(durationMs,timeMs));if(s.ready)s.frame.contentWindow.postMessage({type:'CENTAURUS_PREVIEW_TIME',timeMs:s.time},location.origin);host.dataset.effectId=s.time<3100?'E26':s.time<5450?'E27':'E28';host.dataset.sharedOriginalPresentation='true'}
+export function dispose(host){const s=instances.get(host);if(!s)return;window.removeEventListener('message',s.listener);s.frame.remove();instances.delete(host)}

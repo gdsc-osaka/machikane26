@@ -1,0 +1,98 @@
+[
+  {
+    "id": "E01",
+    "title": "床下未知物質の透視",
+    "module": "/modules/E01-v9.js",
+    "status": "採用原版",
+    "original": "/modules/E01-v9.js",
+    "note": "ユーザー選定の原版を保持"
+  },
+  {
+    "id": "E06",
+    "title": "観測角度による結像変化",
+    "module": "/revised/E06.js",
+    "status": "改修版",
+    "original": "/modules/E06-v1.js",
+    "note": "3方向の独立した透視投影に修正"
+  },
+  {
+    "id": "E07",
+    "title": "3層重なりによる星座の隠蔽",
+    "module": "/revised/E07.js",
+    "status": "改修版",
+    "original": "/modules/E07-v1.js",
+    "note": "3方向の独立した透視投影に修正"
+  },
+  {
+    "id": "E11",
+    "title": "異常受信・干渉ノイズ警告",
+    "module": "/modules/E11-v9.js",
+    "status": "採用原版",
+    "original": "/modules/E11-v9.js",
+    "note": "ユーザー選定の原版を保持"
+  },
+  {
+    "id": "E14",
+    "title": "干渉除去・観測復旧",
+    "module": "/modules/E14-v1.js",
+    "status": "採用原版",
+    "original": "/modules/E14-v1.js",
+    "note": "ユーザー選定の原版を保持"
+  },
+  {
+    "id": "E15",
+    "title": "星模様の共鳴・逆探知の示唆",
+    "module": "/modules/E15-v1.js",
+    "status": "採用原版",
+    "original": "/modules/E15-v1.js",
+    "note": "ユーザー選定の原版を保持"
+  },
+  {
+    "id": "E22",
+    "title": "剥離線の光粒子散乱",
+    "module": "/revised/E22.js",
+    "status": "改修版",
+    "original": "/modules/E22-v1.js",
+    "note": "下部ゲージが剥離線・光粒子散乱と同時に進行。通し再生で角度調整との繰り返しを確認。"
+  },
+  {
+    "id": "E23",
+    "title": "進捗スリップと干渉警告",
+    "module": "/revised/E23.js",
+    "status": "必要演出",
+    "original": "/modules/E23-v1.js",
+    "note": "次の角度を探す間にゲージが徐々に削れる。再ロックで減少が止まり、次のスキャンで回復・前進。"
+  },
+  {
+    "id": "E26",
+    "title": "ケンタウルス座の星図照合",
+    "module": "/modules/E26-black-bismuth.js",
+    "status": "採用原版",
+    "original": "/modules/E26-black-bismuth.js",
+    "note": "ユーザー選定の原版を保持"
+  },
+  {
+    "id": "E27",
+    "title": "Proxima発見・惑星bロックオン",
+    "module": "/modules/E27-black-bismuth.js",
+    "status": "採用原版",
+    "original": "/modules/E27-black-bismuth.js",
+    "note": "ユーザー選定の原版を保持"
+  },
+  {
+    "id": "E28",
+    "title": "SIGNAL SOURCE IDENTIFIED",
+    "module": "/modules/E28-black-bismuth.js",
+    "status": "採用原版",
+    "original": "/modules/E28-black-bismuth.js",
+    "note": "ユーザー選定の原版を保持"
+  },
+  {
+    "id": "E37",
+    "title": "衛星集結と停止波 — フィナーレ",
+    "module": "/finale/scene.js",
+    "status": "HUD版・演出強化",
+    "original": "/e37/v7/modules/E37-v7-ready.js",
+    "note": "固定・水平のHUDが光のスリットから開き、上下エッジの発光と四隅の点灯で確定。0.22秒の表示と停止波本体は維持"
+  }
+]

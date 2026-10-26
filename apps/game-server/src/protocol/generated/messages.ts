@@ -398,13 +398,13 @@ export interface ParticipantStateSyncPayload {
   phase: "OBSERVATION" | "ANALYSIS" | "INTERFERENCE" | "FINAL_TRANSMISSION" | "FINISHED";
   teamId: "A" | "B" | "C" | "D";
   /**
-   * wavelength・syncの具体型確定までの暫定型。
+   * 中謎の波長。単位はnm。未選択時はnull。
    */
-  wavelength: string | number | null;
+  wavelength: (450 | 420 | 590 | 640) | null;
   /**
-   * wavelength・syncの具体型確定までの暫定型。
+   * 中謎の感度。未選択時はnull。
    */
-  sync: string | number | null;
+  sensitivity: ("Low" | "Mid" | "High" | "Max") | null;
   interferenceCleared: boolean;
   finalPuzzleUnlocked: boolean;
   coordinatesRevealed: boolean;
@@ -438,13 +438,13 @@ export interface StaffStateSyncPayload {
 export interface StaffTeamState {
   teamId: "A" | "B" | "C" | "D";
   /**
-   * wavelength・syncの具体型確定までの暫定型。
+   * 中謎の波長。単位はnm。未選択時はnull。
    */
-  wavelength: string | number | null;
+  wavelength: (450 | 420 | 590 | 640) | null;
   /**
-   * wavelength・syncの具体型確定までの暫定型。
+   * 中謎の感度。未選択時はnull。
    */
-  sync: string | number | null;
+  sensitivity: ("Low" | "Mid" | "High" | "Max") | null;
   interferenceCleared: boolean;
   finalPuzzleUnlocked: boolean;
   coordinatesRevealed: boolean;

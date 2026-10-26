@@ -447,7 +447,7 @@ public final class GameState: ObservableObject {
     public func detectFilter(_ filter: MarkerFilter) {
         // Lock filter actions while interference is active or recovering
         guard interferencePresentation == .none || interferencePresentation == .cleared else { return }
-        guard filter == .blue || filter == .red || filter == .yellow else { return }
+        guard filter == .red || filter == .blue || filter == .green || filter == .yellow else { return }
         guard pendingFilter == nil else { return }
 
         switch currentFilter {

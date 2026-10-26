@@ -1,0 +1,75 @@
+import type { Metadata } from "next";
+import { teamRoutes } from "@/content/participant/routes";
+import { NoteBox } from "@/app/(participant)/_components/blocks";
+import { MissionTimer } from "@/app/(participant)/_components/mission-timer";
+import {
+  BalancedContent,
+  Card,
+  PageHeading,
+  StatusChip,
+  SunkenPanel,
+} from "@/app/(participant)/_components/ui";
+import { AntennaControls } from "./antenna-controls";
+
+const screen = {
+  tag: "Mission 3 · 座標入力",
+  title: "停止信号の送信先を入力",
+  source: {
+    key: "発信源（逆探知結果）",
+    value: "PROXIMA CENTAURI b",
+    state: "IDENTIFIED",
+  },
+  action: "照準を固定する",
+  note: "観測装置の RA・DEC を入力しよう。",
+} as const;
+
+export const metadata: Metadata = {
+  title: screen.title,
+  description: "観測装置の RA・DEC を入力して、停止信号の送信先を定める。",
+};
+
+export default async function TargetInputPage({
+  params,
+}: {
+  params: Promise<{ team: string }>;
+}) {
+  const { team } = await params;
+  const routes = teamRoutes(team);
+
+  return (
+    <div className="stack-page flex flex-1 flex-col">
+      <PageHeading
+        tag={screen.tag}
+        title={screen.title}
+      />
+
+      <Card className="stack-card pad-card flex flex-col px-4">
+        <SunkenPanel className="flex items-center justify-between gap-3 px-3 py-1.5">
+          <div>
+            <p className="text-label font-bold tracking-[0.08em] text-text-muted">
+              {screen.source.key}
+            </p>
+            <p className="mt-0.5 text-sub font-bold text-white">
+              {screen.source.value}
+            </p>
+          </div>
+          <StatusChip tone="success">{screen.source.state}</StatusChip>
+        </SunkenPanel>
+
+        <AntennaControls
+          action={screen.action}
+          mismatchHref={routes.mission3TargetMismatch}
+        />
+      </Card>
+
+      {/* 入力カードと残り時間の間の空間の中ほどに置く */}
+      <BalancedContent>
+        <NoteBox align="center">{screen.note}</NoteBox>
+      </BalancedContent>
+
+      <div className="stack-bottom flex flex-col">
+        <MissionTimer />
+      </div>
+    </div>
+  );
+}

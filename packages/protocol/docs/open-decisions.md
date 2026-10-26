@@ -31,9 +31,8 @@ Status: Open
 - Analysis開始eventをどのroleへ送るか
 - request / result / eventの正式なtype名
 
-### 2.3 wavelength・sync
+### 2.3 wavelength・sensitivity（感度）
 
-- 値の型、範囲、刻み幅
 - 両方正解後に操作をロックするか
 - Participant Webへ「正解・AR確認待ち」をどう表示するか
 - request / resultの最終payload
@@ -54,6 +53,13 @@ Status: Open
 - 切替準備後のゲーム開始・終了通知、例外開始の条件
 
 Staffが次sessionを準備し、固定AR4台へ指示するフローは採用済み。割当指示・CONNECTED／READY／FAILED・受理RESULTは[メッセージカタログ](./message-catalog.md)と[Schema](../schemas/device-control.schema.json)へ確定済みとして移した。代替message名で再設計しない。
+
+### 2.6 最終入力座標・AR実機調整
+
+- ARへ表示しParticipant Webへ入力する、本番RA・DECの値（現在の12h／+35°はMock）
+- 確定した大謎の正解角度に対する、会場・本番モデルでの結像と許容幅の検証
+
+大謎の目標角度（Yaw 90° → 135° → 210°、Elevation全Step45°）と中謎の正解（590 nm／High）は決定済みです。角度の許容幅は従来のYaw ±15°／Elevation ±12°を維持し、実機検証の完了とは分けて扱います。
 
 ## 3. Hardware
 

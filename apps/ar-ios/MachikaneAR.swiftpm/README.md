@@ -2,6 +2,8 @@
 
 # MachikaneAR（iPad Swift Playgrounds 用 ARKit アプリ）
 
+> 2026-10-16更新: 大謎の正解角度をYaw 90° → 135° → 210°、仰角全Step45°へ変更しました。許容幅はYaw ±15°／Elevation ±12°を維持します。過去のCI・Gate合格は変更前の実績であり、変更後の再検証は別途必要です。本番RA/DECは未確定です。
+
 `MachikaneAR.swiftpm` は、Apple 標準 API（ARKit、RealityKit、SwiftUI）だけで動く iPad アプリ Playground です。外部パッケージ、Unity、WebAR、MindAR、A-Frame は使っていません。`.swiftpm` フォルダーをそのまま Swift Playgrounds に渡して開く想定です。
 
 ---
@@ -41,7 +43,8 @@
   - **Yaw（方位角）**: [-180.0°, 180.0°]。0° = マーカーローカル基準の+Z軸方向、+ = +X方向（右）、- = -X方向（左）。※地理的なコンパス・方角（North/South）の主張は含みません。
   - **Elevation（仰角）**: [-90.0°, 90.0°]。カメラが見下ろす際に正（+）の値。
   - **Wraparound**: 179° と -179° の最短角差（2°）などを正しく吸収。
-  - **制作基準値とゲーム正解角度の分離**: Blender 制作基準の 45°／1.1m は 3D アセット制作検証用であり、ゲーム内の各 Step 暫定値（Step 1: 35.0°、Step 2: 40.0°、Step 3: 50.0°）とは明確に分離して `FinalPuzzleConfig` に定義。
+  - **制作基準値とゲーム正解角度の分離**: Blender 制作基準の45°／1.1mは3Dアセット制作検証用。ゲームの仰角目標も全Step45°に決定したが、制作座標・距離とゲーム判定の基準は `FinalPuzzleConfig` で分けて定義。
+  - **現行の角度許容範囲**: 全Step共通で Yaw ±15.0°、Elevation ±12.0°。`target ± tolerance` の境界値を含めて正解とし、距離はSCANの正誤判定に使わない。
 - **総当たり防止「SCAN」ボタン**:
   - 画面内の端末移動による偶然のクリアを防止するため、**[ SCAN ] ボタンを押した瞬間の snapshot のみで正誤判定**を実施。
   - 判定条件：カメラトラッキング正常 ＋ 要求 Filter 一致 ＋ 目標 Yaw/Elevation 許容範囲内 ＋ **直近 0.5 秒以内の新鮮な観測値（pose freshness $\le 0.5$s）**。
@@ -50,9 +53,9 @@
   - 画面中央に軽量な照準レティクル（円環＋十字線）を表示。干渉ノイズ中やフィナーレ演出中は非表示として表示競合を防止。
 
 ### 4. 3 Step ローカル進行 ＆ 座標提示
-- Step 1: BLUE Filter ＋ 目標角度 1 (Yaw 0°, Elev 35°) → 進捗 35% ＋ Layer A 剥離 ＋ 時間経過（dt）ベースのスリップ減衰開始。
-- Step 2: RED Filter ＋ 目標角度 2 (Yaw 60°, Elev 40°) → 進捗 65% ＋ Layer B 剥離。
-- Step 3: PURPLE Filter（BLUE+RED混色）＋ 目標角度 3 (Yaw -60°, Elev 50°) → 進捗 100% ＋ 星座星拡大プレースホルダー。
+- Step 1: BLUE Filter ＋ 目標角度 1 (Yaw 90°, Elev 45°) → 進捗 35% ＋ Layer A 剥離 ＋ 時間経過（dt）ベースのスリップ減衰開始。
+- Step 2: RED Filter ＋ 目標角度 2 (Yaw 135°, Elev 45°) → 進捗 65% ＋ Layer B 剥離。
+- Step 3: PURPLE Filter（BLUE+RED混色）＋ 目標角度 3 (Yaw 210°＝計測表示−150°, Elev 45°) → 進捗 100% ＋ 星座星拡大プレースホルダー。
 - `FINAL_PUZZLE_COMPLETED` を Mock へ一度だけ送信し、提示座標 `RA 12h / DEC +35°` を HUD に表示。同一イベントの二重送信を防止。
 
 ### 5. Staff強制復旧（`FINAL_PUZZLE_STEP_SET`）
@@ -63,7 +66,7 @@
 
 ### 6. Debug Menu
 - 画面右上のツールボタン（レンチアイコン）からいつでも Debug Menu を開けます。
-- セッションリセット、Mock イベント（干渉開始、干渉解除、Step強制指定、重複テスト用同一ID再送信、停止波演出、ゲームクリア）の手動発火、送信用イベントログ、現在の Config 暫定目標値の確認が可能です。
+- セッションリセット、Mock イベント（干渉開始、干渉解除、Step強制指定、重複テスト用同一ID再送信、停止波演出、ゲームクリア）の手動発火、送信用イベントログ、現在の Config 目標値の確認が可能です。
 
 ---
 

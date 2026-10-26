@@ -1,0 +1,89 @@
+import {loadBlackBismuthModel,BLACK_BISMUTH_GLSL_SNIPPET,ensureEdgeMasks,ensureEdgeAltitudes} from '/modules/black-bismuth.js';
+import {computeObserverMatrices} from '/modules/E06-surface.js';
+import originalPurpleMask from '../revised/original-purple-mask.js';
+import {createCavity} from './cavity.js';
+import {createSignalPostprocess} from './postprocess.js';
+export const config=await fetch(new URL('../revised/config.json',import.meta.url)).then(r=>{if(!r.ok)throw Error('config');return r.json()});
+const [mesh,chart]=await Promise.all([loadBlackBismuthModel(),fetch('/working/black-bismuth-sequence/data/centaurus.json').then(r=>r.json())]);
+const dot=(a,b)=>a.reduce((n,x,i)=>n+x*b[i],0),sub=(a,b)=>a.map((x,i)=>x-b[i]),add=(a,b)=>a.map((x,i)=>x+b[i]),mul=(a,k)=>a.map(x=>x*k),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+export function projectorFrame(yawDeg,elevationDeg){const y=yawDeg*Math.PI/180,e=elevationDeg*Math.PI/180;return{right:[Math.cos(y),Math.sin(y),0],up:[-Math.sin(y)*Math.sin(e),Math.cos(y)*Math.sin(e),Math.cos(e)],forward:[Math.sin(y)*Math.cos(e),-Math.cos(y)*Math.cos(e),Math.sin(e)]}}
+export const frames=Object.fromEntries(Object.entries(config.targets).map(([id,t])=>[id,projectorFrame(t.yawDeg,t.elevationDeg)]));
+export function projectPoint(point,frame,distance=config.projectorDistanceM){const r=sub(point,config.target),depth=dot(r,frame.forward);return[dot(r,frame.right)*distance/(distance-depth),dot(r,frame.up)*distance/(distance-depth)]}
+export const patterns={A:{points:[[-.083,-.059],[-.071,.052],[.045,.051],[.061,-.052],[-.025,.078],[.009,-.064]],lines:[[[-.119,-.031],[.091,.052]],[[-.068,-.088],[.034,.094]],[[-.104,.078],[.108,-.048]]],arcs:[{center:[-.012,.006],radius:.073,from:-.55,to:2.5},{center:[-.012,.006],radius:.119,from:2.95,to:5.183185307}]},B:{points:[[-.096,.029],[-.054,-.062],[.018,.063],[.086,.027],[.067,-.026],[-.006,.014]],lines:[[[-.124,.005],[-.054,-.062]],[[-.054,-.062],[.018,.063]],[[.018,.063],[.104,.018]],[[-.112,-.065],[.008,.079]],[[.008,.079],[.092,-.071]],[[-.104,.029],[.109,-.017]]],arcs:[]},C:{points:chart.stars.map(s=>s.xy),lines:chart.edges.flatMap(path=>path.slice(1).map((id,i)=>[chart.stars.find(s=>s.id===path[i]).xy,chart.stars.find(s=>s.id===id).xy])),arcs:[]}};
+function glvec(v){return'vec2('+v.map(x=>Number(x).toFixed(9)).join(',')+')'}
+function patternGLSL(id){const p=patterns[id],count=p.lines.length+p.arcs.length+p.points.length;let i=0,code=`float pattern${id}(vec2 uv,float peel){float value=0.;float aa=max(length(fwidth(uv))*.65,.00009);`;
+for(const [a,b]of p.lines){code+=`{vec2 a=${glvec(a)},b=${glvec(b)};float u=clamp(dot(uv-a,b-a)/dot(b-a,b-a),0.,1.);value=max(value,(1.-smoothstep(.00025,.00025+aa,segmentDistance(uv,a,b)))*wipe(u,peel,${i++}.0,${count}.0));}`}
+for(const a of p.arcs){code+=`{vec2 q=uv-${glvec(a.center)};float theta=atan(q.y,q.x);if(theta<${a.from.toFixed(9)})theta+=6.283185307;float u=clamp((theta-(${a.from.toFixed(9)}))/${(a.to-a.from).toFixed(9)},0.,1.);value=max(value,(1.-smoothstep(.00025,.00025+aa,arcDistance(uv,${glvec(a.center)},${a.radius.toFixed(9)},${a.from.toFixed(9)},${a.to.toFixed(9)})))*wipe(u,peel,${i++}.0,${count}.0));}`}
+for(const v of p.points)code+=`value=max(value,(1.-smoothstep(.00095,.0013+aa,length(uv-${glvec(v)})))*wipe(.5,peel,${i++}.0,${count}.0));`;
+return code+'return value;}'}
+const vs=`#version 300 es
+precision highp float;in vec3 position;in vec3 normal;in vec3 bary;in vec3 edgeMask;in vec3 edgeAltitude;uniform mat4 mvp;out vec3 p;out vec3 n;out vec3 vb;flat out vec3 ve;flat out vec3 va;void main(){p=position;n=normal;vb=bary;ve=edgeMask;va=edgeAltitude;gl_Position=mvp*vec4(position,1.);}`;
+const fragment=`#version 300 es
+precision highp float;in vec3 p;in vec3 n;in vec3 vb;flat in vec3 ve;flat in vec3 va;uniform vec3 eye;uniform vec3 tint;uniform vec3 layers;uniform vec2 peels;uniform float emission;uniform float projectorDistance;uniform float depthOnly;uniform float postMetadata;uniform float openingTime;uniform float scanZ;uniform float materialRadius;uniform float application;uniform float contamination;uniform float cleanRadius;uniform float resonanceDistance;uniform float resonanceStrength;uniform vec3 rightA;uniform vec3 upA;uniform vec3 forwardA;uniform vec3 rightB;uniform vec3 upB;uniform vec3 forwardB;uniform vec3 rightC;uniform vec3 upC;uniform vec3 forwardC;out vec4 color;
+${BLACK_BISMUTH_GLSL_SNIPPET}
+${originalPurpleMask}
+vec2 projected(vec3 right,vec3 up,vec3 forward){vec3 r=p-vec3(0.,0.,-.25);return vec2(dot(r,right),dot(r,up))*projectorDistance/(projectorDistance-dot(r,forward));}
+float segmentDistance(vec2 p,vec2 a,vec2 b){vec2 d=b-a;return length(p-a-clamp(dot(p-a,d)/dot(d,d),0.,1.)*d);}
+float arcDistance(vec2 p,vec2 center,float radius,float lo,float hi){vec2 q=p-center;float a=atan(q.y,q.x);if(a<lo)a+=6.283185307;return length(q-radius*vec2(cos(clamp(a,lo,hi)),sin(clamp(a,lo,hi))));}
+float wipe(float along,float peel,float index,float count){if(peel<=0.)return 1.;if(peel>=1.)return 0.;float local=peel*count-index;if(local<=0.)return 1.;if(local>=1.)return 0.;return 1.-smoothstep(along-.08,along+.08,local);}
+${patternGLSL('A')}${patternGLSL('B')}
+vec2 originalPurpleCoord(){vec3 relative=p-vec3(0.,0.,-.25);float q=dot(relative,vec3(0.,-.707106781,.707106781));return vec2(relative.x,dot(relative,vec3(0.,.707106781,.707106781)))*projectorDistance/max(projectorDistance-q,.001);}
+vec2 localGraph(vec2 c){float nearest=100.,arrival=0.;
+{vec2 a=vec2(-.091556157,-.075236271),b=vec2(-.051913852,-.072122848),d=b-a;float t=clamp(dot(c-a,d)/dot(d,d),0.,1.);float n=length(c-a-t*d);if(n<nearest){nearest=n;arrival=mix(0.,.039764378,t);}}
+{vec2 a=vec2(-.051913852,-.072122848),b=vec2(-.025397853,-.025473635),d=b-a;float t=clamp(dot(c-a,d)/dot(d,d),0.,1.);float n=length(c-a-t*d);if(n<nearest){nearest=n;arrival=mix(.039764378,.093422995,t);}}
+{vec2 a=vec2(-.025397853,-.025473635),b=vec2(-.042737237,.016254244),d=b-a;float t=clamp(dot(c-a,d)/dot(d,d),0.,1.);float n=length(c-a-t*d);if(n<nearest){nearest=n;arrival=mix(.093422995,.138610053,t);}}
+float aa=max(length(fwidth(c))*.6,.00009);return vec2(1.-smoothstep(.00022,.00022+aa,nearest),arrival);}
+void main(){
+if(p.z<scanZ)discard;
+if(openingTime<6500.){vec3 ray=p-eye;float floorT=-eye.z/ray.z;vec2 floorXY=eye.xy+ray.xy*floorT;if(p.z>0.||floorT<=0.||floorT>1.||length(floorXY)>.4)discard;}
+if(depthOnly>.5){color=vec4(0.);return;}
+vec3 base=evalBlackBismuth(p,n,eye,vb,ve,va,vec3(0.),0.,vec3(0.));float a=patternA(projected(rightA,upA,forwardA),peels.x)*layers.x;float b=patternB(projected(rightB,upB,forwardB),peels.y)*layers.y;float s=patternStars(originalPurpleCoord()).x*layers.z;float signal=max(a,max(b,s));float facing=.35+.65*pow(abs(dot(normalize(n),normalize(eye-p))),.65);vec3 edgeDistance=vb*va+(vec3(1.)-ve)*10.;float edge=1.-smoothstep(.0004,.002,min(edgeDistance.x,min(edgeDistance.y,edgeDistance.z)));
+vec3 normalLight=tint*emission*signal*facing*((1.+.12*edge)/1.12);
+if(openingTime>=6500.&&application>=1.&&contamination<=0.&&resonanceStrength<=0.&&(openingTime<32000.||openingTime>=39000.)){color=vec4(min(base+normalLight,vec3(.97)),1.);return;}
+vec3 widths=fwidth(vb);vec3 aa=smoothstep(vec3(0.),widths*1.15,vb);vec3 wires=(1.-aa)*ve;float scanWire=max(wires.x,max(wires.y,wires.z));
+float laser=exp(-pow((p.z-scanZ)/.0028,2.));
+vec3 source=vec3(0.,-.06909012794494629,-.1587035059928894);
+float radius=length(p-source)+sin(dot(p,vec3(12.,9.,15.)))*.002;
+float material=openingTime>=6500.?1.:openingTime<4250.?0.:1.-smoothstep(materialRadius-.009,materialRadius+.009,radius);
+float front=(1.-smoothstep(.003,.018,abs(radius-materialRadius)))*step(4250.,openingTime)*(1.-step(6500.,openingTime));
+float alpha=mix(max(scanWire*.88,laser*.92),1.,material);
+if(alpha<.015)discard;
+vec3 survey=vec3(.25,.78,.94)*(1.65+laser*2.2);
+base=mix(survey,base,material)+vec3(.25,.78,.94)*front*.35;
+float applied=application<=0.?0.:application>=1.?1.:1.-smoothstep(mix(-.5,.10,application)-.012,mix(-.5,.10,application)+.012,p.z);
+float dirty=contamination*smoothstep(cleanRadius-.018,cleanRadius+.018,length(p-vec3(0.,0.,-.25)));
+float facetNoise=sin(dot(p.xy,vec2(120.,240.))+floor(openingTime/40.)*.13)*.5+.5;
+vec3 anomaly=mix(vec3(.92,.18,.14),vec3(.15,.75,.90),facetNoise*.4);
+vec3 polluted=mix(tint,anomaly,dirty*.82);
+vec3 light=polluted*emission*signal*facing*((1.+.12*edge)/1.12)*applied*(1.-.45*dirty);
+light+=anomaly*signal*facing*dirty*(.12+.16*facetNoise)*applied;
+float sweep=exp(-pow((length(p-vec3(0.,0.,-.25))-cleanRadius)/.008,2.))*step(26000.,openingTime)*(1.-step(29500.,openingTime));
+light+=vec3(.48,.9,1.)*sweep*(signal*.65+edge*.13)*facing;
+vec2 c=originalPurpleCoord(),graph=localGraph(c);
+float nodes=exp(-pow(length(c-vec2(-.091556157,-.075236271))/.0028,2.))*exp(-pow(resonanceDistance/.014,2.));
+nodes+=exp(-pow(length(c-vec2(-.051913852,-.072122848))/.0028,2.))*exp(-pow((resonanceDistance-.039764378)/.014,2.));
+nodes+=exp(-pow(length(c-vec2(-.025397853,-.025473635))/.0028,2.))*exp(-pow((resonanceDistance-.093422995)/.014,2.));
+nodes+=exp(-pow(length(c-vec2(-.042737237,.016254244))/.0028,2.))*exp(-pow((resonanceDistance-.138610053)/.014,2.));
+float trailGain=smoothstep(32000.,33400.,openingTime)*(1.-smoothstep(37000.,39000.,openingTime))*.42;
+float trailDistance=mix(-.015,.15,smoothstep(32000.,33900.,openingTime));
+float trail=graph.x*(1.-smoothstep(trailDistance-.006,trailDistance+.006,graph.y))*trailGain;
+float wave=max(trail,exp(-pow((graph.y-resonanceDistance)/.010,2.))*resonanceStrength*graph.x);
+vec3 resonance=vec3(.68,.93,1.)*wave*1.85*facing;
+light=max(light,resonance)+vec3(.15,.32,.4)*wave*edge*.10+vec3(.45,.85,1.)*nodes*resonanceStrength*.7;
+color=vec4(min(base+light,vec3(.97)),postMetadata>.5?.25+.75*dirty:alpha);
+}`;
+const tintFor=f=>f==='BLUE'?[.02,.86,1]:f==='RED'?[1,.17,.29]:f==='PURPLE'?[.68,.35,.96]:[0,0,0];
+export function createRenderer(host){const canvas=document.createElement('canvas');canvas.style.cssText='width:100%;height:100%;display:block';host.append(canvas);const gl=canvas.getContext('webgl2',{alpha:true,antialias:true,preserveDrawingBuffer:true});if(!gl)throw Error('WebGL2 required');
+const shader=(type,code)=>{const s=gl.createShader(type);gl.shaderSource(s,code);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s},vert=shader(gl.VERTEX_SHADER,vs),frag=shader(gl.FRAGMENT_SHADER,fragment),program=gl.createProgram();gl.attachShader(program,vert);gl.attachShader(program,frag);gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));gl.useProgram(program);const vao=gl.createVertexArray();gl.bindVertexArray(vao);const buffers=[];
+for(const [name,size,data]of[['position',3,mesh.positions],['normal',3,mesh.normals],['bary',3,mesh.barycentric],['edgeMask',3,ensureEdgeMasks(mesh)],['edgeAltitude',3,ensureEdgeAltitudes(mesh)]]){const b=gl.createBuffer();buffers.push(b);gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);const loc=gl.getAttribLocation(program,name);if(loc>=0){gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,size,gl.FLOAT,false,0,0)}}
+const cavity=createCavity(gl),post=createSignalPostprocess(gl);const uniforms={};for(const name of ['mvp','eye','tint','layers','peels','emission','projectorDistance','depthOnly','postMetadata','openingTime','scanZ','materialRadius','application','contamination','cleanRadius','resonanceDistance','resonanceStrength',...['A','B','C'].flatMap(id=>['right','up','forward'].map(a=>a+id))])uniforms[name]=gl.getUniformLocation(program,name);
+let state={yaw:0,elevation:45,placementYaw:config.placementYawDeg,distance:1.1,filter:'BLUE',layers:['A','B','C'],peels:[0,0],compensateDistance:true,emission:1,openingTime:40000,scanZ:-.6,materialRadius:.5,application:1,contamination:0,cleanRadius:-.04,resonanceDistance:0,resonanceStrength:0,scale:1.96,centerY:.43},disposed=false;
+function draw(next={}){if(disposed)throw Error('disposed');state={...state,...next,elevation:45};const r=host.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,1.5),w=Math.max(1,Math.round(r.width*dpr)),h=Math.max(1,Math.round(r.height*dpr));if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}const localYaw=state.yaw+config.placementYawDeg-state.placementYaw;const observer=computeObserverMatrices({azimuthDeg:localYaw,elevationDeg:state.elevation,distanceM:state.distance,viewportAspect:w/h,scale:state.scale*Math.min(1,(4/3)/(w/h)),center:[.5,state.centerY]});const postActive=state.openingTime>=20000&&state.contamination>0;if(postActive)post.begin(w,h);else gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,w,h);gl.useProgram(program);gl.bindVertexArray(vao);gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);cavity.draw({mvp:observer.mvp,eye:observer.eye,timeMs:state.openingTime,fade:1,metadata:postActive});gl.useProgram(program);gl.bindVertexArray(vao);if(state.openingTime<8000){gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);}else gl.disable(gl.BLEND);for(const name of ['openingTime','scanZ','materialRadius','application','contamination','cleanRadius','resonanceDistance','resonanceStrength'])gl.uniform1f(uniforms[name],state[name]);gl.uniformMatrix4fv(uniforms.mvp,false,new Float32Array(observer.mvp));gl.uniform3fv(uniforms.eye,new Float32Array(observer.eye));gl.uniform3fv(uniforms.tint,new Float32Array(tintFor(state.filter)));gl.uniform3fv(uniforms.layers,new Float32Array(['A','B','C'].map(id=>state.layers.includes(id)?1:0)));gl.uniform2fv(uniforms.peels,new Float32Array(state.peels));gl.uniform1f(uniforms.emission,state.emission);const pd=state.compensateDistance?state.distance:config.projectorDistanceM;gl.uniform1f(uniforms.projectorDistance,pd);for(const id of ['A','B','C'])for(const axis of ['right','up','forward'])gl.uniform3fv(uniforms[axis+id],new Float32Array(frames[id][axis]));gl.uniform1f(uniforms.postMetadata,postActive?1:0);gl.uniform1f(uniforms.depthOnly,0);
+if(state.openingTime<6500){gl.colorMask(false,false,false,false);gl.uniform1f(uniforms.depthOnly,1);gl.drawArrays(gl.TRIANGLES,0,mesh.positions.length/3);gl.colorMask(true,true,true,true);gl.uniform1f(uniforms.depthOnly,0);gl.depthFunc(gl.LEQUAL);}
+gl.drawArrays(gl.TRIANGLES,0,mesh.positions.length/3);gl.depthFunc(gl.LESS);if(postActive)post.end(state.openingTime);return{...state,postprocessActive:postActive,effectiveLocalYaw:localYaw,observerWorldYaw:state.yaw+config.placementYawDeg,eye:observer.eye,projectorDistance:pd,projectorFrames:frames,triangles:mesh.positions.length/9,starCount:chart.stars.length,edgeCount:patterns.C.lines.length}}
+return{canvas,draw,getState:()=>({...state}),dispose(){if(disposed)return;disposed=true;post.dispose();cavity.dispose();buffers.forEach(b=>gl.deleteBuffer(b));gl.deleteVertexArray(vao);gl.deleteProgram(program);gl.deleteShader(vert);gl.deleteShader(frag);canvas.remove()}}}
+export function raycast(origin,direction){let nearest=Infinity,hit=null;const pos=mesh.positions;for(let i=0;i<pos.length;i+=9){const A=pos.slice(i,i+3),B=pos.slice(i+3,i+6),C=pos.slice(i+6,i+9),e1=sub(B,A),e2=sub(C,A),h=cross(direction,e2),det=dot(e1,h);if(Math.abs(det)<1e-10)continue;const inv=1/det,s=sub(origin,A),u=inv*dot(s,h);if(u<0||u>1)continue;const q=cross(s,e1),v=inv*dot(direction,q);if(v<0||u+v>1)continue;const t=inv*dot(e2,q);if(t>1e-7&&t<nearest){nearest=t;hit=add(origin,mul(direction,t))}}return hit}
+export function surfacePointForUV(uv,frame,distance){const origin=add(config.target,mul(frame.forward,distance)),plane=add(config.target,add(mul(frame.right,uv[0]),mul(frame.up,uv[1])));return raycast(origin,sub(plane,origin))}
+export function validateCrossViews(distance=1.1){const ids=['A','B','C'],matrix=[],samples={};for(const id of ids){const pattern=patterns[id],uvs=[...pattern.points,...pattern.lines.flatMap(([a,b])=>[a,b,a.map((x,i)=>(x+b[i])/2)])];for(const arc of pattern.arcs)for(let i=0;i<12;i++){const a=mix(arc.from,arc.to,i/11);uvs.push([arc.center[0]+arc.radius*Math.cos(a),arc.center[1]+arc.radius*Math.sin(a)])}samples[id]=uvs.map(uv=>({uv,p:surfacePointForUV(uv,frames[id],distance)})).filter(s=>s.p);const row=[];for(const view of ids){let sum=0,max=0;for(const sample of samples[id]){const uv=projectPoint(sample.p,frames[view],distance),d=Math.hypot(uv[0]-sample.uv[0],uv[1]-sample.uv[1]);sum+=d*d;max=Math.max(max,d)}row.push({layer:id,view,samples:samples[id].length,rmsMeters:Math.sqrt(sum/Math.max(1,samples[id].length)),maxMeters:max})}matrix.push(row)}return{distance,targets:config.targets,frames,matrix,diagonalExact:matrix.every((row,i)=>row[i].rmsMeters<1e-7),offDiagonalDistinct:matrix.every((row,i)=>row.every((cell,j)=>i===j||cell.rmsMeters>.003)),sampleCounts:Object.fromEntries(ids.map(id=>[id,samples[id].length])),projectorFollowsObserverYaw:false,compensation:'fixed yaw/elevation; distance scalar only'}}
+function mix(a,b,t){return a+(b-a)*t}
+export function validateOriginalPurple(){let max=0,count=0;for(let i=0;i<mesh.positions.length;i+=3){const p=mesh.positions.slice(i,i+3),r=sub(p,config.target),q=-r[1]*.707106781+r[2]*.707106781,original=[r[0]*1.1/(1.1-q),(r[1]+r[2])*.707106781*1.1/(1.1-q)],updated=projectPoint(p,frames.C,1.1);max=Math.max(max,Math.hypot(original[0]-updated[0],original[1]-updated[1]));count++}return{pass:max<1e-8,maxCoordErrorMeters:max,vertices:count,projector:config.targets.C,originalProjection:'q=dot(relative,(0,-0.707106781,0.707106781)); uv=(relative.x,dot(relative,(0,0.707106781,0.707106781)))*1.1/(1.1-q)',originalMaskVerbatim:true,purpleColor:[.68,.35,.96],elevationsAll45:Object.values(config.targets).every(t=>t.elevationDeg===45),relativeYaw:[config.targets.A.yawDeg,config.targets.B.yawDeg,config.targets.C.yawDeg]}}

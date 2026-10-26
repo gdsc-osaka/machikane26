@@ -1,0 +1,200 @@
+{
+  "date": "2026-10-23",
+  "testedOS": "Windows 11",
+  "node": "v24.22.1",
+  "playwright": "1.64.1",
+  "ffmpegStatic": "5.3.0",
+  "personalCleanDependencyInstall": true,
+  "teamCleanDependencyInstall": true,
+  "personalPreview": {
+    "status": "PASS",
+    "segments": 13,
+    "durationMs": 101950,
+    "gaugeSamples": [
+      {
+        "timeMs": 52450,
+        "value": 0
+      },
+      {
+        "timeMs": 53850,
+        "value": 17.5
+      },
+      {
+        "timeMs": 56499,
+        "value": 35
+      },
+      {
+        "timeMs": 56500,
+        "value": 35
+      },
+      {
+        "timeMs": 63000,
+        "value": 31
+      },
+      {
+        "timeMs": 63500,
+        "value": 31
+      },
+      {
+        "timeMs": 65350,
+        "value": 48
+      },
+      {
+        "timeMs": 67999,
+        "value": 65
+      },
+      {
+        "timeMs": 68000,
+        "value": 65
+      },
+      {
+        "timeMs": 74500,
+        "value": 61
+      },
+      {
+        "timeMs": 75000,
+        "value": 61
+      },
+      {
+        "timeMs": 76850,
+        "value": 80.5
+      },
+      {
+        "timeMs": 78250,
+        "value": 100
+      }
+    ],
+    "originalsPreserved": true,
+    "poseChangesPixels": true,
+    "errors": []
+  },
+  "teamPreview": {
+    "status": "PASS",
+    "segments": 13,
+    "durationMs": 101950,
+    "gaugeSamples": [
+      {
+        "timeMs": 52450,
+        "value": 0
+      },
+      {
+        "timeMs": 53850,
+        "value": 17.5
+      },
+      {
+        "timeMs": 56499,
+        "value": 35
+      },
+      {
+        "timeMs": 56500,
+        "value": 35
+      },
+      {
+        "timeMs": 63000,
+        "value": 31
+      },
+      {
+        "timeMs": 63500,
+        "value": 31
+      },
+      {
+        "timeMs": 65350,
+        "value": 48
+      },
+      {
+        "timeMs": 67999,
+        "value": 65
+      },
+      {
+        "timeMs": 68000,
+        "value": 65
+      },
+      {
+        "timeMs": 74500,
+        "value": 61
+      },
+      {
+        "timeMs": 75000,
+        "value": 61
+      },
+      {
+        "timeMs": 76850,
+        "value": 80.5
+      },
+      {
+        "timeMs": 78250,
+        "value": 100
+      }
+    ],
+    "originalsPreserved": true,
+    "poseChangesPixels": true,
+    "errors": []
+  },
+  "fullRecording": {
+    "status": "PASS",
+    "bytes": 18617347,
+    "width": 1280,
+    "height": 720,
+    "durationSeconds": 105.333,
+    "audioTracks": 0,
+    "samples": [
+      {
+        "time": 4.1327317312408045,
+        "stdLuma": 15.86737313331741
+      },
+      {
+        "time": 14.464561059342815,
+        "stdLuma": 13.475773189651838
+      },
+      {
+        "time": 23.763207454634625,
+        "stdLuma": 10.609384099648983
+      },
+      {
+        "time": 28.92912211868563,
+        "stdLuma": 13.56823154409075
+      },
+      {
+        "time": 36.16140264835703,
+        "stdLuma": 13.765601880443908
+      },
+      {
+        "time": 47.52641490926925,
+        "stdLuma": 14.348620008487861
+      },
+      {
+        "time": 56.050174104953406,
+        "stdLuma": 12.520540523177193
+      },
+      {
+        "time": 61.99097596861206,
+        "stdLuma": 12.80850263845055
+      },
+      {
+        "time": 67.93177783227071,
+        "stdLuma": 12.381454170930775
+      },
+      {
+        "time": 73.87257969592937,
+        "stdLuma": 12.894905729700794
+      },
+      {
+        "time": 80.07167729279058,
+        "stdLuma": 13.063393050632907
+      },
+      {
+        "time": 86.08996787641001,
+        "stdLuma": 15.651162258685098
+      },
+      {
+        "time": 97.42915056400194,
+        "stdLuma": 26.567096715548374
+      }
+    ],
+    "fileNotCommitted": true
+  },
+  "nativeIOS": "UNCHANGED_NOT_TESTED",
+  "blenderRerender": "NOT_RUN",
+  "inferenceCalls": 0,
+  "teamCIAdded": false
+}
