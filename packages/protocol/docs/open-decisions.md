@@ -7,7 +7,7 @@ Status: Open
 
 ここには、実装または運用の前に追加判断が必要な項目だけを置きます。決定した項目はこの文書から削除し、必要に応じて次へ反映します。
 
-- ゲーム進行が変わる: [game-flow.md](./game-flow.md)
+- ゲーム進行が変わる: [共通仕様](../../../docs/game-flow.md)
 - messageが確定する: [message-catalog.md](./message-catalog.md) とJSON Schema
 - 認証・接続方針が変わる: [protocol-design.md](./protocol-design.md)
 - 保存方法が変わる: [game-server DB設計](../../../apps/game-server/docs/database-design.md)

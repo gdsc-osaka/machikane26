@@ -14,7 +14,7 @@ WebSocketメッセージ等の言語非依存なJSON Schemaを置きます。
 
 たとえばARが大謎の3 Stepを完了したときは、`FINAL_PUZZLE_COMPLETED`として [`final-puzzle.schema.json`](./final-puzzle.schema.json) に定義された形式でServerへ送ります。Serverも同じファイルにある `FINAL_PUZZLE_COMPLETED_RESULT` の形式で完了受理（`accepted: true`）を返します。ARは初めから保持している固定RA・DECの表示を解禁し、Serverは座標値を返しません。StaffのStep 3指定と `STATE_SYNC` も完了・表示解禁状態だけを通知します。途中のスキャンはAR内で完結するため、このSchemaでは扱いません。
 
-Schemaが決めるのは、実際に通信へ流すJSONの形です。確定済み信号の「いつ送るか」「誰へ配信するか」「受信後に何が起きるか」は [`../docs/message-catalog.md`](../docs/message-catalog.md)、ゲーム全体の流れは [`../docs/game-flow.md`](../docs/game-flow.md)、追加判断が必要な項目は [`../docs/open-decisions.md`](../docs/open-decisions.md)、通信の横断ルールは [`../docs/protocol-design.md`](../docs/protocol-design.md) を参照してください。
+Schemaが決めるのは、実際に通信へ流すJSONの形です。確定済み信号の「いつ送るか」「誰へ配信するか」「受信後に何が起きるか」は [`../docs/message-catalog.md`](../docs/message-catalog.md)、ゲーム全体の流れは [`../../../docs/game-flow.md`](../../../docs/game-flow.md)、追加判断が必要な項目は [`../docs/open-decisions.md`](../docs/open-decisions.md)、通信の横断ルールは [`../docs/protocol-design.md`](../docs/protocol-design.md) を参照してください。
 
 ### 信号と使用するSchema
 

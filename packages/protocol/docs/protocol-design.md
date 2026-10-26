@@ -10,7 +10,7 @@ Version: 0.1
 
 読む目的ごとの参照先:
 
-- ゲーム全体の進行: [game-flow.md](./game-flow.md)
+- ゲーム全体の進行: [共通仕様](../../../docs/game-flow.md)
 - 確定済みmessageの送信タイミングとJSON例: [message-catalog.md](./message-catalog.md)
 - まだ判断が必要な項目: [open-decisions.md](./open-decisions.md)
 - fieldの型と必須条件: [JSON Schema](../schemas/README.md)
@@ -68,6 +68,7 @@ Serverは、クライアントがmessageへ書いたrole・sessionId・teamIdだ
 - WebSocket接続・再接続直後に `CLIENT_HELLO` で端末identityを確認する。
 - ARの登録、team割り当て、端末交換はStaff画面から行う。
 - ARのsession・team割り当てを変更するだけなら、接続中の端末が `CLIENT_HELLO` を送り直す必要はない。
+- [採用したsession切替フロー](../../../docs/qr-session-ar-spec.md)では管理接続を維持し、ゲーム用WebSocketは新sessionへ接続し直す。新しいゲーム接続では `CLIENT_HELLO` と初回 `STATE_SYNC` が必要。上の規則は同じ接続を維持した割当変更についてのものであり、新規接続の認証を省略する意味ではない。追加する管理経路・messageの正式Schemaは別途定義する。
 - Hardwareはteamへ個別割り当てせず、session内の全teamで共有する1台の共通演出端末として扱う。
 - `INTERFERENCE_COMPLETED` は完了teamごとに共有Hardwareへ1回送り、`INTERFERENCE_ALL_TEAMS_COMPLETED` は全team完了時に共有Hardwareへ1回だけ送る。
 

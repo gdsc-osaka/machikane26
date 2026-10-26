@@ -38,7 +38,7 @@ WebSocketの接続・検証・配信は通信基盤、`INTERFERENCE_START_REQUES
 
 - [通信設計](../../../packages/protocol/docs/protocol-design.md)
 - [メッセージカタログ](../../../packages/protocol/docs/message-catalog.md)
-- [ゲーム進行](../../../packages/protocol/docs/game-flow.md)
+- [ゲーム進行](../../../docs/game-flow.md)
 - [JSON Schema](../../../packages/protocol/schemas/README.md)
 - [未決事項](../../../packages/protocol/docs/open-decisions.md)
 - [DB設計](./database-design.md)

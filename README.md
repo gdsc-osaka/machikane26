@@ -14,6 +14,7 @@ apps/
 packages/
   protocol/     言語非依存の通信仕様の正本
   ts-contracts/ protocolをTypeScriptから利用する型・schema（予定）
+docs/           複数アプリ・班にまたがるゲーム進行・運用仕様
 ```
 
 WebとGame Serverはコードの責務を分けたまま、`cloudflare/worker.ts` を入口に1つの `machikane26` Workerへ公開します。公開設定の正本はルートの `wrangler.jsonc` です。
@@ -47,6 +48,7 @@ npm run preview:cloudflare
 ## 設計方針
 
 - Web / AR / Hardwareは、原則としてWebSocketでgame-serverと通信します。
+- 複数のアプリ・班にまたがるゲーム進行や運用の仕様は `docs/` に置きます。
 - 通信メッセージの言語非依存な正本は `packages/protocol` に置きます。
 - TypeScript向けの派生型・Zod schemaは `packages/ts-contracts` に置きます。
 - game-serverでは、ゲームロジックと外部通信を混ぜないDDD-liteを採用します。

@@ -29,7 +29,7 @@ JSON例では共通Envelopeを省略しています。実際の送信時は通�
 }
 ```
 
-field名、型、必須条件、enum、数値範囲の機械的な正本は [`../schemas/websocket-message.schema.json`](../schemas/websocket-message.schema.json) です。カタログとSchemaに差異がある場合は推測で実装せず、両方を同じ変更で修正します。ゲーム全体は [game-flow.md](./game-flow.md)、通信の横断ルールは [protocol-design.md](./protocol-design.md)、追加判断が必要な項目は [open-decisions.md](./open-decisions.md) を参照してください。
+field名、型、必須条件、enum、数値範囲の機械的な正本は [`../schemas/websocket-message.schema.json`](../schemas/websocket-message.schema.json) です。カタログとSchemaに差異がある場合は推測で実装せず、両方を同じ変更で修正します。ゲーム全体は [共通仕様](../../../docs/game-flow.md)、通信の横断ルールは [protocol-design.md](./protocol-design.md)、追加判断が必要な項目は [open-decisions.md](./open-decisions.md) を参照してください。
 
 ## 2. 接続・共通処理
 
