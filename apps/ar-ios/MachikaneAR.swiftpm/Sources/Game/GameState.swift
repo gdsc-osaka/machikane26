@@ -28,6 +28,15 @@ public final class GameState: ObservableObject {
     public func setProductionOpeningComplete(_ value: Bool) { if productionOpeningComplete != value { productionOpeningComplete = value } }
 
     public func enableProductionMode() { productionModeEnabled = true }
+    /// Rescan only the AR placement. Transport, filter and puzzle progression are preserved.
+    public func rescanProductionFloor() {
+        guard productionModeEnabled else { return }
+        productionOpeningComplete = false
+        productionScreenCentre = nil
+        activeFloorPortalId = nil
+        setTrackingNormal(false)
+        resetGeneration += 1
+    }
     public func configureProductionFloor(_ config: ProductionFloorConfiguration) {
         guard config.isReady else { return }
         productionFloorConfiguration = config
@@ -92,6 +101,12 @@ public final class GameState: ObservableObject {
     @Published public private(set) var debugStatus: String = "TRACKING STARTING"
     @Published public private(set) var isTrackingNormal: Bool = false
     @Published public private(set) var errorMessage: String?
+    @Published public var floorReferenceVisible = false
+    @Published public var floorCorrectionEnabled = true
+    @Published public private(set) var floorDiagnostics = FloorTrackingDiagnostics()
+    public func setFloorDiagnostics(_ value: FloorTrackingDiagnostics) {
+        if floorDiagnostics != value { floorDiagnostics = value }
+    }
 
     // --- UI Controls ---
     @Published public var isDebugMenuPresented: Bool = false

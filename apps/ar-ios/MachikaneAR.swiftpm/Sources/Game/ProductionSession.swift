@@ -61,6 +61,11 @@ public final class ProductionSession: ObservableObject {
         }
     }
     public var isPeeling: Bool { peelTicket != nil }
+    public func rescanFloor() {
+        cancelLocalPresentation()
+        tracking.rescanProductionFloor()
+        notice = "床マーカーを再スキャンしてください"
+    }
     public func configureFloor(_ config: ProductionFloorConfiguration) {
         guard config.isReady else { notice = "印刷した床マーカーの実寸・地点を入力してください"; return }
         cancelLocalPresentation(); floorConfiguration = config

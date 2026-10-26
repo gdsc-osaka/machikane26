@@ -4,9 +4,13 @@
 
 この版はWindowsで制作し、個人repoの既存macOS CIでiOS unsigned buildを検証する。**本番モデルを載せた実iPad・公開Serverとの通し合格はまだない**。元POCの実機合格は、そのPOCの通信範囲だけの実績。
 
+## r6：位置固定の比較を先に行う
+
+POC08と比べた追跡状態管理・重複起動を修正し、運営設定へ基準十字・補正ON/OFF・再スキャンを集約した。参加者の角度表示は常時維持。詳細と実機比較は [TRACKING-R6.md](TRACKING-R6.md)。CIとソース照合は成功したが、実機のずれ解消は未確認。採用版動画の演出は完全移植ではなく、残りの演出移植は追跡確認後の別作業。
+
 ## 起動
 
-[修正済みSwiftPM専用ZIP](https://github.com/TITANdayo/machikaneAR_TITANdayo/releases/download/ipad-production-2026-10-26-r5/MachikaneAR-iPad-6791473.zip) / [Releaseページ](https://github.com/TITANdayo/machikaneAR_TITANdayo/releases/tag/ipad-production-2026-10-26-r5)。Safariで個人GitHubにログインして開く。
+[修正済みSwiftPM専用ZIP](https://github.com/TITANdayo/machikaneAR_TITANdayo/releases/download/ipad-production-2026-10-26-r6/MachikaneAR-iPad-8665011.zip) / [Releaseページ](https://github.com/TITANdayo/machikaneAR_TITANdayo/releases/tag/ipad-production-2026-10-26-r6)。Safariで個人GitHubにログインして開く。
 
 1. 個人GitHubのReleaseに添付したSwiftPM専用ZIPをiPadのSafari（GitHubへログイン済み）でダウンロードし、ファイルアプリで展開。現れる `MachikaneAR.swiftpm` フォルダーをSwift Playgroundsで開く。古いエラー版のコピーを開かない。署名なしCIの `.app` を直接インストールする手順ではない。
 2. カメラを許可し、初回の「端末設定」を開く。実ServerのWebSocket URL、端末clientId、**AR_DEVICE_TOKEN**を端末上で入力する。PCのoperator tokenやCloudflare API tokenは使わない。tokenをソース・スクリーンショット・引継メモへ保存しない。

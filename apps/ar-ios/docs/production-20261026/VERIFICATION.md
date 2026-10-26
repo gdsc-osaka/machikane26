@@ -1,5 +1,15 @@
 # 検証証拠
 
+## 最新 r6：位置固定・起動ライフサイクル
+
+- ソース: `8665011a5dc8770467ffb82b3c85f0d06bf87e2d`、SwiftPM tree `3566d38c5c0deea9464f73be65d1691f8d14e92d`。
+- [CI run40285891545](https://github.com/TITANdayo/machikaneAR_TITANdayo/actions/runs/40285891545)でARLogic68 +通信322 +Production105 +追跡42 = **537/537**、Xcode16.4 unsigned iOS本体ビルド・素材/Metal同梱検査に成功。
+- 新しい42項目は重複起動予約、pause/reset/detach前の遅延処理、画像喪失とWorld Anchor保持、再捕捉、World Anchor喪失、POC08補正閾値・速度係数・外れ値・収束を検証。ARKitの実空間精度やUIKit描画の自動合格ではない。
+- [r6配布](https://github.com/TITANdayo/machikaneAR_TITANdayo/releases/tag/ipad-production-2026-10-26-r6)のZIPはSwiftPMだけの65ファイル、19,796,614 bytes。全ファイルをテスト済みGit blobと照合し、公開後の再ダウンロードもSHA256 `2a5d16fe3837a96f485350679fb42bc8b227bbf5fb9bf204a249ed5031421538`と一致。
+- CI ZIPとWindows ZIPは圧縮結果が異なるが、展開した65ファイルすべてが同一Git blobと一致。証拠は [ci-r6.json](proof/ci-r6.json)。
+- 実iPadの位置安定性・Playgroundsインポート・公開Server通しは未確認。[TRACKING-R6.md](TRACKING-R6.md)の比較が必要。以下のr5以前の記録は履歴。
+
+
 ## iOS本体・ロジック
 
 個人repoの既存 `AR iOS build` ワークフローを再利用した。全体repoのワークフロー・CIスクリプトは変更していない。個人側だけ既存のテストスクリプトへ追加スイートを接続し、元のアプリビルドを行う。

@@ -49,13 +49,10 @@ struct ProductionContentView: View {
             }
             VStack(spacing: 0) {
                 HStack {
-                    Circle().fill(session.online ? Color.mint : Color.orange).frame(width: 6, height: 6)
-                    Text(session.connection.status.displayTitle).font(.caption.monospaced())
                     Spacer()
-                    Text(session.communication.assignedTeamId.map { "TEAM " + $0 } ?? "未割当")
-                    Button { setup = true } label: { Image(systemName: "slider.horizontal.3") }.padding(8)
-                }.font(.caption).padding(.horizontal, 18).padding(.vertical, 8)
-                    .background(.ultraThinMaterial)
+                    Button { setup = true } label: { Image(systemName: "slider.horizontal.3").padding(10) }
+                        .background(.ultraThinMaterial, in: Circle()).accessibilityLabel("運営・端末設定")
+                }.padding(.horizontal, 18).padding(.top, 8)
                 if let qr = session.joinQR { ParticipantQRView(value: qr.joinUrl).padding(.top, 14) }
                 if let error = session.tracking.errorMessage { Text(error).font(.caption).foregroundStyle(.orange).padding(12).background(.black.opacity(0.75)) }
                 Spacer()
@@ -70,21 +67,23 @@ struct ProductionContentView: View {
                                 .font(.caption.monospaced()).padding(.vertical, 12)
                         }.disabled(session.isPeeling)
                         if !session.selection.channels.isEmpty { Button { session.clearFilters() } label: { Image(systemName: "xmark") }.accessibilityLabel("フィルターを解除") }
-                    }.frame(width: 200, alignment: .leading)
-                    ProductionGauge(session: session).frame(maxWidth: .infinity).padding(.bottom, 2)
+                    }.frame(width: 200, alignment: .leading).opacity(isStopWavePlaying ? 0 : 1).allowsHitTesting(!isStopWavePlaying)
+                    if showsScanControls {
+                        ProductionGauge(session: session).frame(maxWidth: .infinity).padding(.bottom, 2)
+                    } else { Spacer(minLength: 0) }
                     VStack(alignment: .trailing, spacing: 7) {
                         if session.tracking.isObservationPoseValid {
                             Text(String(format: "YAW %6.1f° / EL %5.1f°", session.tracking.relativeYawDegrees, session.tracking.relativeElevationDegrees))
                                 .font(.caption2.monospaced())
                         } else { Text("TRACKING —").font(.caption2.monospaced()).foregroundStyle(.orange) }
-                        Button { session.scan() } label: {
+                        if showsScanControls { Button { session.scan() } label: {
                             Text(session.isPeeling ? "ANALYZING" : "SCAN / 解析")
                                 .font(.callout.weight(.semibold).monospaced()).frame(width: 145, height: 44)
                                 .background(.cyan.opacity(0.22), in: RoundedRectangle(cornerRadius: 6))
                                 .overlay(RoundedRectangle(cornerRadius: 6).stroke(.cyan.opacity(0.8)))
-                        }.disabled(session.isPeeling || session.injector.isBusy || session.filterPanelOpen || !session.tracking.productionOpeningComplete || !session.online || isStopWavePlaying)
+                        }.disabled(session.isPeeling || session.injector.isBusy || session.filterPanelOpen || !session.tracking.productionOpeningComplete || !session.online || isStopWavePlaying) }
                     }
-                }.padding(18).background(.ultraThinMaterial).opacity(isStopWavePlaying ? 0 : 1)
+                }.padding(18).background(.ultraThinMaterial)
             }
             if session.filterPanelOpen || !session.injector.held.isEmpty, !isStopWavePlaying {
                 Color.clear.contentShape(Rectangle())
@@ -113,6 +112,10 @@ struct ProductionContentView: View {
             .onChange(of: scenePhase) { phase in session.setForeground(phase == .active) }
     }
     private var isStopWavePlaying: Bool { if case .playing = session.stopWaveClock { return true }; return false }
+    private var showsScanControls: Bool {
+        session.communication.finalPuzzleUnlocked && !session.communication.coordinatesRevealed
+            && ProductionScanGate.phaseAllowsScan(session.communication.phase) && !isStopWavePlaying
+    }
 }
 
 private struct ProductionGauge: View {
@@ -202,6 +205,11 @@ private struct ProductionSetupView: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section("通信状態") {
+                    Label(session.connection.status.displayTitle, systemImage: session.online ? "checkmark.circle" : "wifi.exclamationmark")
+                    Text(session.communication.assignedTeamId.map { "TEAM " + $0 } ?? "未割当")
+                }
+                ProductionTrackingControls(tracking: session.tracking, rescan: session.rescanFloor)
                 Section("実Serverへ接続") {
                     TextField("wss://…/ws?sessionId=…&teamId=A", text: $url).textInputAutocapitalization(.never).autocorrectionDisabled()
                     TextField("端末のclientId", text: $clientId).textInputAutocapitalization(.never)
@@ -232,7 +240,31 @@ private struct ProductionSetupView: View {
                 }
                 Section { Text(session.notice) }
             }.navigationTitle("端末設定")
+                .onAppear {
+                    if let metres = session.floorConfiguration.widthMeters { width = String(format: "%.1f", metres * 100) }
+                    point = session.floorConfiguration.pointId ?? "A-1"
+                    yaw = Int(session.floorConfiguration.yawOffsetDegrees)
+                    if let coordinates = session.configuredCoordinates { ra = String(coordinates.ra); dec = String(coordinates.dec) }
+                }
                 .toolbar { ToolbarItem(placement: .confirmationAction) { Button("閉じる") { dismiss() } } }
+        }
+    }
+}
+
+/// Observes tracking directly so diagnostics remain live while the setup sheet pauses presentation.
+private struct ProductionTrackingControls: View {
+    @ObservedObject var tracking: GameState
+    let rescan: () -> Void
+    var body: some View {
+        Section("運営用 AR診断") {
+            Toggle("床の基準十字を表示", isOn: $tracking.floorReferenceVisible)
+            Toggle("POC08の移動時補正", isOn: $tracking.floorCorrectionEnabled)
+            Text("十字は床面の固定確認用です。補正OFFでは設置時の位置へ戻し、画像マーカーからの追従補正を止めます。")
+                .font(.caption).foregroundStyle(.secondary)
+            Text(tracking.floorDiagnostics.summary).font(.caption.monospaced()).textSelection(.enabled)
+            Button("床マーカーを再スキャン", action: rescan)
+            Text("通信・チーム・解析進捗は保持します。閉じてから床を再捕捉してください。")
+                .font(.caption).foregroundStyle(.secondary)
         }
     }
 }
