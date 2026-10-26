@@ -376,7 +376,8 @@ export async function resetTeam(teamId: TeamId): Promise<void> {
   const ownPoints = puzzleConfig.points.filter((p) => p.teamId === teamId).map((p) => p.pointId);
   globalState = {
     ...globalState,
-    sharedObservations: globalState.sharedObservations.filter(
+    // モックは常に観測を持つので null にならない
+    sharedObservations: (globalState.sharedObservations ?? []).filter(
       (o) => !ownPoints.includes(o.pointId)
     ),
   };
@@ -477,7 +478,9 @@ export async function submitObservation(input: {
   angle: ObservationAngle | null;
 }): Promise<void> {
   const teamId = input.pointId.slice(0, 1) as TeamId;
-  const rest = globalState.sharedObservations.filter((o) => o.pointId !== input.pointId);
+  const rest = (globalState.sharedObservations ?? []).filter(
+    (o) => o.pointId !== input.pointId
+  );
   const observation: Observation = {
     observationId: uid(),
     teamId,

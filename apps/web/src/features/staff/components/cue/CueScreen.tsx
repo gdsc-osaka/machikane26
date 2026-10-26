@@ -29,7 +29,8 @@ type Cue = {
 };
 
 function cueList(session: GameSession): Cue[] {
-  const { done: observed, total } = observationProgress(session);
+  // null は件数が分からない。サーバーが観測を送ってこない間はこちら
+  const observed = observationProgress(session);
   const ready = readyTeamIds(session);
   const phase = session.global.phase;
 
@@ -39,7 +40,10 @@ function cueList(session: GameSession): Cue[] {
       label: "Analysis",
       detail: "解析結果を参加者画面へ出す",
       ready: canStartAnalysis(session),
-      waiting: `観測データ待ち ${observed} / ${total}`,
+      waiting:
+        observed === null
+          ? "観測データはサーバーから届きません。会場を見て判断してください"
+          : `観測データ待ち ${observed.done} / ${observed.total}`,
       done: phase !== "OBSERVATION",
       fire: () => api.startAnalysis(),
     },

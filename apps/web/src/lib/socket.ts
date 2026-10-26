@@ -77,7 +77,9 @@ export function toGameSession(
       phase: payload.phase,
       sessionId: extras.sessionId,
       // 観測データの中身は STATE_SYNC に無い。件数だけ別途受け取る形になる
-      sharedObservations: [],
+      // サーバーは観測を送ってこない（open-decisions 2.1 で未決）。空配列だと
+      // 「0件だと分かっている」になるので null で「分からない」を表す
+      sharedObservations: null,
     },
     teams: payload.teams.map((t) => toTeam(t, updatedAt)),
     events: [],

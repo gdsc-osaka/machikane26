@@ -28,12 +28,16 @@ import {
  * 件数で見ることは合意済み。観測孔は1チームにつき1つなので、4件そろうことは
  * 全チームが入力したことと同じになる。protocol の open-decisions 2.2 にまだ
  * 書けていないので、記載は別途行う。
+ *
+ * 観測が分からないとき（null）は止めない。情報が無いことを「揃っていない」と
+ * 断定すると、実モードでは永久に押せなくなる。条件未達でStaffが強制開始できるか
+ * は open-decisions 2.2 で未決なので、サーバーが拒否するならその理由が画面に出る。
  */
 export function canStartAnalysis(s: GameSession): boolean {
-  return (
-    s.global.sharedObservations.length >= OBSERVATION_POINT_IDS.length &&
-    s.global.phase === "OBSERVATION"
-  );
+  if (s.global.phase !== "OBSERVATION") return false;
+  const observations = s.global.sharedObservations;
+  if (observations === null) return true;
+  return observations.length >= OBSERVATION_POINT_IDS.length;
 }
 
 /** 未知信号を発生させてよいか。protocol の INTERFERENCE_START_REQUESTED にあたる */
@@ -75,8 +79,10 @@ export function teamProgress(s: GameSession, team: Team): TeamProgress {
 
   // ここから下は中謎より前。フラグでは区別できないのでフェーズで分ける
   if (s.global.phase === "OBSERVATION" || s.global.phase === "ANALYSIS") {
-    const { done, total } = teamObservationProgress(s, team.teamId);
-    return done >= total ? "observation_done" : "observing";
+    // 観測が分からないときは入力済みだと言い切れないので、観測中として扱う
+    const progress = teamObservationProgress(s, team.teamId);
+    if (progress === null) return "observing";
+    return progress.done >= progress.total ? "observation_done" : "observing";
   }
   return "interference";
 }
@@ -101,9 +107,13 @@ export function canStartStopWaveEffect(s: GameSession): boolean {
   return s.global.phase === "FINAL_TRANSMISSION";
 }
 
-/** 観測データの登録状況 */
-export function observationProgress(s: GameSession): { done: number; total: number } {
-  return { done: s.global.sharedObservations.length, total: OBSERVATION_POINT_IDS.length };
+/** 観測データの登録状況。観測が分からないときは null */
+export function observationProgress(
+  s: GameSession
+): { done: number; total: number } | null {
+  const observations = s.global.sharedObservations;
+  if (observations === null) return null;
+  return { done: observations.length, total: OBSERVATION_POINT_IDS.length };
 }
 
 /**
@@ -116,25 +126,31 @@ export function teamOfPoint(s: GameSession, pointId: ObservationPointId): TeamId
   return s.puzzle.points.find((p) => p.pointId === pointId)?.teamId ?? null;
 }
 
-/** 各地点の登録状況。未登録は null */
+/**
+ * 各地点の登録状況。未登録は null。
+ *
+ * 観測そのものが分からないときも null になる。呼び出し側は「未入力」と断定せず、
+ * s.global.sharedObservations が null かどうかで区別する。
+ */
 export function observationByPoint(
   s: GameSession
 ): Array<{ pointId: ObservationPointId; observation: Observation | null }> {
+  const observations = s.global.sharedObservations;
   return s.puzzle.points.map((p) => ({
     pointId: p.pointId,
-    observation: s.global.sharedObservations.find((o) => o.pointId === p.pointId) ?? null,
+    observation: observations?.find((o) => o.pointId === p.pointId) ?? null,
   }));
 }
 
-/** チームごとの登録進捗（1チーム1地点） */
+/** チームごとの登録進捗（1チーム1地点）。観測が分からないときは null */
 export function teamObservationProgress(
   s: GameSession,
   teamId: TeamId
-): { done: number; total: number } {
+): { done: number; total: number } | null {
+  const observations = s.global.sharedObservations;
+  if (observations === null) return null;
   const points = s.puzzle.points.filter((p) => p.teamId === teamId).map((p) => p.pointId);
-  const done = points.filter((id) =>
-    s.global.sharedObservations.some((o) => o.pointId === id)
-  ).length;
+  const done = points.filter((id) => observations.some((o) => o.pointId === id)).length;
   return { done, total: points.length };
 }
 

@@ -19,8 +19,9 @@ export function PhaseBar({ session }: { session: GameSession }) {
   const { run, error, busy } = useAction();
 
   const globalState = session.global;
-  const { done: observedCount, total: observationTotal } = observationProgress(session);
-  const observationComplete = observedCount >= observationTotal;
+  // null は「サーバーから観測が届いていないので件数が分からない」
+  const observed = observationProgress(session);
+  const observationComplete = observed !== null && observed.done >= observed.total;
 
   // クリア済みも READY を通過しているので、停止信号を出せる側として数える
   const finishedCount =
@@ -45,7 +46,7 @@ export function PhaseBar({ session }: { session: GameSession }) {
           <span className="rounded border border-base-line bg-base-panel2 px-2 py-1 font-mono text-xs text-signal-dim">
             観測データ{" "}
             <span className={observationComplete ? "text-signal-green" : "text-signal-amber"}>
-              {observedCount} / {observationTotal}
+              {observed === null ? "—" : `${observed.done} / ${observed.total}`}
             </span>
           </span>
 

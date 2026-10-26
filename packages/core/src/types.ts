@@ -128,8 +128,16 @@ export interface Team {
 export interface GlobalState {
   phase: GlobalPhase;
   sessionId: string;
-  /** 「全チームの観測結果共有」用の集約データ（詳細ロジックは要確認事項） */
-  sharedObservations: Observation[];
+  /**
+   * 「全チームの観測結果共有」用の集約データ。
+   *
+   * 分からないときは null。空配列は「0件だと分かっている」の意味で、別物。
+   * STATE_SYNC に観測が含まれず、OBSERVATION_RECORDED もStaff Webへは配信され
+   * ないため（open-decisions 2.1 で未決）、本物に繋いだときは null になる。
+   * 空配列を入れると「まだ誰も入力していない」と断定することになり、Analysisの
+   * 開始条件と進捗表示が実際と無関係に止まる。
+   */
+  sharedObservations: Observation[] | null;
 }
 
 /** 何が起きたかを全部記録する追記専用ログ */
