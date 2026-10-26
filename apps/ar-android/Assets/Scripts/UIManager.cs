@@ -37,17 +37,13 @@ public class UIManager : MonoBehaviour
             gameManager.ScanEvaluated += OnScanEvaluated;
         }
 
-        // シーン内のメインテキストを自動バインド
+        // シーン内のメインテキスト（StatusTextPanel）を自動バインド
         if (statusText == null)
         {
-            var allTexts = FindObjectsByType<TextMeshProUGUI>(FindObjectsInactive.Include);
-            for (int i = 0; i < allTexts.Length; i++)
+            var statusObj = GameObject.Find("StatusTextPanel");
+            if (statusObj != null)
             {
-                if (allTexts[i].gameObject.name.Contains("Text") || allTexts[i].gameObject.name.Contains("TMP"))
-                {
-                    statusText = allTexts[i];
-                    break;
-                }
+                statusText = statusObj.GetComponent<TextMeshProUGUI>();
             }
         }
 

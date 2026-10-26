@@ -32,11 +32,11 @@ public static class AdoptedUISetup
         // フォントの取得
         TMP_FontAsset font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>("Assets/Fonts/ZenKakuGothicNew SDF.asset");
 
-        // 既存の古いデバッグUIコンポーネントを整理（重複防止）
-        var oldHud = canvas.transform.Find("SF_HUD_Root");
-        if (oldHud != null)
+        // 既存の古いUI要素を全て整理（不要な旧Panel, NextStepButton, FilterButton, SF_HUD_Rootの重複防止）
+        for (int i = canvas.transform.childCount - 1; i >= 0; i--)
         {
-            Object.DestroyImmediate(oldHud.gameObject);
+            var child = canvas.transform.GetChild(i);
+            Object.DestroyImmediate(child.gameObject);
         }
 
         // 2. SF HUD Root
@@ -302,6 +302,8 @@ public static class AdoptedUISetup
         }
 
         EditorUtility.SetDirty(canvas.gameObject);
+        UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(canvas.gameObject.scene);
+        UnityEditor.SceneManagement.EditorSceneManager.SaveScene(canvas.gameObject.scene);
         AssetDatabase.SaveAssets();
         Debug.Log("[AdoptedUISetup] Successfully created SF HUD, Control Buttons, and linked all references!");
     }
