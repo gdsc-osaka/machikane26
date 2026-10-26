@@ -16,7 +16,7 @@ Status: Draft
 | `CLIENT_HELLO_RESULT` | `CLIENT_HELLO` の応答 | 失敗なら UI にエラー表示。成功なら `STATE_SYNC_REQUESTED` を送る |
 | `STATE_SYNC` | 接続直後・再接続後・要求時 | 状態を丸ごと反映（§3） |
 | `INTERFERENCE_STARTED` | Staff が未知信号を開始 | ノイズ表示を開始 |
-| `INTERFERENCE_CLEARED` | 中謎が正解 | ノイズ除去演出を開始。完了したら `INTERFERENCE_REMOVAL_PRESENTED` を送る |
+| `INTERFERENCE_CLEARED` | 中謎が正解（波長: 590nm, 感度: High） | ノイズ除去演出を開始。完了したら `INTERFERENCE_REMOVAL_PRESENTED` を送る |
 | `INTERFERENCE_REMOVAL_PRESENTED_RESULT` | 上の応答 | `finalPuzzleUnlocked` を反映し、大謎を開始できる状態にする |
 | `FINAL_PUZZLE_COMPLETED_RESULT` | 大謎完了の応答（`accepted: true`） | 初めから保持している固定座標（RA/DEC）と星座演出を表示（Server から座標値は受信しない） |
 | `FINAL_PUZZLE_STEP_SET` | Staff が進捗を強制変更（`step: 1|2|3`） | `overrideRequestId` が未適用なら Step を設定。Step 3 の場合は保持している固定座標を表示（§4） |
@@ -62,8 +62,15 @@ AR 向け `STATE_SYNC` の項目と、ローカル状態への反映方法です
 - **固定RA・DECはARが初めから保持する**:
   - チームやアプリ設定として固定の座標値（RA / DEC）をあらかじめ保持し、Server からは座標値を受信しない（通常完了、Staff の Step 3 指定、`STATE_SYNC` のいずれでも座標値は送られない）。
   - Server が受理済みの完了・表示解禁状態は `coordinatesRevealed: true` から復元し、保持済みの座標を表示する。`coordinatesRevealed` が false または null では表示しない。
-- **大謎の 3 Step 進行**:
-  - フィルター画像・角度の正誤判定、途中 Step、妨害線を消す演出は AR アプリ内で管理する。
+- **大謎の 3 Step 進行と正解仕様**:
+  - **フィルター操作**: 物理フィルターカードのスキャンは廃止され、**UI上のボタン長押し（色を混ぜる場合は2つのボタンを同時長押し）** に変更（デザイン詳細待ちのため実装は保留、カードスキャン機能は削除）。
+  - **正解順と目標角度**:
+    - Step 1: 青 (BLUE) / `Yaw 90° / Elevation 45°`
+    - Step 2: 赤 (RED) / `Yaw 135° / Elevation 45°`
+    - Step 3: 紫 (PURPLE, 赤＋青ボタン同時長押し) / `Yaw 210° / Elevation 45°`
+    - 許容範囲: 全Step共通で `Yaw ±15° / Elevation ±12°`（境界値含む）
+  - **描画と判定の分離**: プレビュー（PR31）の投影角度（0°/60°/120°・45°）は仮版であり、本番正解角度（90°/135°/210°・45°）のSCAN判定ロジックと描画パイプラインを分離して設計する（詳細は [`adopted-presentation-design.md`](../design/adopted-presentation-design.md)）。
+  - フィルター・角度の正誤判定、途中 Step、妨害線（剥離・光粒子）演出は AR アプリ内で管理する。
   - 通常は 3 Step 完了時だけ Server へ `FINAL_PUZZLE_COMPLETED` を通知する。
   - 途中 Step はメモリ内で管理し、通信再接続では維持するが、アプリ終了・再起動時は Step 0 からやり直す。
 - **Staff Override (`FINAL_PUZZLE_STEP_SET`)**:

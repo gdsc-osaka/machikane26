@@ -280,15 +280,14 @@ markerRoot.localRotation  = AngleAxis(stepYaw, up) * markerRoot.localRotation
 
 - 画像の `Limited` は頻繁に起きる（画面外に出るとすぐ）。表示の判断には使わない。
 - ARCore のワールド座標は ARKit よりドリフトや再ローカライズによる跳びが大きい。補正・置き直しはこれを前提にしている。
-- **動く画像（物理フィルターカード）と固定マーカーの区別**:
-  - 大謎で参加者が手持ちで動かす「物理フィルターカード」は、動く画像として追従させる（アンカーで固定しない）。
-  - 床や壁に置くコンテンツ用マーカーは静止画像としてアンカー固定する。
-  - `ARTrackedImageManager.requestedMaxNumberOfMovingImages` はフィルターカード（動く）+ 固定マーカーを考慮して **2〜3** に設定する（Q11）。
+- **手持ちフィルターカードスキャンの廃止と固定マーカー単一化**:
+  - フィルター適用方式が物理カードのスキャンから「UI上のボタン長押し（2ボタン同時長押し混色）」に変更されたため、手持ちで動く物理フィルターカードの画像認識機能は**削除**された。
+  - トラッキング対象は床に固定設置された観測孔マーカー（`augmented-images-earth`）のみとなり、`ARTrackedImageManager.requestedMaxNumberOfMovingImages` は **0 または 1** で十分となる（Q11）。
 - オートフォーカス: 画像認識には `ARCameraManager.autoFocusRequested = true` が有利（既定値を確認する）。
 - カメラ設定: CPU 画像の解像度が高い設定のほうが、遠くの画像を見つけやすい（負荷とのトレードオフ）。
 ## 11. 大謎の角度計測設計（マーカー原点の球座標系）
 
-大謎（3 Step）では、フィルターの画像認識に加えて「マーカーに対する端末（カメラ）の角度」を計測して正誤判定を行います（Q2 確定仕様）。
+大謎（3 Step）では、UI上のフィルター適用状態に加えて「観測孔マーカーに対する端末（カメラ）の相対角度」を計測して正誤判定を行います（Q2 確定仕様）。
 
 ### 11.1 座標系の定義
 
@@ -336,8 +335,16 @@ float polarDeg = Vector3.Angle(Vector3.up, localCamPos);
 
 ### 11.3 判定時の許容誤差と判定条件
 
-- 正解条件例: `|azimuthDeg - targetAzimuth| <= azimuthTolerance` かつ `|elevationDeg - targetElevation| <= elevationTolerance`。
-- 参加者がタブレット端末を手持ちするため、数度〜十数度の許容マージン（Tolerance）を設ける。
+- **正解角度（確定値）**:
+  - Step 1 (青): `targetAzimuth = 90°`, `targetElevation = 45°`
+  - Step 2 (赤): `targetAzimuth = 135°`, `targetElevation = 45°`
+  - Step 3 (紫): `targetAzimuth = 210°`, `targetElevation = 45°`
+- **許容誤差（確定値）**:
+  - 方位角許容誤差: `azimuthTolerance = 15°` (`Yaw ±15°`)
+  - 仰角許容誤差: `elevationTolerance = 12°` (`Elevation ±12°`)
+  - 境界値を含み、`|azimuthDeg - targetAzimuth| <= 15°` かつ `|elevationDeg - 45°| <= 12°` で正解と判定する。
+- **描画パイプラインとの分離**:
+  - 先行演出プレビュー（PR31）で設定されている投影角度（Layer A: 60°, Layer B: 120°, Layer C: 0° / 仰角45°）は現状再現用の仮版であるため、描画側の投影パラメータと上記のSCAN成功判定ロジックを分離して設計する（詳細は [`adopted-presentation-design.md`](adopted-presentation-design.md)）。
 - 手ブレによる誤判定を防ぐため、条件を満たした状態が一定時間（例: 0.5 秒）継続したときに正解とみなす（デバウンス処理）。
 
 ## 12. 実装の順番

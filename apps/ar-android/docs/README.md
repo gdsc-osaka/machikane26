@@ -20,6 +20,7 @@ docs/
 │  ├─ game-state-design.md        … ゲーム状態の持ち方と強制変更への対応
 │  ├─ ar-tracking-design.md       … AR トラッキング詳細設計（ARTrackedImage 子要素方式）
 │  ├─ ar-content-management.md    … コンテンツの生成・切り替え・表示ポリシー
+│  ├─ adopted-presentation-design.md … PR31採用版演出のUnity移植設計（13区間・シェーダー・停止波等）
 │  └─ diagnostics.md              … 診断 HUD・ログ・実機テスト手順
 └─ experiments/                   … 試行錯誤の記録（時系列）
    ├─ README.md                   … 記録のルールとテンプレート
@@ -37,7 +38,8 @@ docs/
 | 初めて触る | `requirements/project-overview.md` → `specifications/script-responsibilities.md` → `design/architecture.md` |
 | トラッキングを実装・調整する | `design/ar-tracking-design.md` → `design/diagnostics.md` → `experiments/` |
 | 通信・フェーズを実装する | `specifications/protocol-integration.md` → `design/game-state-design.md` |
-| 表示するコンテンツを追加する | `design/ar-content-management.md` |
+| 表示するコンテンツを追加する | `design/ar-content-management.md` → `design/adopted-presentation-design.md` |
+| 演出やシェーダーを移植する | `design/adopted-presentation-design.md` → `../ar-ios/previews/adopted/` |
 
 ## 外部の正本・参考資料
 
@@ -50,7 +52,9 @@ docs/
 - [JSON Schema](../../../packages/protocol/schemas/websocket-message.schema.json)
 
 また、先行して仕様策定・先行実装・3Dアセット（未知物質等）の制作が進んでいる iOS 版の資産が `../ar-ios/`（この `docs/` から見て `../../ar-ios/`）にあります。
-ロジックや3Dモデル寸法（直径48cm、床下25cm、開口径80cm等）、演出仕様は `../ar-ios/` を適宜閲覧・参考にして開発を進めてください。
+特に `../ar-ios/previews/adopted/` には PR31 採用版の全編13区間の演出プレビュー（WebGL2/JavaScript/GLSL）が格納されています。
+Unity への演出移植にあたっては、これら先行実装および移植設計書（[`design/adopted-presentation-design.md`](design/adopted-presentation-design.md)）を参照して開発を進めてください。
+ロジックや3Dモデル寸法（直径48cm、床下25cm、開口径80cm等）、演出仕様は `../ar-ios/` と整合性を保ちます。
 
 このフォルダの内容と `packages/protocol/` が食い違う場合は **`packages/protocol/` を優先** し、このフォルダを直してください。
 
@@ -58,7 +62,9 @@ docs/
 
 - 開発作業を行う際は `../ar-ios/` フォルダを閲覧し、先行ロジックや3Dアセット仕様を参考にする。
 - 作業が一区切りついた段階で、適宜自動で git へのコミット（`git commit`）を行う。
+- **コミットメッセージは必ず日本語で行い、英語は使わない。**
 - パスは相対パスで書く（絶対パスは書かない）。
 - 仕様・設計を変えたら、コードと同じ変更でこのフォルダも更新する。
+- フィルターの適用は物理カードのスキャンではなく、**UI上のボタン長押し（色を混ぜる場合は2つのボタンを同時長押し）** とする（デザイン詳細待ちのため実装は保留、カードスキャン機能は削除）。
 - 数値パラメータ（閾値など）は「初期値」と明記し、実機で調整したら `experiments/` に経緯を残したうえで設計書の値を更新する。
 - 状態ラベル: 各ファイルの冒頭に `Status: Draft / Review / Fixed` を書く。

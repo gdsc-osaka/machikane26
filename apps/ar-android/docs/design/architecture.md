@@ -12,11 +12,14 @@ classDiagram
         +ArGameState CurrentState
         +ApplyState(ArGameState target)
         +SetPhase(GamePhase phase)
+        +SetFilter(FilterType filter)
         +StartInterference()
         +ClearInterference()
-        +SetFinalPuzzleStep(int step, Coordinates coords)
-        +StartStopWave(DateTime startedAt, DateTime endsAt)
-        +ResetForNewSession()
+        +SetFinalPuzzleStep(int step, string overrideRequestId)
+        +RevealCoordinates()
+        +PrepareFinalTransmission()
+        +ScheduleStopWave(DateTimeOffset startedAt, DateTimeOffset endsAt)
+        +ResetForNewSession(string sessionId, string teamId)
         +event InterferenceRemovalPresented
         +event FinalPuzzleCompleted
         +event MarkerStateChanged
@@ -69,17 +72,16 @@ XR Origin
 ├─ Camera Offset
 │  └─ Main Camera
 └─ Trackables                        … AR Foundation が自動生成
-   ├─ ARTrackedImage (earth)         … ARCore が更新。コンテンツは置かない
-   ├─ ARPlane ...                    … 水平面
-   └─ ARAnchor (Marker:earth)        … TrackingImagesManager が作成
-      └─ MarkerRoot:earth            … Transform のみ。補正はこの localPose を動かす
-         └─ <Content Instance>       … ARContentsManager が指定した Prefab
+   ├─ ARTrackedImage (earth)         … AR Foundation が毎フレーム追従
+   │  └─ MarkerRoot:earth            … ARTrackedImage 直下の子要素 (localPosition = 0, identity)
+   │     └─ <Content Instance>       … ARContentsManager が指定した Prefab (未知物質・深度マスク等)
+   └─ ARPlane ...                    … 水平面 (床の高さ参照用)
 ```
 
 ポイント:
-- コンテンツは **ARTrackedImage の子にしない**。画像の推定ノイズがそのまま見た目に出るため。
-- アンカーは ARCore の地図の補正に追従する。補正（ローパス等）は **アンカー自体ではなく MarkerRoot のローカル姿勢** に加える。
-- アンカーを作り直すとき（大きなずれからの復帰）は、MarkerRoot を新しいアンカーへ付け替える。コンテンツのインスタンスは作り直さない。
+- 実機検証を経て **ARTrackedImage 直接子要素方式** を正式採用（[ar-tracking-design.md](ar-tracking-design.md)）。オドメトリと画像認識の乖離によるドリフトを構造的に排除。
+- 物理フィルターカードのスキャン機能は廃止され、床に置かれた観測孔マーカー（earth）のみを追従対象とする。
+- フィルター適用は UI 上のボタン長押し（2ボタン同時長押し混色）によって行われる。
 
 ## 3. 初期化の順番
 
