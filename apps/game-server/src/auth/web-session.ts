@@ -14,7 +14,7 @@ export type WebAdmissionResult =
 	| { readonly ok: true; readonly connection: AuthenticatedWebConnection }
 	| { readonly ok: false; readonly status: number; readonly reason: AuthenticationFailure | "INVALID_REQUEST" };
 
-function cookieValue(header: string | null, name: string): string | null {
+export function cookieValue(header: string | null, name: string): string | null {
 	const values = (header ?? "").split(";").flatMap((part) => {
 		const separator = part.indexOf("=");
 		return separator >= 0 && part.slice(0, separator).trim() === name

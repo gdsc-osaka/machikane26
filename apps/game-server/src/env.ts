@@ -1,12 +1,16 @@
 // Shared by the standalone local server and the unified production Worker.
 export interface RuntimeEnv {
 	GAME_STATE: DurableObjectNamespace;
+	/** The venue's AR device manager (one instance; src/durable-objects/device-manager.ts). */
+	DEVICE_MANAGER: DurableObjectNamespace;
 	game_server_db: D1Database;
 	APP_ENV?: string;
 	/** Development only: extra Web Origins such as a phone's LAN URL (comma-separated). */
 	DEV_ALLOWED_ORIGINS?: string;
 	AR_DEVICE_TOKEN?: string;
 	HARDWARE_DEVICE_TOKEN?: string;
+	/** Secret: PBKDF2 hash of the shared Staff password (scripts/hash-staff-password.mjs). */
+	STAFF_PASSWORD_HASH?: string;
 	AR_INTEGRATION_OPERATOR_TOKEN?: string;
 	AR_INTEGRATION_SESSION_ID?: string;
 }

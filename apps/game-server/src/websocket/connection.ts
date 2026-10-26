@@ -14,11 +14,26 @@ export const INTERNAL_WEB_CONNECTION_HEADER = "x-machikane-web-connection";
  */
 export const REPLACED_CONNECTION_CLOSE_CODE = 4000;
 
+/** Close code for an AR game socket whose session assignment was switched (docs/qr-session-ar-spec.md 6.1). */
+export const ASSIGNMENT_CHANGED_CLOSE_CODE = 4001;
+
+/**
+ * A registered AR device's game connection: the D1 assignment it was admitted with, and an ID for
+ * this socket so the DeviceManager can tell a reconnect from the old socket's late close.
+ */
+export interface DeviceConnection {
+	readonly assignmentVersion: number;
+	readonly switchId: string;
+	readonly connectionId: string;
+}
+
 export interface ConnectionAttachment {
 	readonly sessionId: string;
 	readonly requestedTeamId: TeamId | null;
 	readonly identity: AuthenticatedIdentity | null;
 	readonly helloDeadline?: number;
+	/** Set only for a registered AR device (not the shared test token). */
+	readonly device?: DeviceConnection;
 }
 
 export function readWebConnection(request: Request): AuthenticatedWebConnection | null {
@@ -52,7 +67,13 @@ export function getAttachment(socket: WebSocket): ConnectionAttachment | null {
 	if (attachment.requestedTeamId !== null && !isTeamId(attachment.requestedTeamId)) return null;
 	if (attachment.identity !== null && !isAuthenticatedIdentity(attachment.identity)) return null;
 	if (attachment.helloDeadline !== undefined && (typeof attachment.helloDeadline !== "number" || !Number.isFinite(attachment.helloDeadline))) return null;
+	if (attachment.device !== undefined && !isDeviceConnection(attachment.device)) return null;
 	return attachment as unknown as ConnectionAttachment;
+}
+
+function isDeviceConnection(value: unknown): value is DeviceConnection {
+	return isRecord(value) && Number.isInteger(value.assignmentVersion) && (value.assignmentVersion as number) >= 1
+		&& isId(value.switchId) && isId(value.connectionId);
 }
 
 export function helloExpired(attachment: ConnectionAttachment, now = Date.now()): boolean {

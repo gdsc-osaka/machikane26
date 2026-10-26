@@ -1,5 +1,8 @@
 import { WEBSOCKET_PATH } from "../apps/game-server/src/config/connection";
+import { DEVICE_CONTROL_PATH } from "../apps/game-server/src/durable-objects/device-manager-stub";
+import { isAdminPath } from "../apps/game-server/src/http/admin";
 import { PARTICIPANT_JOIN_PATH } from "../apps/game-server/src/http/participant-join";
+import { STAFF_LOGIN_PATH, STAFF_LOGOUT_PATH } from "../apps/game-server/src/http/staff-auth";
 import type { RuntimeEnv } from "../apps/game-server/src/env";
 import { isArIntegrationOpsPath } from "../apps/game-server/src/ops/ar-integration";
 
@@ -14,9 +17,11 @@ export function createUnifiedWorker<Env extends RuntimeEnv>(
   return {
     fetch(request, env, ctx) {
       // Do not fall through to Next.js after an authentication/upgrade error.
-      // The QR join exchange issues the Participant Cookie from D1, so it belongs to the Game Server.
+      // The QR join and Staff login issue Cookies from D1, so they belong to the Game Server, as do the
+      // Staff admin API and the AR management socket. Other /api/auth paths stay with Next.js.
       const { pathname } = new URL(request.url);
-      if (pathname === WEBSOCKET_PATH || pathname === PARTICIPANT_JOIN_PATH || isArIntegrationOpsPath(pathname)) {
+      if (pathname === WEBSOCKET_PATH || pathname === DEVICE_CONTROL_PATH || pathname === PARTICIPANT_JOIN_PATH
+        || pathname === STAFF_LOGIN_PATH || pathname === STAFF_LOGOUT_PATH || isAdminPath(pathname) || isArIntegrationOpsPath(pathname)) {
         return game.fetch(request, env, ctx);
       }
       return web.fetch(request, env, ctx);

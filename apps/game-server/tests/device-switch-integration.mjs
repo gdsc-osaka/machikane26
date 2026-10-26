@@ -1,0 +1,216 @@
+// Session preparation → AR switch → CONNECTED → #34 QR → READY → 4/4, against the real workerd +
+// local D1 (run `npm run dev:test` first). docs/session-preparation-and-ar-switch-guide.md 5.
+import assert from "node:assert/strict";
+import { setTimeout as delay } from "node:timers/promises";
+import { connectClient } from "./support/websocket-client.mjs";
+
+const baseUrl = "http://127.0.0.1:8788";
+const origin = "http://localhost:3000";
+const run = Date.now().toString(36);
+const teams = ["A", "B", "C", "D"];
+const sockets = [];
+
+function envelope(type, sessionId, teamId, payload = {}, requestId = crypto.randomUUID()) {
+	return { protocolVersion: "0.1", type, requestId, sessionId, teamId, timestamp: new Date().toISOString(), payload };
+}
+
+async function http(path, { method = "GET", body, cookie, headers = {} } = {}) {
+	const response = await fetch(`${baseUrl}${path}`, {
+		method,
+		headers: {
+			...(body === undefined ? {} : { "Content-Type": "application/json" }),
+			...(method === "GET" ? {} : { Origin: origin }),
+			...(cookie === undefined ? {} : { Cookie: cookie }),
+			...headers,
+		},
+		body: body === undefined ? undefined : JSON.stringify(body),
+	});
+	const text = await response.text();
+	return { status: response.status, headers: response.headers, body: text ? JSON.parse(text) : null };
+}
+
+async function client(query, headers, path) {
+	const connected = await connectClient(baseUrl, query, headers, path);
+	sockets.push(connected.socket);
+	return connected;
+}
+
+async function request(connection, message) {
+	connection.socket.send(JSON.stringify(message));
+	return connection.wait((value) => value.requestId === message.requestId);
+}
+
+const puzzle = { observationYaw: 210, wavelength: 590, sensitivity: "High", ra: 12, dec: 35 };
+
+try {
+	// 1. Staff login (shared credential → D1 staff session Cookie).
+	assert.equal((await http("/api/auth/staff/login", { method: "POST", body: { password: "wrong" } })).status, 401);
+	assert.equal((await http("/api/auth/staff/login", { method: "POST", body: { password: "local-staff-password" }, headers: { Origin: "https://example.invalid" } })).status, 403);
+	const login = await http("/api/auth/staff/login", { method: "POST", body: { password: "local-staff-password" } });
+	assert.equal(login.status, 200);
+	assert.match(login.headers.get("set-cookie"), /^machikane26_staff_session=[^;]+; Path=\/; HttpOnly; SameSite=Lax; Expires=/);
+	const staffCookie = login.headers.get("set-cookie").split(";")[0];
+	assert.equal((await http("/api/admin/device-switches/current")).status, 401);
+
+	// 2. Prepare a session: D1 + GameState DO, idempotent by requestId.
+	const sessionRequest = { requestId: crypto.randomUUID(), teams: Object.fromEntries(teams.map((team) => [team, puzzle])) };
+	const prepared = await http("/api/admin/sessions", { method: "POST", body: sessionRequest, cookie: staffCookie });
+	assert.equal(prepared.status, 200);
+	assert.equal(prepared.body.status, "PREPARED");
+	assert.equal(prepared.body.created, true);
+	const sessionId = prepared.body.sessionId;
+	const again = await http("/api/admin/sessions", { method: "POST", body: sessionRequest, cookie: staffCookie });
+	assert.deepEqual([again.body.sessionId, again.body.created], [sessionId, false]);
+	const changed = { ...sessionRequest, teams: { ...sessionRequest.teams, A: { ...puzzle, ra: 13 } } };
+	assert.equal((await http("/api/admin/sessions", { method: "POST", body: changed, cookie: staffCookie })).status, 409);
+	assert.equal((await http("/api/admin/sessions", { method: "POST", body: { requestId: crypto.randomUUID(), teams: {} }, cookie: staffCookie })).status, 400);
+
+	// 3. Register the four AR devices (fixed slots A-D); each credential is shown once.
+	const devices = {};
+	for (const team of teams) {
+		const clientId = `ar-${run}-${team}`;
+		const registered = await http("/api/admin/devices", { method: "POST", body: { clientId, teamSlot: team }, cookie: staffCookie });
+		assert.equal(registered.status, 200);
+		devices[team] = { clientId, credential: registered.body.credential };
+	}
+
+	// 4. Management connections: HELLO with the device credential; no assignment yet.
+	for (const team of teams) {
+		const device = devices[team];
+		device.control = await client("", {}, "/ws/device-control");
+		const hello = await request(device.control, envelope("CLIENT_HELLO", null, null, {
+			role: "AR", clientId: device.clientId, clientVersion: "integration-test", deviceToken: device.credential,
+		}));
+		assert.equal(hello.type, "CLIENT_HELLO_RESULT");
+		assert.equal(hello.payload.assignedSessionId, null);
+	}
+	const intruder = await client("", {}, "/ws/device-control");
+	const rejected = await request(intruder, envelope("CLIENT_HELLO", null, null, {
+		role: "AR", clientId: devices.A.clientId, clientVersion: "integration-test", deviceToken: "wrong",
+	}));
+	assert.equal(rejected.payload.code, "UNAUTHENTICATED");
+
+	// 5. Switch: the Server saves the assignments, then instructs each device.
+	// The local DO keeps earlier runs' switches; replace whatever is left incomplete.
+	const switchRequest = { requestId: crypto.randomUUID(), targetSessionId: sessionId, replaceIncomplete: true };
+	const started = await http("/api/admin/device-switches", { method: "POST", body: switchRequest, cookie: staffCookie });
+	assert.equal(started.status, 202);
+	const switchId = started.body.deviceSwitch.switchId;
+	assert.equal(started.body.deviceSwitch.readyCount, 0);
+	const replay = await http("/api/admin/device-switches", { method: "POST", body: switchRequest, cookie: staffCookie });
+	assert.deepEqual([replay.status, replay.body.deviceSwitch.switchId, replay.body.replayed], [202, switchId, true]);
+	for (const team of teams) {
+		const assignment = await devices[team].control.wait("AR_SESSION_ASSIGNMENT_SET");
+		assert.deepEqual(assignment.payload, { switchId, assignmentVersion: 1, sessionId, teamId: team });
+		devices[team].assignment = assignment.payload;
+	}
+
+	// 6. New game connections: only the assigned session/team, with the device's own credential.
+	const wrongTeam = await client(`sessionId=${sessionId}&teamId=B`);
+	const wrongHello = await request(wrongTeam, envelope("CLIENT_HELLO", null, null, {
+		role: "AR", clientId: devices.A.clientId, clientVersion: "integration-test", deviceToken: devices.A.credential,
+	}));
+	assert.equal(wrongHello.payload.code, "UNAUTHENTICATED");
+	for (const team of teams) {
+		const device = devices[team];
+		device.game = await client(`sessionId=${sessionId}&teamId=${team}`);
+		const hello = await request(device.game, envelope("CLIENT_HELLO", null, null, {
+			role: "AR", clientId: device.clientId, clientVersion: "integration-test", deviceToken: device.credential,
+		}));
+		assert.equal(hello.payload.assignedTeamId, team);
+		await device.game.wait("STATE_SYNC");
+	}
+
+	const staff = await client(`role=STAFF_WEB&sessionId=${sessionId}`, { Origin: origin, Cookie: staffCookie });
+	await staff.wait("STATE_SYNC");
+	const status = (team, payload, requestId) => request(devices[team].control, envelope("AR_SESSION_SWITCH_STATUS", null, null, {
+		switchId, assignmentVersion: 1, ...payload,
+	}, requestId));
+	const progress = async () => (await http(`/api/admin/device-switches/${switchId}`, { cookie: staffCookie })).body.deviceSwitch;
+
+	// 7. QR only after a verified CONNECTED; READY only for the newest issue.
+	const early = await request(staff, envelope("PARTICIPANT_JOIN_QR_REQUESTED", sessionId, null, { teamId: "A" }));
+	assert.equal(early.payload.code, "INVALID_STATE");
+	const issues = {};
+	for (const team of teams) {
+		const connectedId = crypto.randomUUID();
+		const connected = await status(team, { status: "CONNECTED", issueRequestId: null }, connectedId);
+		assert.deepEqual(connected.payload, { ok: true, switchId, assignmentVersion: 1 });
+		assert.deepEqual((await status(team, { status: "CONNECTED", issueRequestId: null }, connectedId)).payload, connected.payload);
+		const issue = await request(staff, envelope("PARTICIPANT_JOIN_QR_REQUESTED", sessionId, null, { teamId: team }));
+		assert.equal(issue.type, "PARTICIPANT_JOIN_QR_REQUESTED_RESULT");
+		const qr = await devices[team].game.wait("PARTICIPANT_JOIN_QR_SET");
+		assert.equal(qr.payload.issueRequestId, issue.requestId);
+		issues[team] = qr.payload;
+		if (team === "A") {
+			const wrong = await status(team, { status: "READY", issueRequestId: crypto.randomUUID() });
+			assert.equal(wrong.payload.code, "INVALID_STATE");
+		}
+		const ready = await status(team, { status: "READY", issueRequestId: qr.payload.issueRequestId });
+		assert.equal(ready.type, "AR_SESSION_SWITCH_STATUS_RESULT");
+	}
+	let view = await progress();
+	assert.equal(view.readyCount, 4);
+	assert.ok(view.completedAt);
+	assert.ok(view.devices.every((device) => device.status === "READY" && device.managementOnline));
+	assert.equal(JSON.stringify(view).includes("join?code="), false);
+
+	// The QR the AR shows joins its team once.
+	const code = new URL(issues.A.joinUrl).searchParams.get("code");
+	const join = await fetch(`${baseUrl}/api/auth/participant/join`, {
+		method: "POST", headers: { "Content-Type": "application/json", Origin: origin }, body: JSON.stringify({ joinCode: code }),
+	});
+	assert.deepEqual(await join.json(), { sessionId, teamId: "A" });
+
+	// A new QR replaces the old READY; a resend of the old READY does not restore it.
+	const reissue = await request(staff, envelope("PARTICIPANT_JOIN_QR_REQUESTED", sessionId, null, { teamId: "B" }));
+	const newQr = await devices.B.game.wait("PARTICIPANT_JOIN_QR_SET");
+	assert.equal(newQr.payload.issueRequestId, reissue.requestId);
+	assert.equal((await progress()).readyCount, 3);
+	assert.equal((await status("B", { status: "READY", issueRequestId: issues.B.issueRequestId })).payload.code, "INVALID_STATE");
+	await status("B", { status: "READY", issueRequestId: newQr.payload.issueRequestId });
+	assert.equal((await progress()).readyCount, 4);
+
+	// A lost game connection is no longer counted; the AR reconnects and reports again.
+	devices.C.game.socket.close();
+	await delay(200);
+	view = await progress();
+	assert.equal(view.readyCount, 3);
+	assert.equal(view.devices.find((device) => device.teamId === "C").status, "PENDING");
+
+	// 8. The next switch moves the devices on; the old game sockets close and old reports are refused.
+	const next = await http("/api/admin/sessions", { method: "POST", body: { ...sessionRequest, requestId: crypto.randomUUID() }, cookie: staffCookie });
+	// The first switch reached 4/4 once, so the next one needs no replaceIncomplete.
+	const replaced = await http("/api/admin/device-switches", {
+		method: "POST", body: { requestId: crypto.randomUUID(), targetSessionId: next.body.sessionId }, cookie: staffCookie,
+	});
+	assert.equal(replaced.status, 202);
+	// (The resend of the first switch request re-sent version 1; the device ignores a repeat.)
+	const second = await devices.A.control.wait((value) => value.type === "AR_SESSION_ASSIGNMENT_SET" && value.payload.assignmentVersion === 2);
+	assert.equal(second.payload.sessionId, next.body.sessionId);
+	assert.equal(await devices.A.game.closed, 4001);
+	assert.equal((await status("A", { status: "CONNECTED", issueRequestId: null })).payload.code, "INVALID_STATE");
+	assert.equal((await http("/api/admin/device-switches/current", { cookie: staffCookie })).body.deviceSwitch.switchId, replaced.body.deviceSwitch.switchId);
+	assert.equal((await progress()).current, false);
+	// The second switch has not completed: a third one must say so explicitly.
+	const third = await http("/api/admin/sessions", { method: "POST", body: { ...sessionRequest, requestId: crypto.randomUUID() }, cookie: staffCookie });
+	const blocked = await http("/api/admin/device-switches", {
+		method: "POST", body: { requestId: crypto.randomUUID(), targetSessionId: third.body.sessionId }, cookie: staffCookie,
+	});
+	assert.deepEqual([blocked.status, blocked.body.error], [409, "SWITCH_IN_PROGRESS"]);
+
+	// A reconnecting management socket gets its latest assignment again.
+	const reconnect = await client("", {}, "/ws/device-control");
+	await request(reconnect, envelope("CLIENT_HELLO", null, null, {
+		role: "AR", clientId: devices.D.clientId, clientVersion: "integration-test", deviceToken: devices.D.credential,
+	}));
+	assert.equal((await reconnect.wait("AR_SESSION_ASSIGNMENT_SET")).payload.sessionId, next.body.sessionId);
+	assert.equal(await devices.D.control.closed, 4000);
+
+	console.log("PASS: Staff login, session preparation, device registration, AR switch, verified CONNECTED, #34 QR, READY 4/4, reissue, disconnect and next switch.");
+} catch (error) {
+	console.error(error instanceof Error ? error.stack : error);
+	process.exitCode = 1;
+} finally {
+	for (const socket of sockets) socket.terminate();
+}

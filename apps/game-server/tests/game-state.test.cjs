@@ -50,7 +50,10 @@ function setup(identity = null, deadline = Date.now() + 10_000) {
       },
     },
   };
-  return { state: new GameState(ctx, { AR_DEVICE_TOKEN: "ar-token", HARDWARE_DEVICE_TOKEN: "hw-token" }), socket, sockets, values, ctx, alarm: () => alarm };
+  // No registered AR devices: HELLO falls back to the shared test token.
+  const noDevices = { prepare: () => ({ bind: () => ({ first: async () => null }) }) };
+  const env = { AR_DEVICE_TOKEN: "ar-token", HARDWARE_DEVICE_TOKEN: "hw-token", game_server_db: noDevices };
+  return { state: new GameState(ctx, env), socket, sockets, values, ctx, alarm: () => alarm };
 }
 const message = (type = "CLIENT_HELLO", changes = {}) => ({
   protocolVersion: "0.1", type, requestId: randomUUID(), sessionId: null, teamId: null,

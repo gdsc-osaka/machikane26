@@ -136,3 +136,16 @@ test("production Worker never enables test routes even with legacy test variable
   });
   assert.equal((await createWorker().fetch(request, env)).status, 404);
 });
+
+test("Staff password: the hash script's format verifies; wrong, malformed or missing hashes fail closed", async () => {
+	const { execFileSync } = require("node:child_process");
+	const { resolve } = require("node:path");
+	const { verifyStaffPassword } = require("../src/auth/staff-password.ts");
+	const hash = execFileSync(process.execPath, [resolve(__dirname, "../scripts/hash-staff-password.mjs"), "correct horse"], { encoding: "utf8" }).trim();
+	assert.equal(await verifyStaffPassword("correct horse", hash), true);
+	assert.equal(await verifyStaffPassword("correct horsE", hash), false);
+	assert.equal(await verifyStaffPassword("", hash), false);
+	assert.equal(await verifyStaffPassword("correct horse", undefined), false);
+	assert.equal(await verifyStaffPassword("correct horse", hash.replace("pbkdf2-sha256", "sha1")), false);
+	assert.equal(await verifyStaffPassword("correct horse", hash.replace("$100000$", "$1000000$")), false);
+});

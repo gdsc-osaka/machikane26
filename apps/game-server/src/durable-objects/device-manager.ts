@@ -1,0 +1,470 @@
+import { DurableObject } from "cloudflare:workers";
+import type { ArIdentity } from "../auth/identity";
+import { sha256Hex } from "../auth/tokens";
+import { TRANSPORT_POLICY } from "../config/transport";
+import {
+	applyStatusReport, connectionVerified, deriveDeviceStatus, planDeviceAssignments, qrIssueAllowed, readyCount,
+	recordGameConnection, recordGameDisconnection, recordQrIssue,
+	type DeviceSwitch, type DeviceSwitchRecord, type StatusReport,
+} from "../domain/device-switch";
+import { isId, type TeamId } from "../domain/ids";
+import type { RuntimeEnv } from "../env";
+import { createEnvelope } from "../protocol/envelope";
+import { authorizeDeviceControlMessage } from "../protocol/permissions";
+import { parseMessage, requestIdOf, safeClose, sendJson, type ErrorCode, type WebSocketMessage } from "../protocol/transport";
+import { applyAssignments, authenticateArDevice, listActiveArDevices } from "../storage/devices";
+import { findPreparedSession } from "../storage/sessions";
+import { REPLACED_CONNECTION_CLOSE_CODE } from "../websocket/connection";
+import { DEVICE_CONTROL_PATH } from "./device-manager-stub";
+import type { GameState } from "./game-state";
+
+// The venue's AR device manager (docs/qr-session-ar-spec.md 3.1). One instance outlives every
+// session: it keeps the AR management sockets (/ws/device-control), the session switch and its
+// progress. It never holds game progress; D1 stays the record of which session a device may join.
+
+const CURRENT_SWITCH_KEY = "current_switch_id";
+
+function gameState(env: RuntimeEnv, sessionId: string): DurableObjectStub<GameState> {
+	return env.GAME_STATE.getByName(sessionId) as unknown as DurableObjectStub<GameState>;
+}
+
+interface ManagementAttachment {
+	readonly clientId: string | null;
+	readonly helloDeadline?: number;
+}
+
+interface SavedReport {
+	readonly requestHash: string;
+	readonly clientId: string;
+	readonly switchId: string;
+	readonly assignmentVersion: number;
+}
+
+export type StartSwitchResult =
+	| { readonly ok: true; readonly replayed: boolean; readonly deviceSwitch: DeviceSwitchView }
+	| {
+		readonly ok: false;
+		readonly code: "CONFLICT" | "SESSION_NOT_PREPARED" | "SWITCH_IN_PROGRESS" | "DEVICES_NOT_READY" | "PREVIOUS_SESSION_ACTIVE";
+		readonly details?: Record<string, unknown>;
+	};
+
+export interface DeviceView {
+	readonly clientId: string;
+	readonly teamId: TeamId;
+	readonly assignmentVersion: number;
+	readonly status: ReturnType<typeof deriveDeviceStatus>;
+	readonly assigned: boolean;
+	readonly managementOnline: boolean;
+	readonly gameConnected: boolean;
+	readonly connectionVerified: boolean;
+	readonly qrIssueAllowed: boolean;
+	readonly latestIssue: { readonly issueRequestId: string; readonly expiresAt: string; readonly expired: boolean } | null;
+	readonly readyIssueRequestId: string | null;
+	readonly failure: DeviceSwitchRecord["failure"];
+}
+
+export interface DeviceSwitchView {
+	readonly switchId: string;
+	readonly targetSessionId: string;
+	readonly createdAt: string;
+	readonly current: boolean;
+	readonly replacedAt: string | null;
+	readonly completedAt: string | null;
+	readonly readyCount: number;
+	readonly deviceCount: number;
+	readonly devices: readonly DeviceView[];
+}
+
+/** Identifies the device's game connection; the GameState DO reports it after HELLO + STATE_SYNC. */
+export interface GameConnectionNotice {
+	readonly clientId: string;
+	readonly sessionId: string;
+	readonly teamId: TeamId;
+	readonly assignmentVersion: number;
+	readonly switchId: string;
+	readonly connectionId: string;
+}
+
+function switchKey(switchId: string): string {
+	return `switch:${switchId}`;
+}
+
+function now(): string {
+	return new Date().toISOString();
+}
+
+function newSwitchId(): string {
+	return `sw_${crypto.randomUUID().replace(/-/g, "").slice(0, 20)}`;
+}
+
+export class DeviceManager extends DurableObject<RuntimeEnv> {
+	/** Serializes switch starts: each one reads D1 and other DOs between its checks and writes. */
+	private switchLock: Promise<unknown> = Promise.resolve();
+
+	async fetch(request: Request): Promise<Response> {
+		const url = new URL(request.url);
+		if (request.method !== "GET" || url.pathname !== DEVICE_CONTROL_PATH || request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
+			return new Response("Not found", { status: 404 });
+		}
+		const pair = new WebSocketPair();
+		this.ctx.acceptWebSocket(pair[1]);
+		pair[1].serializeAttachment({ clientId: null, helloDeadline: Date.now() + TRANSPORT_POLICY.helloTimeoutMs } satisfies ManagementAttachment);
+		await this.scheduleHelloAlarm();
+		return new Response(null, { status: 101, webSocket: pair[0] });
+	}
+
+	async webSocketMessage(socket: WebSocket, raw: string | ArrayBuffer): Promise<void> {
+		if (socket.readyState !== 1) return;
+		const attachment = this.attachmentOf(socket);
+		if (attachment === null) { safeClose(socket, 1008, "Invalid connection"); return; }
+		if (attachment.clientId === null && Date.now() >= (attachment.helloDeadline ?? 0)) {
+			this.sendError(socket, undefined, "UNAUTHENTICATED", "CLIENT_HELLO timed out.", false);
+			safeClose(socket, 1008, "HELLO timeout");
+			return;
+		}
+		const parsed = parseMessage(raw);
+		if (!parsed.ok) {
+			this.sendError(socket, parsed.requestId, parsed.code, "Invalid protocol message.", false);
+			if (parsed.closeCode !== undefined) safeClose(socket, parsed.closeCode, "Message too large");
+			return;
+		}
+		const message = parsed.message;
+		const identity: ArIdentity | null = attachment.clientId === null ? null
+			: { role: "AR", clientId: attachment.clientId, assignment: null, expiresAt: null };
+		const denied = authorizeDeviceControlMessage(message, identity);
+		if (denied !== null) {
+			this.sendError(socket, requestIdOf(message), denied, "Message is not allowed on the device-control connection.", false);
+			if (denied === "UNAUTHENTICATED") safeClose(socket, 1008, "Unauthenticated connection");
+			return;
+		}
+		try {
+			if (message.type === "CLIENT_HELLO") return await this.handleHello(socket, message);
+			if (message.type === "AR_SESSION_SWITCH_STATUS") return await this.handleStatusReport(socket, attachment.clientId!, message);
+		} catch {
+			this.sendError(socket, requestIdOf(message), "INTERNAL_ERROR", "Request processing failed.", true);
+			safeClose(socket, 1011, "Request processing failed");
+		}
+	}
+
+	webSocketClose(socket: WebSocket, code: number): void { safeClose(socket, code, ""); }
+	webSocketError(socket: WebSocket): void { safeClose(socket, 1011, "WebSocket error"); }
+
+	async alarm(): Promise<void> {
+		for (const socket of this.ctx.getWebSockets()) {
+			const attachment = this.attachmentOf(socket);
+			if (socket.readyState !== 1 || attachment === null || attachment.clientId !== null) continue;
+			if (Date.now() < (attachment.helloDeadline ?? 0)) continue;
+			this.sendError(socket, undefined, "UNAUTHENTICATED", "CLIENT_HELLO timed out.", false);
+			safeClose(socket, 1008, "HELLO timeout");
+		}
+		await this.scheduleHelloAlarm();
+	}
+
+	// ---------- RPC from the Worker (Staff HTTP) ----------
+
+	/**
+	 * Starts a session switch for the four registered AR devices (docs/session-preparation-web-be-guide.md 6).
+	 * Saved in this order: the switch and wanted assignments → D1 assignments → instructions to the devices,
+	 * so no device is told before it is allowed to connect. The same requestId resumes the same switch.
+	 */
+	async startSwitch(input: {
+		readonly requestId: string;
+		readonly requestHash: string;
+		readonly targetSessionId: string;
+		readonly replaceIncomplete: boolean;
+		readonly allowActivePreviousSession: boolean;
+	}): Promise<StartSwitchResult> {
+		const run = this.switchLock.then(() => this.startSwitchLocked(input));
+		this.switchLock = run.catch(() => undefined);
+		return run;
+	}
+
+	async getSwitch(switchId: string | "current"): Promise<DeviceSwitchView | null> {
+		const id = switchId === "current" ? await this.ctx.storage.get<string>(CURRENT_SWITCH_KEY) : switchId;
+		if (id === undefined || !isId(id)) return null;
+		const deviceSwitch = await this.ctx.storage.get<DeviceSwitch>(switchKey(id));
+		return deviceSwitch === undefined ? null : this.view(deviceSwitch, await this.ctx.storage.get<string>(CURRENT_SWITCH_KEY));
+	}
+
+	/** A device was revoked or re-registered: its management socket must authenticate again. */
+	async closeManagementSockets(clientIds: readonly string[]): Promise<void> {
+		for (const socket of this.ctx.getWebSockets()) {
+			const clientId = this.attachmentOf(socket)?.clientId;
+			if (clientId !== null && clientId !== undefined && clientIds.includes(clientId)) safeClose(socket, 1008, "Device credential changed");
+		}
+	}
+
+	// ---------- RPC from the GameState DO ----------
+
+	async gameConnectionOpened(notice: GameConnectionNotice): Promise<void> {
+		await this.updateCurrentDevice(notice, (device) => recordGameConnection(device, {
+			connectionId: notice.connectionId, assignmentVersion: notice.assignmentVersion, connectedAt: now(),
+		}));
+	}
+
+	async gameConnectionClosed(notice: GameConnectionNotice): Promise<void> {
+		await this.updateCurrentDevice(notice, (device) => recordGameDisconnection(device, notice.connectionId));
+	}
+
+	/** #34 asks before issuing: only a verified CONNECTED device of the current switch gets a QR. */
+	async authorizeQrIssue(notice: GameConnectionNotice): Promise<{ readonly ok: boolean; readonly message: string }> {
+		const found = await this.findCurrentDevice(notice);
+		if (found === null) return { ok: false, message: "The AR is not part of the current device switch." };
+		if (found.device.gameConnection?.connectionId !== notice.connectionId) return { ok: false, message: "The AR game connection is not the verified one." };
+		if (!qrIssueAllowed(found.device)) return { ok: false, message: "The AR has not reported CONNECTED for this assignment." };
+		return { ok: true, message: "" };
+	}
+
+	/** #34 issued a code: remember the newest issue before the QR reaches the AR, so READY can be matched. */
+	async recordQrIssue(notice: GameConnectionNotice, issue: { readonly issueRequestId: string; readonly expiresAt: string }): Promise<boolean> {
+		return this.updateCurrentDevice(notice, (device) => recordQrIssue(device, { ...issue, issuedAt: now() }));
+	}
+
+	// ---------- management socket ----------
+
+	private async handleHello(socket: WebSocket, message: Extract<WebSocketMessage, { type: "CLIENT_HELLO" }>): Promise<void> {
+		const { clientId, deviceToken } = message.payload;
+		const authenticated = await authenticateArDevice(this.env.game_server_db, clientId, deviceToken);
+		if (!authenticated.ok) {
+			this.sendError(socket, message.requestId, "UNAUTHENTICATED", "The device is not registered or its credential is not accepted.", false);
+			safeClose(socket, 1008, "Unauthenticated device");
+			return;
+		}
+		// One management socket per device: the newer connection wins.
+		for (const other of this.ctx.getWebSockets()) {
+			if (other !== socket && this.attachmentOf(other)?.clientId === clientId) safeClose(other, REPLACED_CONNECTION_CLOSE_CODE, "Replaced by a newer connection");
+		}
+		socket.serializeAttachment({ clientId } satisfies ManagementAttachment);
+		const { device } = authenticated;
+		sendJson(socket, createEnvelope("CLIENT_HELLO_RESULT", {
+			sessionId: null, teamId: null, requestId: message.requestId,
+			payload: {
+				accepted: true, role: "AR", clientId,
+				assignedSessionId: device.assignment?.sessionId ?? null, assignedTeamId: device.assignment?.teamId ?? null,
+			},
+		}));
+		// On every (re)connection the device gets its latest assignment from D1 (protocol-design 4.1).
+		if (device.assignment !== null && device.switchId !== null && isId(device.switchId) && device.assignmentVersion >= 1) {
+			sendJson(socket, createEnvelope("AR_SESSION_ASSIGNMENT_SET", {
+				sessionId: null, teamId: null,
+				payload: {
+					switchId: device.switchId, assignmentVersion: device.assignmentVersion,
+					sessionId: device.assignment.sessionId, teamId: device.assignment.teamId,
+				},
+			}));
+		}
+	}
+
+	private async handleStatusReport(
+		socket: WebSocket,
+		clientId: string,
+		message: Extract<WebSocketMessage, { type: "AR_SESSION_SWITCH_STATUS" }>,
+	): Promise<void> {
+		const report = message.payload as StatusReport;
+		const requestHash = await sha256Hex(JSON.stringify([clientId, report.status, report.switchId, report.assignmentVersion,
+			report.issueRequestId, "errorCode" in report ? report.errorCode : null, "retryable" in report ? report.retryable : null]));
+		const reportKey = `report:${message.requestId}`;
+		const currentId = await this.ctx.storage.get<string>(CURRENT_SWITCH_KEY);
+		const deviceSwitch = currentId === undefined ? undefined : await this.ctx.storage.get<DeviceSwitch>(switchKey(currentId));
+		const device = deviceSwitch?.devices.find((entry) => entry.clientId === clientId);
+		const reject = (message_: string, retryable: boolean, code: ErrorCode = "INVALID_STATE") =>
+			this.sendError(socket, message.requestId, code, message_, retryable);
+
+		const saved = await this.ctx.storage.get<SavedReport>(reportKey);
+		if (saved !== undefined) {
+			if (saved.requestHash !== requestHash) { reject("The requestId was already used for a different report.", false, "CONFLICT"); return; }
+			// A resend gets the saved RESULT only while it still matches the current assignment;
+			// it never re-applies the report or restores an old state.
+			if (deviceSwitch === undefined || device === undefined || deviceSwitch.replacedAt !== null
+				|| saved.switchId !== deviceSwitch.switchId || saved.assignmentVersion !== device.assignmentVersion) {
+				reject("The report is not for the current assignment.", false);
+				return;
+			}
+			this.sendStatusResult(socket, message.requestId, saved);
+			return;
+		}
+		if (deviceSwitch === undefined || device === undefined) { reject("The device is not part of the current switch.", false); return; }
+
+		const decision = applyStatusReport(deviceSwitch, device, report, message.requestId, Date.now());
+		if (!decision.ok) { reject(decision.message, decision.retryable); return; }
+		const record: SavedReport = { requestHash, clientId, switchId: deviceSwitch.switchId, assignmentVersion: device.assignmentVersion };
+		await this.ctx.storage.put({
+			[switchKey(deviceSwitch.switchId)]: this.withCompletion(this.replaceDevice(deviceSwitch, decision.device)),
+			[reportKey]: record,
+		});
+		this.sendStatusResult(socket, message.requestId, record);
+	}
+
+	private sendStatusResult(socket: WebSocket, requestId: string, saved: SavedReport): void {
+		sendJson(socket, createEnvelope("AR_SESSION_SWITCH_STATUS_RESULT", {
+			sessionId: null, teamId: null, requestId,
+			payload: { ok: true, switchId: saved.switchId, assignmentVersion: saved.assignmentVersion },
+		}));
+	}
+
+	// ---------- switch ----------
+
+	private async startSwitchLocked(input: Parameters<DeviceManager["startSwitch"]>[0]): Promise<StartSwitchResult> {
+		const db = this.env.game_server_db;
+		const requestKey = `switch_request:${input.requestId}`;
+		const previous = await this.ctx.storage.get<{ switchId: string; requestHash: string }>(requestKey);
+		if (previous !== undefined) {
+			if (previous.requestHash !== input.requestHash) return { ok: false, code: "CONFLICT" };
+			const existing = await this.ctx.storage.get<DeviceSwitch>(switchKey(previous.switchId));
+			if (existing === undefined) throw new Error("A saved switch request has no switch");
+			// Resume: finish the D1 writes and instructions an interrupted attempt may have skipped.
+			return { ok: true, replayed: true, deviceSwitch: await this.applyAndInstruct(existing, []) };
+		}
+
+		if ((await findPreparedSession(db, input.targetSessionId)) === null) return { ok: false, code: "SESSION_NOT_PREPARED" };
+		const currentId = await this.ctx.storage.get<string>(CURRENT_SWITCH_KEY);
+		const current = currentId === undefined ? undefined : await this.ctx.storage.get<DeviceSwitch>(switchKey(currentId));
+		if (current !== undefined && current.completedAt === null && current.replacedAt === null && !input.replaceIncomplete) {
+			return { ok: false, code: "SWITCH_IN_PROGRESS", details: { switchId: current.switchId } };
+		}
+
+		const registered = await listActiveArDevices(db);
+		const plan = planDeviceAssignments(registered);
+		if (!plan.ok) return { ok: false, code: "DEVICES_NOT_READY", details: { missingTeams: plan.missingTeams } };
+
+		// A session still in play must be ended first (qr-session-ar-spec 5.1).
+		const previousSessionIds = [...new Set(registered.flatMap((device) =>
+			device.assignment !== null && device.assignment.sessionId !== input.targetSessionId ? [device.assignment.sessionId] : []))];
+		const active: string[] = [];
+		for (const sessionId of previousSessionIds) {
+			const state = await gameState(this.env, sessionId).getState();
+			if (state?.status === "ACTIVE") active.push(sessionId);
+		}
+		if (active.length > 0 && !input.allowActivePreviousSession) {
+			return { ok: false, code: "PREVIOUS_SESSION_ACTIVE", details: { sessionIds: active } };
+		}
+
+		const at = now();
+		const deviceSwitch: DeviceSwitch = {
+			switchId: newSwitchId(), requestId: input.requestId, requestHash: input.requestHash,
+			targetSessionId: input.targetSessionId, createdAt: at, devices: plan.devices, completedAt: null, replacedAt: null,
+		};
+		await this.ctx.storage.put({
+			[switchKey(deviceSwitch.switchId)]: deviceSwitch,
+			[requestKey]: { switchId: deviceSwitch.switchId, requestHash: input.requestHash },
+			[CURRENT_SWITCH_KEY]: deviceSwitch.switchId,
+			...(current !== undefined && current.completedAt === null && current.replacedAt === null
+				? { [switchKey(current.switchId)]: { ...current, replacedAt: at } } : {}),
+		});
+		return { ok: true, replayed: false, deviceSwitch: await this.applyAndInstruct(deviceSwitch, previousSessionIds) };
+	}
+
+	/** D1 assignments → close the devices' old game sockets → send the instruction to each device. */
+	private async applyAndInstruct(deviceSwitch: DeviceSwitch, previousSessionIds: readonly string[]): Promise<DeviceSwitchView> {
+		const pending = deviceSwitch.devices.filter((device) => !device.assigned);
+		let updated = deviceSwitch;
+		if (pending.length > 0) {
+			const applied = await applyAssignments(this.env.game_server_db, deviceSwitch.switchId, deviceSwitch.targetSessionId, pending);
+			const latest = (await this.ctx.storage.get<DeviceSwitch>(switchKey(deviceSwitch.switchId))) ?? deviceSwitch;
+			updated = { ...latest, devices: latest.devices.map((device) => applied.includes(device.clientId) ? { ...device, assigned: true } : device) };
+			await this.ctx.storage.put(switchKey(updated.switchId), updated);
+		}
+		// The D1 change already stops old sockets from reconnecting; close the live ones now too.
+		const clientIds = updated.devices.map((device) => device.clientId);
+		for (const sessionId of previousSessionIds) {
+			try { await gameState(this.env, sessionId).closeDeviceSockets(clientIds); }
+			catch { console.error("Could not close the AR sockets of the previous session"); }
+		}
+		for (const device of updated.devices) {
+			if (device.assigned) this.sendAssignment(updated, device);
+		}
+		return this.view(updated, updated.switchId);
+	}
+
+	private sendAssignment(deviceSwitch: DeviceSwitch, device: DeviceSwitchRecord): void {
+		const message = createEnvelope("AR_SESSION_ASSIGNMENT_SET", {
+			sessionId: null, teamId: null,
+			payload: {
+				switchId: deviceSwitch.switchId, assignmentVersion: device.assignmentVersion,
+				sessionId: deviceSwitch.targetSessionId, teamId: device.teamId,
+			},
+		});
+		for (const socket of this.ctx.getWebSockets()) {
+			if (socket.readyState === 1 && this.attachmentOf(socket)?.clientId === device.clientId) sendJson(socket, message);
+		}
+	}
+
+	private async findCurrentDevice(notice: GameConnectionNotice): Promise<{ deviceSwitch: DeviceSwitch; device: DeviceSwitchRecord } | null> {
+		const currentId = await this.ctx.storage.get<string>(CURRENT_SWITCH_KEY);
+		if (currentId !== notice.switchId) return null;
+		const deviceSwitch = await this.ctx.storage.get<DeviceSwitch>(switchKey(currentId));
+		if (deviceSwitch === undefined || deviceSwitch.replacedAt !== null || deviceSwitch.targetSessionId !== notice.sessionId) return null;
+		const device = deviceSwitch.devices.find((entry) => entry.clientId === notice.clientId);
+		if (device === undefined || device.teamId !== notice.teamId || device.assignmentVersion !== notice.assignmentVersion) return null;
+		return { deviceSwitch, device };
+	}
+
+	/** Notices for an old switch, session or version are ignored; they cannot change the current state. */
+	private async updateCurrentDevice(notice: GameConnectionNotice, update: (device: DeviceSwitchRecord) => DeviceSwitchRecord): Promise<boolean> {
+		const found = await this.findCurrentDevice(notice);
+		if (found === null) return false;
+		await this.ctx.storage.put(switchKey(found.deviceSwitch.switchId), this.withCompletion(this.replaceDevice(found.deviceSwitch, update(found.device))));
+		return true;
+	}
+
+	private replaceDevice(deviceSwitch: DeviceSwitch, device: DeviceSwitchRecord): DeviceSwitch {
+		return { ...deviceSwitch, devices: deviceSwitch.devices.map((entry) => entry.clientId === device.clientId ? device : entry) };
+	}
+
+	private withCompletion(deviceSwitch: DeviceSwitch): DeviceSwitch {
+		if (deviceSwitch.completedAt !== null || readyCount(deviceSwitch, Date.now()) !== deviceSwitch.devices.length) return deviceSwitch;
+		return { ...deviceSwitch, completedAt: now() };
+	}
+
+	private view(deviceSwitch: DeviceSwitch, currentId: string | undefined): DeviceSwitchView {
+		const at = Date.now();
+		const online = new Set(this.ctx.getWebSockets().flatMap((socket) => {
+			const clientId = socket.readyState === 1 ? this.attachmentOf(socket)?.clientId : null;
+			return clientId ? [clientId] : [];
+		}));
+		return {
+			switchId: deviceSwitch.switchId, targetSessionId: deviceSwitch.targetSessionId, createdAt: deviceSwitch.createdAt,
+			current: deviceSwitch.switchId === currentId, replacedAt: deviceSwitch.replacedAt, completedAt: deviceSwitch.completedAt,
+			readyCount: readyCount(deviceSwitch, at), deviceCount: deviceSwitch.devices.length,
+			devices: deviceSwitch.devices.map((device) => ({
+				clientId: device.clientId, teamId: device.teamId, assignmentVersion: device.assignmentVersion,
+				status: deriveDeviceStatus(device, at), assigned: device.assigned, managementOnline: online.has(device.clientId),
+				gameConnected: device.gameConnection !== null, connectionVerified: connectionVerified(device),
+				qrIssueAllowed: qrIssueAllowed(device),
+				// The join URL and code are never part of the Staff view.
+				latestIssue: device.latestIssue === null ? null : {
+					issueRequestId: device.latestIssue.issueRequestId, expiresAt: device.latestIssue.expiresAt,
+					expired: Date.parse(device.latestIssue.expiresAt) <= at,
+				},
+				readyIssueRequestId: device.ready?.issueRequestId ?? null,
+				failure: device.failure,
+			})),
+		};
+	}
+
+	private attachmentOf(socket: WebSocket): ManagementAttachment | null {
+		try {
+			const value = socket.deserializeAttachment() as ManagementAttachment | null;
+			if (value === null || typeof value !== "object") return null;
+			if (value.clientId !== null && !isId(value.clientId)) return null;
+			return value;
+		} catch {
+			return null;
+		}
+	}
+
+	private sendError(socket: WebSocket, requestId: string | undefined, code: ErrorCode, message: string, retryable: boolean): void {
+		sendJson(socket, createEnvelope("ERROR", { sessionId: null, teamId: null, requestId, payload: { code, message, retryable } }));
+	}
+
+	private async scheduleHelloAlarm(): Promise<void> {
+		const deadlines = this.ctx.getWebSockets().flatMap((socket) => {
+			const attachment = this.attachmentOf(socket);
+			return socket.readyState === 1 && attachment?.clientId === null ? [attachment.helloDeadline ?? Date.now()] : [];
+		});
+		if (deadlines.length === 0) return;
+		const next = Math.min(...deadlines);
+		const existing = await this.ctx.storage.getAlarm();
+		if (existing === null || next < existing) await this.ctx.storage.setAlarm(next);
+	}
+}

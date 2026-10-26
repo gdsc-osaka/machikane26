@@ -351,6 +351,22 @@ AR / Hardware端末のidentityと現在の割り当て。
 - Hardwareはsession・team非依存なので両方nullとする。
 - 割り当てがある場合は `(assigned_session_id, assigned_team_id)` からSessionTeamへの複合FKを設定する。
 - 生のdevice credentialは保存しない。
+- migration 0003 で次を追加した（[セッション切替](./session-switch.md)）。
+  - `team_slot`: ARの固定担当A〜D。session切替では変えない。失効していないARで一意。
+  - `assignment_version`: 割当世代。新しい割当でだけ1増える（切替の再開では増やさない）。
+  - `assignment_switch_id`: その割当を書いた切替の `switchId`。
+
+### 4.9.1 session_preparations
+
+Staffの `POST /api/admin/sessions` の進み具合（migration 0003）。D1とGameState DOは1つのtransactionにならないため、同じrequestIdの再送で同じsessionを続きから準備する。
+
+| column | type | constraint / meaning |
+|---|---|---|
+| `request_id` | TEXT | PK / NOT NULL。Staffの要求ID |
+| `request_hash` | TEXT | NOT NULL。同じrequestIdで中身が違えばCONFLICT |
+| `session_id` | TEXT | UNIQUE / FK / NOT NULL |
+| `status` | TEXT | `CREATING`（D1登録済み）/ `PREPARED`（DO初期化済み） |
+| `created_at` / `updated_at` | TEXT | NOT NULL |
 
 ### 4.10 staff_sessions
 

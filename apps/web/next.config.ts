@@ -15,13 +15,13 @@ const allowedDevOrigins = (process.env.NEXT_DEV_ORIGINS ?? "")
   .filter(Boolean);
 
 /**
- * next dev から別ポートの Game Server（wrangler dev）につなぐとき、参加登録の HTTP（/api/auth/participant/...）を
- * Server へ中継する。WebSocket の URL（NEXT_PUBLIC_GAME_SERVER_WS_URL）が絶対 URL のときだけ有効。
+ * next dev から別ポートの Game Server（wrangler dev）につなぐとき、参加登録の HTTP（/api/auth/participant/...）、
+ * スタッフのログイン（/api/auth/staff/...）、スタッフの運用 API（/api/admin/...）を Server へ中継する。WebSocket の URL（NEXT_PUBLIC_GAME_SERVER_WS_URL）が絶対 URL のときだけ有効。
  *
  * 同じ origin（localhost:3000）で Set-Cookie を受け取るので、Cookie は localhost に付き、
  * ポートの違う ws://localhost:8787/ws にも届く（Cookie はポートで分かれない）。
  * 本番は Web と Server が同じ Worker なので中継しない（cloudflare/router.ts が Server へ振り分ける）。
- * /api/auth/ のほかのパス（スタッフのログインなど）は中継しない。
+ * /api/auth/ のほかのパスは中継しない。
  */
 function gameServerHttpOrigin(): string | null {
   const ws = process.env.NEXT_PUBLIC_GAME_SERVER_WS_URL;
@@ -41,7 +41,9 @@ const nextConfig: NextConfig = {
   allowedDevOrigins,
   async rewrites() {
     return gameServerOrigin
-      ? [{ source: "/api/auth/participant/:path*", destination: `${gameServerOrigin}/api/auth/participant/:path*` }]
+      ? ["/api/auth/participant", "/api/auth/staff", "/api/admin"].map((prefix) => ({
+        source: `${prefix}/:path*`, destination: `${gameServerOrigin}${prefix}/:path*`,
+      }))
       : [];
   },
 };

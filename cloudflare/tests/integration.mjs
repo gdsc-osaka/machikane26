@@ -104,7 +104,7 @@ try {
   await assert.rejects(connectClient(baseUrl, `role=STAFF_WEB&sessionId=${sessionId}`, { Origin: "http://localhost:3000" }), /401/);
   await assert.rejects(connectClient(baseUrl, `role=STAFF_WEB&sessionId=${sessionId}`, {
     Origin: "http://localhost:3000", Cookie: "machikane26_staff_session=fixture-staff",
-  }), /503/, "A test Cookie must not bypass the unimplemented production verifier");
+  }), /401/, "A test Cookie must not pass the production Staff verifier (D1 staff_sessions)");
 
   // Participant: the unified Worker routes the QR join to the Game Server; the Cookie it sets
   // (checked against the local D1) admits the Participant WebSocket on the same host.

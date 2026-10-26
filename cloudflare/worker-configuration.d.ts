@@ -5,6 +5,7 @@ interface __BaseEnv_WorkerEnv {
 	ASSETS: Fetcher;
 	APP_ENV: "production";
 	GAME_STATE: DurableObjectNamespace /* GameState */;
+	DEVICE_MANAGER: DurableObjectNamespace /* DeviceManager */;
 	WORKER_SELF_REFERENCE: Fetcher /* machikane26 */;
 }
 declare namespace Cloudflare {

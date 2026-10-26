@@ -1,0 +1,111 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const {
+  applyStatusReport, deriveDeviceStatus, planDeviceAssignments, qrIssueAllowed, readyCount,
+  recordGameConnection, recordGameDisconnection, recordQrIssue,
+} = require("../src/domain/device-switch.ts");
+
+const NOW = Date.parse("2026-10-26T10:00:00Z");
+const registered = ["A", "B", "C", "D"].map((teamSlot, index) => ({ clientId: `ar-${teamSlot}`, teamSlot, assignmentVersion: index }));
+
+function freshSwitch() {
+  const plan = planDeviceAssignments(registered);
+  assert.equal(plan.ok, true);
+  return {
+    switchId: "sw_1", requestId: "r", requestHash: "h", targetSessionId: "session-2", createdAt: "x",
+    devices: plan.devices.map((device) => ({ ...device, assigned: true })), completedAt: null, replacedAt: null,
+  };
+}
+const connection = (id = "c1", assignmentVersion = 1) => ({ connectionId: id, assignmentVersion, connectedAt: "x" });
+const report = (status, extra = {}) => ({ status, switchId: "sw_1", assignmentVersion: 1, issueRequestId: null, ...extra });
+const issue = (id, minutes = 25) => ({ issueRequestId: id, expiresAt: new Date(NOW + minutes * 60_000).toISOString(), issuedAt: "x" });
+
+test("each fixed slot needs exactly one active device; versions grow per device", () => {
+  const plan = planDeviceAssignments(registered);
+  assert.deepEqual(plan.devices.map(({ teamId, previousVersion, assignmentVersion }) => [teamId, previousVersion, assignmentVersion]),
+    [["A", 0, 1], ["B", 1, 2], ["C", 2, 3], ["D", 3, 4]]);
+  assert.deepEqual(planDeviceAssignments(registered.slice(0, 3)).missingTeams, ["D"]);
+  assert.deepEqual(planDeviceAssignments([...registered, { clientId: "ar-A2", teamSlot: "A", assignmentVersion: 0 }]).missingTeams, ["A"]);
+});
+
+test("CONNECTED needs both the AR report and the Server's connection, in either order", () => {
+  const deviceSwitch = freshSwitch();
+  const device = deviceSwitch.devices[0];
+  // AR report first, then the Server's notice.
+  const reported = applyStatusReport(deviceSwitch, device, report("CONNECTED"), "q1", NOW);
+  assert.equal(deriveDeviceStatus(reported.device, NOW), "PENDING");
+  assert.equal(qrIssueAllowed(reported.device), false);
+  const both = recordGameConnection(reported.device, connection());
+  assert.equal(deriveDeviceStatus(both, NOW), "CONNECTED");
+  assert.equal(qrIssueAllowed(both), true);
+  // Server's notice first, then the report.
+  const seen = recordGameConnection(device, connection());
+  assert.equal(deriveDeviceStatus(applyStatusReport(deviceSwitch, seen, report("CONNECTED"), "q2", NOW).device, NOW), "CONNECTED");
+  // A connection for another version does not count.
+  assert.equal(recordGameConnection(device, connection("c9", 7)).gameConnection, null);
+});
+
+test("READY counts only for the newest unexpired issue on a verified connection", () => {
+  const deviceSwitch = freshSwitch();
+  let device = recordGameConnection(applyStatusReport(deviceSwitch, deviceSwitch.devices[0], report("CONNECTED"), "q", NOW).device, connection());
+  device = recordQrIssue(device, issue("i1"));
+  assert.equal(applyStatusReport(deviceSwitch, device, report("READY", { issueRequestId: "i0" }), "q", NOW).ok, false);
+  const ready = applyStatusReport(deviceSwitch, device, report("READY", { issueRequestId: "i1" }), "q", NOW);
+  assert.equal(deriveDeviceStatus(ready.device, NOW), "READY");
+  // Expiry turns the same record back into CONNECTED; a new issue needs its own READY.
+  assert.equal(deriveDeviceStatus(ready.device, NOW + 26 * 60_000), "CONNECTED");
+  const reissued = recordQrIssue(ready.device, issue("i2"));
+  assert.equal(deriveDeviceStatus(reissued, NOW), "CONNECTED");
+  assert.equal(applyStatusReport(deviceSwitch, reissued, report("READY", { issueRequestId: "i1" }), "q", NOW).ok, false);
+  const expired = recordQrIssue(ready.device, issue("i3", -1));
+  assert.equal(applyStatusReport(deviceSwitch, expired, report("READY", { issueRequestId: "i3" }), "q", NOW).ok, false);
+});
+
+test("reports for another switch or version, and failures for an older QR, are refused", () => {
+  const deviceSwitch = freshSwitch();
+  const device = recordQrIssue(deviceSwitch.devices[0], issue("i2"));
+  assert.equal(applyStatusReport(deviceSwitch, device, { ...report("CONNECTED"), switchId: "sw_0" }, "q", NOW).ok, false);
+  assert.equal(applyStatusReport(deviceSwitch, device, { ...report("CONNECTED"), assignmentVersion: 2 }, "q", NOW).ok, false);
+  assert.equal(applyStatusReport({ ...deviceSwitch, replacedAt: "x" }, device, report("CONNECTED"), "q", NOW).ok, false);
+  const stale = report("FAILED", { issueRequestId: "i1", errorCode: "QR_RENDER_FAILED", retryable: true });
+  assert.equal(applyStatusReport(deviceSwitch, device, stale, "q", NOW).ok, false);
+  const failed = applyStatusReport(deviceSwitch, device, { ...stale, issueRequestId: "i2" }, "q", NOW);
+  assert.equal(deriveDeviceStatus(failed.device, NOW), "FAILED");
+});
+
+test("a QR failure still allows a new issue; a connection failure does not", () => {
+  const deviceSwitch = freshSwitch();
+  const connected = recordGameConnection(applyStatusReport(deviceSwitch, deviceSwitch.devices[0], report("CONNECTED"), "q", NOW).device, connection());
+  const qrFailed = applyStatusReport(deviceSwitch, recordQrIssue(connected, issue("i1")),
+    report("FAILED", { issueRequestId: "i1", errorCode: "QR_RENDER_FAILED", retryable: true }), "q", NOW).device;
+  assert.equal(qrIssueAllowed(qrFailed), true);
+  assert.equal(deriveDeviceStatus(recordQrIssue(qrFailed, issue("i2")), NOW), "CONNECTED");
+  const syncFailed = applyStatusReport(deviceSwitch, connected,
+    report("FAILED", { errorCode: "STATE_SYNC_TIMEOUT", retryable: true }), "q", NOW).device;
+  assert.equal(qrIssueAllowed(syncFailed), false);
+});
+
+test("a disconnect drops CONNECTED/READY; only the same socket's close counts", () => {
+  const deviceSwitch = freshSwitch();
+  let device = recordGameConnection(applyStatusReport(deviceSwitch, deviceSwitch.devices[0], report("CONNECTED"), "q", NOW).device, connection("c1"));
+  device = applyStatusReport(deviceSwitch, recordQrIssue(device, issue("i1")), report("READY", { issueRequestId: "i1" }), "q", NOW).device;
+  assert.equal(recordGameDisconnection(device, "c0"), device, "a late close of an older socket is ignored");
+  const closed = recordGameDisconnection(device, "c1");
+  assert.equal(deriveDeviceStatus(closed, NOW), "PENDING");
+  assert.equal(closed.ready, null);
+  // Replacing a live socket also needs fresh reports.
+  const replaced = recordGameConnection(device, connection("c2"));
+  assert.equal(deriveDeviceStatus(replaced, NOW), "PENDING");
+});
+
+test("the current count is per device, not per acknowledgement", () => {
+  const deviceSwitch = freshSwitch();
+  const readyDevices = deviceSwitch.devices.map((device) => {
+    let next = recordGameConnection(applyStatusReport(deviceSwitch, device, { ...report("CONNECTED"), assignmentVersion: device.assignmentVersion }, "q", NOW).device,
+      connection(`c-${device.teamId}`, device.assignmentVersion));
+    next = recordQrIssue(next, issue(`i-${device.teamId}`));
+    return applyStatusReport(deviceSwitch, next, { ...report("READY", { issueRequestId: `i-${device.teamId}` }), assignmentVersion: device.assignmentVersion }, "q", NOW).device;
+  });
+  assert.equal(readyCount({ ...deviceSwitch, devices: readyDevices }, NOW), 4);
+  assert.equal(readyCount({ ...deviceSwitch, devices: [readyDevices[0], readyDevices[0], ...deviceSwitch.devices.slice(2)] }, NOW), 2);
+});
