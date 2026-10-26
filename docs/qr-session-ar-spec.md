@@ -1,7 +1,7 @@
 # QR・ゲームセッション・AR端末管理仕様
 
 更新日: 2026-10-26
-状態: 本番フローは採用済み。以下の追加HTTP API・管理メッセージは実装対象の契約案であり、まだSchema・Server・ARに実装したことを意味しない。
+状態: 本番フローは採用済み。管理3メッセージはSchema・生成型・validatorを実装し、カタログにJSON例を追加済み。HTTP API・管理DO・管理入口・業務上の照合・AR動作は実装対象であり、この文書だけで実装済みとは扱わない。
 
 ## 0. 最初に読む: これから何を実装するか
 
@@ -11,7 +11,7 @@
 
 | 担当 | 作るもの | 大まかな着手順 |
 |---|---|---|
-| Web BE／Server・通信担当 | Staff認証、本番session作成API、端末管理DO、割当検証、切替指示・ACK処理、#34との接続 | 既存PR確認 → 追加契約を共有 → session準備 → 割当・切替 → QR発行との連携 → 4台の完了集計 |
+| Web BE／Server・通信担当 | Staff認証、本番session作成API、端末管理DO、割当検証、切替指示・ACK処理、#34との接続 | 既存PRと確定済み契約を確認 → session準備 → 割当・切替 → QR発行との連携 → 4台の完了集計 |
 | AR班 | 管理接続、旧sessionの解除、新sessionへの接続、QR待機画面、`CONNECTED`／`READY`通知 | 既存transport確認 → 固定sessionで#34のQR表示 → 管理指示による切替 → ACK・再接続 → 実機試験 |
 | Staff Web担当 | 準備・一括切替ボタン、対象sessionの選択、QR発行要求の自動送信、端末別状況と再試行表示 | API接続 → 新sessionのStaff用WebSocket接続 → `CONNECTED`後のQR要求 → 進捗表示 |
 
@@ -94,9 +94,9 @@ D1と複数DOをまたぐ処理は単一トランザクションではない。�
 
 session作成の進捗、端末切替状態、GameStateの`GameStatus`／`GamePhase`を混同しない。この準備処理のために既存ゲームenumへ`CONNECTED`／`READY`を追加しない。
 
-## 5. 追加するAPI・管理メッセージの契約案
+## 5. 追加HTTP API案と確定済み管理契約
 
-以下の名前・payloadは両班でSchemaを作るための共通案。正式なenvelope・条件付き必須項目・権限・エラー・再送結果を`packages/protocol`等へ定義し、型・validatorを生成したコミットを共有してから新しい管理経路を結合する。既存の参加QR用契約を置き換えない。
+HTTP APIの詳細は以下の案を基に実装する。管理3メッセージは、JSON形式を[Schema](../packages/protocol/schemas/device-control.schema.json)、送信条件・受理条件・JSON例を[メッセージカタログ](../packages/protocol/docs/message-catalog.md)、認証・再送を[プロトコル設計](../packages/protocol/docs/protocol-design.md)に確定済み。両班はこれらを利用し、切替メッセージを再設計しない。既存の参加QR用契約も置き換えない。
 
 ### 5.1 Staff向けHTTP
 
@@ -110,18 +110,21 @@ Staff Cookie・Origin・必要なCSRF対策を既存の認証方針に合わせ�
 
 Staff画面の1操作で上記の作成→切替APIを順に呼び出してよい。session作成後に切替が失敗しても同じsessionで再試行し、ボタンの二重押しやHTTP再送で別sessionを増やさない。ゲーム進行中の旧sessionは先に終了・中止させる。会場の未完了切替中に別の切替を重ねない。
 
-### 5.2 AR管理WebSocket
+### 5.2 AR管理WebSocketの確定済みメッセージ
 
-| 方向 | message案 | payloadの主要項目 |
+| 方向 | message | payloadの主要項目 |
 |---|---|---|
-| Server → AR | `AR_SESSION_ASSIGNMENT_SET` | `switchId`、`assignmentVersion`、`sessionId`、`teamId` |
-| AR → Server | `AR_SESSION_SWITCH_STATUS` | `switchId`、`assignmentVersion`、`status`。`READY`では`issueRequestId`必須、`FAILED`では`errorCode`必須 |
+| Server → AR | `AR_SESSION_ASSIGNMENT_SET` | `switchId`、`assignmentVersion`、`sessionId`、`teamId`。envelopeのrequestIdは禁止 |
+| AR → Server | `AR_SESSION_SWITCH_STATUS` | `switchId`、`assignmentVersion`、`status`、`issueRequestId`。FAILEDだけ`errorCode`・`retryable`も必須。envelopeのrequestId必須 |
+| Server → AR | `AR_SESSION_SWITCH_STATUS_RESULT` | `ok: true`、`switchId`、`assignmentVersion`。元報告のrequestIdを返す |
 
-ARが送れる`status`は`CONNECTED`／`READY`／`FAILED`。端末IDは認証済み接続から確定し、payloadの自己申告で対象端末を変更させない。管理接続の認証・初回割当取得・状態報告の受付応答は、既存接続メッセージの再利用可否を確認してSchemaに含める。
+ARが送れるstatusはCONNECTED／READY／FAILED。issueRequestIdは常に項目必須で、CONNECTEDはnull、READYは今回の発行UUID、FAILEDはerrorCodeに応じてUUIDまたはnullとする。QR_UNAVAILABLEでは発行IDも失っていればnullを許可する。厳密な組合せはSchemaに従う。
+
+3メッセージはenvelopeのsessionId・teamIdをnullに固定し、stateVersionは禁止する。端末IDは認証済み接続から確定する。管理接続の認証は既存CLIENT_HELLO／CLIENT_HELLO_RESULTを再利用し、最新の割当を通知する。公開管理入口とこの受信処理は後続実装。
 
 管理接続が復帰したらServerは最新割当を再通知する。同じswitchId・versionではARは現在の進捗を照合し、不足する処理だけ再開・再報告する。旧versionは無視し、同じversionで異なるswitchId・割当が届いたら矛盾として拒否する。
 
-ゲーム用eventとenvelopeは既存protocolを使う。管理用メッセージの対象session/teamの置き場所や、session未割当時のnull許可は専用Schemaで明記し、仮のゲームsessionを作って回避しない。
+ゲーム用eventとenvelopeは既存protocolを使う。管理状況の同じ報告の再送では同じrequestId・payloadを使い、状態が変わる報告は新しいIDにする。Serverは検証・保存後に受理RESULT、拒否は既存ERRORを返す。管理メッセージのために仮のゲームsessionを作らない。
 
 ## 6. 7段階を実装する際の条件
 
@@ -207,4 +210,4 @@ ARは有効なQRをメモリに保持してよいが、完全なURLをログ・�
 
 ゲーム開始通知、参加者全teamの参加を開始条件に含めるか、例外開始、中止・後日談の権限は後続のゲーム進行仕様と合わせる。準備完了で`ACTIVE`へ進めない。終了後も閲覧可能な後日談を、参加Cookieの一律失効で壊さない。
 
-追加Schemaのenvelope・認証／同期・状態報告の受付応答、HTTPの詳細入力、エラーコード、timeoutの具体値は、Web BE側のServer／通信窓口とAR班が初回に確定する。今回採用した7段階、2つのAR接続、Staff HTTPと#34再利用の分担は、その打ち合わせで再び未決扱いにしない。
+管理3メッセージの形式・認証方式の再利用・受理RESULT・失敗コードは確定済み。HTTPの詳細入力、管理DO・公開入口、具体的なtimeoutや再試行間隔は実装班が進める。今回採用した7段階、2つのAR接続、Staff HTTPと#34再利用の分担を再び未決扱いにしない。

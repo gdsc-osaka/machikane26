@@ -11,7 +11,7 @@
 
 | 順番 | 大まかな実装内容 | できるようになること |
 |---|---|---|
-| 1 | #26・#34とmainの統合、追加契約の共有 | 両班が同じmessage・APIで実装できる |
+| 1 | #26・#34とmainの統合、確定済み管理契約の共有 | 両班が同じmessage・APIで実装できる |
 | 2 | Staff認証と本番session準備API | 新sessionをD1に登録し、対象DOのA〜Dを初期化できる |
 | 3 | 端末管理DO・D1割当・切替HTTP API | 4台へ切替を要求し、途中状態を保存できる |
 | 4 | 管理WSとゲーム接続検証 | 実際に新sessionへつながった端末をCONNECTEDと判定できる |
@@ -34,20 +34,22 @@ Staff Webの画面実装はWeb FE担当と分担する。管理接続・protocol
 
 完了条件: 同じ統合コミットをAR／Staff Web担当へ共有し、QR要求・配信・参加APIの正本が特定できている。
 
-## 2. 追加契約をAR・Staff Web担当と共有する
+## 2. 確定済み契約をAR・Staff Web担当と共有する
 
-共通仕様5章のHTTP APIと管理message案を具体化する。追加範囲は、管理接続の認証・初期割当通知、`AR_SESSION_ASSIGNMENT_SET`、`AR_SESSION_SWITCH_STATUS`、状態報告の受付応答・エラー・再送規則である。
+共通仕様5章のHTTP APIは実装時に具体化する。管理3メッセージは[Schema](../packages/protocol/schemas/device-control.schema.json)と[メッセージカタログのJSON例・条件](../packages/protocol/docs/message-catalog.md)として確定済み。認証・再送は[プロトコル設計](../packages/protocol/docs/protocol-design.md)に従う。AR_SESSION_ASSIGNMENT_SET、AR_SESSION_SWITCH_STATUS、そのRESULTを再定義しない。
 
 - `clientId`は既存IDを使い、対象session/teamはServerの割当から確定する。
-- `CONNECTED`／`READY`／`FAILED`の条件、READY時の`issueRequestId`必須、FAILED時の`errorCode`必須をSchemaへ落とす。
-- 管理messageはsession非依存の経路で受ける。未割当時のenvelopeと、ゲームの`stateVersion`を使わない世代管理を定義する。
+- CONNECTED／READY／FAILEDの条件、常に必須のissueRequestIdのnull条件、FAILEDのerrorCode・retryableはSchemaを使う。
+- 管理messageはsession非依存の経路で受ける。envelopeのsessionId・teamIdはnull、stateVersionは禁止、世代はassignmentVersionとする。
 - HTTPのrequestId・入力Schema・認証・エラー・操作進捗応答も共有する。
-- 正式なSchema、生成型、validator、成功・失敗・古いversionのfixtureを1つの契約変更として共有する。生成済みコードを直接修正しない。
+- 正式Schemaと生成物・成功／失敗JSON例を共有する。game-serverの生成処理は管理RESULTをServer送信として分類済み。#26の共有TS生成packageを統合する際も同じmetadata・Schemaを取り込み、生成済みコードを直接修正しない。
 - 新しいゲーム接続ではHELLO・初回STATE_SYNCが必要であることを既存protocol文書と揃える。
 
-この作業と並行してAR班は固定sessionで#34のQR受信・描画を実装できる。管理protocol待ちを理由に既存QR部分の着手まで止めない。
+既存のauthorizeDeviceControlMessageは管理経路のidentity・送信方向だけを検証する。既存ゲーム経路では管理報告を拒否する。管理DO側で現在の割当・実接続・発行ID・期限を照合する処理は別途実装する。
 
-完了条件: AR班がfixtureで送受信を実装でき、Staff Web担当がHTTPとQR要求の接続先を把握している。
+AR班は確定済みJSON例で管理受信を進められ、固定sessionの#34 QR表示も先行できる。
+
+完了条件: AR班がJSON例で送受信を実装でき、Staff Web担当がHTTPとQR要求の接続先を把握している。
 
 ## 3. Staff認証とHTTPルーティング
 

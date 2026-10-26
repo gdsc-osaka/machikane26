@@ -18,7 +18,7 @@ ARはsessionやjoin codeを作らない。既存のゲーム通信用transport�
 | 5 | 今回のQR描画・READY・失敗復旧 | 新QRの表示完了をServerへ返し、再送・再接続で壊れない |
 | 6 | 実機4台で結合 | 異なるteamのQRが正しく表示され、Staffの4/4が揃う |
 
-最初のQR表示は、新しい管理protocolの完成を待たずに進められる。Web BE側のServer／通信窓口と合意した追加Schemaが共有されたら、管理接続と切替を結合する。
+最初のQR表示は管理Serverの完成を待たずに進められる。切替指示・状況報告・受理RESULTは[メッセージカタログに条件とJSON例](../packages/protocol/docs/message-catalog.md)を確定済みなので、受信・送信も先に実装できる。認証・再送は[プロトコル設計](../packages/protocol/docs/protocol-design.md)に従う。
 
 参加Cookie発行、D1登録、DO作成、Staff画面はServer／Web側の担当。ゲーム演出全体の作り直しも今回の対象外である。
 
@@ -54,7 +54,7 @@ ARは管理用とゲーム用の2つの接続を持つ。管理接続はsession�
 - 端末別credentialをKeychain／Keystore等へ保持し、管理接続とゲーム接続でServerの認証を受ける。join code、operator token、Staff Cookieを代用しない。
 - 起動・管理接続復帰時にServerから最新割当を受け取る。端末に残った古いsessionを優先して接続しない。
 - 認証済みでも未割当なら待機画面に留まり、ゲーム用の仮sessionやランダムなsessionを作らない。
-- 追加の`AR_SESSION_ASSIGNMENT_SET`と状況報告は、Web BE側が共有した正式Schema・fixtureで実装する。正式envelopeや受付応答を端末側だけで独自定義しない。
+- AR_SESSION_ASSIGNMENT_SET、AR_SESSION_SWITCH_STATUS、そのRESULTは確定済みSchema・JSON例で実装する。envelopeのsessionId・teamIdはnull、stateVersionは付けない。既存HELLO認証を再利用し、最新割当は割当指示として受け取る。
 
 完了条件: session未割当でも管理接続でき、Serverの最新割当を受信できる。管理接続の切断・復帰も画面状態から判断できる。
 
@@ -102,7 +102,11 @@ iOSの`resetGameSession(newSessionId:...)`相当の処理を使う場合は、�
 
 ゲームsocketのopenだけ、HELLO送信だけ、Mockの同期だけでCONNECTEDにしない。Serverも実接続を確認するため、照合情報が前後しても同じswitchId・versionのまま再報告できるようにする。
 
+CONNECTEDのissueRequestIdは項目を省略せずnull。状況報告はrequestId必須で、同じ報告の再送は同じID・payloadを使う。状態が変わったら新IDを使い、検証・保存後のAR_SESSION_SWITCH_STATUS_RESULTを受け取る。応答待ちでQR等の受信loopを止めない。
+
 HELLO失敗・割当不一致・同期timeout時はQRを出さず、合意したerrorCodeでFAILEDを報告する。管理接続も切れている場合は最新割当を取得した後に必要な状況報告を再開する。
+
+FAILEDではerrorCodeとretryableを必須とし、接続系エラーのissueRequestIdはnull。QR描画失敗・期限切れは対象の発行IDを付け、URL紛失で発行IDも不明ならQR_UNAVAILABLEでnullを使う。正確な組合せはSchemaに従う。
 
 完了条件: Serverが同じclientId・session/team・versionの実接続を確認し、対象teamのQR要求を許可できる。
 
@@ -142,6 +146,6 @@ Serverは最新発行IDを照合する。ACKが拒否されたからといって
 | 復旧 | 切断、アプリ再起動、QR紛失、描画失敗をStaff側が確認できる |
 | 4台実機 | A〜Dが異なる正しいQRを表示し、1台失敗ではServerの4/4が揃わない |
 
-Web BE側へ、採用したARコミット、固定clientIdとteamSlot、確認したmessage fixture、成功・失敗の再現手順を渡す。秘密値は通常の試験ログに含めない。
+Web BE側へ、採用したARコミット、固定clientIdとteamSlot、確認に使ったメッセージとJSON例、成功・失敗の再現手順を渡す。秘密値は通常の試験ログに含めない。
 
 最終的な結合条件は[共通の進め方](./session-preparation-and-ar-switch-guide.md#5-結合試験の完了条件)を使う。QRの読み取りやすさは会場相当の明るさ・距離の実スマートフォンで確認し、エミュレーターやMockだけで完了にしない。

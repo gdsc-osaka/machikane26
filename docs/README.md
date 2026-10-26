@@ -9,6 +9,7 @@
 - [セッション準備・AR端末切替・参加QR表示: 共通の進め方](./session-preparation-and-ar-switch-guide.md): 人向けの全体概要、担当境界、既存PRの再利用、結合順と完了条件。
 - [Web BE班の実装手順書](./session-preparation-web-be-guide.md): 本番session作成、端末管理・認証・切替指示、QR発行との連携、Staff UI接続。
 - [AR班の実装手順書](./session-preparation-ar-guide.md): 既存transportの再利用、管理接続、旧状態解除、新接続、QR描画・完了通知。
+- [メッセージカタログ](../packages/protocol/docs/message-catalog.md)と[プロトコル設計](../packages/protocol/docs/protocol-design.md): AR管理を含む確定済み通信のJSON例・受理条件・認証・再送ルール。
 
 セッション準備・切替に着手する人は、まず共通の進め方の冒頭で全体と担当を確認し、班別手順書へ進んでください。各文書の冒頭には、人向けに実装範囲・大まかな内容・順番をまとめています。追加の通信契約や完了判定の詳細はQR・ゲームセッション・AR端末管理仕様を参照します。
 

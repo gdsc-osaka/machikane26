@@ -17,7 +17,7 @@ Web BE側は「sessionを作る・割当を保存する・切替指示を送る�
 | [Web BE班の実装手順書](./session-preparation-web-be-guide.md) | 既存Serverの再利用と、本番session作成・端末管理・Staff UI接続の実装順 |
 | [AR班の実装手順書](./session-preparation-ar-guide.md) | 実通信の再利用、管理接続、session切替、QR描画・ACKの実装順 |
 
-最初から全protocolを作り直さない。#26・#34を両班の共通基盤とし、ARは固定sessionでのQR受信・表示を先に進められる。同時にWeb BE／Server・通信担当がAR班と追加の切替Schemaを確定する。
+最初から全protocolを作り直さない。#26・#34を両班の共通基盤とし、ARは固定sessionでのQR受信・表示を先に進められる。切替指示・CONNECTED／READY／FAILED・受理RESULTは[メッセージカタログ](../packages/protocol/docs/message-catalog.md)とSchema・JSON例が確定済みなので、両班はそれを利用する。
 
 ## 1. 採用した7段階と担当
 
@@ -56,7 +56,7 @@ StaffからServerへの切替要求はHTTP、ServerとARの切替指示・状況
 
 1. **既存基盤を揃える**: #26・#34と最新mainの統合先を決め、ARの採用transportを確認する。関連PRのbaseと未マージ部分を確認する。
 2. **QRだけ先に結合する**: 固定sessionのAR1台にStaff要求 → #34配信 → QR表示 → #26参加Cookie発行を通す。
-3. **追加契約を1回だけ作る**: Web BE側のServer／通信窓口とARが管理接続、割当指示、CONNECTED／READY／FAILED、受付応答・エラーを合意し、Schema・生成物・fixtureを共有する。
+3. **確定済み契約を共有する**: 管理3メッセージのSchema・生成物・JSON例を両班で読み込む。Web BE側のServer／通信窓口は、公開管理入口・HTTP進捗API等の実装上の境界を共有する。
 4. **各班で実装する**: Web BEは本番session準備・管理DO・割当検証、ARは管理接続・旧状態解除・新接続・ACKを進める。詳細は別冊の各班手順書を使う。
 5. **1台で7段階を結合する**: 新session作成からQR描画ACKまでを通し、Staffの自動QR要求とServerの照合を確認する。
 6. **4台へ広げる**: 1台失敗、再試行、旧通知、QR再発行、ブラウザ復帰を含めて現在の4/4表示を検証する。
@@ -66,7 +66,7 @@ StaffからServerへの切替要求はHTTP、ServerとARの切替指示・状況
 | 担当 | 引き渡すもの |
 |---|---|
 | Web BE | 本番session作成・端末管理の永続化、認証・割当検証、操作進捗API、QR発行との連携 |
-| Server／通信窓口 | 管理メッセージSchema・型／validator生成、認証・配信・ゲーム接続との境界、両班で使うfixture |
+| Server／通信窓口 | 確定済みSchema・生成物・JSON例の利用支援、管理入口の実装、認証・配信・ゲーム接続との境界 |
 | Staff Web | HTTP操作、対象sessionのStaff接続、CONNECTED後のQR要求、端末別進捗・再試行UI |
 | AR | 管理接続、割当適用、旧状態破棄、新ゲーム接続、QR表示、状況通知・復旧 |
 

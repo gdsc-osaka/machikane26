@@ -323,6 +323,39 @@ export type WebSocketMessage =
       timestamp: string;
       stateVersion: number;
       payload: GameClearedPayload;
+    }
+  | {
+      protocolVersion: "0.1";
+      type: "AR_SESSION_ASSIGNMENT_SET";
+      sessionId: null;
+      teamId: null;
+      timestamp: string;
+      payload: ArSessionAssignmentSetPayload;
+    }
+  | {
+      protocolVersion: "0.1";
+      type: "AR_SESSION_SWITCH_STATUS";
+      requestId: string;
+      sessionId: null;
+      teamId: null;
+      timestamp: string;
+      payload:
+        | ArSessionSwitchConnectedPayload
+        | ArSessionSwitchReadyPayload
+        | (
+            | ArSessionSwitchConnectionFailedPayload
+            | ArSessionSwitchQrFailedPayload
+            | ArSessionSwitchQrUnavailablePayload
+          );
+    }
+  | {
+      protocolVersion: "0.1";
+      type: "AR_SESSION_SWITCH_STATUS_RESULT";
+      requestId: string;
+      sessionId: null;
+      teamId: null;
+      timestamp: string;
+      payload: ArSessionSwitchStatusResultPayload;
     };
 
 export interface ClientHelloPayload {
@@ -554,7 +587,76 @@ export interface StopWaveEffectPayload {
 export interface GameClearedPayload {
   clearedAt: string;
 }
+export interface ArSessionAssignmentSetPayload {
+  switchId: string;
+  /**
+   * 端末ごとの割当世代。新しい割当だけで増加し、同じ操作の再送では変えない。
+   */
+  assignmentVersion: number;
+  sessionId: string;
+  teamId: "A" | "B" | "C" | "D";
+}
+export interface ArSessionSwitchConnectedPayload {
+  switchId: string;
+  /**
+   * 端末ごとの割当世代。新しい割当だけで増加し、同じ操作の再送では変えない。
+   */
+  assignmentVersion: number;
+  status: "CONNECTED";
+  issueRequestId: null;
+}
+export interface ArSessionSwitchReadyPayload {
+  switchId: string;
+  /**
+   * 端末ごとの割当世代。新しい割当だけで増加し、同じ操作の再送では変えない。
+   */
+  assignmentVersion: number;
+  status: "READY";
+  issueRequestId: string;
+}
+export interface ArSessionSwitchConnectionFailedPayload {
+  switchId: string;
+  /**
+   * 端末ごとの割当世代。新しい割当だけで増加し、同じ操作の再送では変えない。
+   */
+  assignmentVersion: number;
+  status: "FAILED";
+  issueRequestId: null;
+  errorCode: "GAME_CONNECTION_FAILED" | "GAME_AUTHENTICATION_FAILED" | "ASSIGNMENT_MISMATCH" | "STATE_SYNC_TIMEOUT";
+  retryable: boolean;
+}
+export interface ArSessionSwitchQrFailedPayload {
+  switchId: string;
+  /**
+   * 端末ごとの割当世代。新しい割当だけで増加し、同じ操作の再送では変えない。
+   */
+  assignmentVersion: number;
+  status: "FAILED";
+  issueRequestId: string;
+  errorCode: "QR_RENDER_FAILED" | "QR_EXPIRED";
+  retryable: boolean;
+}
+export interface ArSessionSwitchQrUnavailablePayload {
+  switchId: string;
+  /**
+   * 端末ごとの割当世代。新しい割当だけで増加し、同じ操作の再送では変えない。
+   */
+  assignmentVersion: number;
+  status: "FAILED";
+  issueRequestId: string | null;
+  errorCode: "QR_UNAVAILABLE";
+  retryable: boolean;
+}
+export interface ArSessionSwitchStatusResultPayload {
+  ok: true;
+  switchId: string;
+  /**
+   * 端末ごとの割当世代。新しい割当だけで増加し、同じ操作の再送では変えない。
+   */
+  assignmentVersion: number;
+}
 
-export const MESSAGE_TYPES = ["CLIENT_HELLO","CLIENT_HELLO_RESULT","ERROR","STATE_SYNC_REQUESTED","STATE_SYNC","OBSERVATION_SUBMITTED","OBSERVATION_SUBMITTED_RESULT","OBSERVATION_RECORDED","INTERFERENCE_START_REQUESTED","INTERFERENCE_START_REQUESTED_RESULT","INTERFERENCE_STARTED","INTERFERENCE_CLEARED","INTERFERENCE_REMOVAL_PRESENTED","INTERFERENCE_REMOVAL_PRESENTED_RESULT","INTERFERENCE_COMPLETED","INTERFERENCE_ALL_TEAMS_COMPLETED","FINAL_PUZZLE_UNLOCKED","FINAL_PUZZLE_COMPLETED","FINAL_PUZZLE_COMPLETED_RESULT","FINAL_PUZZLE_COMPLETION_CONFIRMED","FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED","FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED_RESULT","FINAL_PUZZLE_STEP_SET","COORDINATES_SUBMITTED","COORDINATES_SUBMITTED_RESULT","TEAM_READY","FINAL_TRANSMISSION_REQUESTED","FINAL_TRANSMISSION_REQUESTED_RESULT","FINAL_TRANSMISSION_STARTED","STOP_WAVE_EFFECT_REQUESTED","STOP_WAVE_EFFECT_REQUESTED_RESULT","STOP_WAVE_EFFECT_STARTED","GAME_CLEARED"] as const;
-export const CLIENT_MESSAGE_TYPES = ["CLIENT_HELLO","STATE_SYNC_REQUESTED","OBSERVATION_SUBMITTED","INTERFERENCE_START_REQUESTED","INTERFERENCE_REMOVAL_PRESENTED","FINAL_PUZZLE_COMPLETED","FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED","COORDINATES_SUBMITTED","FINAL_TRANSMISSION_REQUESTED","STOP_WAVE_EFFECT_REQUESTED"] as const;
+export const MESSAGE_TYPES = ["CLIENT_HELLO","CLIENT_HELLO_RESULT","ERROR","STATE_SYNC_REQUESTED","STATE_SYNC","OBSERVATION_SUBMITTED","OBSERVATION_SUBMITTED_RESULT","OBSERVATION_RECORDED","INTERFERENCE_START_REQUESTED","INTERFERENCE_START_REQUESTED_RESULT","INTERFERENCE_STARTED","INTERFERENCE_CLEARED","INTERFERENCE_REMOVAL_PRESENTED","INTERFERENCE_REMOVAL_PRESENTED_RESULT","INTERFERENCE_COMPLETED","INTERFERENCE_ALL_TEAMS_COMPLETED","FINAL_PUZZLE_UNLOCKED","FINAL_PUZZLE_COMPLETED","FINAL_PUZZLE_COMPLETED_RESULT","FINAL_PUZZLE_COMPLETION_CONFIRMED","FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED","FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED_RESULT","FINAL_PUZZLE_STEP_SET","COORDINATES_SUBMITTED","COORDINATES_SUBMITTED_RESULT","TEAM_READY","FINAL_TRANSMISSION_REQUESTED","FINAL_TRANSMISSION_REQUESTED_RESULT","FINAL_TRANSMISSION_STARTED","STOP_WAVE_EFFECT_REQUESTED","STOP_WAVE_EFFECT_REQUESTED_RESULT","STOP_WAVE_EFFECT_STARTED","GAME_CLEARED","AR_SESSION_ASSIGNMENT_SET","AR_SESSION_SWITCH_STATUS","AR_SESSION_SWITCH_STATUS_RESULT"] as const;
+export const CLIENT_MESSAGE_TYPES = ["CLIENT_HELLO","STATE_SYNC_REQUESTED","OBSERVATION_SUBMITTED","INTERFERENCE_START_REQUESTED","INTERFERENCE_REMOVAL_PRESENTED","FINAL_PUZZLE_COMPLETED","FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED","COORDINATES_SUBMITTED","FINAL_TRANSMISSION_REQUESTED","STOP_WAVE_EFFECT_REQUESTED","AR_SESSION_SWITCH_STATUS"] as const;
+export const DEVICE_CONTROL_MESSAGE_TYPES = ["AR_SESSION_ASSIGNMENT_SET","AR_SESSION_SWITCH_STATUS","AR_SESSION_SWITCH_STATUS_RESULT"] as const;
 export const PROTOCOL_VERSION = "0.1" as const;
