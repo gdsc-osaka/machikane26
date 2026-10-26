@@ -1,0 +1,326 @@
+using UnityEngine;
+using UnityEngine.UI;
+using UnityEditor;
+using TMPro;
+
+public static class AdoptedUISetup
+{
+    [MenuItem("Assets/MachikaneAR/Setup SF HUD & Control Buttons")]
+    public static void SetupUI()
+    {
+        // 1. シーン内の Canvas を検索または生成
+        var canvas = Object.FindAnyObjectByType<Canvas>();
+        if (canvas == null)
+        {
+            var canvasObj = new GameObject("Canvas");
+            canvas = canvasObj.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            var scaler = canvasObj.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1080, 1920); // 縦向き標準
+            canvasObj.AddComponent<GraphicRaycaster>();
+        }
+
+        // EventSystem の確認
+        if (Object.FindAnyObjectByType<UnityEngine.EventSystems.EventSystem>() == null)
+        {
+            var esObj = new GameObject("EventSystem");
+            esObj.AddComponent<UnityEngine.EventSystems.EventSystem>();
+            esObj.AddComponent<UnityEngine.EventSystems.StandaloneInputModule>();
+        }
+
+        // フォントの取得
+        TMP_FontAsset font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>("Assets/Fonts/ZenKakuGothicNew SDF.asset");
+
+        // 既存の古いデバッグUIコンポーネントを整理（重複防止）
+        var oldHud = canvas.transform.Find("SF_HUD_Root");
+        if (oldHud != null)
+        {
+            Object.DestroyImmediate(oldHud.gameObject);
+        }
+
+        // 2. SF HUD Root
+        var hudRoot = new GameObject("SF_HUD_Root");
+        hudRoot.transform.SetParent(canvas.transform, false);
+        var hudRect = hudRoot.AddComponent<RectTransform>();
+        hudRect.anchorMin = Vector2.zero;
+        hudRect.anchorMax = Vector2.one;
+        hudRect.offsetMin = Vector2.zero;
+        hudRect.offsetMax = Vector2.zero;
+
+        // --- コーナーブラケット (四隅の [ ] マーク) ---
+        CreateCornerBracket(hudRoot.transform, "TopLeft", new Vector2(0, 1), new Vector2(40, -40), font);
+        CreateCornerBracket(hudRoot.transform, "TopRight", new Vector2(1, 1), new Vector2(-40, -40), font);
+        CreateCornerBracket(hudRoot.transform, "BottomLeft", new Vector2(0, 0), new Vector2(40, 40), font);
+        CreateCornerBracket(hudRoot.transform, "BottomRight", new Vector2(1, 0), new Vector2(-40, 40), font);
+
+        // --- 上部ステータスヘッダー ---
+        var headerObj = new GameObject("HeaderPanel");
+        headerObj.transform.SetParent(hudRoot.transform, false);
+        var headerRect = headerObj.AddComponent<RectTransform>();
+        headerRect.anchorMin = new Vector2(0.05f, 0.90f);
+        headerRect.anchorMax = new Vector2(0.95f, 0.98f);
+        headerRect.offsetMin = Vector2.zero;
+        headerRect.offsetMax = Vector2.zero;
+
+        var headerText = headerObj.AddComponent<TextMeshProUGUI>();
+        if (font != null) headerText.font = font;
+        headerText.fontSize = 24;
+        headerText.color = new Color(0.52f, 0.91f, 0.90f, 1.0f); // #86e8e7
+        headerText.text = "<b>MACHIKANE AR // ANOMALY ANALYSIS</b>\n<size=16><color=#88c6c5>SYSTEM ACTIVE · DIRECTORS SPECIFICATION</color></size>";
+        headerText.alignment = TextAlignmentOptions.TopLeft;
+
+        // --- メインステータスパネル (中央〜上部情報) ---
+        var statusObj = new GameObject("StatusTextPanel");
+        statusObj.transform.SetParent(hudRoot.transform, false);
+        var statusRect = statusObj.AddComponent<RectTransform>();
+        statusRect.anchorMin = new Vector2(0.06f, 0.60f);
+        statusRect.anchorMax = new Vector2(0.94f, 0.90f);
+        statusRect.offsetMin = Vector2.zero;
+        statusRect.offsetMax = Vector2.zero;
+
+        var statusText = statusObj.AddComponent<TextMeshProUGUI>();
+        if (font != null) statusText.font = font;
+        statusText.fontSize = 20;
+        statusText.color = new Color(0.85f, 0.95f, 1.0f, 1.0f);
+        statusText.text = "Initializing System Telemetry...";
+        statusText.alignment = TextAlignmentOptions.TopLeft;
+
+        // --- 進捗ゲージバー (画面下部) ---
+        var progressObj = new GameObject("ProgressHUD");
+        progressObj.transform.SetParent(hudRoot.transform, false);
+        var progressRect = progressObj.AddComponent<RectTransform>();
+        progressRect.anchorMin = new Vector2(0.08f, 0.16f);
+        progressRect.anchorMax = new Vector2(0.92f, 0.20f);
+        progressRect.offsetMin = Vector2.zero;
+        progressRect.offsetMax = Vector2.zero;
+
+        var progressBg = progressObj.AddComponent<Image>();
+        progressBg.color = new Color(0.04f, 0.10f, 0.15f, 0.85f); // #0a1926
+
+        var progressBarObj = new GameObject("BarFill");
+        progressBarObj.transform.SetParent(progressObj.transform, false);
+        var barRect = progressBarObj.AddComponent<RectTransform>();
+        barRect.anchorMin = new Vector2(0, 0);
+        barRect.anchorMax = new Vector2(0.35f, 1); // 初期進捗
+        barRect.offsetMin = new Vector2(2, 2);
+        barRect.offsetMax = new Vector2(-2, -2);
+        var barImg = progressBarObj.AddComponent<Image>();
+        barImg.color = new Color(0.0f, 0.94f, 1.0f, 0.85f); // #00f0ff
+
+        var progressLabelObj = new GameObject("ProgressLabel");
+        progressLabelObj.transform.SetParent(progressObj.transform, false);
+        var labelRect = progressLabelObj.AddComponent<RectTransform>();
+        labelRect.anchorMin = Vector2.zero;
+        labelRect.anchorMax = Vector2.one;
+        labelRect.offsetMin = new Vector2(10, 0);
+        labelRect.offsetMax = new Vector2(-10, 0);
+        var progressLabel = progressLabelObj.AddComponent<TextMeshProUGUI>();
+        if (font != null) progressLabel.font = font;
+        progressLabel.fontSize = 16;
+        progressLabel.color = Color.white;
+        progressLabel.alignment = TextAlignmentOptions.Center;
+        progressLabel.text = "ANALYSIS PROGRESS: 0%";
+
+        // --- 画面中央の観測レティクル ---
+        var reticleObj = new GameObject("CenterReticle");
+        reticleObj.transform.SetParent(hudRoot.transform, false);
+        var reticleRect = reticleObj.AddComponent<RectTransform>();
+        reticleRect.anchorMin = new Vector2(0.5f, 0.5f);
+        reticleRect.anchorMax = new Vector2(0.5f, 0.5f);
+        reticleRect.sizeDelta = new Vector2(120, 120);
+        var reticleText = reticleObj.AddComponent<TextMeshProUGUI>();
+        if (font != null) reticleText.font = font;
+        reticleText.fontSize = 42;
+        reticleText.color = new Color(0.0f, 0.94f, 1.0f, 0.35f);
+        reticleText.text = "┼";
+        reticleText.alignment = TextAlignmentOptions.Center;
+
+        // --- 3. コントロールボタン群 ---
+
+        // (A) 画面左下: 単一フィルター切り替えボタン
+        var filterBtnObj = new GameObject("FilterToggleButton");
+        filterBtnObj.transform.SetParent(hudRoot.transform, false);
+        var filterBtnRect = filterBtnObj.AddComponent<RectTransform>();
+        filterBtnRect.anchorMin = new Vector2(0.06f, 0.05f);
+        filterBtnRect.anchorMax = new Vector2(0.46f, 0.12f);
+        filterBtnRect.offsetMin = Vector2.zero;
+        filterBtnRect.offsetMax = Vector2.zero;
+
+        var filterBtnImg = filterBtnObj.AddComponent<Image>();
+        filterBtnImg.color = new Color(0.07f, 0.17f, 0.24f, 0.90f);
+        var filterBtn = filterBtnObj.AddComponent<Button>();
+
+        var filterBtnTextObj = new GameObject("Text");
+        filterBtnTextObj.transform.SetParent(filterBtnObj.transform, false);
+        var filterTextRect = filterBtnTextObj.AddComponent<RectTransform>();
+        filterTextRect.anchorMin = Vector2.zero;
+        filterTextRect.anchorMax = Vector2.one;
+        var filterBtnText = filterBtnTextObj.AddComponent<TextMeshProUGUI>();
+        if (font != null) filterBtnText.font = font;
+        filterBtnText.fontSize = 20;
+        filterBtnText.color = new Color(0.0f, 0.94f, 1.0f, 1.0f);
+        filterBtnText.alignment = TextAlignmentOptions.Center;
+        filterBtnText.text = "FILTER: NONE";
+
+        // (B) 画面右下: SCAN 観測ボタン
+        var scanBtnObj = new GameObject("ScanButton");
+        scanBtnObj.transform.SetParent(hudRoot.transform, false);
+        var scanBtnRect = scanBtnObj.AddComponent<RectTransform>();
+        scanBtnRect.anchorMin = new Vector2(0.54f, 0.05f);
+        scanBtnRect.anchorMax = new Vector2(0.94f, 0.12f);
+        scanBtnRect.offsetMin = Vector2.zero;
+        scanBtnRect.offsetMax = Vector2.zero;
+
+        var scanBtnImg = scanBtnObj.AddComponent<Image>();
+        scanBtnImg.color = new Color(0.10f, 0.28f, 0.35f, 0.95f);
+        var scanBtn = scanBtnObj.AddComponent<Button>();
+
+        var scanBtnTextObj = new GameObject("Text");
+        scanBtnTextObj.transform.SetParent(scanBtnObj.transform, false);
+        var scanTextRect = scanBtnTextObj.AddComponent<RectTransform>();
+        scanTextRect.anchorMin = Vector2.zero;
+        scanTextRect.anchorMax = Vector2.one;
+        var scanBtnText = scanBtnTextObj.AddComponent<TextMeshProUGUI>();
+        if (font != null) scanBtnText.font = font;
+        scanBtnText.fontSize = 22;
+        scanBtnText.color = Color.white;
+        scanBtnText.alignment = TextAlignmentOptions.Center;
+        scanBtnText.text = "<b>[SCAN] 観測実行</b>";
+
+        // (C) 画面右上: サーバーなし進行用デバッグボタン
+        var nextBtnObj = new GameObject("DebugNextStepButton");
+        nextBtnObj.transform.SetParent(hudRoot.transform, false);
+        var nextBtnRect = nextBtnObj.AddComponent<RectTransform>();
+        nextBtnRect.anchorMin = new Vector2(0.60f, 0.91f);
+        nextBtnRect.anchorMax = new Vector2(0.96f, 0.97f);
+        nextBtnRect.offsetMin = Vector2.zero;
+        nextBtnRect.offsetMax = Vector2.zero;
+
+        var nextBtnImg = nextBtnObj.AddComponent<Image>();
+        nextBtnImg.color = new Color(0.12f, 0.18f, 0.24f, 0.85f);
+        var nextBtn = nextBtnObj.AddComponent<Button>();
+
+        var nextBtnTextObj = new GameObject("Text");
+        nextBtnTextObj.transform.SetParent(nextBtnObj.transform, false);
+        var nextTextRect = nextBtnTextObj.AddComponent<RectTransform>();
+        nextTextRect.anchorMin = Vector2.zero;
+        nextTextRect.anchorMax = Vector2.one;
+        var nextBtnText = nextBtnTextObj.AddComponent<TextMeshProUGUI>();
+        if (font != null) nextBtnText.font = font;
+        nextBtnText.fontSize = 16;
+        nextBtnText.color = new Color(0.85f, 0.95f, 1.0f, 0.9f);
+        nextBtnText.alignment = TextAlignmentOptions.Center;
+        nextBtnText.text = "[次へ] 観測開始";
+
+        // --- 3.5 E37 停止波・水平スリットオーバーレイ ---
+        var slitObj = new GameObject("StopWaveOverlay");
+        slitObj.transform.SetParent(hudRoot.transform, false);
+        var slitRect = slitObj.AddComponent<RectTransform>();
+        slitRect.anchorMin = Vector2.zero;
+        slitRect.anchorMax = Vector2.one;
+        slitRect.offsetMin = Vector2.zero;
+        slitRect.offsetMax = Vector2.zero;
+
+        var topObj = new GameObject("SlitTop");
+        topObj.transform.SetParent(slitObj.transform, false);
+        var topRect = topObj.AddComponent<RectTransform>();
+        topRect.anchorMin = new Vector2(0, 0.5f);
+        topRect.anchorMax = new Vector2(1, 1.0f);
+        topRect.offsetMin = Vector2.zero;
+        topRect.offsetMax = Vector2.zero;
+        var topImg = topObj.AddComponent<Image>();
+        topImg.color = new Color(0.02f, 0.05f, 0.08f, 0.95f);
+
+        var bottomObj = new GameObject("SlitBottom");
+        bottomObj.transform.SetParent(slitObj.transform, false);
+        var bottomRect = bottomObj.AddComponent<RectTransform>();
+        bottomRect.anchorMin = new Vector2(0, 0.0f);
+        bottomRect.anchorMax = new Vector2(1, 0.5f);
+        bottomRect.offsetMin = Vector2.zero;
+        bottomRect.offsetMax = Vector2.zero;
+        var bottomImg = bottomObj.AddComponent<Image>();
+        bottomImg.color = new Color(0.02f, 0.05f, 0.08f, 0.95f);
+
+        var glowLineObj = new GameObject("SlitGlowLine");
+        glowLineObj.transform.SetParent(slitObj.transform, false);
+        var glowRect = glowLineObj.AddComponent<RectTransform>();
+        glowRect.anchorMin = new Vector2(0, 0.495f);
+        glowRect.anchorMax = new Vector2(1, 0.505f);
+        glowRect.offsetMin = Vector2.zero;
+        glowRect.offsetMax = Vector2.zero;
+        var glowImg = glowLineObj.AddComponent<Image>();
+        glowImg.color = new Color(0.0f, 0.94f, 1.0f, 0.85f);
+
+        var beamObj = new GameObject("BeamEffect");
+        beamObj.transform.SetParent(slitObj.transform, false);
+        var beamRect = beamObj.AddComponent<RectTransform>();
+        beamRect.anchorMin = new Vector2(0.2f, 0.45f);
+        beamRect.anchorMax = new Vector2(0.8f, 0.55f);
+        beamRect.offsetMin = Vector2.zero;
+        beamRect.offsetMax = Vector2.zero;
+        var beamImg = beamObj.AddComponent<Image>();
+        beamImg.color = new Color(1.0f, 0.0f, 0.6f, 0.85f);
+        beamObj.SetActive(false);
+
+        var stopWavePresenter = slitObj.AddComponent<StopWavePresenter>();
+        var slitTopField = typeof(StopWavePresenter).GetField("slitTop", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        var slitBottomField = typeof(StopWavePresenter).GetField("slitBottom", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        var glowField = typeof(StopWavePresenter).GetField("slitGlowLine", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        var beamField = typeof(StopWavePresenter).GetField("beamEffect", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        var telemField = typeof(StopWavePresenter).GetField("telemetryText", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+
+        if (slitTopField != null) slitTopField.SetValue(stopWavePresenter, topRect);
+        if (slitBottomField != null) slitBottomField.SetValue(stopWavePresenter, bottomRect);
+        if (glowField != null) glowField.SetValue(stopWavePresenter, glowImg);
+        if (beamField != null) beamField.SetValue(stopWavePresenter, beamImg);
+        if (telemField != null) telemField.SetValue(stopWavePresenter, statusText);
+
+        slitObj.SetActive(false); // 初期状態は非アクティブ
+
+        // 4. UIManager と ButtonGamePhaseManager へのコンポーネント参照バインド
+        var uiManager = Object.FindAnyObjectByType<UIManager>();
+        if (uiManager != null)
+        {
+            var statusField = typeof(UIManager).GetField("statusText", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            if (statusField != null) statusField.SetValue(uiManager, statusText);
+            EditorUtility.SetDirty(uiManager);
+        }
+
+        var bgm = Object.FindAnyObjectByType<ButtonGamePhaseManager>();
+        if (bgm != null)
+        {
+            var nextField = typeof(ButtonGamePhaseManager).GetField("nextStepButton", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            var filterField = typeof(ButtonGamePhaseManager).GetField("toggleFilterButton", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            var scanField = typeof(ButtonGamePhaseManager).GetField("scanButton", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+
+            if (nextField != null) nextField.SetValue(bgm, nextBtn);
+            if (filterField != null) filterField.SetValue(bgm, filterBtn);
+            if (scanField != null) scanField.SetValue(bgm, scanBtn);
+
+            EditorUtility.SetDirty(bgm);
+        }
+
+        EditorUtility.SetDirty(canvas.gameObject);
+        AssetDatabase.SaveAssets();
+        Debug.Log("[AdoptedUISetup] Successfully created SF HUD, Control Buttons, and linked all references!");
+    }
+
+    private static void CreateCornerBracket(Transform parent, string name, Vector2 anchor, Vector2 offset, TMP_FontAsset font)
+    {
+        var obj = new GameObject($"Bracket_{name}");
+        obj.transform.SetParent(parent, false);
+        var rect = obj.AddComponent<RectTransform>();
+        rect.anchorMin = anchor;
+        rect.anchorMax = anchor;
+        rect.anchoredPosition = offset;
+        rect.sizeDelta = new Vector2(40, 40);
+
+        var txt = obj.AddComponent<TextMeshProUGUI>();
+        if (font != null) txt.font = font;
+        txt.fontSize = 28;
+        txt.color = new Color(0.0f, 0.94f, 1.0f, 0.65f); // #00f0ff
+        txt.text = (anchor.x < 0.5f) ? (anchor.y > 0.5f ? "┌" : "└") : (anchor.y > 0.5f ? "┐" : "┘");
+        txt.alignment = TextAlignmentOptions.Center;
+    }
+}

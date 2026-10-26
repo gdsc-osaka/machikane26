@@ -263,14 +263,27 @@ public class ButtonGamePhaseManager : MonoBehaviour
         var text = toggleFilterButton.GetComponentInChildren<TextMeshProUGUI>();
         if (text == null) return;
 
-        string filterName = gameManager.CurrentState.CurrentFilter switch
+        var filter = gameManager.CurrentState.CurrentFilter;
+        string filterName = filter switch
         {
-            MarkerFilter.Red => "赤 (Red)",
-            MarkerFilter.Blue => "青 (Blue)",
-            MarkerFilter.Purple => "紫 (Purple)",
-            _ => "なし (None)"
+            MarkerFilter.Red => "<color=#FF4466>RED (赤)</color>",
+            MarkerFilter.Blue => "<color=#00F0FF>BLUE (青)</color>",
+            MarkerFilter.Purple => "<color=#CC44FF>PURPLE (紫)</color>",
+            _ => "<color=#CCCCCC>NONE (なし)</color>"
         };
-        text.text = $"[Filter] {filterName}";
+        text.text = $"[FILTER] {filterName}";
+
+        var img = toggleFilterButton.GetComponent<UnityEngine.UI.Image>();
+        if (img != null)
+        {
+            img.color = filter switch
+            {
+                MarkerFilter.Red => new Color(0.35f, 0.08f, 0.12f, 0.95f),
+                MarkerFilter.Blue => new Color(0.05f, 0.22f, 0.35f, 0.95f),
+                MarkerFilter.Purple => new Color(0.25f, 0.08f, 0.35f, 0.95f),
+                _ => new Color(0.08f, 0.14f, 0.20f, 0.90f)
+            };
+        }
     }
 
     private void OnDestroy()

@@ -18,6 +18,13 @@ public class UIManager : MonoBehaviour
     private float scanFeedbackTimer = 0f;
     private float angleUpdateTimer = 0f;
 
+    [Header("Progress HUD")]
+    [SerializeField]
+    private RectTransform progressFillRect;
+
+    [SerializeField]
+    private TextMeshProUGUI progressLabelText;
+
     public void Init(GameManagerScript gameManagerScript)
     {
         gameManager = gameManagerScript;
@@ -45,6 +52,18 @@ public class UIManager : MonoBehaviour
         }
 
         // 初期表示を反映
+        // ProgressHUD 要素の自動バインド
+        if (progressFillRect == null)
+        {
+            var barObj = GameObject.Find("BarFill");
+            if (barObj != null) progressFillRect = barObj.GetComponent<RectTransform>();
+        }
+        if (progressLabelText == null)
+        {
+            var labelObj = GameObject.Find("ProgressLabel");
+            if (labelObj != null) progressLabelText = labelObj.GetComponent<TextMeshProUGUI>();
+        }
+
         if (gameManager != null)
         {
             ApplyState(gameManager.CurrentState);
@@ -99,6 +118,18 @@ public class UIManager : MonoBehaviour
         string color = result.Success ? "#44FF44" : "#FFAA44";
         scanFeedbackMessage = $"<color={color}><b>[SCAN RESULT] {result.Message}</b></color>";
         scanFeedbackTimer = 4.0f;
+        // ProgressHUD 要素の自動バインド
+        if (progressFillRect == null)
+        {
+            var barObj = GameObject.Find("BarFill");
+            if (barObj != null) progressFillRect = barObj.GetComponent<RectTransform>();
+        }
+        if (progressLabelText == null)
+        {
+            var labelObj = GameObject.Find("ProgressLabel");
+            if (labelObj != null) progressLabelText = labelObj.GetComponent<TextMeshProUGUI>();
+        }
+
         if (gameManager != null)
         {
             ApplyState(gameManager.CurrentState);
@@ -250,6 +281,28 @@ public class UIManager : MonoBehaviour
         sb.AppendLine($"Filter State : {filterStr}");
 
         statusText.text = sb.ToString();
+
+        // 5. 採用演出の進捗ゲージ ＆ スリップ表示 (E23: 0 -> 35 -> 31 -> 65 -> 61 -> 100%)
+        float displayProgress = 0f;
+        if (state.CoordinatesRevealed || state.FinalPuzzleStep >= 3)
+        {
+            displayProgress = 100f;
+        }
+        else if (state.FinalPuzzleUnlocked)
+        {
+            if (state.FinalPuzzleStep == 0) displayProgress = 0f;
+            else if (state.FinalPuzzleStep == 1) displayProgress = 31f; // Step 1 完了後のスリップ探索中
+            else if (state.FinalPuzzleStep == 2) displayProgress = 61f; // Step 2 完了後のスリップ探索中
+        }
+
+        if (progressFillRect != null)
+        {
+            progressFillRect.anchorMax = new Vector2(displayProgress / 100f, 1f);
+        }
+        if (progressLabelText != null)
+        {
+            progressLabelText.text = $"ANALYSIS PROGRESS: {displayProgress:F0}%";
+        }
     }
 
     private string GetRequiredFilterText(int step)
@@ -265,6 +318,18 @@ public class UIManager : MonoBehaviour
 
     public void OnMarkerStateChanged(string imageName, MarkerMode mode, MarkerEventType eventType)
     {
+        // ProgressHUD 要素の自動バインド
+        if (progressFillRect == null)
+        {
+            var barObj = GameObject.Find("BarFill");
+            if (barObj != null) progressFillRect = barObj.GetComponent<RectTransform>();
+        }
+        if (progressLabelText == null)
+        {
+            var labelObj = GameObject.Find("ProgressLabel");
+            if (labelObj != null) progressLabelText = labelObj.GetComponent<TextMeshProUGUI>();
+        }
+
         if (gameManager != null)
         {
             ApplyState(gameManager.CurrentState);

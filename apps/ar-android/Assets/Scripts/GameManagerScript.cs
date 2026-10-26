@@ -95,6 +95,12 @@ public class GameManagerScript : MonoBehaviour
             buttonGamePhaseManager.Init(this);
         }
 
+        var stopWavePresenter = FindAnyObjectByType<StopWavePresenter>();
+        if (stopWavePresenter != null)
+        {
+            stopWavePresenter.Init(this);
+        }
+
         // 初期状態を適用
         ApplyState(currentState);
     }
