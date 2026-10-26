@@ -77,10 +77,13 @@ export const WAVELENGTHS: Wavelength[] = [450, 420, 590, 640];
 
 /**
  * 中謎で選ぶ感度。2026-10-16 に同期タイミングから差し替わった。
+ *
+ * 値は protocol の sensitivityValue と同じ綴りにする。画面に出す文字列でもあるので
+ * 表示用の対応表は持たない。大文字だけの綴りで送ると Schema 検証で弾かれる。
  */
-export type Sensitivity = "LOW" | "MID" | "HIGH" | "MAX";
+export type Sensitivity = "Low" | "Mid" | "High" | "Max";
 
-export const SENSITIVITIES: Sensitivity[] = ["LOW", "MID", "HIGH", "MAX"];
+export const SENSITIVITIES: Sensitivity[] = ["Low", "Mid", "High", "Max"];
 
 /**
  * 観測地点のID。protocol の pointId と同じ扱い。
@@ -194,10 +197,10 @@ export interface ObservationPointConfig {
   /**
    * 星の並びが浮かび上がる条件。AR端末の表示切り替えに使う。
    *
-   * 小謎は正誤を判定しない。参加者が入力したかどうかだけを見る（2026-10-17）。
+   * 小謎の正誤はServerが水平角（yaw）で判定する（2026-10-25 に判定する方針へ変更）。
    * なのでこれは「正解」ではなく、ARが何を見せるかの設定。DB設計の
    * observation_point_configs にも「ゲーム進行の最終正誤判定の正本ではない」
-   * と書かれている。
+   * と書かれている。判定の正本は team_puzzle_configs.correct_observation_yaw。
    */
   correctFilter: FilterColor;
   correctAngle: ObservationAngle | null;

@@ -85,12 +85,12 @@ function mkTeam(id: TeamId, name: string, progress: Partial<Team> = {}): Team {
  */
 function mkInitialObservations(): Observation[] {
   const seed: Array<[string, Wavelength, Sensitivity, FilterColor, ObservationAngle]> = [
-    ["A", 450, "LOW", "GREEN", "SHALLOW"],
-    ["B", 450, "LOW", "GREEN", "OVERHEAD"],
-    ["C", 450, "LOW", "GREEN", "DIAGONAL"],
+    ["A", 450, "Low", "GREEN", "SHALLOW"],
+    ["B", 450, "Low", "GREEN", "OVERHEAD"],
+    ["C", 450, "Low", "GREEN", "DIAGONAL"],
     // 4地点そろった状態から始める。揃っていないと演出画面に押せる合図が
     // 1つも無く、画面を触るときに見た目を確認できない
-    ["D", 450, "LOW", "GREEN", "OVERHEAD"],
+    ["D", 450, "Low", "GREEN", "OVERHEAD"],
   ];
   return seed.map(([pointId, wavelength, sensitivity, filter, angle]) => ({
     observationId: uid(),
@@ -133,7 +133,7 @@ export const puzzleConfig: PuzzleConfig = {
     {
       teamId: "A",
       correctWavelength: 450,
-      correctSensitivity: "LOW",
+      correctSensitivity: "Low",
       // 赤経・赤緯の具体値は未確定
       correctRa: null,
       correctDec: null,
@@ -141,7 +141,7 @@ export const puzzleConfig: PuzzleConfig = {
     {
       teamId: "B",
       correctWavelength: 450,
-      correctSensitivity: "LOW",
+      correctSensitivity: "Low",
       // 赤経・赤緯の具体値は未確定
       correctRa: null,
       correctDec: null,
@@ -149,7 +149,7 @@ export const puzzleConfig: PuzzleConfig = {
     {
       teamId: "C",
       correctWavelength: 450,
-      correctSensitivity: "LOW",
+      correctSensitivity: "Low",
       // 赤経・赤緯の具体値は未確定
       correctRa: null,
       correctDec: null,
@@ -157,7 +157,7 @@ export const puzzleConfig: PuzzleConfig = {
     {
       teamId: "D",
       correctWavelength: 450,
-      correctSensitivity: "LOW",
+      correctSensitivity: "Low",
       // HARD は2組を求める
       // 赤経・赤緯の具体値は未確定
       correctRa: null,

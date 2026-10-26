@@ -16,7 +16,6 @@ import {
   ANGLE_OPTIONS,
   PROGRESS_LABEL,
   PROGRESS_TONE,
-  SENSITIVITY_LABEL,
 } from "@/features/staff/labels";
 import {
   observationByPoint,
@@ -126,7 +125,7 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
               <span className="w-10 text-signal-dim">入力</span>
               <span className="text-white">波長 {team.wavelength ?? "—"}</span>
               <span className="text-white">
-                感度 {team.sensitivity ? SENSITIVITY_LABEL[team.sensitivity] : "—"}
+                感度 {team.sensitivity ?? "—"}
               </span>
               {midMismatch && <span className="text-signal-red">正解と不一致</span>}
             </div>
@@ -135,7 +134,7 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
               <span className="w-10">正解</span>
               <span>波長 {puzzle?.correctWavelength ?? "—"}</span>
               <span>
-                感度 {puzzle ? SENSITIVITY_LABEL[puzzle.correctSensitivity] : "—"}
+                感度 {puzzle?.correctSensitivity ?? "—"}
               </span>
             </div>
           </div>
@@ -289,12 +288,12 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
                     >
                       <option value="">
                         {team.sensitivity !== null
-                          ? `いまの値（${SENSITIVITY_LABEL[team.sensitivity]}）のまま`
+                          ? `いまの値（${team.sensitivity}）のまま`
                           : "選んでください"}
                       </option>
                       {SENSITIVITIES.map((v) => (
                         <option key={v} value={v}>
-                          {SENSITIVITY_LABEL[v]}
+                          {v}
                         </option>
                       ))}
                     </select>
