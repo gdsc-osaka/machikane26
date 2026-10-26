@@ -28,14 +28,19 @@ const verifyFixtureOrD1 = (env: RuntimeEnv): WebSessionVerifier => async (creden
 export default {
 	async fetch(request: Request, env: RuntimeEnv & { TEST_SIGNAL_TOKEN: string }): Promise<Response> {
 		const url = new URL(request.url);
-		const match = /^\/_test\/sessions\/([^/]+)\/(interference\/start|state)$/.exec(url.pathname);
+		const startMatch = /^\/_test\/sessions\/([^/]+)\/interference\/start$/.exec(url.pathname);
+		const clearMatch = /^\/_test\/sessions\/([^/]+)\/teams\/A\/interference\/clear$/.exec(url.pathname);
+		const stateMatch = /^\/_test\/sessions\/([^/]+)\/state$/.exec(url.pathname);
+		const match = startMatch ?? clearMatch ?? stateMatch;
 		if (request.method !== "POST" || match === null) return createWorker(verifyFixtureOrD1(env)).fetch(request, env);
 		if (!env.TEST_SIGNAL_TOKEN || request.headers.get("X-Test-Signal-Token") !== env.TEST_SIGNAL_TOKEN) {
 			return new Response("Invalid test token", { status: 401 });
 		}
 		const sessionId = match[1];
 		if (!isId(sessionId)) return new Response("Invalid sessionId", { status: 400 });
-		const internal = new URL(`/internal/test/${match[2]}?sessionId=${encodeURIComponent(sessionId)}`, url);
+		const internalPath = startMatch !== null ? "/internal/test/interference/start"
+			: clearMatch !== null ? "/internal/test/interference/clear" : "/internal/test/state";
+		const internal = new URL(`${internalPath}?sessionId=${encodeURIComponent(sessionId)}`, url);
 		return env.GAME_STATE.getByName(sessionId).fetch(new Request(internal, { method: "POST", body: await request.text() }));
 	},
 };

@@ -8,7 +8,7 @@ Server担当向け。AR担当の実装・実機確認は [AR接続ガイド](./r
 
 初回のみ `.dev.vars.example` を `.dev.vars` へコピーし、`npm run dev` で起動します。URLは起動ログで確認してください（標準8787）。`.dev.vars` はGit対象外でローカル専用です。
 
-通常entryはHELLO・再同期、Participant Webの参加登録・Cookie照合・観測・中謎・座標入力を扱います。Staffの本番認証は未接続です。テストHTTP操作は通常Serverにありません。
+通常entryはHELLO・再同期に加え、設定済みの場合だけ `/api/ops/ar-integration/` の限定運営APIを受け付けます。standaloneの `.dev.vars.example` にoperator credentialは含めていません。統合Workerの運営APIとOpenNext経路はリポジトリルートのCloudflare手順を使って検証します。Participant Webの参加登録・Cookie照合・観測・中謎・座標入力も扱います。Staffの本番認証は未接続です。
 
 ### ローカルでQRの参加コードを発行する
 
@@ -54,6 +54,12 @@ npm run test:websocket
 - `tests/support/websocket-client.mjs`: 接続・受信待機と全返信のSchema検証を共通化。
 
 試験専用の `tests/worker-entry.ts` がfixture Cookie認証（fixtureでなければローカルD1のCookie）とtoken付きHTTP操作を受け、`tests/game-state-fixture.ts` が試験状態を更新します。`POST /_test/sessions/:id/interference/start` は未知信号を開始してイベントを配信し、`POST /_test/sessions/:id/state` はStaff操作・AR通知の代わりにstatus・phase・teamの状態を直接書き換えます（イベントは送りません）。HTTP操作のtoken不一致・同じ状態への二重開始も検証します。これらはゲーム本番handlerではありません。`src/` からimportせず、`tests/wrangler.jsonc` はデプロイしないでください。
+
+## 統合Workerの運営API・ゲーム進行結合試験
+
+Next.js/OpenNext成果物のビルド後、リポジトリルートのターミナル1で `npm run dev:cloudflare:test`、ターミナル2で `npm run test:cloudflare:integration` を実行します。既存のテストWorker fixtureではなく、`cloudflare/worker.ts` → router → 本番 `GameState` の経路を通します。試験は運営APIの認証・session制限・HTTP method・team検証、prepare/start/clear、AR/Hardware配信、ARのノイズ除去・大謎完了・再同期、および `/_test` が404のままであることを確認します。
+
+ローカル起動ごとに新しい `AR_INTEGRATION_SESSION_ID` を作成し、IDを `.wrangler/unified-tests/ar-integration-session-id` に保存します。試験データは `.wrangler/unified-tests` にだけ残ります。自動結合試験を実行した後に同じWorkerで手動CLI操作を続ける場合は、Workerを停止して再起動し、新しいsession IDを発行してください。実機・公開Workerの試験ではありません。
 
 HELLO期限は10秒ですが、ローカルworkerdではCloseフレーム後のTCP終了に時間がかかる場合があります。試験はERRORを15秒、closeイベントを追加35秒まで待ちます。通信期限を延長したわけではありません。
 

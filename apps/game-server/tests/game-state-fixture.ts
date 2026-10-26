@@ -7,8 +7,27 @@ import { PROTOCOL_VERSION, sendJson } from "../src/protocol/transport";
 export class GameState extends ProductionGameState {
 	async fetch(request: Request): Promise<Response> {
 		const url = new URL(request.url);
-		if (request.method === "POST" && url.pathname === "/internal/test/state") return this.setTestState(request, url);
-		if (request.method !== "POST" || url.pathname !== "/internal/test/interference/start") {
+		if (request.method !== "POST") return super.fetch(request);
+		if (url.pathname === "/internal/test/state") return this.setTestState(request, url);
+
+		if (url.pathname === "/internal/test/interference/clear") {
+			const sessionId = url.searchParams.get("sessionId");
+			if (!isId(sessionId)) return new Response("Invalid sessionId", { status: 400 });
+			const current = await this.getState();
+			if (current === null || current.sessionId !== sessionId || current.status !== "ACTIVE" || current.phase !== "INTERFERENCE") {
+				return Response.json({ error: "INVALID_STATE" }, { status: 409 });
+			}
+			await this.initializeTeam("A");
+			const execution = await this.applyGameAction({
+				kind: "confirmInterferenceCleared",
+				requestId: crypto.randomUUID(), sessionId, teamId: "A",
+				actor: { kind: "operator", principalId: "local-test-operator", sessionId, teamId: null },
+			});
+			if (!execution.response.ok) return Response.json({ error: execution.response.code }, { status: 409 });
+			return Response.json({ stateVersion: execution.response.stateVersion });
+		}
+
+		if (url.pathname !== "/internal/test/interference/start") {
 			return super.fetch(request);
 		}
 		const sessionId = url.searchParams.get("sessionId");

@@ -1,15 +1,23 @@
 import { DurableObject } from "cloudflare:workers";
 import { identityTeamId, isIdentityExpired, type DeviceIdentity, type ParticipantIdentity } from "../auth/identity";
 import { sha256Hex } from "../auth/tokens";
+import { createArGameAction, createStaffGameAction } from "../application/game-action-commands";
+import {
+	createGameActionEventDelivery, createGameActionResultMessage, type GameActionEventDelivery,
+} from "../application/game-action-messages";
 import { connectionConfig, WEBSOCKET_PATH } from "../config/connection";
-import { isId, isTeamId, type TeamId } from "../domain/ids";
+import { isId, isTeamId, TEAM_IDS, type TeamId } from "../domain/ids";
+import type { GameAction } from "../domain/game-actions";
+import { createInitialTeamState, type GameSessionState, type TeamState } from "../domain/game-state";
 import type { RuntimeEnv } from "../env";
 import { TRANSPORT_POLICY } from "../config/transport";
+import { createEnvelope } from "../protocol/envelope";
 import { authorizeMessage } from "../protocol/permissions";
-import { parseMessage, requestIdOf, safeClose, sendJson, PROTOCOL_VERSION, type ErrorCode, type WebSocketMessage } from "../protocol/transport";
-import type { ParticipantStateSyncPayload, StaffStateSyncPayload } from "../protocol/generated/messages";
+import { parseMessage, PROTOCOL_VERSION, requestIdOf, safeClose, sendJson, type ErrorCode, type WebSocketMessage } from "../protocol/transport";
+import type { StaffStateSyncPayload } from "../protocol/generated/messages";
 import { issueJoinCode } from "../storage/participant-access";
 import { findTeamPuzzleConfig, insertObservation, observationPointExists } from "../storage/puzzle";
+import { executeGameAction, prepareIntegrationSession, type GameActionExecution, type IntegrationPreparationExecution } from "../storage/processed-requests";
 import {
 	getAttachment, helloExpired, INTERNAL_WEB_CONNECTION_HEADER, readWebConnection,
 	receivesSessionEvent, receivesTeamEvent, REPLACED_CONNECTION_CLOSE_CODE,
@@ -19,30 +27,26 @@ import {
 // Current protocol deadline; A-6 will read session metadata through the D1 repository.
 const AFTER_STORY_AVAILABLE_UNTIL = "2026-12-31T15:00:00.000Z";
 
-type GameStatus = ParticipantStateSyncPayload["sessionStatus"];
-type GamePhase = ParticipantStateSyncPayload["phase"];
-
-interface GameSessionState {
-	sessionId: string;
-	status: GameStatus;
-	phase: GamePhase;
-	stateVersion: number;
-	updatedAt: string;
+function isSessionId(value: string | null): value is string {
+	return isId(value);
 }
 
-interface TeamState {
-	teamId: TeamId;
-	wavelength: ParticipantStateSyncPayload["wavelength"];
-	sensitivity: ParticipantStateSyncPayload["sensitivity"];
-	interferenceCleared: boolean;
-	finalPuzzleUnlocked: boolean;
-	coordinatesRevealed: boolean;
-	ready: boolean;
-	result: ParticipantStateSyncPayload["result"];
-	updatedAt: string;
+function isUpgradeRequest(request: Request): boolean {
+	return request.headers.get("Upgrade")?.toLowerCase() === "websocket";
 }
 
-/** A request already answered; a resend with the same requestId gets the saved result (database-design 3.3). */
+function now(): string {
+	return new Date().toISOString();
+}
+
+type MessageOf<T extends WebSocketMessage["type"]> = Extract<WebSocketMessage, { type: T }>;
+type ParticipantRequest = MessageOf<"OBSERVATION_SUBMITTED" | "INTERFERENCE_SETTINGS_SUBMITTED" | "COORDINATES_SUBMITTED">;
+
+/**
+ * A Participant request already answered; a resend with the same requestId gets the saved result
+ * (database-design 3.3). Game actions keep their own record shape in storage/processed-requests.ts
+ * under the same key, so reusing a requestId across the two is a CONFLICT either way.
+ */
 interface ProcessedRequest {
 	requestType: string;
 	requestHash: string;
@@ -73,47 +77,14 @@ function canonicalJson(value: unknown): string {
 	return JSON.stringify(value);
 }
 
-function isSessionId(value: string | null): value is string {
-	return isId(value);
-}
-
-function isUpgradeRequest(request: Request): boolean {
-	return request.headers.get("Upgrade")?.toLowerCase() === "websocket";
-}
-
-function now(): string {
-	return new Date().toISOString();
-}
-
-type MessageOf<T extends WebSocketMessage["type"]> = Extract<WebSocketMessage, { type: T }>;
-type ParticipantRequest = MessageOf<"OBSERVATION_SUBMITTED" | "INTERFERENCE_SETTINGS_SUBMITTED" | "COORDINATES_SUBMITTED">;
 type StaffRequest = MessageOf<"PARTICIPANT_JOIN_QR_REQUESTED">;
 
 function requestHash(message: ParticipantRequest | StaffRequest): Promise<string> {
 	return sha256Hex(canonicalJson({ type: message.type, sessionId: message.sessionId, teamId: message.teamId, payload: message.payload }));
 }
 
-function createEnvelope<T extends WebSocketMessage["type"]>(
-	type: T,
-	options: Omit<MessageOf<T>, "protocolVersion" | "type" | "timestamp">,
-): MessageOf<T> {
-	return {
-		protocolVersion: PROTOCOL_VERSION,
-		type,
-		timestamp: now(),
-		...options,
-	} as MessageOf<T>;
-}
-
 function initialSessionState(sessionId: string): GameSessionState {
 	return { sessionId, status: "WAITING", phase: "OBSERVATION", stateVersion: 0, updatedAt: now() };
-}
-
-function initialTeamState(teamId: TeamId): TeamState {
-	return {
-		teamId, wavelength: null, sensitivity: null, interferenceCleared: false, finalPuzzleUnlocked: false,
-		coordinatesRevealed: false, ready: false, result: null, updatedAt: now(),
-	};
 }
 
 export class GameState extends DurableObject<RuntimeEnv> {
@@ -141,18 +112,34 @@ export class GameState extends DurableObject<RuntimeEnv> {
 	}
 
 	async initializeTeam(teamId: TeamId): Promise<TeamState> {
-		const key = teamStateKey(teamId);
+		const key = `team_state:${teamId}`;
 		const existing = await this.ctx.storage.get<TeamState>(key);
 
 		if (existing !== undefined) return existing;
 
-		const teamState = initialTeamState(teamId);
+		const teamState = createInitialTeamState(teamId, now());
+
 		await this.ctx.storage.put(key, teamState);
 		return teamState;
 	}
 
 	async getTeamState(teamId: TeamId): Promise<TeamState | null> {
-		return (await this.ctx.storage.get<TeamState>(teamStateKey(teamId))) ?? null;
+		return (await this.ctx.storage.get<TeamState>(`team_state:${teamId}`)) ?? null;
+	}
+
+	/**
+	 * Persists one game action and its request result atomically, then dispatches
+	 * its one-time events to authenticated recipients selected by the application adapter.
+	 */
+	async applyGameAction(action: GameAction): Promise<GameActionExecution> {
+		const execution = await executeGameAction(this.ctx.storage, action);
+		this.dispatchGameActionEvents(action.sessionId, execution.events.map(createGameActionEventDelivery));
+		return execution;
+	}
+
+	/** Internal Durable Object RPC for the narrowly scoped operator API. */
+	async prepareIntegrationSession(sessionId: string, requestId: string): Promise<IntegrationPreparationExecution> {
+		return prepareIntegrationSession(this.ctx.storage, sessionId, requestId);
 	}
 
 	async fetch(request: Request): Promise<Response> {
@@ -240,7 +227,45 @@ export class GameState extends DurableObject<RuntimeEnv> {
 				return await this.handleParticipantRequest(socket, attachment, message);
 			}
 			if (message.type === "PARTICIPANT_JOIN_QR_REQUESTED") return await this.handleJoinQrRequest(socket, attachment, message);
-			// Recognized and authorized, but game handlers belong to A-7 / Web BE.
+			if (message.type === "INTERFERENCE_REMOVAL_PRESENTED" || message.type === "FINAL_PUZZLE_COMPLETED") {
+				const identity = attachment.identity;
+				if (identity?.role !== "AR") {
+					this.sendError(socket, attachment, message.requestId, "FORBIDDEN", "An assigned AR connection is required.", false);
+					return;
+				}
+				const action = createArGameAction(message, identity);
+				if (action === null) {
+					this.sendError(socket, attachment, message.requestId, "FORBIDDEN", "An assigned AR connection is required.", false);
+					return;
+				}
+				const execution = await this.applyGameAction(action);
+				if (!execution.response.ok) {
+					this.sendError(socket, attachment, message.requestId, execution.response.code, "The game action was rejected.", false);
+					return;
+				}
+				const result = createGameActionResultMessage(action, execution.response);
+				if (result === null) throw new Error("No RESULT message is defined for this AR game action");
+				sendJson(socket, result);
+				return;
+			}
+			if (message.type === "INTERFERENCE_START_REQUESTED") {
+				const identity = attachment.identity;
+				if (identity?.role !== "STAFF_WEB") {
+					this.sendError(socket, attachment, message.requestId, "FORBIDDEN", "An authenticated Staff connection is required.", false);
+					return;
+				}
+				const action = createStaffGameAction(message, identity, attachment.sessionId);
+				const execution = await this.applyGameAction(action);
+				if (!execution.response.ok) {
+					this.sendError(socket, attachment, message.requestId, execution.response.code, "The game action was rejected.", false);
+					return;
+				}
+				const result = createGameActionResultMessage(action, execution.response);
+				if (result === null) throw new Error("No RESULT message is defined for INTERFERENCE_START_REQUESTED");
+				sendJson(socket, result);
+				return;
+			}
+			// Recognized and authorized, but handlers for other game messages are not implemented yet.
 			this.sendError(socket, attachment, requestIdOf(message), "INVALID_STATE", "This operation is not available yet.", false);
 		} catch {
 			this.sendError(socket, attachment, requestIdOf(message), "INTERNAL_ERROR", "Request processing failed.", true);
@@ -357,7 +382,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 	}
 
 	private async readTeam(teamId: TeamId): Promise<TeamState> {
-		return (await this.getTeamState(teamId)) ?? initialTeamState(teamId);
+		return (await this.getTeamState(teamId)) ?? createInitialTeamState(teamId, now());
 	}
 
 	private async handleParticipantRequest(socket: WebSocket, attachment: ConnectionAttachment, message: ParticipantRequest): Promise<void> {
@@ -535,7 +560,8 @@ export class GameState extends DurableObject<RuntimeEnv> {
 		const cleared = wavelength === loaded.config.wavelength && sensitivity === loaded.config.sensitivity;
 		const updatedAt = now();
 		const state = { ...loaded.state, stateVersion: loaded.state.stateVersion + 1, updatedAt };
-		const team: TeamState = { ...loaded.team, wavelength, sensitivity, interferenceCleared: cleared, updatedAt };
+		// The stored field is named `sync` (domain/game-state.ts).
+		const team: TeamState = { ...loaded.team, wavelength, sync: sensitivity, interferenceCleared: cleared, updatedAt };
 		const payload = { ok: true as const, wavelength, sensitivity, interferenceCleared: cleared };
 		// A multi-key put is atomic: state, team and the processed request are saved together.
 		await this.ctx.storage.put({
@@ -613,7 +639,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 		} else if (identity.role === "PARTICIPANT_WEB") {
 			payload = {
 				role: identity.role, sessionStatus: state.status, phase: state.phase, teamId: identity.teamId,
-				wavelength: teamState?.wavelength ?? null, sensitivity: teamState?.sensitivity ?? null,
+				wavelength: teamState?.wavelength ?? null, sensitivity: teamState?.sync ?? null,
 				interferenceCleared: teamState?.interferenceCleared ?? false,
 				finalPuzzleUnlocked: teamState?.finalPuzzleUnlocked ?? false,
 				coordinatesRevealed: teamState?.coordinatesRevealed ?? false,
@@ -621,12 +647,14 @@ export class GameState extends DurableObject<RuntimeEnv> {
 				afterStoryAvailableUntil: AFTER_STORY_AVAILABLE_UNTIL, ...stopWave,
 			};
 		} else if (identity.role === "STAFF_WEB") {
-			const teams = await Promise.all((["A", "B", "C", "D"] as const).map((id) => this.getTeamState(id)));
+			const teams = await Promise.all(TEAM_IDS.map((id) => this.getTeamState(id)));
 			payload = {
 				role: identity.role, sessionStatus: state.status, phase: state.phase,
 				// Mapping the four fixed IDs can produce only 0..4 entries; runtime Schema
 				// validation also enforces maxItems before sending the snapshot.
-				teams: teams.filter((team): team is TeamState => team !== null).map(({ updatedAt: _, ...team }) => team) as StaffStateSyncPayload["teams"],
+				// The stored field keeps the name `sync` (domain/game-state.ts); the wire field is `sensitivity`.
+				teams: teams.filter((team): team is TeamState => team !== null)
+					.map(({ updatedAt: _, sync, ...team }) => ({ ...team, sensitivity: sync })) as StaffStateSyncPayload["teams"],
 				...stopWave,
 			};
 		} else if (identity.assignment === null) {
@@ -675,6 +703,21 @@ export class GameState extends DurableObject<RuntimeEnv> {
 				payload: { code, message, retryable, ...(details === undefined ? {} : { details }) },
 			}),
 		);
+	}
+
+	private dispatchGameActionEvents(sessionId: string, events: readonly GameActionEventDelivery[]): void {
+		if (events.length === 0) return;
+		for (const socket of this.ctx.getWebSockets()) {
+			if (socket.readyState !== 1) continue;
+			const attachment = getAttachment(socket);
+			if (attachment === null) continue;
+			for (const event of events) {
+				const shouldReceive = event.audiences.some((audience) => audience.scope === "session"
+					? receivesSessionEvent(attachment, sessionId, audience.roles)
+					: receivesTeamEvent(attachment, sessionId, audience.teamId, audience.roles));
+				if (shouldReceive) sendJson(socket, event.message);
+			}
+		}
 	}
 }
 

@@ -1,16 +1,16 @@
 # AR担当向け: 最小WebSocket接続ガイド
 
-更新日: 2026-10-17
+更新日: 2026-10-24
 
-この文書をAR実装の入口とする。目的は、実ARアプリとGame ServerでHELLO・状態同期を往復させること。通信コードは実装済み。**このブランチの座標契約は#19対応版で、Cloudflareへの再デプロイ待ち。実ARとの結合確認も未実施**。接続前にServer担当へ公開版の対応状況を確認する。
+この文書をAR実装の入口とする。Game ServerにはHELLO・状態同期に加え、干渉開始から大謎完了までのゲーム要求処理が実装済み。**統合Workerの公開更新と、実ARでの一連の結合確認は未実施**。接続前にServer担当へ公開版の対応状況を確認する。
 
 ## 1. 今回実装する範囲
 
-- 送信: `CLIENT_HELLO`、`STATE_SYNC_REQUESTED`
-- 受信: `CLIENT_HELLO_RESULT`、`STATE_SYNC`、`ERROR`
+- 送信: `CLIENT_HELLO`、`STATE_SYNC_REQUESTED`、`INTERFERENCE_REMOVAL_PRESENTED`、`FINAL_PUZZLE_COMPLETED`
+- 受信: `CLIENT_HELLO_RESULT`、`STATE_SYNC`、`INTERFERENCE_STARTED`、`INTERFERENCE_CLEARED`、`FINAL_PUZZLE_UNLOCKED`、`INTERFERENCE_REMOVAL_PRESENTED_RESULT`、`FINAL_PUZZLE_COMPLETED_RESULT`、`ERROR`
 - 受信内容・切断・接続失敗を安全なログで確認できること
 
-全ゲーム信号、演出への接続、完全なsnapshot適用、自動再接続は今回の必須範囲ではない。中謎・大謎の完了通知を送ってゲームが進む実装も、まだServer側にない。Schemaに存在する信号が、すべてServer実装済みという意味ではない。
+イベントをAR画面の演出や状態へ適用する処理、完全なsnapshot適用、自動再接続はARアプリ側の実装が必要。Schemaに存在する信号が、すべてServer実装済みという意味ではない。
 
 AR内のMockやDebug Menuではなく、実WebSocketを使う。AR端末から公開先へ直接接続するため、PC上でServerや `test-*.mjs` を起動する必要はない。D1・DO・Wranglerの設定もAR担当には不要。
 
@@ -205,7 +205,7 @@ iOSの既存構成なら `GameServerClient` を実装する実通信クライア
 - [ ] 同じ接続で再同期要求を送り、追加STATE_SYNCを受け取る
 - [ ] 下記の結果を記録し、両担当で合格を確認する
 
-HTTP Upgradeの101だけ、アプリ内Mock、擬似イベント、NodeのPASSではR-3合格にしない。Server起点のゲームevent・警告演出は次の段階とする。通常ServerにテストHTTP操作はないため、`INTERFERENCE_STARTED` を外部から発火する手順は今回に含めない。
+HTTP Upgradeの101だけ、アプリ内Mock、擬似イベント、NodeのPASSでは実機結合の合格にしない。Server側の `INTERFERENCE_STARTED` を含むイベント処理と運営CLIは実装済みだが、公開Workerへはまだ反映していない。公開後の操作は [統合Worker手順](../../../cloudflare/README.md) を使う。
 
 ```text
 確認日時（タイムゾーン付き）:
