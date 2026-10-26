@@ -28,9 +28,17 @@ function toWavelength(v: string | number | null): Wavelength | null {
   return WAVELENGTHS.includes(n as Wavelength) ? (n as Wavelength) : null;
 }
 
+/**
+ * 感度を protocol の綴り（Low / Mid / High / Max）に揃える。
+ *
+ * 大文字化してはいけない。`SENSITIVITIES` は先頭だけ大文字なので、`HIGH` にすると
+ * どれにも一致せず常に null になる。綴りの違いだけは拾えるように、小文字へ寄せて
+ * 突き合わせてから定義済みの値を返す。
+ */
 function toSensitivity(v: string | number | null): Sensitivity | null {
-  const s = typeof v === "string" ? v.toUpperCase() : null;
-  return SENSITIVITIES.includes(s as Sensitivity) ? (s as Sensitivity) : null;
+  if (typeof v !== "string") return null;
+  const lower = v.trim().toLowerCase();
+  return SENSITIVITIES.find((s) => s.toLowerCase() === lower) ?? null;
 }
 
 function toTeam(t: StaffTeamState, updatedAt: string): Team {
@@ -114,6 +122,29 @@ export interface ProtocolError {
  * 取り逃したイベントを推測して再生しない（protocol-design 4節）。
  * 再接続したら STATE_SYNC が丸ごと届くので、それで現在の状態に戻る。
  */
+/**
+ * 接続先に `role=STAFF_WEB` と `sessionId` を付ける。
+ *
+ * サーバーはこの2つでWeb接続を受け付ける（game-server の worker.ts）。付けずに `/ws` を
+ * 開くと、ブラウザは必ず Origin を送るため「Web role が必要」として 400 で拒否され、
+ * 画面が状態待ちのまま止まる。
+ *
+ * 設定値にすでにクエリが入っていても壊れないように、URLとして組み立て直す。role は
+ * こちらが決める値なので常に上書きし、sessionId は設定値にあればそれを優先する
+ * （接続先ごとに回を指定したい場合があるため）。
+ */
+export function staffSocketUrl(url: string, sessionId: string): string {
+  try {
+    const parsed = new URL(url);
+    parsed.searchParams.set("role", "STAFF_WEB");
+    if (!parsed.searchParams.has("sessionId")) parsed.searchParams.set("sessionId", sessionId);
+    return parsed.toString();
+  } catch {
+    // URLとして読めない設定値はそのまま渡し、失敗の理由をブラウザ側に出させる
+    return url;
+  }
+}
+
 export function connect(url: string, sessionId: string, handlers: SocketHandlers) {
   let ws: WebSocket | null = null;
   let retryMs = 1000;
@@ -139,7 +170,7 @@ export function connect(url: string, sessionId: string, handlers: SocketHandlers
 
   function open() {
     handlers.onStatusChange("connecting");
-    ws = new WebSocket(url);
+    ws = new WebSocket(staffSocketUrl(url, sessionId));
 
     ws.onopen = () => {
       retryMs = 1000;
