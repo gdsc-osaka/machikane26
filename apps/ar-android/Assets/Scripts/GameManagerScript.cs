@@ -39,8 +39,29 @@ public class GameManagerScript : MonoBehaviour
     public event Action StopWaveCompleted;
     public event Action<string, MarkerMode, MarkerEventType> MarkerStateChanged;
     public event Action<ArGameState> StateChanged;
+    public event Action<ScanResult> ScanEvaluated;
 
     private Coroutine stopWaveWaitCoroutine;
+
+    private void Awake()
+    {
+        if (trackingImagesManager == null) trackingImagesManager = GetComponent<TrackingImagesManager>();
+        if (uiManager == null) uiManager = GetComponent<UIManager>();
+        if (arContentsManager == null) arContentsManager = GetComponent<ARContentsManager>();
+        if (buttonGamePhaseManager == null) buttonGamePhaseManager = GetComponent<ButtonGamePhaseManager>();
+    }
+
+    public void InitReferences(
+        TrackingImagesManager tim = null,
+        UIManager uim = null,
+        ARContentsManager acm = null,
+        ButtonGamePhaseManager bgm = null)
+    {
+        if (tim != null) trackingImagesManager = tim;
+        if (uim != null) uiManager = uim;
+        if (acm != null) arContentsManager = acm;
+        if (bgm != null) buttonGamePhaseManager = bgm;
+    }
 
     private void Start()
     {
@@ -230,6 +251,145 @@ public class GameManagerScript : MonoBehaviour
         SetFinalPuzzleStep(step, overrideRequestId);
     }
 
+    [Serializable]
+    public struct ScanResult
+    {
+        public bool Success;
+        public int TargetStep;
+        public string Message;
+        public MarkerFilter RequiredFilter;
+        public MarkerFilter CurrentFilter;
+        public float CurrentYaw;
+        public float TargetYaw;
+        public float CurrentElevation;
+        public float TargetElevation;
+        public bool AngleMatched;
+        public bool FilterMatched;
+    }
+
+    /// <summary>
+    /// 現在のカメラと観測孔マーカーから相対角度を計測する
+    /// </summary>
+    public bool TryGetAngleMeasurement(out RelativeAngleCalculator.AngleMeasurement measurement, Camera targetCamera = null)
+    {
+        measurement = default;
+        if (trackingImagesManager == null || !trackingImagesManager.IsObservationHoleTracked)
+        {
+            return false;
+        }
+
+        Transform markerTrans = trackingImagesManager.ObservationHoleTransform;
+        if (markerTrans == null) return false;
+
+        Camera cam = targetCamera != null ? targetCamera : Camera.main;
+        if (cam == null)
+        {
+            cam = FindAnyObjectByType<Camera>();
+        }
+        if (cam == null) return false;
+
+        measurement = RelativeAngleCalculator.Measure(markerTrans, cam.transform.position);
+        return true;
+    }
+
+    /// <summary>
+    /// 大謎の現在の Step に対する SCAN（正誤判定）を実行する
+    /// 正解なら Step を前進させ、結果を ScanEvaluated イベントで通知する
+    /// </summary>
+    public ScanResult TryScanFinalPuzzle(Camera targetCamera = null)
+    {
+        var result = new ScanResult
+        {
+            Success = false,
+            TargetStep = currentState.FinalPuzzleStep <= 0 ? 1 : (currentState.FinalPuzzleStep < 3 ? currentState.FinalPuzzleStep + 1 : 3),
+            CurrentFilter = currentState.CurrentFilter
+        };
+
+        if (currentState.Phase != GamePhase.Interference || !currentState.FinalPuzzleUnlocked)
+        {
+            result.Message = "大謎フェーズではありません（未解放または干渉未解除）。";
+            ScanEvaluated?.Invoke(result);
+            return result;
+        }
+
+        if (currentState.FinalPuzzleStep >= 3)
+        {
+            result.Message = "大謎はすでに完了しています（Step 3 達成済み）。";
+            result.Success = true;
+            ScanEvaluated?.Invoke(result);
+            return result;
+        }
+
+        // 次に進むべき目標 Step (1, 2, 3)
+        int targetStep = currentState.FinalPuzzleStep + 1;
+        result.TargetStep = targetStep;
+
+        MarkerFilter requiredFilter;
+        float targetYaw;
+        float targetElevation = 45f;
+        float yawTolerance = 15f;
+        float elevationTolerance = 12f;
+
+        switch (targetStep)
+        {
+            case 1:
+                requiredFilter = MarkerFilter.Blue;
+                targetYaw = 90f;
+                break;
+            case 2:
+                requiredFilter = MarkerFilter.Red;
+                targetYaw = 135f;
+                break;
+            case 3:
+                requiredFilter = MarkerFilter.Purple;
+                targetYaw = 210f;
+                break;
+            default:
+                result.Message = "無効な Step です。";
+                ScanEvaluated?.Invoke(result);
+                return result;
+        }
+
+        result.RequiredFilter = requiredFilter;
+        result.TargetYaw = targetYaw;
+        result.TargetElevation = targetElevation;
+        result.FilterMatched = (currentState.CurrentFilter == requiredFilter);
+
+        if (!TryGetAngleMeasurement(out var measurement, targetCamera))
+        {
+            result.Message = "床面の観測孔マーカー（Earth）が認識されていません。マーカーを映してください。";
+            ScanEvaluated?.Invoke(result);
+            return result;
+        }
+
+        result.CurrentYaw = measurement.AzimuthDeg;
+        result.CurrentElevation = measurement.ElevationDeg;
+        result.AngleMatched = RelativeAngleCalculator.IsAngleWithinTolerance(measurement, targetYaw, yawTolerance, targetElevation, elevationTolerance);
+
+        if (!result.FilterMatched && !result.AngleMatched)
+        {
+            result.Message = $"フィルターと角度の両方が一致しません。\n必要: {requiredFilter} / Yaw {targetYaw:F0}° (現在: {currentState.CurrentFilter} / Yaw {measurement.AzimuthDeg:F1}°)";
+        }
+        else if (!result.FilterMatched)
+        {
+            result.Message = $"フィルターが一致しません。\n必要: {requiredFilter} (現在: {currentState.CurrentFilter})";
+        }
+        else if (!result.AngleMatched)
+        {
+            result.Message = $"観測角度が一致しません。\n目標: Yaw {targetYaw:F0}° / Elev {targetElevation:F0}° (現在: Yaw {measurement.AzimuthDeg:F1}° / Elev {measurement.ElevationDeg:F1}°)";
+        }
+        else
+        {
+            // 正解！Step を進める
+            result.Success = true;
+            result.Message = $"Step {targetStep} SCAN 成功！";
+            SetFinalPuzzleStep(targetStep);
+        }
+
+        ScanEvaluated?.Invoke(result);
+        return result;
+    }
+
     /// <summary>
     /// 大謎完了時、保持済みの固定座標の表示を解禁する
     /// </summary>
@@ -359,14 +519,6 @@ public class GameManagerScript : MonoBehaviour
 
     public void OnMarkerStateChanged(string imageName, MarkerMode mode, MarkerEventType eventType)
     {
-        // 物理フィルターカード認識 (RedFilter / BlueFilter / PurpleFilter)
-        if (mode == MarkerMode.Visible || eventType == MarkerEventType.BecameVisible || eventType == MarkerEventType.Discovered)
-        {
-            string lower = imageName.ToLowerInvariant();
-            if (lower.Contains("red")) SetFilter(MarkerFilter.Red);
-            else if (lower.Contains("blue")) SetFilter(MarkerFilter.Blue);
-            else if (lower.Contains("purple")) SetFilter(MarkerFilter.Purple);
-        }
         MarkerStateChanged?.Invoke(imageName, mode, eventType);
         if (uiManager != null)
         {

@@ -15,6 +15,9 @@ public class ButtonGamePhaseManager : MonoBehaviour
     private Button toggleFilterButton;
 
     [SerializeField]
+    private Button scanButton;
+
+    [SerializeField]
     private Button clearInterferenceButton;
 
     [SerializeField]
@@ -53,6 +56,12 @@ public class ButtonGamePhaseManager : MonoBehaviour
             toggleFilterButton.onClick.AddListener(OnToggleFilterClicked);
         }
 
+        if (scanButton != null)
+        {
+            scanButton.onClick.RemoveListener(OnScanClicked);
+            scanButton.onClick.AddListener(OnScanClicked);
+        }
+
         if (clearInterferenceButton != null)
         {
             clearInterferenceButton.onClick.AddListener(OnClearInterferenceClicked);
@@ -75,6 +84,33 @@ public class ButtonGamePhaseManager : MonoBehaviour
 
         UpdateButtonLabel();
         UpdateFilterButtonLabel();
+    }
+
+    private void Update()
+    {
+        // 大謎進行中に画面タップされた場合、UI要素以外のタップならSCAN判定を実行
+        if (gameManager != null && Input.GetMouseButtonDown(0))
+        {
+            var state = gameManager.CurrentState;
+            if (state.Phase == GamePhase.Interference && state.FinalPuzzleUnlocked && state.FinalPuzzleStep < 3)
+            {
+                // UI上のタップでなければSCAN判定を試行
+                if (UnityEngine.EventSystems.EventSystem.current == null || !UnityEngine.EventSystems.EventSystem.current.IsPointerOverGameObject())
+                {
+                    OnScanClicked();
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// 大謎のSCAN（フィルター＆角度判定）を実行する
+    /// </summary>
+    public void OnScanClicked()
+    {
+        if (gameManager == null) return;
+        gameManager.TryScanFinalPuzzle();
+        UpdateButtonLabel();
     }
 
     public void OnSyncClicked()
@@ -107,25 +143,25 @@ public class ButtonGamePhaseManager : MonoBehaviour
             case GamePhase.Interference:
                 if (!state.InterferenceCleared)
                 {
-                    // 中謎正解・ノイズ除去演出開始
+                    // 中謎正解・ノイズ除去演出開始 (Server: INTERFERENCE_CLEARED)
                     gameManager.ClearInterference();
                 }
                 else if (!state.FinalPuzzleUnlocked)
                 {
-                    // ノイズ除去完了通知・大謎解放・Step 1 開始
+                    // ノイズ除去完了通知 (AR -> Server) および大謎解放 (Server: INTERFERENCE_REMOVAL_PRESENTED_RESULT)
                     gameManager.NotifyInterferenceRemovalPresented();
                     gameManager.SetFinalPuzzleUnlocked(true);
-                    gameManager.SetFinalPuzzleStep(1);
+                    gameManager.SetFinalPuzzleStep(0);
                 }
                 else if (state.FinalPuzzleStep < 3)
                 {
-                    // 大謎 Step 進行 (Step 2, Step 3)
-                    // Step 3 到達時は自動的に初めから保持している固定座標の表示が解禁される
+                    // 大謎進行中: 通常はフィルターと角度を合わせてSCANすることで進行するが、
+                    // デバッグ用として Staff 強制遷移 (FINAL_PUZZLE_STEP_SET) をシミュレート
                     gameManager.SetFinalPuzzleStep(state.FinalPuzzleStep + 1);
                 }
                 else
                 {
-                    // 大謎完了・全チーム準備完了後に Staff が最終送信へ切り替え
+                    // 大謎完了・全チーム準備完了後に Staff が最終送信へ切り替え (FINAL_TRANSMISSION_STARTED)
                     gameManager.PrepareFinalTransmission();
                 }
                 break;
@@ -133,16 +169,17 @@ public class ButtonGamePhaseManager : MonoBehaviour
             case GamePhase.FinalTransmission:
                 if (!state.StopWaveEffectStarted)
                 {
-                    // Staff が全体演出を開始: 1秒後を開始時刻とする共通タイムラインで予約
+                    // Staff が全体演出を開始 (Server: STOP_WAVE_EFFECT_STARTED)
+                    // 1秒後を開始時刻とし、15秒間の停止波照射タイムラインで同期
                     var now = System.DateTimeOffset.UtcNow;
                     gameManager.ScheduleStopWave(
                         now.AddSeconds(1.0).ToString("o"),
-                        now.AddSeconds(6.0).ToString("o")
+                        now.AddSeconds(16.0).ToString("o")
                     );
                 }
                 else
                 {
-                    // 演出終了後、クリア画面へ遷移
+                    // 演出終了後、クリア画面へ遷移 (Server: GAME_CLEARED)
                     gameManager.SetPhase(GamePhase.Finished);
                 }
                 break;
@@ -201,20 +238,23 @@ public class ButtonGamePhaseManager : MonoBehaviour
         if (text == null) return;
 
         var state = gameManager.CurrentState;
-        string detail = "";
-
-        if (state.Phase == GamePhase.Interference)
+        string label = state.Phase switch
         {
-            if (!state.InterferenceCleared) detail = " (Noise)";
-            else if (!state.FinalPuzzleUnlocked) detail = " (Noise Cleared)";
-            else detail = $" (Step {state.FinalPuzzleStep})";
-        }
-        else if (state.Phase == GamePhase.FinalTransmission)
-        {
-            detail = state.StopWaveEffectStarted ? " (StopWave Active)" : " (Waiting StopWave)";
-        }
+            GamePhase.None => "[次へ] 観測開始",
+            GamePhase.Observation => "[次へ] 干渉開始 (ノイズ)",
+            GamePhase.Interference => !state.InterferenceCleared
+                ? "[次へ] 中謎クリア (除去)"
+                : (!state.FinalPuzzleUnlocked
+                    ? "[次へ] 大謎解放"
+                    : (state.FinalPuzzleStep < 3 ? $"[次へ] 大謎強制進行 (Step {state.FinalPuzzleStep}→{state.FinalPuzzleStep + 1})" : "[次へ] 最終送信待機へ")),
+            GamePhase.FinalTransmission => !state.StopWaveEffectStarted
+                ? "[次へ] 停止波一斉発射"
+                : "[次へ] ゲームクリア",
+            GamePhase.Finished => "[次へ] リセット",
+            _ => $"[Next] {state.Phase}"
+        };
 
-        text.text = $"[Next] {state.Phase}{detail}";
+        text.text = label;
     }
 
     public void UpdateFilterButtonLabel()
@@ -222,7 +262,15 @@ public class ButtonGamePhaseManager : MonoBehaviour
         if (toggleFilterButton == null || gameManager == null) return;
         var text = toggleFilterButton.GetComponentInChildren<TextMeshProUGUI>();
         if (text == null) return;
-        text.text = $"[Filter] {gameManager.CurrentState.CurrentFilter}";
+
+        string filterName = gameManager.CurrentState.CurrentFilter switch
+        {
+            MarkerFilter.Red => "赤 (Red)",
+            MarkerFilter.Blue => "青 (Blue)",
+            MarkerFilter.Purple => "紫 (Purple)",
+            _ => "なし (None)"
+        };
+        text.text = $"[Filter] {filterName}";
     }
 
     private void OnDestroy()
@@ -234,6 +282,10 @@ public class ButtonGamePhaseManager : MonoBehaviour
         if (toggleFilterButton != null)
         {
             toggleFilterButton.onClick.RemoveListener(OnToggleFilterClicked);
+        }
+        if (scanButton != null)
+        {
+            scanButton.onClick.RemoveListener(OnScanClicked);
         }
     }
 }

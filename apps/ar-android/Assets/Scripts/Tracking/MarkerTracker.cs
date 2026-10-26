@@ -47,24 +47,50 @@ namespace Tracking
             MarkerRoot.gameObject.SetActive(false);
         }
 
+        public void SetDebugState(MarkerMode mode, Transform root = null)
+        {
+            Mode = mode;
+            if (root != null)
+            {
+                if (MarkerRoot != null && MarkerRoot != root)
+                {
+                    SafeDestroy(MarkerRoot.gameObject);
+                }
+                MarkerRoot = root;
+            }
+        }
+
         public void Destroy()
         {
             if (Anchor != null)
             {
                 if (Anchor.gameObject != null)
                 {
-                    UnityEngine.Object.Destroy(Anchor.gameObject);
+                    SafeDestroy(Anchor.gameObject);
                 }
                 Anchor = null;
             }
 
             if (MarkerRoot != null && MarkerRoot.gameObject != null)
             {
-                UnityEngine.Object.Destroy(MarkerRoot.gameObject);
+                SafeDestroy(MarkerRoot.gameObject);
                 MarkerRoot = null;
             }
 
             Observations.Clear();
+        }
+
+        private static void SafeDestroy(UnityEngine.Object obj)
+        {
+            if (obj == null) return;
+            if (Application.isPlaying)
+            {
+                UnityEngine.Object.Destroy(obj);
+            }
+            else
+            {
+                UnityEngine.Object.DestroyImmediate(obj);
+            }
         }
 
         /// <summary>

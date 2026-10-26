@@ -28,11 +28,6 @@ public class TrackingImagesManager : MonoBehaviour
     [SerializeField]
     private TrackingParameters parameters = new();
 
-    [Header("Moving Image Settings (Physical Filter Cards)")]
-    [Tooltip("手持ちで動かす物理フィルターカードの画像名リスト")]
-    [SerializeField]
-    private List<string> movingImageNames = new() { "RedFilter", "BlueFilter", "PurpleFilter", "filter_red", "filter_blue", "filter_purple", "filter_green" };
-
     [Header("Debug References (Preserved from Scene)")]
 #pragma warning disable CS0414, CS0169
     [SerializeField]
@@ -67,6 +62,7 @@ public class TrackingImagesManager : MonoBehaviour
     public CameraMotionTracker CameraMotion => cameraMotionTracker;
     public IReadOnlyDictionary<string, MarkerTracker> AllTrackers => trackers;
     public bool IsObservationHoleTracked => trackers.TryGetValue("augmented-images-earth", out var t) && (t.Mode == MarkerMode.Visible || t.Mode == MarkerMode.Holding);
+    public Transform ObservationHoleTransform => trackers.TryGetValue("augmented-images-earth", out var t) ? t.MarkerRoot : null;
 
     public void Init(ARContentsManager arContentsManager)
     {
@@ -167,10 +163,6 @@ public class TrackingImagesManager : MonoBehaviour
         if (!trackers.TryGetValue(imageName, out var tracker))
         {
             tracker = new MarkerTracker(imageName, parameters, OnMarkerEventInternal);
-            if (movingImageNames.Contains(imageName))
-            {
-                tracker.IsMovingImage = true;
-            }
             trackers[imageName] = tracker;
         }
         return tracker;

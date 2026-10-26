@@ -14,6 +14,9 @@ public class UIManager : MonoBehaviour
     private TextMeshProUGUI statusText;
 
     private bool isHoleTracked = false;
+    private string scanFeedbackMessage = "";
+    private float scanFeedbackTimer = 0f;
+    private float angleUpdateTimer = 0f;
 
     public void Init(GameManagerScript gameManagerScript)
     {
@@ -23,6 +26,8 @@ public class UIManager : MonoBehaviour
         {
             gameManager.StateChanged -= ApplyState;
             gameManager.StateChanged += ApplyState;
+            gameManager.ScanEvaluated -= OnScanEvaluated;
+            gameManager.ScanEvaluated += OnScanEvaluated;
         }
 
         // シーン内のメインテキストを自動バインド
@@ -48,15 +53,55 @@ public class UIManager : MonoBehaviour
 
     private void Update()
     {
-        // 毎フレーム観測孔（Earthマーカー）のトラッキング状態を確認
+        bool needRefresh = false;
+
+        // 観測孔（Earthマーカー）のトラッキング状態を確認
         if (gameManager != null && gameManager.TrackingImages != null)
         {
             bool currentHoleTracked = gameManager.TrackingImages.IsObservationHoleTracked;
             if (currentHoleTracked != isHoleTracked)
             {
                 isHoleTracked = currentHoleTracked;
-                ApplyState(gameManager.CurrentState);
+                needRefresh = true;
             }
+        }
+
+        // スキャンフィードバックタイマーの減算
+        if (scanFeedbackTimer > 0f)
+        {
+            scanFeedbackTimer -= Time.deltaTime;
+            if (scanFeedbackTimer <= 0f)
+            {
+                scanFeedbackMessage = "";
+                needRefresh = true;
+            }
+        }
+
+        // 大謎進行中かつ観測孔トラッキング中は、角度表示のため定期的にリフレッシュ
+        if (gameManager != null && isHoleTracked && gameManager.CurrentState.Phase == GamePhase.Interference && gameManager.CurrentState.FinalPuzzleUnlocked && gameManager.CurrentState.FinalPuzzleStep < 3)
+        {
+            angleUpdateTimer += Time.deltaTime;
+            if (angleUpdateTimer >= 0.15f)
+            {
+                angleUpdateTimer = 0f;
+                needRefresh = true;
+            }
+        }
+
+        if (needRefresh && gameManager != null)
+        {
+            ApplyState(gameManager.CurrentState);
+        }
+    }
+
+    private void OnScanEvaluated(GameManagerScript.ScanResult result)
+    {
+        string color = result.Success ? "#44FF44" : "#FFAA44";
+        scanFeedbackMessage = $"<color={color}><b>[SCAN RESULT] {result.Message}</b></color>";
+        scanFeedbackTimer = 4.0f;
+        if (gameManager != null)
+        {
+            ApplyState(gameManager.CurrentState);
         }
     }
 
@@ -101,10 +146,43 @@ public class UIManager : MonoBehaviour
                 else
                 {
                     // 大謎 Step 進行中
-                    sb.AppendLine($"<size=120%><b>[FINAL PUZZLE] Step {state.FinalPuzzleStep}/3</b></size>");
-                    string requiredFilter = GetRequiredFilterText(state.FinalPuzzleStep);
-                    sb.AppendLine($"Required Filter: <b>{requiredFilter}</b>");
-                    sb.AppendLine("<size=85%><color=#CCCCCC>所定の角度から未知物質を観測してください。</color></size>");
+                    int completed = state.FinalPuzzleStep;
+                    int targetStep = completed < 3 ? completed + 1 : 3;
+
+                    if (completed >= 3)
+                    {
+                        sb.AppendLine("<size=120%><color=#44FF44><b>[FINAL PUZZLE COMPLETED]</b></color></size>");
+                        sb.AppendLine("All 3 spectrum sections decoded! Target coordinates unlocked.");
+                        sb.AppendLine("<size=85%><color=#44FF44>大謎全3ステップ解読完了！星間目標座標を解放しました。</color></size>");
+                    }
+                    else
+                    {
+                        sb.AppendLine($"<size=120%><b>[FINAL PUZZLE] 挑戦中: Step {targetStep}/3</b> (完了: {completed}/3)</size>");
+                        string reqFilter = GetRequiredFilterText(targetStep);
+                        float reqYaw = targetStep switch { 1 => 90f, 2 => 135f, 3 => 210f, _ => 0f };
+                        sb.AppendLine($"必要フィルター: <b>{reqFilter}</b>");
+                        sb.AppendLine($"目標観測角度  : <b>Yaw {reqYaw:F0}° (±15°) / Elev 45° (±12°)</b>");
+
+                        // リアルタイム角度表示
+                        if (isHoleTracked && gameManager.TryGetAngleMeasurement(out var angle))
+                        {
+                            bool yawOk = Mathf.Abs(Mathf.DeltaAngle(angle.AzimuthDeg, reqYaw)) <= 15f;
+                            bool elevOk = Mathf.Abs(angle.ElevationDeg - 45f) <= 12f;
+                            bool filterOk = state.CurrentFilter == (targetStep switch { 1 => MarkerFilter.Blue, 2 => MarkerFilter.Red, 3 => MarkerFilter.Purple, _ => MarkerFilter.None });
+
+                            string yawCol = yawOk ? "#44FF44" : "#FF6666";
+                            string elevCol = elevOk ? "#44FF44" : "#FF6666";
+                            string filterStatus = filterOk ? "<color=#44FF44>[Filter OK]</color>" : "<color=#FF6666>[Filter NG]</color>";
+                            string angleStatus = (yawOk && elevOk) ? "<color=#44FF44>[Angle OK]</color>" : "<color=#FF6666>[Angle NG]</color>";
+
+                            sb.AppendLine($"現在角度: Yaw <color={yawCol}>{angle.AzimuthDeg:F1}°</color>, Elev <color={elevCol}>{angle.ElevationDeg:F1}°</color> {angleStatus} {filterStatus}");
+                            sb.AppendLine("<size=85%><color=#44FFFF>★ フィルターと角度を合わせ、[SCAN] ボタンを押して観測してください。</color></size>");
+                        }
+                        else
+                        {
+                            sb.AppendLine("<size=85%><color=#FFAA44>※ 床面の観測孔マーカー（Earth）を映すと角度が計測されます。</color></size>");
+                        }
+                    }
                 }
                 break;
 
@@ -147,6 +225,13 @@ public class UIManager : MonoBehaviour
             sb.AppendLine($"<size=85%><color=#44FFFF>★ 目標星間座標: 赤経 {coords.RightAscension:F2}h / 赤緯 {coords.Declination:F2}°</color></size>");
         }
 
+        // スキャン成否メッセージの表示
+        if (!string.IsNullOrEmpty(scanFeedbackMessage))
+        {
+            sb.AppendLine();
+            sb.AppendLine(scanFeedbackMessage);
+        }
+
         sb.AppendLine();
         sb.AppendLine("----------------------------------------");
 
@@ -157,9 +242,9 @@ public class UIManager : MonoBehaviour
         // 4. フィルター装着状態
         string filterStr = state.CurrentFilter switch
         {
-            MarkerFilter.Red => "<color=#FF4444>RED (赤: RedFilter)</color>",
-            MarkerFilter.Blue => "<color=#4488FF>BLUE (青: BlueFilter)</color>",
-            MarkerFilter.Purple => "<color=#CC44FF>PURPLE (紫: PurpleFilter)</color>",
+            MarkerFilter.Red => "<color=#FF4444>RED (赤)</color>",
+            MarkerFilter.Blue => "<color=#4488FF>BLUE (青)</color>",
+            MarkerFilter.Purple => "<color=#CC44FF>PURPLE (紫)</color>",
             _ => "<color=#AAAAAA>NONE (未装着)</color>"
         };
         sb.AppendLine($"Filter State : {filterStr}");
@@ -171,9 +256,9 @@ public class UIManager : MonoBehaviour
     {
         return step switch
         {
-            1 => "<color=#4488FF>BLUE (BlueFilter / 青)</color>",
-            2 => "<color=#FF4444>RED (RedFilter / 赤)</color>",
-            3 => "<color=#CC44FF>PURPLE (PurpleFilter / 紫)</color>",
+            1 => "<color=#4488FF>BLUE (青)</color>",
+            2 => "<color=#FF4444>RED (赤)</color>",
+            3 => "<color=#CC44FF>PURPLE (紫)</color>",
             _ => "NONE"
         };
     }
@@ -191,6 +276,7 @@ public class UIManager : MonoBehaviour
         if (gameManager != null)
         {
             gameManager.StateChanged -= ApplyState;
+            gameManager.ScanEvaluated -= OnScanEvaluated;
         }
     }
 }

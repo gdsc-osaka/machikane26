@@ -1,0 +1,176 @@
+using System;
+using UnityEngine;
+using UnityEditor;
+using GameState;
+using Tracking;
+
+public static class GameLifecycleSimulationTest
+{
+    [MenuItem("Assets/MachikaneAR/Run Lifecycle Simulation Test")]
+    public static void RunTest()
+    {
+        Debug.Log("=== [テスト開始] サーバー不在時のゲーム全体ライフサイクル進行テスト ===");
+
+        var go = new GameObject("Test_GameManagerObject");
+        var gm = go.AddComponent<GameManagerScript>();
+        var tim = go.AddComponent<TrackingImagesManager>();
+        var uim = go.AddComponent<UIManager>();
+        var bgm = go.AddComponent<ButtonGamePhaseManager>();
+
+        // ダミーカメラとマーカーオブジェクト
+        var markerObj = new GameObject("Dummy_ObservationHole");
+        markerObj.transform.position = Vector3.zero;
+        markerObj.transform.rotation = Quaternion.identity;
+
+        var camObj = new GameObject("MainCamera");
+        camObj.tag = "MainCamera";
+        var cam = camObj.AddComponent<Camera>();
+
+        try
+        {
+            // 初期化
+            gm.InitReferences(tim, uim, null, bgm);
+            tim.Init(null);
+            uim.Init(gm);
+            bgm.Init(gm);
+
+            // 1. セッション初期化・観測フェーズ
+            gm.ResetForNewSession("sim-session-001", "A");
+            gm.SetPhase(GamePhase.Observation);
+            Assert(gm.CurrentState.Phase == GamePhase.Observation, "1. フェーズが Observation になること");
+            Debug.Log("[PASS] 1. 観測フェーズ開始確認");
+
+            // 2. サーバーイベント: INTERFERENCE_STARTED
+            gm.StartInterference();
+            Assert(gm.CurrentState.Phase == GamePhase.Interference && !gm.CurrentState.InterferenceCleared, "2. 干渉フェーズ・ノイズ状態になること");
+            Assert(gm.CurrentState.CurrentFilter == MarkerFilter.None, "2. 干渉開始時にフィルターが None にリセットされること");
+            Debug.Log("[PASS] 2. 干渉開始（ノイズ表示）確認");
+
+            // 3. サーバーイベント: INTERFERENCE_CLEARED (中謎正解)
+            gm.ClearInterference();
+            Assert(gm.CurrentState.InterferenceCleared, "3. 干渉除去フラグが true になること");
+            Debug.Log("[PASS] 3. 中謎解除（ノイズ除去演出）確認");
+
+            // 4. サーバーイベント: INTERFERENCE_REMOVAL_PRESENTED_RESULT（大謎解禁）
+            gm.NotifyInterferenceRemovalPresented();
+            gm.SetFinalPuzzleUnlocked(true);
+            gm.SetFinalPuzzleStep(0);
+            Assert(gm.CurrentState.FinalPuzzleUnlocked && gm.CurrentState.FinalPuzzleStep == 0, "4. 大謎が解禁され Step 0 となること");
+            Debug.Log("[PASS] 4. 大謎解禁確認");
+
+            // 5. 大謎 3 Step 進行テスト
+            // テスト用に TrackingImagesManager の観測孔マーカーをセットアップ（リフレクション利用）
+            var trackersField = typeof(TrackingImagesManager).GetField("trackers", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            if (trackersField != null)
+            {
+                var dict = (System.Collections.IDictionary)trackersField.GetValue(tim);
+                var tracker = new MarkerTracker("augmented-images-earth", tim.Parameters, null);
+                tracker.SetDebugState(MarkerMode.Visible, markerObj.transform);
+                dict["augmented-images-earth"] = tracker;
+            }
+
+            Assert(tim.IsObservationHoleTracked, "観測孔マーカーがトラッキング状態として認識されること");
+            Assert(tim.ObservationHoleTransform == markerObj.transform, "観測孔Transformが取得できること");
+
+            // 5.1 Step 1 (青, Yaw 90°, Elev 45°)
+            SetCameraSpherical(camObj.transform, markerObj.transform, 90f, 45f, 1.1f);
+
+            // 不正フィルター (Red) でのスキャン判定失敗確認
+            gm.SetFilter(MarkerFilter.Red);
+            var scanFailFilter = gm.TryScanFinalPuzzle(cam);
+            Assert(!scanFailFilter.Success && !scanFailFilter.FilterMatched && scanFailFilter.AngleMatched,
+                $"5.1 フィルター不一致でスキャンが失敗すること: Success={scanFailFilter.Success}, FilterMatched={scanFailFilter.FilterMatched}, AngleMatched={scanFailFilter.AngleMatched}, Msg={scanFailFilter.Message}, Yaw={scanFailFilter.CurrentYaw:F1}, Elev={scanFailFilter.CurrentElevation:F1}");
+
+            // 不正角度 (Yaw 0°) でのスキャン判定失敗確認
+            gm.SetFilter(MarkerFilter.Blue);
+            SetCameraSpherical(camObj.transform, markerObj.transform, 0f, 45f, 1.1f);
+            var scanFailAngle = gm.TryScanFinalPuzzle(cam);
+            Assert(!scanFailAngle.Success && scanFailAngle.FilterMatched && !scanFailAngle.AngleMatched,
+                $"5.1 角度不一致でスキャンが失敗すること: Success={scanFailAngle.Success}, FilterMatched={scanFailAngle.FilterMatched}, AngleMatched={scanFailAngle.AngleMatched}, Msg={scanFailAngle.Message}");
+
+            // 正しいフィルター (Blue) かつ 正しい角度 (Yaw 90°, Elev 45°) での本番スキャン成功確認！
+            SetCameraSpherical(camObj.transform, markerObj.transform, 90f, 45f, 1.1f);
+            var scanSuccess1 = gm.TryScanFinalPuzzle(cam);
+            Assert(scanSuccess1.Success, $"5.1 Step 1 のスキャンが成功すること: {scanSuccess1.Message}");
+            Assert(gm.CurrentState.FinalPuzzleStep == 1, "5.1 スキャン成功により Step 1 に前進すること");
+            Debug.Log("[PASS] 5.1 Step 1 (青 / Yaw 90°) TryScanFinalPuzzle 成功確認");
+
+            // 5.2 Step 2 (赤, Yaw 135°, Elev 45°)
+            SetCameraSpherical(camObj.transform, markerObj.transform, 135f, 45f, 1.1f);
+            gm.SetFilter(MarkerFilter.Red);
+            var scanSuccess2 = gm.TryScanFinalPuzzle(cam);
+            Assert(scanSuccess2.Success, $"5.2 Step 2 のスキャンが成功すること: {scanSuccess2.Message}");
+            Assert(gm.CurrentState.FinalPuzzleStep == 2, "5.2 スキャン成功により Step 2 に前進すること");
+            Debug.Log("[PASS] 5.2 Step 2 (赤 / Yaw 135°) TryScanFinalPuzzle 成功確認");
+
+            // 5.3 Step 3 (紫, Yaw 210°, Elev 45°)
+            SetCameraSpherical(camObj.transform, markerObj.transform, 210f, 45f, 1.1f);
+            gm.SetFilter(MarkerFilter.Purple);
+
+            bool completedEventFired = false;
+            gm.FinalPuzzleCompleted += () => completedEventFired = true;
+
+            var scanSuccess3 = gm.TryScanFinalPuzzle(cam);
+            Assert(scanSuccess3.Success, $"5.3 Step 3 のスキャンが成功すること: {scanSuccess3.Message}");
+            Assert(gm.CurrentState.FinalPuzzleStep == 3, "5.3 スキャン成功により Step 3 に前進すること");
+            Assert(gm.CurrentState.CoordinatesRevealed, "5.3 CoordinatesRevealed が true になること");
+            Assert(gm.CurrentState.RevealedCoordinates.HasValue, "5.3 固定座標が解禁されていること");
+            Assert(completedEventFired, "5.3 FinalPuzzleCompleted イベントが発火すること");
+            Debug.Log($"[PASS] 5.3 Step 3 (紫 / Yaw 210°) TryScanFinalPuzzle 成功確認: RA {gm.CurrentState.RevealedCoordinates.Value.RightAscension:F2}h, DEC {gm.CurrentState.RevealedCoordinates.Value.Declination:F2}° 解禁");
+
+            // 6. サーバーイベント: FINAL_TRANSMISSION_STARTED
+            gm.PrepareFinalTransmission();
+            Assert(gm.CurrentState.Phase == GamePhase.FinalTransmission, "6. フェーズが FinalTransmission になること");
+            Debug.Log("[PASS] 6. 最終送信待機状態確認");
+
+            // 7. サーバーイベント: STOP_WAVE_EFFECT_STARTED
+            var now = DateTimeOffset.UtcNow;
+            gm.ScheduleStopWave(now.AddSeconds(1.0).ToString("o"), now.AddSeconds(16.0).ToString("o"));
+            Assert(gm.CurrentState.StopWaveEffectStarted, "7. StopWaveEffectStarted が true になること");
+            Debug.Log("[PASS] 7. 停止波演出スケジュール確認");
+
+            // 8. サーバーイベント: GAME_CLEARED
+            gm.SetPhase(GamePhase.Finished);
+            Assert(gm.CurrentState.Phase == GamePhase.Finished, "8. フェーズが Finished になること");
+            Debug.Log("[PASS] 8. ゲームクリア確認");
+
+            // 9. セッションリセット
+            gm.ResetForNewSession("sim-session-002", "B");
+            Assert(gm.CurrentState.SessionId == "sim-session-002" && gm.CurrentState.TeamId == "B", "9. セッションとチームがリセット更新されること");
+            Assert(gm.CurrentState.Phase == GamePhase.None, "9. フェーズが None にリセットされること");
+            Assert(gm.CurrentState.FinalPuzzleStep == 0, "9. 大謎 Step が 0 にリセットされること");
+            Assert(!gm.CurrentState.CoordinatesRevealed, "9. 座標が未解禁に戻ること");
+            Debug.Log("[PASS] 9. セッションリセット確認");
+
+            Debug.Log("=== [全テスト成功] サーバー不在時のゲーム全体ライフサイクルが正常に進行可能であることを実証完了 ===");
+        }
+        finally
+        {
+            UnityEngine.Object.DestroyImmediate(go);
+            UnityEngine.Object.DestroyImmediate(markerObj);
+            UnityEngine.Object.DestroyImmediate(camObj);
+        }
+    }
+
+    private static void SetCameraSpherical(Transform cam, Transform marker, float yawDeg, float elevDeg, float dist)
+    {
+        float elevRad = elevDeg * Mathf.Deg2Rad;
+        float yawRad = yawDeg * Mathf.Deg2Rad;
+
+        Vector3 localPos = new Vector3(
+            dist * Mathf.Cos(elevRad) * Mathf.Sin(yawRad),
+            dist * Mathf.Sin(elevRad),
+            dist * Mathf.Cos(elevRad) * Mathf.Cos(yawRad)
+        );
+
+        cam.position = marker.TransformPoint(localPos);
+    }
+
+    private static void Assert(bool condition, string message)
+    {
+        if (!condition)
+        {
+            throw new Exception($"[ASSERT FAILED] {message}");
+        }
+    }
+}
