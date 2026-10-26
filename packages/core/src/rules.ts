@@ -168,11 +168,20 @@ export function teamPuzzle(s: GameSession, teamId: TeamId): TeamPuzzleConfig | n
  * 確かめる。他の復旧操作はサーバーの状態を書くので、ARが落ちていても
  * STATE_SYNC で後から届く。むしろARが死んだチームを先へ進めるための操作
  * なので、接続を条件にしてはいけない。
+ *
+ * 分からないときは null を返す。「切断している」と「情報が無い」は別で、
+ * 混ぜると情報が無いだけで操作を止めてしまう。STATE_SYNC に接続一覧が
+ * 無い間と、そのチームのAR端末がまだ登録されていない間が null になる。
+ *
+ * ここは押す前の親切さのための判定で、未接続の検証の正本はサーバー
+ * （database-design 6.3。未接続なら INVALID_STATE を返す）。描画した後に
+ * ARが切れることもあるので、画面側だけでは確実に判定できない。
  */
-export function isArConnected(s: GameSession, teamId: TeamId): boolean {
-  return s.connections.some(
-    (c) => c.clientType === "AR" && c.teamId === teamId && c.connected
+export function isArConnected(s: GameSession, teamId: TeamId): boolean | null {
+  const entry = s.connections.find(
+    (c) => c.clientType === "AR" && c.teamId === teamId
   );
+  return entry?.connected ?? null;
 }
 
 /**

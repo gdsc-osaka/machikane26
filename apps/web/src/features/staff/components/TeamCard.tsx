@@ -43,6 +43,7 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
   */
   const [obsAngle, setObsAngle] = useState<ObservationAngle | "">("");
   const puzzle = teamPuzzle(session, team.teamId);
+  // null は「情報が無い」。切断と区別する
   const arConnected = isArConnected(session, team.teamId);
   /**
    * ARの接続を要求するのは大謎のStep指定だけ（database-design 6.3）。
@@ -50,11 +51,16 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
    * あれは接続中のAR端末へ直接送る指示なので、未接続では届かない。ほかの代理操作は
    * サーバーの状態を書き換えるだけなのでARが落ちていても通る。一括で止めると、
    * AR障害のときにこそ必要な観測の代理登録やリセットまで使えなくなる。
+   *
+   * 止めるのは切断が分かっているときだけ。接続一覧が STATE_SYNC に無い間は
+   * 情報が無いので止めない。押させて、サーバーの INVALID_STATE を画面に出す。
+   * 未接続の検証の正本はサーバーなので、画面側で先に止めるのは親切さの範囲。
    */
-  const arBlocked = busy || !arConnected;
-  const arBlockedReason = !arConnected
-    ? "対象チームのAR端末が接続していません。接続後に押し直してください"
-    : undefined;
+  const arBlocked = busy || arConnected === false;
+  const arBlockedReason =
+    arConnected === false
+      ? "対象チームのAR端末が接続していません。接続後に押し直してください"
+      : undefined;
   /*
     中謎の正解は全チーム共通。両方合っていなければ不一致。
     正解が未取得（STATE_SYNCにまだ入っていない）なら判定しない。
@@ -168,7 +174,7 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
             <span>{recoveryOpen ? "閉じる ▲" : "開く ▼"}</span>
           </button>
 
-          {!arConnected && (
+          {arConnected === false && (
             <div className="border-t border-signal-red/40 bg-signal-red/10 px-3 py-2 text-xs text-signal-red">
               AR未接続。大謎のStep指定だけ止めています。ほかの代理操作は使えます
             </div>
