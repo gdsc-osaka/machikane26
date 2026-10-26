@@ -167,15 +167,31 @@ PR31 採用版は、全編13区間・合計 **101.95秒（101,950ms）** の連�
 ## 7. Android受入・移植確認チェックリスト
 
 ### 7.1 先行して実施可能な検証項目
-- [ ] **アセット整合性**: `mesh.json`、テクスチャ、E37画像アセットのインポート確認
-- [ ] **シェーダー移植**: Black Bismuth薄膜酸化干渉（3色限定）および物理エッジ線の再現
-- [ ] **アナモルフォーシス投影スモークテスト**: 視点移動に応じたアナモルフォーシス結像パイプラインの動作確認
-- [ ] **剥離と光粒子散乱**: ワイプ消去先端からの局所光粒子散乱と終端消滅
-- [ ] **スリップ演出**: ゲージ表示値の 4% 一時低下と確定進捗フラグの維持
-- [ ] **演出描画統合**: 異常干渉ノイズ、床下穴（Cavity）、星図同定、固定HUD、停止波合成
-- [ ] **通信同期**: `FINAL_TRANSMISSION_STARTED` 待機、`STOP_WAVE_EFFECT_STARTED` の `startedAt`/`endsAt` 同期・途中シーク
-- [ ] **実機AR描画性能**: Android実機（ARCore）での30fps以上維持、発熱・メモリリークの監視
+- [x] **アセット整合性**: `mesh.json`、テクスチャ、E37画像アセットのインポート確認（`MeshJsonImporter` により Unity Mesh 化完了）
+- [x] **シェーダー移植**: Black Bismuth薄膜酸化干渉（3色限定）および物理エッジ線の再現（`Assets/Shaders/BlackBismuth.shader` 実装完了）
+- [x] **アナモルフォーシス投影スモークテスト**: 視点移動に応じたアナモルフォーシス結像パイプラインの動作確認（3層相対投影 HLSL 実装・正解角度 Yaw 90°/135°/210°, Elev 45° 対応）
+- [x] **剥離と光粒子散乱**: ワイプ消去先端からの局所光粒子散乱と終端消滅（`PeelParticles` 実装完了）
+- [x] **スリップ演出**: ゲージ表示値の 4% 一時低下と確定進捗フラグの維持（`UIManager.UpdateProgress` により 0%→35%→31%→65%→61%→100% 再現完了）
+- [x] **演出描画統合**: 異常干渉ノイズ、床下穴（Cavity）、星図同定、固定HUD、停止波合成（`UnknownSubstancePresenter`, `StopWavePresenter`, SF HUD 実装完了）
+- [x] **通信同期**: `FINAL_TRANSMISSION_STARTED` 待機、`STOP_WAVE_EFFECT_STARTED` の `startedAt`/`endsAt` 同期・途中シーク（`StopWavePresenter.PlayEffect` 実装完了）
+- [x] **エディタシミュレーションテスト**: サーバー不在時の通しゲームライフサイクル（観測開始→ノイズ→除去→大謎3Stepスキャン→停止波→クリア→リセット）の自動テスト合格（`GameLifecycleSimulationTest.cs`）
+- [ ] **実機AR描画性能**: Android実機（ARCore）での30fps以上維持、発熱・メモリリークの監視（実機ビルド時に実施）
 
 ### 7.2 後日受入（保留）項目
-- [ ] **UIフィルター長押し操作**: フィルターUIデザイン確定後のボタン長押し＆同時長押し混色実装と受入
-- [ ] **本番正解角度テクスチャ・投影の最終受入**: 本番ゲーム用の確定アナモルフォーシス基底・模様テクスチャ提供後の受入
+- [ ] **UIフィルター長押し操作**: フィルターUIデザイン確定後のボタン長押し＆同時長押し混色実装と受入（現在は画面左下の単一トグルボタンで色ハイライト表示）
+- [ ] **本番正解角度テクスチャ・投影の最終受入**: 本番ゲーム用の確定アナモルフォーシス基底・模様テクスチャ提供後の受入（シェーダー側は本番確定角度 90°/135°/210° をデフォルト基底に設定済み）
+
+---
+
+## 8. Unity実装対応表
+
+| 演出・機能要素 | Unity 実装アセット / スクリプト | 概要 |
+|---|---|---|
+| Black Bismuth 3Dメッシュ | `Assets/UnknownSubstance/BlackBismuthMesh.asset` | `mesh.json`（10,056頂点）を Three.js(Z-up) から Unity(Y-up) へ軸変換・裏表修正した独自メッシュ |
+| Cavity（地下空洞）メッシュ | `Assets/Cavity/CavityMesh.asset` | `cavity-mesh.json`（4,080頂点）から生成した Unity メッシュ |
+| 材質シェーダー | `Assets/Shaders/BlackBismuth.shader` | URP HLSL による暗色金属ベース、3色薄膜干渉、物理幅エッジ線、3層アナモルフォーシス投影、剥離ワイプ |
+| 未知物質演出制御 | `Assets/Scripts/UnknownSubstancePresenter.cs` | マテリアルプロパティ（ノイズ、清掃波、剥離ワイプ、先端発光）および散乱光粒子（`PeelParticles`）の制御 |
+| 停止波照射演出 | `Assets/Scripts/StopWavePresenter.cs` | E37 水平スリット展開（220ms）、上下エッジ発光、停止波ビーム照射、通信絶対時刻（`startedAt`）シーク同期 |
+| SF計器風HUD | `Assets/Scripts/UIManager.cs` / `AdoptedUISetup.cs` | 四隅コーナーブラケット、上部ヘッダー、中央照準レティクル、0→35→31→65→61→100%進捗スリップゲージ |
+| 制御・デバッグUI | `Assets/Scripts/ButtonGamePhaseManager.cs` | 画面左下の単一フィルター切り替えボタン、画面右上のサーバーなしゲーム進行デバッグボタン |
+| 大謎判定ロジック | `Assets/Scripts/GameManagerScript.cs` | Step 1(青/90°/45°), Step 2(赤/135°/45°), Step 3(紫/210°/45°)、許容誤差 Yaw ±15°, Elev ±12° のスキャン判定 |

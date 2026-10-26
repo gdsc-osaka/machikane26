@@ -85,17 +85,40 @@ flowchart TD
 #### 3.1.2 UIManager（[UIManager.cs](../../Assets/Scripts/UIManager.cs)）
 
 - 画面に出す文字情報など、Canvas を使った演出・参加者向け案内の管理。
+- SF計器風HUDレイアウトの統括（四隅コーナーブラケット、中央照準レティクル、上部ステータスバー）。
+- 進捗スリップゲージ（0% → 35% → 31% → 65% → 61% → 100%）のアニメーション表示制御。
 - フェーズの状況（観測・分析・干渉警告/ノイズ・解除・大謎 Step 案内・停止波発信）、観測孔認識状態、装着中フィルター（赤・青・紫）、目標星間座標の表示を担当。
-- 将来的なフィルターUI（ボタン長押しでフィルター適用、2ボタン同時長押しで混色）の表示・入力を担当予定。ただしデザインの詳細がブランチに上がるまではUI実装を保留する。
+- カメラ姿勢と正解目標角度（方位角 ±15°、仰角 ±12°）のリアルタイム照合、SCAN ボタン押下時の正誤判定結果トースト表示。
+- 将来的なフィルターUI（ボタン長押しでフィルター適用、2ボタン同時長押しで混色）の表示・入力を担当予定。ただしデザインの詳細がブランチに上がるまではUI実装を保留し、画面左下の単一トグルボタン（Red/Blue/Purple/None）で色ハイライト表示を行う。
 - デバッグ用の生トラッキング数値（`DiagnosticsHUD`）は本番参加者UIから除外されている。
 - 通信仕様に従い、AR 端末側での `teamId` 手動入力機能（受付 UI）はデバッグ用・オフライン用も含めて実装しない（Staff Web 側での端末割り当て、およびサーバーからの `STATE_SYNC` / `CLIENT_HELLO_RESULT` で自動的に確定する）。
 
+#### 3.1.3 UnknownSubstancePresenter（[UnknownSubstancePresenter.cs](../../Assets/Scripts/UnknownSubstancePresenter.cs)）
+
+- 未知物質（Black Bismuth）および地下空洞（Cavity）の演出表示制御を担当。
+- `ARContentsManager` が観測孔マーカー上にインスタンス化した Prefab（`UnknownSubstanceAdopted.prefab`）にアタッチされる。
+- マテリアルパラメータ（`BlackBismuth.shader`）のリアルタイム制御：
+  - 干渉ノイズ強度（`_NoiseStrength`）、色収差グリッチ（`_GlitchAmount`）
+  - 干渉除去波のアニメーション（`_CleanRadius`）
+  - 3層アナモルフォーシス投影レイヤー（`_LayerMask`：青・赤・紫の可視化）
+  - 大謎 Step 完了時の剥離ワイプ（`_PeelA`, `_PeelB`）および先端白発光（`_PeelGlow`）
+- 剥離光粒子パーティクルシステム（`PeelParticles`）の散乱・消滅制御。
+
+#### 3.1.4 StopWavePresenter（[StopWavePresenter.cs](../../Assets/Scripts/StopWavePresenter.cs)）
+
+- E37 フィナーレ停止波照射演出の制御を担当。
+- `StopWaveOverlay` UI キャンバス上に構築され、画面水平スリット展開（0〜220ms）、上下発光エッジライン、中央チャージコア、マゼンタ停止波ビーム（5.4s〜）の照射アニメーションを実行。
+- 通信イベント `STOP_WAVE_EFFECT_STARTED` の絶対時刻タイムスタンプ（`startedAt`）に基づき、途中参加や再同期時でもミリ秒単位のシーク再生が可能。
+
 ## 4. 既存スクリプトとの差分（実装時の注意）
 
-| `GameManagerScript` | 状態管理の頂点 | `ApplyState` による冪等な状態反映、固定座標（Preloaded Coordinates）の管理、イベント集約、フィルター状態管理 |
+| `GameManagerScript` | 状態管理の頂点 | `ApplyState` による冪等な状態反映、固定座標（Preloaded Coordinates）の管理、大謎スキャン判定、イベント集約、フィルター状態管理 |
 | `GamePhaseManager` | WebSocket 実通信担当 | `Network.GameServerClient` による生 WebSocket 接続、HELLO 認証、状態同期、イベント中継 |
-| `ButtonGamePhaseManager` | デバッグ用ボタン UI | ボタンから `GameManagerScript` API によるフェーズ進行およびフィルター切り替え、手動再同期（Sync）を呼ぶ |
-| `ARContentsManager` | ScriptableObject による Prefab 管理 | チームごとのアセット切り替えに対応、ゲーム進行に応じた Prefab の決定 |
+| `ButtonGamePhaseManager` | デバッグ用ボタン UI | サーバー不在時でもゲーム全体（観測開始→大謎→停止波→クリア→リセット）を進行可能にする右上ボタン、画面左下フィルター切り替えボタン |
+| `ARContentsManager` | ScriptableObject による Prefab 管理 | チームごとのアセット切り替えに対応、ゲーム進行に応じた Prefab の決定、生成インスタンスへの状態同期 |
 | `TrackingImagesManager` | ARTrackedImage 子要素方式 | AR Foundation 生成の Transform 直下にマーカールートを配置。観測孔マーカーのみ追従（カードスキャン削除）、画像トラッキング中のみ表示 |
-| `UIManager` | 参加者向け本番UI表示 | 進行フェーズ案内、ノイズ状態記述、観測孔認識状態、装着中フィルター、星間座標の表示（フィルター長押しUIはデザイン待ち保留） |
+| `UIManager` | 参加者向け本番UI表示 | SF計器風HUD（四隅ブラケット・中央レティクル・進捗スリップゲージ・大謎角度判定・トースト表示）の統括 |
+| `UnknownSubstancePresenter` | 3D演出制御 | Black Bismuthシェーダー制御、干渉除去波、3層アナモルフォーシス表示、剥離ワイプと光粒子散乱 |
+| `StopWavePresenter` | フィナーレ停止波演出 | 水平固定スリット展開、マゼンタ停止波ビーム照射、通信絶対時刻シーク同期 |
+| `ARLightEstimator` | 環境光の推定 | 光の推定を `Directional Light` に反映 |
 | `ARLightEstimator` | 環境光の推定 | 光の推定を `Directional Light` に反映 |

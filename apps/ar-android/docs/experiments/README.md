@@ -46,3 +46,4 @@
 | 2026-10-23 | [未知物質アセット（Draft07）のインポート・マテリアル・プレビュー修復](2026-10-23-unknown-substance-model-and-materials-setup.md) | PBR マテリアル・発光星座模様・Smoothness パック・不要ガイド非表示・DepthMask 統合によりプレビューを完全修復 |
 | 2026-10-23 | [フィルター（赤・青・紫）登録・参加者UI整理・フェーズ遷移動作確認](2026-10-23-filter-recognition-and-phase-ui-setup.md) | Red/Blue/Purple 登録、DiagnosticsHUD 削除・本番UI整理、画面ボタンおよび実マーカー認識によるフェーズ/フィルター遷移を検証完了 |
 | 2026-10-23 | [TextMesh Pro 日本語フォント文字化け（□ / グリフ欠損）の修正](2026-10-23-japanese-font-asset-fix.md) | 静的 TrueType フォント（Zen Kaku Gothic New）の導入と Dynamic SDF Font Asset 生成、Fallback 設定により日本語表示を完全修復 |
+| 2026-10-26 | [PR31採用版演出のUnity移植およびサーバー不在時ライフサイクル進行検証](2026-10-26-adopted-presentation-and-offline-lifecycle.md) | Black Bismuthシェーダー、3層投影、SF計器HUD、大謎判定、停止波照射演出を統合し、サーバー不在での通し進行テストPASSを確認 |
