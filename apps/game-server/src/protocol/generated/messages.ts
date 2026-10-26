@@ -628,7 +628,13 @@ export interface CoordinatesSubmittedPayload {
   coordinates: Coordinates;
 }
 export interface Coordinates {
+  /**
+   * 赤経。度単位の整数。
+   */
   ra: number;
+  /**
+   * 赤緯。符号付きの度単位の整数。
+   */
   dec: number;
 }
 export interface CoordinatesResultPayload {

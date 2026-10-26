@@ -35,7 +35,10 @@ function setup(identity = null, deadline = Date.now() + 10_000) {
   const ctx = {
     getWebSockets: () => sockets,
     storage: {
-      get: async (key) => values.get(key), put: async (key, value) => values.set(key, value),
+      get: async (key) => values.get(key), put: async (key, value) => {
+        if (typeof key === "object") for (const [name, item] of Object.entries(key)) values.set(name, item);
+        else values.set(key, value);
+      },
       getAlarm: async () => alarm, setAlarm: async (deadline) => { alarm = deadline; },
       transaction: async (callback) => {
         const working = new Map([...values].map(([key, value]) => [key, structuredClone(value)]));
@@ -169,6 +172,30 @@ test("participant and staff snapshots expose stored measurements as wavelength a
     assert.equal(measurement.sensitivity, "High");
     assert.equal(Object.hasOwn(measurement, "sync"), false);
     assert.equal(values.get("team_state:A").sync, "High");
+  }
+});
+
+test("signed-degree answers are judged correctly and legacy coordinates fail closed", async () => {
+  for (const format of ["degrees", "legacy"]) {
+    const { state, socket, values } = setup(participant);
+    await state.prepareIntegrationSession("session-01", randomUUID());
+    values.set("team_state:A", { ...values.get("team_state:A"), coordinatesRevealed: true });
+    state.env.game_server_db = { prepare: () => ({ bind: () => ({ first: async () => ({
+      correct_observation_yaw: 210, correct_wavelength: 590, correct_sensitivity: "High",
+      correct_ra: 200, correct_dec: -25, coordinate_format: format,
+    }) }) }) };
+    await state.webSocketMessage(socket, JSON.stringify(message("COORDINATES_SUBMITTED", {
+      sessionId: "session-01", teamId: "A", payload: { coordinates: { ra: 200, dec: -25 } },
+    })));
+    const response = socket.sent.find((item) => item.type === "COORDINATES_SUBMITTED_RESULT" || item.type === "ERROR");
+    if (format === "degrees") {
+      assert.deepEqual(response.payload, { correct: true, raCorrect: true, decCorrect: true });
+      assert.equal(values.get("team_state:A").ready, true);
+    } else {
+      assert.equal(response.payload.code, "INVALID_STATE");
+      assert.equal(values.get("team_state:A").ready, false);
+    }
+    assert.equal(Object.hasOwn(response.payload, "coordinates"), false);
   }
 });
 

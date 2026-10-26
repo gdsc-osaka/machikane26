@@ -31,7 +31,9 @@ export type WavelengthValue = 450 | 420 | 590 | 640 | null;
 export type SensitivityValue = "Low" | "Mid" | "High" | "Max" | null;
 
 export type Coordinates = {
+  /** 赤経。度単位の整数。 */
   ra: number;
+  /** 赤緯。符号付きの度単位の整数。 */
   dec: number;
 };
 
