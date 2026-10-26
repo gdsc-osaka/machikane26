@@ -269,9 +269,11 @@ Observation保存後、送信元を含む同じsessionの全Participant Webへ�
 
 参加者端末が使えないなどで観測を登録できないとき、Staffが代わりに送ります。対象teamはpayloadで指定し、Envelopeの `teamId` は `null` にします。
 
-Serverは通常の `OBSERVATION_SUBMITTED` と同じようにObservationを保存し、同じ基準で判定します。代理入力だからといって判定を飛ばしません。正解のときだけ `OBSERVATION_RECORDED` を同じsessionの全Participant Webへ配信します。
+Serverは通常の `OBSERVATION_SUBMITTED` と同じようにObservationを保存し、同じ基準で判定します。代理入力だからといって判定を飛ばしません。正誤に関わらず保存し、正解のときだけ `OBSERVATION_RECORDED` を同じsessionの全Participant Webへ配信します。ここも通常の入力と同じ扱いです。
 
 Staffは正解の角度を知っている前提の操作です。`correct` が `false` なら共有されないので、画面にそのまま出して入れ直せるようにします。
+
+`pointId` が payload の `teamId` の担当する観測孔かどうかは、Serverが `observation_point_configs` の対応で検証します。`pointId` はチームとの対応を持たない自由な文字列なので、Schemaでは別のteamの孔を指定したpayloadを弾けません。対応しない組み合わせは `FORBIDDEN` を返します。
 
 Staff Web → Server:
 
