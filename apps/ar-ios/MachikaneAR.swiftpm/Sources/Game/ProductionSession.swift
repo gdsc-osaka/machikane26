@@ -18,6 +18,7 @@ public final class ProductionSession: ObservableObject {
     @Published public private(set) var selection = OpticalSelection()
     @Published public private(set) var injector = OpticalInjector()
     @Published public private(set) var filterPanelOpen = false
+    public private(set) var filterOpenedAt = Date()
     private var lastFilterInteraction = Date()
     @Published public private(set) var scanDecision: ProductionScanDecision?
     @Published public private(set) var displayProgress: Double = 0
@@ -73,7 +74,7 @@ public final class ProductionSession: ObservableObject {
     }
     public func openFilters() {
         guard !isPeeling else { return }
-        injector.cancel(); lastFilterInteraction = Date(); filterPanelOpen = true
+        injector.cancel(); lastFilterInteraction = Date(); filterOpenedAt = lastFilterInteraction; filterPanelOpen = true
     }
     public func closeFilters() { injector.cancel(); filterPanelOpen = false }
     public var filterTrayOpacity: Double {

@@ -68,3 +68,9 @@ node .\tools\production-preview\serve.mjs --port 8794
 ## 次に必要な実機試験
 
 印刷実寸・設置Yaw、本番座標の確定、実Serverの公開機能を別担当と確認し、[DEVICE-CHECKLIST.md](DEVICE-CHECKLIST.md)を実施する。確認前に全体のTODOを完了へ変更しない。CI・投影・レビューの証拠は [VERIFICATION.md](VERIFICATION.md)、未マージ契約の扱いは [CONTRACT-AUDIT.md](CONTRACT-AUDIT.md)。
+
+## フィルターUIの追加修正（r3）
+
+適用済み色は模様に加え、カメラ視野全体へ残す。次色のチャージは前色を参照しない純色表示＋無彩色遮光下地とし、RED画面でBLUEを形成してもPURPLEに見せない。4ノードは角丸カードを廃止した光学レールで展開する。粒子は保持ノード→形成面下辺へ飛び、面は下→上へ積層する。面の縦横比は現在の画面と一致、形成1.35秒・接近通過480ms・自動適用は維持。
+
+この変更はブラウザー参考とSwiftUI参加者画面の両方に適用。試験結果の版はVERIFICATIONを確認。既存の採用素材・PURPLEマスク・Server契約・Sol設定は変更していない。

@@ -1,0 +1,103 @@
+{
+  "mid": {
+    "open": true,
+    "held": [
+      "RED"
+    ],
+    "forming": [
+      "RED"
+    ],
+    "applied": [],
+    "filter": "NONE",
+    "fraction": 0.48037037033504915,
+    "filledFraction": 0.38999999995853596,
+    "pending": false,
+    "visible": true,
+    "packetCount": 5,
+    "formingColor": "rgb(255 56.1 45.9 / 1)",
+    "openingProgress": 1,
+    "planeScale": 1
+  },
+  "blue": {
+    "open": true,
+    "held": [
+      "BLUE"
+    ],
+    "forming": [
+      "BLUE"
+    ],
+    "applied": [
+      "RED"
+    ],
+    "filter": "RED",
+    "fraction": 0.48029629624331427,
+    "filledFraction": 0.3899130434160646,
+    "pending": false,
+    "visible": true,
+    "packetCount": 5,
+    "formingColor": "rgb(38.25 147.89999999999998 255 / 1)",
+    "openingProgress": 1,
+    "planeScale": 1
+  },
+  "pixels": {
+    "top": [
+      8,
+      11,
+      16,
+      255
+    ],
+    "bottom": [
+      23,
+      81,
+      138,
+      255
+    ],
+    "veil": "radial-gradient(rgba(255, 56, 46, 0.14) 20%, rgba(255, 56, 46, 0.3) 100%)"
+  },
+  "purple": {
+    "open": true,
+    "held": [
+      "RED",
+      "BLUE"
+    ],
+    "forming": [
+      "RED",
+      "BLUE"
+    ],
+    "applied": [],
+    "filter": "NONE",
+    "fraction": 0.4800740740740743,
+    "filledFraction": 0.3896521739130438,
+    "pending": false,
+    "visible": true,
+    "packetCount": 10,
+    "formingColor": "rgb(100.36799999999998 13.655510204081633 209.1 / 1)",
+    "openingProgress": 1,
+    "planeScale": 1
+  },
+  "errors": [],
+  "final": {
+    "open": false,
+    "held": [
+      "RED",
+      "BLUE"
+    ],
+    "forming": [
+      "RED",
+      "BLUE"
+    ],
+    "applied": [
+      "RED",
+      "BLUE"
+    ],
+    "filter": "PURPLE",
+    "fraction": 1,
+    "filledFraction": 1,
+    "pending": false,
+    "visible": false,
+    "packetCount": 0,
+    "formingColor": "rgb(100.36799999999998 13.655510204081633 209.1 / 1)",
+    "openingProgress": 0,
+    "planeScale": 83.33333333333333
+  }
+}

@@ -11,9 +11,18 @@ struct ProductionContentView: View {
             ZStack {
                 ARViewContainer(gameState: session.tracking).ignoresSafeArea()
                 if !session.selection.channels.isEmpty {
-                    let t = OpticalColorant.transmission(session.selection.channels)
-                    Color(red: pow(t.x, 0.3), green: pow(t.y, 0.3), blue: pow(t.z, 0.3))
-                        .blendMode(.multiply).ignoresSafeArea().allowsHitTesting(false)
+                    let t = OpticalColorant.screenTransmission(session.selection.channels)
+                    Color(red: t.x, green: t.y, blue: t.z)
+                        .blendMode(.multiply)
+                        .mask(OpticalPassMask(completedAt: session.injector.completedAt, now: session.now))
+                        .transaction { $0.animation = nil }
+                        .ignoresSafeArea().allowsHitTesting(false)
+                    RadialGradient(colors: [opticalColor(session.selection.channels).opacity(0.14),
+                        opticalColor(session.selection.channels).opacity(0.30)],
+                        center: .center, startRadius: 80, endRadius: 600)
+                        .mask(OpticalPassMask(completedAt: session.injector.completedAt, now: session.now))
+                        .transaction { $0.animation = nil }
+                        .ignoresSafeArea().allowsHitTesting(false)
                 }
             }.compositingGroup()
             ProductionInterferenceView(visible: session.communication.noiseVisible,
@@ -45,7 +54,7 @@ struct ProductionContentView: View {
                     .opacity(session.filterPanelOpen || session.injector.isBusy ? 0 : 1)
                 HStack(alignment: .bottom, spacing: 24) {
                     HStack(spacing: 10) {
-                        Button { session.openFilters() } label: {
+                        Button { session.filterPanelOpen ? session.closeFilters() : session.openFilters() } label: {
                             Label(session.selection.channels.isEmpty ? "FILTER · OFF" : "FILTER · \(session.selection.filter?.rawValue.uppercased() ?? "—")", systemImage: "camera.filters")
                                 .font(.caption.monospaced()).padding(.vertical, 12)
                         }.disabled(session.isPeeling)
@@ -67,19 +76,12 @@ struct ProductionContentView: View {
                 }.padding(18).background(.ultraThinMaterial).opacity(isStopWavePlaying ? 0 : 1)
             }
             if session.filterPanelOpen || !session.injector.held.isEmpty, !isStopWavePlaying {
-                Color.black.opacity(session.filterPanelOpen ? 0.08 : 0).ignoresSafeArea().contentShape(Rectangle())
+                Color.black.opacity(session.filterPanelOpen ? 0.08 : 0).contentShape(Rectangle())
                     .onTapGesture { session.closeFilters() }.allowsHitTesting(session.filterPanelOpen)
+                    .padding(.bottom, 104).ignoresSafeArea(edges: .top)
                 VStack {
                     Spacer()
-                    VStack(spacing: 12) {
-                        HStack {
-                            Text("長押しでフィルターを形成").font(.caption)
-                            Spacer()
-                            Button { session.closeFilters() } label: { Image(systemName: "xmark") }.accessibilityLabel("閉じる")
-                        }
-                        ResonanceNodeBar(session: session)
-                    }.padding(16).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10))
-                        .frame(width: 320).padding(.bottom, 112)
+                    ResonanceNodeBar(session: session).padding(.bottom, 126)
                 }.opacity(session.filterPanelOpen ? session.filterTrayOpacity : 0)
                     .offset(y: (1-session.filterTrayOpacity)*16)
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
@@ -87,11 +89,12 @@ struct ProductionContentView: View {
         }.overlayPreferenceValue(InjectorBarAnchor.self) { anchor in
             GeometryReader { geometry in
                 if let anchor, !isStopWavePlaying {
-                    ResonanceChamber(injector: session.injector, now: session.now, nodes: geometry[anchor])
+                    ResonanceChamber(injector: session.injector, now: session.now, nodes: geometry[anchor],
+                        panelOpen: session.filterPanelOpen, openedAt: session.filterOpenedAt)
                 }
             }.allowsHitTesting(false)
         }.preferredColorScheme(.dark)
-            .animation(.easeOut(duration: 0.16), value: session.filterPanelOpen)
+            .animation(.easeOut(duration: 0.22), value: session.filterPanelOpen)
             .sheet(isPresented: $setup) { ProductionSetupView(session: session) }
             .onAppear { session.setPresentationVisible(!setup) }
             .onChange(of: setup) { session.setPresentationVisible(!$0) }

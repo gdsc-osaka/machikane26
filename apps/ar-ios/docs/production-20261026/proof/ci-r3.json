@@ -1,0 +1,16 @@
+{
+  "source": "e98b5e7fd9bf298c9a9f99a2ebed4358016b86bf",
+  "appTree": "7b0ad53fd8b8ce3baba57cccdaf209cb7059c579",
+  "run": 40250984715,
+  "url": "https://github.com/TITANdayo/machikaneAR_TITANdayo/actions/runs/40250984715",
+  "conclusion": "success",
+  "tests": {
+    "arLogic": 68,
+    "transport": 322,
+    "production": 99,
+    "total": 489
+  },
+  "unsignedBuild": true,
+  "bundleChecks": true,
+  "deviceTest": false
+}

@@ -11,14 +11,42 @@ public enum OpticalChannel: String, CaseIterable, Identifiable, Codable {
 public enum OpticalColorant {
     public static func transmission(_ channel: OpticalChannel) -> SIMD3<Double> {
         switch channel {
-        case .red: return SIMD3(0.92, 0.10, 0.48)
-        case .blue: return SIMD3(0.48, 0.18, 0.94)
+        case .red: return SIMD3(0.98, 0.10, 0.25)
+        case .blue: return SIMD3(0.12, 0.16, 0.98)
         case .yellow: return SIMD3(0.95, 0.83, 0.12)
         case .green: return SIMD3(0.16, 0.78, 0.26)
         }
     }
     public static func transmission(_ channels: Set<OpticalChannel>) -> SIMD3<Double> {
         channels.reduce(SIMD3<Double>(repeating: 1)) { $0 * transmission($1) }
+    }
+    /// The illuminated assembly is a color cue, separate from camera absorption.
+    /// No applied/previous color is accepted by this API.
+    public static func displayColor(_ channels: Set<OpticalChannel>) -> SIMD3<Double> {
+        if channels.count == 1, let c = channels.first {
+            switch c {
+            case .red: return SIMD3(1,0.22,0.18)
+            case .blue: return SIMD3(0.15,0.58,1)
+            case .yellow: return SIMD3(0.96,0.80,0.22)
+            case .green: return SIMD3(0.24,0.79,0.50)
+            }
+        }
+        guard !channels.isEmpty else { return SIMD3(repeating:1) }
+        let t = transmission(channels), peak = max(t.x,max(t.y,t.z))
+        return t * (0.82/max(peak,0.001))
+    }
+    public static func screenTransmission(_ channels: Set<OpticalChannel>) -> SIMD3<Double> {
+        let t = transmission(channels)
+        return SIMD3(pow(t.x,0.55),pow(t.y,0.55),pow(t.z,0.55))
+    }
+}
+
+public enum OpticalFilmMotion {
+    /// The first packet travels from the node before material begins building upward.
+    public static let firstArrival: TimeInterval = 0.20
+    public static func filledFraction(_ holdFraction: Double) -> Double {
+        guard holdFraction.isFinite else { return 0 }
+        return max(0,min(1,(holdFraction * 1.35-firstArrival)/(1.35-firstArrival)))
     }
 }
 
