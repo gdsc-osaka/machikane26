@@ -38,7 +38,13 @@ const ws = url
       url,
       // 本来はサーバーが決める。繋いだあと STATE_SYNC から拾えるようになったら直す
       sessionId: process.env.NEXT_PUBLIC_SESSION_ID ?? "test-session",
-      puzzle: puzzleConfig,
+      /*
+        本物に繋ぐときは正解を渡さない。クライアント定数は公開JSに焼き込まれ、
+        参加者が開発者ツールで読めてしまう（database-design 4.4）。正解はServerが
+        STATE_SYNC で渡す。それが protocol に入るまで teams は空で、画面の
+        「正解」欄は「—」のまま。points のチーム対応は正解ではなく画面の構造。
+      */
+      puzzle: { points: puzzleConfig.points, teams: [] },
       connections: [],
     })
   : null;

@@ -21,6 +21,7 @@ import {
 import {
   observationByPoint,
   isArConnected,
+  teamPuzzle,
   teamOfPoint,
   teamProgress,
 } from "@machikane/core";
@@ -44,6 +45,7 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
     空欄は「変更しない」として扱い、入っている値は下の表示とプレースホルダで見る。
   */
   const [obsAngle, setObsAngle] = useState<ObservationAngle | "">("");
+  const puzzle = teamPuzzle(session, team.teamId);
   const arConnected = isArConnected(session, team.teamId);
   /**
    * ARの接続を要求するのは大謎のStep指定だけ（database-design 6.3）。
@@ -56,6 +58,15 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
   const arBlockedReason = !arConnected
     ? "対象チームのAR端末が接続していません。接続後に押し直してください"
     : undefined;
+  /*
+    中謎の正解は全チーム共通。両方合っていなければ不一致。
+    正解が未取得（STATE_SYNCにまだ入っていない）なら判定しない。
+  */
+  const midMismatch =
+    puzzle !== null &&
+    (team.wavelength !== null || team.sensitivity !== null) &&
+    (team.wavelength !== puzzle.correctWavelength ||
+      team.sensitivity !== puzzle.correctSensitivity);
   // 表示は進行管理側と同じ桁数に揃える。生の浮動小数点をそのまま出すと読めない
   const [wavelengthInput, setWavelengthInput] = useState("");
   const [sensitivityInput, setSensitivityInput] = useState("");
@@ -117,6 +128,15 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
               <span className="text-white">
                 感度 {team.sensitivity ? SENSITIVITY_LABEL[team.sensitivity] : "—"}
               </span>
+              {midMismatch && <span className="text-signal-red">正解と不一致</span>}
+            </div>
+            {/* 正解はServerだけが持つ。STATE_SYNCで届くまでは「—」のまま */}
+            <div className="flex flex-wrap items-baseline gap-x-2 text-signal-dim">
+              <span className="w-10">正解</span>
+              <span>波長 {puzzle?.correctWavelength ?? "—"}</span>
+              <span>
+                感度 {puzzle ? SENSITIVITY_LABEL[puzzle.correctSensitivity] : "—"}
+              </span>
             </div>
           </div>
         </div>
@@ -149,6 +169,11 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
               <span className="w-10 text-signal-dim">入力</span>
               <span className="text-white">赤経 {team.ra ?? "—"}</span>
               <span className="text-white">赤緯 {team.dec ?? "—"}</span>
+            </div>
+            <div className="flex flex-wrap items-baseline gap-x-2 text-signal-dim">
+              <span className="w-10">正解</span>
+              <span>赤経 {puzzle?.correctRa ?? "—"}</span>
+              <span>赤緯 {puzzle?.correctDec ?? "—"}</span>
             </div>
           </div>
         </div>
