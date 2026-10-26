@@ -30,6 +30,7 @@ const FEATURE_FILES = [
   "final-puzzle",
   "final-transmission",
   "participant-join",
+  "device-control",
 ];
 const ENTRY_FILE = "websocket-message";
 
@@ -208,6 +209,9 @@ function buildValidator() {
     allErrors: false,
     code: { source: true, esm: true },
   });
+  // 送信方向・経路を表す注記（device-control.schema.json）。検証には使わない
+  ajv.addKeyword("x-transport");
+  ajv.addKeyword("x-client-message-types");
   // standalone 出力に埋め込めるよう、format は正規表現で定義する（ajv-formats は実行時 require が残る）
   ajv.addFormat("uuid", /^(?:urn:uuid:)?[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i);
   ajv.addFormat(

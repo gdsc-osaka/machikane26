@@ -321,6 +321,69 @@ export type ParticipantJoinQrSetPayload = {
   expiresAt: Timestamp;
 };
 
+// ---------- device-control.schema.json ----------
+
+/** 端末ごとの割当世代。新しい割当だけで増加し、同じ操作の再送では変えない。 */
+export type AssignmentVersion = number;
+
+export type ArSessionAssignmentSetPayload = {
+  switchId: Id;
+  assignmentVersion: AssignmentVersion;
+  sessionId: Id;
+  teamId: TeamId;
+};
+
+export type ArSessionSwitchStatusPayload = ArSessionSwitchConnectedPayload | ArSessionSwitchReadyPayload | ArSessionSwitchFailedPayload;
+
+export type ArSessionSwitchConnectedPayload = {
+  switchId: Id;
+  assignmentVersion: AssignmentVersion;
+  status: "CONNECTED";
+  issueRequestId: null;
+};
+
+export type ArSessionSwitchReadyPayload = {
+  switchId: Id;
+  assignmentVersion: AssignmentVersion;
+  status: "READY";
+  issueRequestId: RequestId;
+};
+
+export type ArSessionSwitchFailedPayload = ArSessionSwitchConnectionFailedPayload | ArSessionSwitchQrFailedPayload | ArSessionSwitchQrUnavailablePayload;
+
+export type ArSessionSwitchConnectionFailedPayload = {
+  switchId: Id;
+  assignmentVersion: AssignmentVersion;
+  status: "FAILED";
+  issueRequestId: null;
+  errorCode: "GAME_CONNECTION_FAILED" | "GAME_AUTHENTICATION_FAILED" | "ASSIGNMENT_MISMATCH" | "STATE_SYNC_TIMEOUT";
+  retryable: boolean;
+};
+
+export type ArSessionSwitchQrFailedPayload = {
+  switchId: Id;
+  assignmentVersion: AssignmentVersion;
+  status: "FAILED";
+  issueRequestId: RequestId;
+  errorCode: "QR_RENDER_FAILED" | "QR_EXPIRED";
+  retryable: boolean;
+};
+
+export type ArSessionSwitchQrUnavailablePayload = {
+  switchId: Id;
+  assignmentVersion: AssignmentVersion;
+  status: "FAILED";
+  issueRequestId: RequestId | null;
+  errorCode: "QR_UNAVAILABLE";
+  retryable: boolean;
+};
+
+export type ArSessionSwitchStatusResultPayload = {
+  ok: true;
+  switchId: Id;
+  assignmentVersion: AssignmentVersion;
+};
+
 // ---------- message type と payload の対応 ----------
 
 export const PROTOCOL_VERSION = "0.1";
@@ -364,6 +427,9 @@ export const MESSAGE_TYPES = [
   "PARTICIPANT_JOIN_QR_REQUESTED",
   "PARTICIPANT_JOIN_QR_REQUESTED_RESULT",
   "PARTICIPANT_JOIN_QR_SET",
+  "AR_SESSION_ASSIGNMENT_SET",
+  "AR_SESSION_SWITCH_STATUS",
+  "AR_SESSION_SWITCH_STATUS_RESULT",
 ] as const;
 
 export type MessageType = (typeof MESSAGE_TYPES)[number];
@@ -407,4 +473,7 @@ export interface PayloadByType {
   PARTICIPANT_JOIN_QR_REQUESTED: ParticipantJoinQrRequestedPayload;
   PARTICIPANT_JOIN_QR_REQUESTED_RESULT: ParticipantJoinQrRequestedResultPayload;
   PARTICIPANT_JOIN_QR_SET: ParticipantJoinQrSetPayload;
+  AR_SESSION_ASSIGNMENT_SET: ArSessionAssignmentSetPayload;
+  AR_SESSION_SWITCH_STATUS: ArSessionSwitchStatusPayload;
+  AR_SESSION_SWITCH_STATUS_RESULT: ArSessionSwitchStatusResultPayload;
 }

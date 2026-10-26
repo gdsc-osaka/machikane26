@@ -7,7 +7,7 @@ Status: Open
 
 ここには、実装または運用の前に追加判断が必要な項目だけを置きます。決定した項目はこの文書から削除し、必要に応じて次へ反映します。
 
-- ゲーム進行が変わる: [game-flow.md](./game-flow.md)
+- ゲーム進行が変わる: [共通仕様](../../../docs/game-flow.md)
 - messageが確定する: [message-catalog.md](./message-catalog.md) とJSON Schema
 - 認証・接続方針が変わる: [protocol-design.md](./protocol-design.md)
 - 保存方法が変わる: [game-server DB設計](../../../apps/game-server/docs/database-design.md)
@@ -40,11 +40,11 @@ Status: Open
 
 ### 2.4 session切り替え
 
-- 次sessionをStaffが明示するか、Serverが自動選択するか
-- AR割り当てを切り替えrequestに含めるか、Staff画面で事前設定するか
-- `SESSION_SWITCH_REQUESTED`、result、`SESSION_FINISHED`、`SESSION_ASSIGNED` の最終payload
+- 新規session作成・一括切替HTTP APIの詳細入力、操作進捗APIの最終形式
+- 管理用DO・管理入口・D1割当更新の実装と、timeout・再試行間隔の具体値
+- 切替準備後のゲーム開始・終了通知、例外開始の条件
 
-現在の推奨は、次sessionをStaffが明示し、AR割り当てをStaff画面で事前設定することです。
+Staffが次sessionを準備し、固定AR4台へ指示するフローは採用済み。割当指示・CONNECTED／READY／FAILED・受理RESULTは[メッセージカタログ](./message-catalog.md)と[Schema](../schemas/device-control.schema.json)へ確定済みとして移した。代替message名で再設計しない。
 
 ### 2.5 最終入力座標・AR実機調整
 

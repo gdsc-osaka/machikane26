@@ -150,6 +150,25 @@ test("assigned and unassigned AR sync contains only the coordinate-unlock state"
   }
 });
 
+test("participant and staff snapshots expose stored measurements as wavelength and sensitivity", async () => {
+  for (const identity of [participant, staff]) {
+    const { state, socket, values } = setup(identity);
+    const team = await state.initializeTeam("A");
+    values.set("team_state:A", { ...team, wavelength: 590, sync: "High" });
+    await state.webSocketMessage(socket, JSON.stringify(message("STATE_SYNC_REQUESTED", {
+      sessionId: "session-01", teamId: identity.role === "PARTICIPANT_WEB" ? "A" : null, payload: {},
+    })));
+    const snapshot = socket.sent.at(-1);
+    assert.equal(snapshot.type, "STATE_SYNC");
+    const measurement = identity.role === "PARTICIPANT_WEB"
+      ? snapshot.payload : snapshot.payload.teams.find((value) => value.teamId === "A");
+    assert.equal(measurement.wavelength, 590);
+    assert.equal(measurement.sensitivity, "High");
+    assert.equal(Object.hasOwn(measurement, "sync"), false);
+    assert.equal(values.get("team_state:A").sync, "High");
+  }
+});
+
 test("production DO exposes no inspection or HTTP test mutation routes", async () => {
   const { state, values } = setup();
   assert.equal((await state.fetch(new Request("https://internal/state"))).status, 404);

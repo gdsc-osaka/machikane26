@@ -38,3 +38,5 @@ Schema は「Envelope 1つ + type ごとの if/then で payload を切り替え�
 | `src/generated/validate-message.d.ts` | 上の型宣言 |
 
 `format` の `uuid` / `date-time` は standalone に埋め込めるよう正規表現で定義しています。
+
+AR管理の3メッセージ（`device-control.schema.json`）も同じ生成に含めます。管理RESULTはrequestIdを持ちstateVersionを持たないため、送信方向はSchemaの`x-client-message-types`で判定し、stateVersionの不在だけでclient送信と判定しません。

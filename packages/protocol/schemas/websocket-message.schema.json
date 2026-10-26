@@ -21,6 +21,9 @@
     },
     {
       "$ref": "./participant-join.schema.json"
+    },
+    {
+      "$ref": "./device-control.schema.json"
     }
   ]
 }

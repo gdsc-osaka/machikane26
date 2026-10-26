@@ -1,10 +1,11 @@
-import { isIdentityExpired, type ClientRole } from "../auth/identity";
+import { isIdentityExpired, type AuthenticatedIdentity, type ClientRole } from "../auth/identity";
 import type { ConnectionAttachment } from "../websocket/connection";
-import type { ClientMessage, ErrorCode, WebSocketMessage } from "./transport";
+import { isDeviceControlMessage, type ClientMessage, type ErrorCode, type WebSocketMessage } from "./transport";
 
 // Direction/roles come from message-catalog.md, not JSON's self-declared role.
 export const CLIENT_ROLES = {
 	CLIENT_HELLO: ["AR", "HARDWARE"],
+	AR_SESSION_SWITCH_STATUS: ["AR"],
 	STATE_SYNC_REQUESTED: ["PARTICIPANT_WEB", "STAFF_WEB", "AR", "HARDWARE"],
 	OBSERVATION_SUBMITTED: ["PARTICIPANT_WEB"],
 	INTERFERENCE_START_REQUESTED: ["STAFF_WEB"],
@@ -22,6 +23,8 @@ export function authorizeMessage(message: WebSocketMessage, attachment: Connecti
 	const identity = attachment.identity;
 	if (identity === null) return message.type === "CLIENT_HELLO" ? null : "UNAUTHENTICATED";
 	if (isIdentityExpired(identity, now)) return "UNAUTHENTICATED";
+	// This authorizer is for the existing game connection, never device control.
+	if (isDeviceControlMessage(message)) return "FORBIDDEN";
 	if (message.type === "CLIENT_HELLO") return identity.role === "AR" || identity.role === "HARDWARE" ? "INVALID_STATE" : "FORBIDDEN";
 	const roles: readonly ClientRole[] | undefined = Object.hasOwn(CLIENT_ROLES, message.type)
 		? CLIENT_ROLES[message.type as ClientMessage["type"]] : undefined;
@@ -36,4 +39,22 @@ export function authorizeMessage(message: WebSocketMessage, attachment: Connecti
 	if (identity.role === "AR" && message.teamId !== identity.assignment!.teamId) return "FORBIDDEN";
 	if (identity.role === "STAFF_WEB" && message.teamId !== null) return "FORBIDDEN";
 	return null;
+}
+
+/** Identity/direction checks only. The management handler must verify the saved
+ * switch/version, actual game connection and QR issue before accepting a report. */
+export function authorizeDeviceControlMessage(
+	message: WebSocketMessage,
+	identity: AuthenticatedIdentity | null,
+	now = Date.now(),
+): ErrorCode | null {
+	if (message.sessionId !== null || message.teamId !== null) return "FORBIDDEN";
+	if (identity === null) {
+		if (message.type !== "CLIENT_HELLO") return "UNAUTHENTICATED";
+		return message.payload.role === "AR" ? null : "FORBIDDEN";
+	}
+	if (isIdentityExpired(identity, now)) return "UNAUTHENTICATED";
+	if (identity.role !== "AR") return "FORBIDDEN";
+	if (message.type === "CLIENT_HELLO") return "INVALID_STATE";
+	return message.type === "AR_SESSION_SWITCH_STATUS" ? null : "FORBIDDEN";
 }
