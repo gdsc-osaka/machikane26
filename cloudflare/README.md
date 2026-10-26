@@ -64,8 +64,15 @@ Next.js / eslint-config-nextはOpenNextの依存条件に合わせて16.4.1で�
 このコード変更だけでは公開環境は更新されません。以下を担当者が設定します。
 
 1. `machikane26` の「設定 → 変数とシークレット」で `AR_DEVICE_TOKEN` と `AR_INTEGRATION_OPERATOR_TOKEN` をSecretとして登録する。Hardwareを接続する場合は `HARDWARE_DEVICE_TOKEN` も登録する。`AR_INTEGRATION_SESSION_ID` は今回専用のsession IDを通常のWorker変数として登録する。確認完了後はoperator Secretとsession変数を削除する。既存tokenを使うなら安全な経路で引き継ぎ、Git・PR・ビルド変数・ログに書かない。旧WorkerのSecretは自動では引き継がれない。
-2. 同Workerのビルド設定を下表へ変更する。Gitリポジトリの再接続やWorker名の変更は不要。
-3. コードが本番ブランチへ入った後にビルド・デプロイを実行し、両方の成功を確認する。
+2. 同じ画面で `STAFF_PASSWORD_HASH` をSecretとして登録する。値はスタッフ共通パスワードのSHA-256（小文字16進）で、パスワード自体は登録しない（database-design 4.10）。未登録のあいだスタッフのログインは常に503で、開いたままにはならない。ハッシュは次で作る。
+
+   ```sh
+   printf %s 'ここにパスワード' | shasum -a 256 | cut -d" " -f1
+   ```
+
+   パスワードを変えるときはこのSecretを更新し、既存のStaffSessionを失効させる（`revokeAllStaffSessions`）。
+3. 同Workerのビルド設定を下表へ変更する。Gitリポジトリの再接続やWorker名の変更は不要。
+4. コードが本番ブランチへ入った後にビルド・デプロイを実行し、両方の成功を確認する。
 
 | 項目 | 値 |
 |---|---|

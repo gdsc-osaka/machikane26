@@ -9,4 +9,9 @@ export interface RuntimeEnv {
 	HARDWARE_DEVICE_TOKEN?: string;
 	AR_INTEGRATION_OPERATOR_TOKEN?: string;
 	AR_INTEGRATION_SESSION_ID?: string;
+	/**
+	 * SHA-256 hex of the shared Staff password (Cloudflare Secret; database-design 4.10).
+	 * Unset means Staff login is closed, not open.
+	 */
+	STAFF_PASSWORD_HASH?: string;
 }
