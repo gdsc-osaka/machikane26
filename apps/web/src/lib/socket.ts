@@ -44,8 +44,9 @@ function toTeam(t: StaffTeamState, updatedAt: string): Team {
     ready: t.ready,
     result: t.result,
     wavelength: toWavelength(t.wavelength),
-    // protocol 側はまだ sync という名前。2026-10-16 に感度へ差し替わったので、
-    // スキーマが追いつくまではこの対応で読む
+    // protocol の staffTeamState はまだ sync という名前。#26 で sensitivity へ
+    // 改名され4択も確定しているので、マージ後に t.sensitivity へ差し替える。
+    // ts-contracts は手書きで追従していないため、いまは古い名前で読む
     sensitivity: toSensitivity(t.sync),
     // 参加者が入力した座標は STATE_SYNC に含まれない。
     // coordinatesRevealed が true でも、値そのものは届かない。

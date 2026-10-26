@@ -27,6 +27,10 @@ export type ClientRole = "PARTICIPANT_WEB" | "STAFF_WEB" | "AR" | "HARDWARE";
  * common.schema.json#/$defs/measurementValue
  *
  * wavelength と sync の具体型が確定するまでの暫定。string も許される。
+ *
+ * 具体型は #26 で確定した（wavelength は 450/420/590/640、sensitivity は
+ * Low/Mid/High/Max）。この型と `sync` という名前は #26 のマージ後に
+ * 差し替える。それまでは暫定型のまま読む。
  */
 export type MeasurementValue = string | number | null;
 
