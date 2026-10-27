@@ -10,6 +10,7 @@ import {
   withObservationResult,
 } from "../src/features/participant/state.ts";
 import { participantSocketUrl } from "../src/features/participant/server-url.ts";
+import { displayedInterference } from "../src/content/participant/inputs.ts";
 import { allowedRoutes, resolveStage } from "../src/features/participant/stage.ts";
 
 const base: ParticipantStateSyncPayload = {
@@ -163,4 +164,17 @@ test("送信の結果は、次の STATE_SYNC を待たずに snapshot へ反映�
   state = withCoordinatesResult(state, { coordinates: { ra: 12, dec: -3 }, raCorrect: false, decCorrect: true });
   assert.deepEqual(state.submittedCoordinates, { ra: 12, dec: -3 });
   assert.equal(state.snapshot?.coordinatesSubmission?.decCorrect, true);
+});
+
+test("中謎の表示: 下書きのない端末では Server の保存値、編集中は下書き、片方だけの途中も下書き", () => {
+  const empty = { wavelength: "", sensitivity: "" };
+  // 下書きのない端末（再読み込み・別タブ）では、Server が保存した選択を戻す
+  assert.deepEqual(displayedInterference(empty, { wavelength: 590, sensitivity: "High" }, false),
+    { wavelength: "590", sensitivity: "High" });
+  // 選び直して送信中は、遅い応答や STATE_SYNC が来ても手元の選択を出す（巻き戻さない）
+  assert.deepEqual(displayedInterference({ wavelength: "640", sensitivity: "Low" }, { wavelength: 590, sensitivity: "High" }, true),
+    { wavelength: "640", sensitivity: "Low" });
+  // Server にまだ何もなければ、片方だけ選んだ途中の下書き
+  assert.deepEqual(displayedInterference({ wavelength: "450", sensitivity: "" }, { wavelength: null, sensitivity: null }, false),
+    { wavelength: "450", sensitivity: "" });
 });
