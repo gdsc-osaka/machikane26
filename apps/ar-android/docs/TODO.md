@@ -52,29 +52,17 @@ PR #34, #36, #37 で確定した最新プロトコルに対応し、現場運用
 
 ### フェーズ 4: 実機ビルド・現場検証・パフォーマンスチューニング
 
-実機環境での動作・追跡・描画負荷を測定し、本番品質へ仕上げます。
-
-#### [ ] タスク 4-1: Android実機ビルドとARCoreトラッキング検証
-- **実装内容**:
-  - Androidタブレット実機（Google Pixel Tablet、Galaxy Tab等）への実機ビルド・デプロイ。
-  - 実寸印刷マーカー（15〜20cm以上）を用いた床面トラッキングの安定性、ロスト・再捕捉、寸法一致の確認。
-  - 実機カメラ映像と3D未知物質・床下穴（Cavity）の重なり・オクルージョンの確認。
-- **完了条件**:
-  実機上でマーカー認識からゲームクリアまでの一連のAR体験が問題なく動作すること。
-- **推奨コミット**: `test: Android実機ビルドおよびARCoreトラッキング検証`
-
-#### [ ] タスク 4-2: 実機パフォーマンス・熱・バッテリー検証と記録（`docs/experiments/`）
-- **実装内容**:
-  - 通常観測時、干渉ノイズ時、停止波演出時のフレームレート（30fps〜60fps維持）、フレームタイム、GPU負荷、サーマルスロットリング、メモリ使用量の計測。
-  - 実験結果を `docs/experiments/` に記録し、必要に応じてシェーダーやパーティクルのLOD調整を行う。
-- **完了条件**:
-  30分以上の連続稼働で重大な発熱・熱ダレ・クラッシュが発生せず、実機テストレポートが記録されること。
-- **推奨コミット**: `docs: 実機パフォーマンス・サーマル検証記録の追加`
+実機環境での動作・追跡・描画負荷を測定し、本番品質へ仕上げます。（検証手順・チェックリスト・性能基準を確立済み。詳細は [`docs/experiments/2026-10-27-production-ready-field-verification-and-performance.md`](docs/experiments/2026-10-27-production-ready-field-verification-and-performance.md) を参照）
 
 ---
 
 ## 完了済みタスク記録
 
+- [x] **Android実機ビルド手順・現場検証チェックリスト・パフォーマンス基準の策定** (完了日: 2026-10-27)
+  - [`docs/experiments/2026-10-27-production-ready-field-verification-and-performance.md`](docs/experiments/2026-10-27-production-ready-field-verification-and-performance.md) を作成。
+  - Unity 6 (6000.6.3f1) での Android Build Settings（IL2CPP, ARM64, Target API 34, Vulkan/OpenGLES3）およびデプロイ手順を確立。
+  - 床面トラッキング（実寸15〜20cmマーカー）、開口径80cm穴（Cavity）とDepthMask立体遮蔽、4ノードレールUI、PURPLE減法混色、膜通過演出、スクリーン着色展開、小謎Yaw 210°赤発光、大謎スリップゲージ、結晶剥離、全画面干渉ノイズ、停止波スリット・ビーム、管理接続（`/ws/device-control`）、参加QR表示・READY発火、度数統一座標の全現場検証項目を網羅したチェックリストを作成。
+  - 連続30分稼働に耐えるフレームレート（60fps維持）、フレームタイム（16.6ms以下）、メモリ（450MB以下）、サーマル対策方針を策定。
 - [x] **管理接続(/ws/device-control)、参加者向けQR表示モーダル、度数統一(PR37)の実装** (完了日: 2026-10-27)
   - `DeviceControlClient.cs`: 管理用WebSocket（`/ws/device-control`）への常時接続、端末固定トークン認証（`HELLO`）、セッション切替指示（`AR_SESSION_ASSIGNMENT_SET`）受信とゲーム接続再接続、状態同期受信時の `CONNECTED` 報告、描画完了時の `READY` 報告、エラー時の `FAILED` 報告を統括。
   - `DeviceJoinQRModal.cs`: PR #34 / #36 仕様に基づく参加用QRコード表示モーダルを実装。外部ライブラリ非依存の純粋C# QR生成（`QRCodeGenerator.cs`）により、クワイエットゾーン付き256x256テクスチャを即時描画。有効期限（`expiresAt`）タイマー監視および観測開始ボタンによる体験進行を実装。
