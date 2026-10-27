@@ -21,7 +21,7 @@ import { INTERFERENCE_DURATION_MS } from "../config/game";
 import { executeGameAction, prepareIntegrationSession, type GameActionExecution, type IntegrationPreparationExecution } from "../storage/processed-requests";
 import {
 	getAttachment, helloExpired, INTERNAL_WEB_CONNECTION_HEADER, readWebConnection,
-	receivesSessionEvent, receivesTeamEvent, REPLACED_CONNECTION_CLOSE_CODE,
+	receivesSessionEvent, receivesTeamEvent, REPLACED_CONNECTION_CLOSE_CODE, REVOKED_ACCESS_CLOSE_CODE,
 	type ConnectionAttachment,
 } from "../websocket/connection";
 
@@ -324,7 +324,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 		for (const socket of this.ctx.getWebSockets()) {
 			const identity = getAttachment(socket)?.identity;
 			if (identity?.role === "PARTICIPANT_WEB" && identity.teamId === teamId && identity.participantAccessId !== currentAccessId) {
-				safeClose(socket, REPLACED_CONNECTION_CLOSE_CODE, "Participant access was reissued");
+				safeClose(socket, REVOKED_ACCESS_CLOSE_CODE, "Participant access was reissued");
 			}
 		}
 	}

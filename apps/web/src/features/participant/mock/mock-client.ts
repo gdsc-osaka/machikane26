@@ -109,6 +109,9 @@ export class MockParticipantClient implements ParticipantGameClient {
     this.timers = [];
   }
 
+  /** モックは1画面だけなので、接続を置き換えられることはない */
+  resume() {}
+
   subscribe(listener: () => void) {
     this.listeners.add(listener);
     return () => {

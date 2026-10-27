@@ -21,6 +21,8 @@ export interface ParticipantGameClient {
 
   start(): void;
   stop(): void;
+  /** 別の画面に置き換えられた接続（connection: "replaced"）を、この画面に取り戻す */
+  resume(): void;
   subscribe(listener: () => void): () => void;
   getState(): ParticipantGameState;
 

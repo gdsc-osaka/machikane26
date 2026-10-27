@@ -60,6 +60,10 @@ export class WebSocketParticipantClient implements ParticipantGameClient {
     this.connection.close();
   }
 
+  resume() {
+    this.connection.resume();
+  }
+
   subscribe(listener: () => void) {
     this.listeners.add(listener);
     return () => {

@@ -132,7 +132,7 @@ try {
 	// Re-registering the team from a new QR revokes the old Access and closes its live socket at once.
 	const oldDevice = await participant("A", firstCookie);
 	assert.equal((await join(issueJoinCode())).status, 200);
-	assert.equal(await oldDevice.closed, 4000);
+	assert.equal(await oldDevice.closed, 4001);
 	await assert.rejects(participant("A", firstCookie), /Upgrade rejected: 401/);
 
 	// Missing answers are a Server setup problem: INTERNAL_ERROR (not a registration error), not retryable.

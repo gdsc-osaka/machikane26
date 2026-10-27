@@ -12,6 +12,8 @@ import {
  *   reconnecting 接続が切れて、つなぎ直している
  *   connecting   最初の接続中
  *   unreachable  何度つなぎ直しても開けない
+ *   replaced     同じ参加登録で別の画面がつないだ（ボタンはこの確認用ページでは動かない）
+ *   revoked      QR の再登録で、この端末の参加登録が失効した
  */
 type DialogKind = keyof typeof connectionDialogs;
 

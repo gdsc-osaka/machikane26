@@ -23,16 +23,29 @@ import {
  * - unreachable: 何度つなぎ直しても開けない、または Server に認証で切られた。
  *   ブラウザからは「Server が落ちている」と「Cookie が無い・失効した（401/403）」を区別できないので、
  *   画面ではどちらでも分かる案内を出す。再接続は続ける。
+ * - replaced: 同じ参加登録（Cookie）で別のタブ・端末がつないだので、Server がこちらを閉じた（close 4000）。
+ *   自動では再接続しない（互いに閉じ合うため）。参加者が resume() を選んだときだけつなぎ直す。
+ * - revoked: QR からチームの参加登録がし直され、この端末の Cookie が失効した（close 4001）。
+ *   つなぎ直しても通らないので再接続しない。QR をもう一度読み取ってもらう。
  */
-export type ConnectionStatus = "idle" | "connecting" | "open" | "reconnecting" | "unreachable" | "closed";
+export type ConnectionStatus =
+  | "idle"
+  | "connecting"
+  | "open"
+  | "reconnecting"
+  | "unreachable"
+  | "replaced"
+  | "revoked"
+  | "closed";
 
 export class RequestFailedError extends Error {
-  constructor(
-    readonly payload: ErrorPayload | null,
-    message: string,
-  ) {
+  // node --test の型の除去でも読めるよう、constructor の引数で field を宣言しない
+  readonly payload: ErrorPayload | null;
+
+  constructor(payload: ErrorPayload | null, message: string) {
     super(message);
     this.name = "RequestFailedError";
+    this.payload = payload;
   }
 }
 
@@ -66,17 +79,16 @@ const UNREACHABLE_AFTER = 3;
 const POLICY_VIOLATION = 1008;
 /**
  * 同じ Cookie の新しい接続に置き換えられたときの close code（protocol-design 3.2）。
- * 自動で再接続すると今度は新しい接続を閉じてしまい、互いに閉じ合うので、
- * この画面が前面に戻ったとき（参加者がこちらを使い始めたとき）だけ接続し直す。
+ * 自動で再接続すると今度は新しい接続を閉じてしまい、互いに閉じ合うので、参加者が選んだときだけつなぎ直す。
  */
 export const REPLACED_BY_NEWER_CONNECTION = 4000;
+/** QR の再登録でこの Cookie が失効したときの close code。つなぎ直しても 401 になる */
+export const ACCESS_REISSUED = 4001;
 
 export class GameServerConnection {
   private socket: WebSocket | null = null;
   private status: ConnectionStatus = "idle";
   private attempt = 0;
-  /** 別のタブ・画面の接続に置き換えられて、自動の再接続を止めている */
-  private replaced = false;
   /** 一度も開けずに切れた回数。開けたら 0 に戻す */
   private failedBeforeOpen = 0;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -85,7 +97,11 @@ export class GameServerConnection {
   private latestStateVersion = -1;
   private latestSessionId: string | null = null;
 
-  constructor(private readonly options: ConnectionOptions) {}
+  private readonly options: ConnectionOptions;
+
+  constructor(options: ConnectionOptions) {
+    this.options = options;
+  }
 
   getStatus(): ConnectionStatus {
     return this.status;
@@ -165,7 +181,6 @@ export class GameServerConnection {
     socket.addEventListener("open", () => {
       if (this.socket !== socket) return;
       opened = true;
-      this.replaced = false;
       this.attempt = 0;
       this.failedBeforeOpen = 0;
       this.setStatus("open");
@@ -179,9 +194,13 @@ export class GameServerConnection {
     socket.addEventListener("close", (event) => {
       if (this.socket !== socket) return;
       this.socket = null;
+      // どちらも自動の再接続はしない（理由と戻り方は画面で案内する）
       if (event.code === REPLACED_BY_NEWER_CONNECTION) {
-        this.replaced = true;
-        this.setStatus("closed");
+        this.setStatus("replaced");
+        return;
+      }
+      if (event.code === ACCESS_REISSUED) {
+        this.setStatus("revoked");
         return;
       }
       if (!opened) this.failedBeforeOpen += 1;
@@ -209,13 +228,15 @@ export class GameServerConnection {
       this.latestSessionId = message.sessionId;
       this.latestStateVersion = -1;
     }
+    // 送った request の返事は、stateVersion が古くても呼び出し元へ返す。再接続後の再送に Server が
+    // 保存済みの RESULT を返すと、その間に届いた新しい STATE_SYNC より古い version になるため
+    this.settle(message);
+
+    // 画面の状態へは、手元より古い version を反映しない（古い通知で画面を巻き戻さない）
     if (message.stateVersion !== undefined) {
       if (message.stateVersion < this.latestStateVersion) return;
       this.latestStateVersion = message.stateVersion;
     }
-
-    // RESULT は呼び出し元へ返したうえで、状態の反映にも回す
-    this.settle(message);
     this.options.onMessage(message);
   }
 
@@ -261,12 +282,23 @@ export class GameServerConnection {
     this.reconnectTimer = setTimeout(() => this.open(), backoff + jitter);
   }
 
+  /**
+   * 別の画面に置き換えられた接続を、参加者が選んでこの画面に取り戻す。
+   * もう一方の画面は Server に閉じられる（その画面にも同じ案内が出る）。
+   */
+  resume() {
+    if (this.stopped || this.status !== "replaced") return;
+    this.attempt = 0;
+    this.failedBeforeOpen = 0;
+    this.open();
+  }
+
   /** 電波が戻った・画面が前面に戻ったときは待たずにつなぎ直す */
   private reconnectNow = () => {
     if (this.stopped || this.status === "open" || this.status === "connecting") return;
     if (this.socket) return; // つなぎ直しの途中
-    // 置き換えられた画面は、前面に戻るまで接続し直さない（電波の復帰だけでは取り返さない）
-    if (this.replaced && document.visibilityState !== "visible") return;
+    // 置き換えられた・失効した接続は自動では取り返さない（互いに閉じ合う・通らない）
+    if (this.status === "replaced" || this.status === "revoked") return;
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
     this.open();
   };
