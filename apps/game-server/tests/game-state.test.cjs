@@ -193,6 +193,8 @@ test("signed-degree answers are judged correctly and legacy coordinates fail clo
       assert.equal(values.get("team_state:A").ready, true);
     } else {
       assert.equal(response.payload.code, "INVALID_STATE");
+      assert.deepEqual(response.payload.details, { field: "coordinateFormat" });
+      assert.equal(response.payload.retryable, false);
       assert.equal(values.get("team_state:A").ready, false);
     }
     assert.equal(Object.hasOwn(response.payload, "coordinates"), false);

@@ -34,6 +34,8 @@ Schemaを変更した場合は `npm run protocol:generate` を実行し、`src/p
 
 ## 実WebSocketの回帰試験
 
+PR #37の負のDECを**参加者Webのブラウザ入力から**送る追加試験は、[Web班向け座標結合テスト手順](../../web/docs/coordinate-integration-test.md)を参照。`test:websocket`とは別の`test:coordinates`で実行する。
+
 ターミナル1:
 
 ```powershell

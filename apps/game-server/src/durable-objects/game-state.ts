@@ -702,7 +702,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 			(state, team) => state.phase !== "FINISHED" && team.coordinatesRevealed && !team.ready);
 		if (loaded === null) return;
 		if (loaded.config.coordinateFormat !== "degrees") {
-			this.sendError(socket, attachment, message.requestId, "INVALID_STATE", "Coordinate settings need to be updated by staff.", false);
+			this.sendError(socket, attachment, message.requestId, "INVALID_STATE", "Coordinate settings need to be updated by staff.", false, { field: "coordinateFormat" });
 			return;
 		}
 		const { ra, dec } = message.payload.coordinates;

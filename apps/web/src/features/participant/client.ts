@@ -65,6 +65,9 @@ export function describeRequestError(error: unknown): string {
   if (error instanceof RequestFailedError && error.payload) {
     switch (error.payload.code) {
       case "INVALID_STATE":
+        if (error.payload.details?.field === "coordinateFormat") {
+          return "この回の座標設定を確認する必要があります。近くのスタッフに声をかけてください。";
+        }
         return "研究室サーバーが、いまはこの送信を受け付けていません。画面の案内に沿って進めてください。";
       case "UNAUTHENTICATED":
       case "FORBIDDEN":
