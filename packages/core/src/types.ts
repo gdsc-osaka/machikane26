@@ -237,7 +237,7 @@ export interface TeamPuzzleConfig {
   correctWavelength: Wavelength;
   correctSensitivity: Sensitivity;
   /**
-   * 小謎の正解の水平角（0〜360）。全チーム共通で210°だが、値はServerだけが持つ。
+   * 小謎の正解の水平角（0〜360）。全チーム共通だが、値はServerだけが持つ。
    * STATE_SYNC で届くまでは null。
    */
   correctObservationYaw: number | null;

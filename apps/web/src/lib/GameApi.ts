@@ -84,6 +84,11 @@ export interface GameApi {
    * 観測結果をスタッフが代理登録・訂正する。同じ観測孔は上書きになる。
    *
    * 送るのは水平角だけ。反応色はAR端末が持っていて、こちらは値を知らない。
+   *
+   * TODO: 判定結果を返す。小謎はServerが正誤を判定し、不正解だと共有されない
+   * （#29 で OBSERVATION_OVERRIDE_REQUESTED_RESULT に correct を足した）。いまは
+   * void なので、スタッフには入ったように見えてしまう。#29 がマージされたら
+   * 戻り値を判定結果に変え、TeamCard に「不正解でした」を出す。
    */
   submitObservation(input: { pointId: ObservationPointId; yaw: number }): Promise<void>;
 }

@@ -24,6 +24,13 @@ import { Badge } from "@/components/ui/Badge";
 import { api } from "@/lib/api";
 import { useAction } from "@/features/staff/hooks/useAction";
 
+/** 代理入力の水平角。0〜360の整数だけを通し、それ以外は null */
+function parseYaw(input: string): number | null {
+  if (input.trim() === "") return null;
+  const yaw = Number(input);
+  return Number.isInteger(yaw) && yaw >= 0 && yaw <= 360 ? yaw : null;
+}
+
 export function TeamCard({ team, session }: { team: Team; session: GameSession }) {
   const [recoveryOpen, setRecoveryOpen] = useState(false);
   const { run, error, busy } = useAction();
@@ -38,7 +45,8 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
     送られて参加者の入力を消してしまう。
     空欄は「変更しない」として扱い、入っている値は下の表示とプレースホルダで見る。
   */
-  const [obsYaw, setObsYaw] = useState("");
+  // 観測孔ごとに別の入力。1チーム1孔だが、ループで出している以上まとめて持たない
+  const [obsYaw, setObsYaw] = useState<Record<string, string>>({});
   const puzzle = teamPuzzle(session, team.teamId);
   // null は「情報が無い」。切断と区別する
   const arConnected = isArConnected(session, team.teamId);
@@ -202,43 +210,55 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
               */}
               <div>
                 <div className="mb-1 text-xs text-signal-dim">小謎（水平角）</div>
-                {observations.map(({ pointId, observation }) => (
-                  <div key={pointId} className="flex items-end gap-2">
-                    <label className="flex min-w-0 flex-1 flex-col gap-1 text-xs text-signal-dim">
-                      水平角（0〜360）
-                      <input
-                        value={obsYaw}
-                        onChange={(e) => setObsYaw(e.target.value)}
-                        inputMode="numeric"
-                        type="number"
-                        min={0}
-                        max={360}
-                        placeholder={
-                          observation?.yaw !== null && observation?.yaw !== undefined
-                            ? `いまの値 ${observation.yaw} のまま`
-                            : puzzle?.correctObservationYaw != null
-                              ? `正解は ${puzzle.correctObservationYaw}`
-                              : "0〜360"
-                        }
-                        className="w-full min-w-0 rounded border border-base-line bg-base-panel2 px-2 py-1 font-mono text-xs text-white"
-                      />
-                    </label>
-                    <button
-                      onClick={() =>
-                        run(async () => {
-                          const yaw = Number(obsYaw);
-                          if (obsYaw === "" || !Number.isInteger(yaw) || yaw < 0 || yaw > 360) return;
-                          await api.submitObservation({ pointId, yaw });
-                          setObsYaw("");
-                        })
-                      }
-                      disabled={busy || obsYaw === ""}
-                      className="shrink-0 whitespace-nowrap rounded border border-base-line bg-base-panel2 px-3 py-1.5 text-xs text-white transition hover:border-signal-amber disabled:opacity-50"
-                    >
-                      上書き
-                    </button>
-                  </div>
-                ))}
+                {observations.map(({ pointId, observation }) => {
+                  const input = obsYaw[pointId] ?? "";
+                  const yaw = parseYaw(input);
+                  // 空欄は「変更しない」。範囲外は押させず、理由をその場に出す
+                  const invalid = input !== "" && yaw === null;
+                  return (
+                    <div key={pointId} className="space-y-1">
+                      <div className="flex items-end gap-2">
+                        <label className="flex min-w-0 flex-1 flex-col gap-1 text-xs text-signal-dim">
+                          水平角（0〜360）
+                          <input
+                            value={input}
+                            onChange={(e) =>
+                              setObsYaw((prev) => ({ ...prev, [pointId]: e.target.value }))
+                            }
+                            inputMode="numeric"
+                            type="number"
+                            min={0}
+                            max={360}
+                            placeholder={
+                              observation?.yaw !== null && observation?.yaw !== undefined
+                                ? `いまの値 ${observation.yaw} のまま`
+                                : "0〜360"
+                            }
+                            className={`w-full min-w-0 rounded border bg-base-panel2 px-2 py-1 font-mono text-xs text-white ${
+                              invalid ? "border-signal-red" : "border-base-line"
+                            }`}
+                          />
+                        </label>
+                        <button
+                          onClick={() =>
+                            run(async () => {
+                              if (yaw === null) return;
+                              await api.submitObservation({ pointId, yaw });
+                              setObsYaw((prev) => ({ ...prev, [pointId]: "" }));
+                            })
+                          }
+                          disabled={busy || yaw === null}
+                          className="shrink-0 whitespace-nowrap rounded border border-base-line bg-base-panel2 px-3 py-1.5 text-xs text-white transition hover:border-signal-amber disabled:opacity-50"
+                        >
+                          上書き
+                        </button>
+                      </div>
+                      {invalid && (
+                        <p className="text-xs text-signal-red">0〜360 の整数を入れてください</p>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
 
 
