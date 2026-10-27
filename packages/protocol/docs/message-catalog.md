@@ -547,7 +547,7 @@ Server → 送信元Participant Web:
 }
 ```
 
-`raCorrect`・`decCorrect` はRA・DECそれぞれの正誤、`correct` は両方が正解のとき `true` です。Participant Webは合っている側の入力を確定表示し、違う側だけを入れ直してもらいます。正解の値そのものは返しません。
+座標は整数の度数で、RAは0〜359、DECは−90〜90です。`raCorrect`・`decCorrect` はRA・DECそれぞれの正誤、`correct` は両方が正解のとき `true` です。Participant Webは合っている側の入力を確定表示し、違う側だけを入れ直してもらいます。正解の値そのものは返しません。
 
 ### 5.6 TEAM_READY
 

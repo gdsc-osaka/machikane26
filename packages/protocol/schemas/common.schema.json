@@ -117,13 +117,15 @@
       ],
       "properties": {
         "ra": {
+          "description": "赤経。度単位の整数。",
           "type": "integer",
           "minimum": 0,
-          "maximum": 23
+          "maximum": 359
         },
         "dec": {
+          "description": "赤緯。符号付きの度単位の整数。",
           "type": "integer",
-          "minimum": 0,
+          "minimum": -90,
           "maximum": 90
         }
       },

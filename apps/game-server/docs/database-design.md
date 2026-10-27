@@ -193,9 +193,12 @@ Serverだけが参照するsession・teamごとの正解設定。`correct_ra`・
 | `team_id` | TEXT | PK / FK / NOT NULL |
 | `correct_wavelength` | INTEGER | NOT NULL。450 / 420 / 590 / 640 nm |
 | `correct_sensitivity` | TEXT | NOT NULL |
-| `correct_ra` | INTEGER | NOT NULL / 0〜23 |
-| `correct_dec` | INTEGER | NOT NULL / 0〜90 |
+| `correct_ra` | INTEGER | NOT NULL / 0〜359（度） |
+| `correct_dec` | INTEGER | NOT NULL / −90〜90（符号付きの度） |
+| `coordinate_format` | TEXT | `degrees` または `legacy`。旧形式のままでは座標判定を行わない |
 | `correct_observation_yaw` | INTEGER | NULL可 / 0〜360。小謎（観測）の、物質がいちばん強く輝く水平角。完全一致で判定する。未登録のteamの観測は `INTERNAL_ERROR` |
+
+マイグレーション0004は既存の座標を`legacy`として保持し、自動変換しない。旧セッションの座標を新形式の度数として判定しない。新しい回は認証済みStaffから度数の正解を登録する。手順と切り替え制約は[座標形式の移行](../../../docs/coordinate-degrees-transition.md)を参照。
 
 `correct_wavelength` は中謎の4択の正解を表し、値は次の波長（単位: nm）のいずれかです。
 

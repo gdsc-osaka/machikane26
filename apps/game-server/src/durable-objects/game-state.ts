@@ -528,6 +528,10 @@ export class GameState extends DurableObject<RuntimeEnv> {
 		const loaded = await this.loadForAnswer(socket, attachment, identity, message.requestId,
 			(state, team) => state.phase !== "FINISHED" && team.coordinatesRevealed && !team.ready);
 		if (loaded === null) return;
+		if (loaded.config.coordinateFormat !== "degrees") {
+			this.sendError(socket, attachment, message.requestId, "INVALID_STATE", "Coordinate settings need to be updated by staff.", false);
+			return;
+		}
 		const { ra, dec } = message.payload.coordinates;
 		const raCorrect = ra === loaded.config.ra;
 		const decCorrect = dec === loaded.config.dec;

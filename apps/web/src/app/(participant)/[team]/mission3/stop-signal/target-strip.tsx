@@ -10,7 +10,7 @@ export function TargetStrip() {
     <StatusStrip
       items={[
         { key: "TARGET", value: "PROXIMA b", tone: "success" },
-        { key: "RA", value: submittedCoordinates ? `${submittedCoordinates.ra}h` : "—" },
+        { key: "RA", value: submittedCoordinates ? `${submittedCoordinates.ra}°` : "—" },
         { key: "DEC", value: submittedCoordinates ? `${submittedCoordinates.dec}°` : "—" },
       ]}
     />
