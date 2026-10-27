@@ -107,6 +107,12 @@ public class GameManagerScript : MonoBehaviour
             interferencePresenter.Init(this);
         }
 
+        var injectorPresenter = FindAnyObjectByType<ResonanceInjectorPresenter>();
+        if (injectorPresenter != null)
+        {
+            injectorPresenter.Init(this);
+        }
+
         // 初期状態を適用
         ApplyState(currentState);
     }

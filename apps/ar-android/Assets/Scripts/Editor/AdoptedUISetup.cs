@@ -192,12 +192,37 @@ public static class AdoptedUISetup
 
         // --- 3. コントロールボタン群 ---
 
-        // (A) 画面左下: 単一フィルター切り替えボタン
+        // (A) 画面右下: SCAN 観測ボタン (レールUIと共存する配置)
+        var scanBtnObj = new GameObject("ScanButton");
+        scanBtnObj.transform.SetParent(hudRoot.transform, false);
+        var scanBtnRect = scanBtnObj.AddComponent<RectTransform>();
+        scanBtnRect.anchorMin = new Vector2(0.62f, 0.14f);
+        scanBtnRect.anchorMax = new Vector2(0.96f, 0.20f);
+        scanBtnRect.offsetMin = Vector2.zero;
+        scanBtnRect.offsetMax = Vector2.zero;
+
+        var scanBtnImg = scanBtnObj.AddComponent<Image>();
+        scanBtnImg.color = new Color(0.10f, 0.28f, 0.35f, 0.95f);
+        var scanBtn = scanBtnObj.AddComponent<Button>();
+
+        var scanBtnTextObj = new GameObject("Text");
+        scanBtnTextObj.transform.SetParent(scanBtnObj.transform, false);
+        var scanTextRect = scanBtnTextObj.AddComponent<RectTransform>();
+        scanTextRect.anchorMin = Vector2.zero;
+        scanTextRect.anchorMax = Vector2.one;
+        var scanBtnText = scanBtnTextObj.AddComponent<TextMeshProUGUI>();
+        if (font != null) scanBtnText.font = font;
+        scanBtnText.fontSize = 20;
+        scanBtnText.color = Color.white;
+        scanBtnText.alignment = TextAlignmentOptions.Center;
+        scanBtnText.text = "<b>[SCAN] 観測実行</b>";
+
+        // (B) 画面左下: 開発・デバッグ用フィルター切り替えボタン (小型配置)
         var filterBtnObj = new GameObject("FilterToggleButton");
         filterBtnObj.transform.SetParent(hudRoot.transform, false);
         var filterBtnRect = filterBtnObj.AddComponent<RectTransform>();
-        filterBtnRect.anchorMin = new Vector2(0.06f, 0.05f);
-        filterBtnRect.anchorMax = new Vector2(0.46f, 0.12f);
+        filterBtnRect.anchorMin = new Vector2(0.04f, 0.14f);
+        filterBtnRect.anchorMax = new Vector2(0.38f, 0.20f);
         filterBtnRect.offsetMin = Vector2.zero;
         filterBtnRect.offsetMax = Vector2.zero;
 
@@ -212,17 +237,175 @@ public static class AdoptedUISetup
         filterTextRect.anchorMax = Vector2.one;
         var filterBtnText = filterBtnTextObj.AddComponent<TextMeshProUGUI>();
         if (font != null) filterBtnText.font = font;
-        filterBtnText.fontSize = 20;
+        filterBtnText.fontSize = 16;
         filterBtnText.color = new Color(0.0f, 0.94f, 1.0f, 1.0f);
         filterBtnText.alignment = TextAlignmentOptions.Center;
         filterBtnText.text = "FILTER: NONE";
 
-        // (B) 画面右下: SCAN 観測ボタン
-        var scanBtnObj = new GameObject("ScanButton");
-        scanBtnObj.transform.SetParent(hudRoot.transform, false);
-        var scanBtnRect = scanBtnObj.AddComponent<RectTransform>();
-        scanBtnRect.anchorMin = new Vector2(0.54f, 0.05f);
-        scanBtnRect.anchorMax = new Vector2(0.94f, 0.12f);
+        // --- 3.6 PR #35 正式フィルターUI (ResonanceInjectorView: 4ノードレール & 中央膜フレーム & 全画面ティント) ---
+        var tintOverlayObj = new GameObject("ScreenTintOverlay");
+        tintOverlayObj.transform.SetParent(hudRoot.transform, false);
+        var tintRect = tintOverlayObj.AddComponent<RectTransform>();
+        tintRect.anchorMin = Vector2.zero;
+        tintRect.anchorMax = Vector2.one;
+        tintRect.offsetMin = Vector2.zero;
+        tintRect.offsetMax = Vector2.zero;
+        var tintImg = tintOverlayObj.AddComponent<Image>();
+        tintImg.color = new Color(0, 0, 0, 0);
+        tintImg.raycastTarget = false;
+        tintOverlayObj.SetActive(false);
+
+        // 中央膜フレーム (画面中央 Y=46% 位置、26% サイズ)
+        var centralFilmObj = new GameObject("CentralFilmFrame");
+        centralFilmObj.transform.SetParent(hudRoot.transform, false);
+        var filmRect = centralFilmObj.AddComponent<RectTransform>();
+        filmRect.anchorMin = new Vector2(0.37f, 0.33f);
+        filmRect.anchorMax = new Vector2(0.63f, 0.59f);
+        filmRect.offsetMin = Vector2.zero;
+        filmRect.offsetMax = Vector2.zero;
+
+        var filmBorderImg = centralFilmObj.AddComponent<Image>();
+        filmBorderImg.color = new Color(1, 1, 1, 0.4f);
+        filmBorderImg.raycastTarget = false;
+
+        var filmFillObj = new GameObject("FilmFill");
+        filmFillObj.transform.SetParent(centralFilmObj.transform, false);
+        var fillRect = filmFillObj.AddComponent<RectTransform>();
+        fillRect.anchorMin = Vector2.zero;
+        fillRect.anchorMax = Vector2.one;
+        fillRect.offsetMin = new Vector2(2, 2);
+        fillRect.offsetMax = new Vector2(-2, -2);
+        var filmFillImg = filmFillObj.AddComponent<Image>();
+        filmFillImg.color = new Color(1, 1, 1, 0.3f);
+        filmFillImg.type = Image.Type.Filled;
+        filmFillImg.fillMethod = Image.FillMethod.Vertical;
+        filmFillImg.fillOrigin = 0; // Bottom to Top
+        filmFillImg.fillAmount = 0f;
+        filmFillImg.raycastTarget = false;
+
+        var prismObj = new GameObject("PrismFlash");
+        prismObj.transform.SetParent(centralFilmObj.transform, false);
+        var prismRect = prismObj.AddComponent<RectTransform>();
+        prismRect.anchorMin = Vector2.zero;
+        prismRect.anchorMax = Vector2.one;
+        prismRect.offsetMin = Vector2.zero;
+        prismRect.offsetMax = Vector2.zero;
+        var prismImg = prismObj.AddComponent<Image>();
+        prismImg.color = new Color(1, 1, 1, 0.9f);
+        prismImg.raycastTarget = false;
+        prismObj.SetActive(false);
+
+        centralFilmObj.SetActive(false);
+
+        // 4ノードオープンレール (幅 352pt、等間隔 88pt)
+        var railObj = new GameObject("ResonanceNodeRail");
+        railObj.transform.SetParent(hudRoot.transform, false);
+        var railRect = railObj.AddComponent<RectTransform>();
+        railRect.anchorMin = new Vector2(0.5f, 0.04f);
+        railRect.anchorMax = new Vector2(0.5f, 0.04f);
+        railRect.anchoredPosition = Vector2.zero;
+        railRect.sizeDelta = new Vector2(352, 90);
+
+        var injectorPresenter = railObj.AddComponent<ResonanceInjectorPresenter>();
+
+        string[] channelNames = new string[] { "RED", "BLUE", "YELLOW", "GREEN" };
+        Color[] channelColors = new Color[]
+        {
+            new Color(1.0f, 0.22f, 0.18f),
+            new Color(0.15f, 0.58f, 1.0f),
+            new Color(0.96f, 0.80f, 0.22f),
+            new Color(0.24f, 0.79f, 0.50f)
+        };
+
+        var nodeRects = new RectTransform[4];
+        var nodeOuterRings = new Image[4];
+        var nodeInnerRings = new Image[4];
+        var nodeDots = new Image[4];
+        var nodeLabels = new TextMeshProUGUI[4];
+
+        for (int i = 0; i < 4; i++)
+        {
+            var nodeObj = new GameObject($"Node_{channelNames[i]}");
+            nodeObj.transform.SetParent(railObj.transform, false);
+            var nRect = nodeObj.AddComponent<RectTransform>();
+            nRect.anchorMin = new Vector2(i / 4.0f, 0f);
+            nRect.anchorMax = new Vector2((i + 1) / 4.0f, 1f);
+            nRect.offsetMin = Vector2.zero;
+            nRect.offsetMax = Vector2.zero;
+            nodeRects[i] = nRect;
+
+            // タッチ当たり判定用の透明 Image
+            var hitImg = nodeObj.AddComponent<Image>();
+            hitImg.color = new Color(0, 0, 0, 0.01f);
+            hitImg.raycastTarget = true;
+
+            var touchTrigger = nodeObj.AddComponent<InjectorNodeTouchTrigger>();
+            touchTrigger.channelIndex = i;
+            touchTrigger.presenter = injectorPresenter;
+
+            // 外径円枠 (40x40)
+            var outerCircleObj = new GameObject("OuterCircle");
+            outerCircleObj.transform.SetParent(nodeObj.transform, false);
+            var ocRect = outerCircleObj.AddComponent<RectTransform>();
+            ocRect.anchoredPosition = new Vector2(0, 10);
+            ocRect.sizeDelta = new Vector2(40, 40);
+            var ocImg = outerCircleObj.AddComponent<Image>();
+            ocImg.color = new Color(1, 1, 1, 0.35f);
+            ocImg.raycastTarget = false;
+            nodeOuterRings[i] = ocImg;
+
+            // 内径円枠 (30x30)
+            var innerCircleObj = new GameObject("InnerCircle");
+            innerCircleObj.transform.SetParent(nodeObj.transform, false);
+            var icRect = innerCircleObj.AddComponent<RectTransform>();
+            icRect.anchoredPosition = new Vector2(0, 10);
+            icRect.sizeDelta = new Vector2(30, 30);
+            var icImg = innerCircleObj.AddComponent<Image>();
+            Color baseCol = channelColors[i];
+            baseCol.a = 0.25f;
+            icImg.color = baseCol;
+            icImg.raycastTarget = false;
+            nodeInnerRings[i] = icImg;
+
+            // 中央発光ドット (8x8)
+            var dotObj = new GameObject("CenterDot");
+            dotObj.transform.SetParent(nodeObj.transform, false);
+            var dotRect = dotObj.AddComponent<RectTransform>();
+            dotRect.anchoredPosition = new Vector2(0, 10);
+            dotRect.sizeDelta = new Vector2(8, 8);
+            var dotImg = dotObj.AddComponent<Image>();
+            dotImg.color = channelColors[i];
+            dotImg.raycastTarget = false;
+            nodeDots[i] = dotImg;
+
+            // ラベル
+            var labelObj = new GameObject("Label");
+            labelObj.transform.SetParent(nodeObj.transform, false);
+            var lRect = labelObj.AddComponent<RectTransform>();
+            lRect.anchoredPosition = new Vector2(0, -22);
+            lRect.sizeDelta = new Vector2(80, 20);
+            var lTxt = labelObj.AddComponent<TextMeshProUGUI>();
+            if (font != null) lTxt.font = font;
+            lTxt.fontSize = 11;
+            lTxt.alignment = TextAlignmentOptions.Center;
+            lTxt.color = new Color(1, 1, 1, 0.65f);
+            lTxt.text = channelNames[i];
+            nodeLabels[i] = lTxt;
+        }
+
+        // リフレクションでバインド
+        var tPresenter = typeof(ResonanceInjectorPresenter);
+        SetFieldValue(tPresenter, injectorPresenter, "railRoot", railRect);
+        SetFieldValue(tPresenter, injectorPresenter, "nodeRects", nodeRects);
+        SetFieldValue(tPresenter, injectorPresenter, "nodeOuterRings", nodeOuterRings);
+        SetFieldValue(tPresenter, injectorPresenter, "nodeInnerRings", nodeInnerRings);
+        SetFieldValue(tPresenter, injectorPresenter, "nodeDots", nodeDots);
+        SetFieldValue(tPresenter, injectorPresenter, "nodeLabels", nodeLabels);
+        SetFieldValue(tPresenter, injectorPresenter, "filmFrameRect", filmRect);
+        SetFieldValue(tPresenter, injectorPresenter, "filmFrameBorder", filmBorderImg);
+        SetFieldValue(tPresenter, injectorPresenter, "filmFillImage", filmFillImg);
+        SetFieldValue(tPresenter, injectorPresenter, "prismFlashImage", prismImg);
+        SetFieldValue(tPresenter, injectorPresenter, "screenTintOverlay", tintImg);
         scanBtnRect.offsetMin = Vector2.zero;
         scanBtnRect.offsetMax = Vector2.zero;
 
@@ -376,6 +559,15 @@ public static class AdoptedUISetup
         UnityEditor.SceneManagement.EditorSceneManager.SaveScene(canvas.gameObject.scene);
         AssetDatabase.SaveAssets();
         Debug.Log("[AdoptedUISetup] Successfully created SF HUD, Control Buttons, and linked all references!");
+    }
+
+    private static void SetFieldValue(System.Type type, object instance, string fieldName, object value)
+    {
+        var field = type.GetField(fieldName, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        if (field != null)
+        {
+            field.SetValue(instance, value);
+        }
     }
 
     private static void CreateCornerBracket(Transform parent, string name, Vector2 anchor, Vector2 offset, TMP_FontAsset font)
