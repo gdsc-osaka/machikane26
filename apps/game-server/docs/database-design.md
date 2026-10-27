@@ -310,6 +310,7 @@ QRコードへ埋め込むjoin codeのServer側記録。
 | `issued_at` | TEXT | NOT NULL |
 | `expires_at` | TEXT | NOT NULL。発行25分後 |
 | `redeemed_at` | TEXT | NULL可 |
+| `redeemed_access_id` | TEXT | NULL可。交換に成功した要求が発行したAccessのID（migration `0005`）。同じミリ秒の同時交換でも、このIDを書いた要求だけが旧Accessの失効と新Accessの発行を行う |
 | `revoked_at` | TEXT | NULL可 |
 
 - FK: `(session_id, team_id) -> session_teams(session_id, team_id)`
