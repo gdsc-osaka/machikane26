@@ -19,6 +19,7 @@ Web・AR・HardwareのWebSocket通信と、session単位のゲーム状態を扱
 | AR担当: 実WebSocketの最小実装と実機確認 | [AR接続ガイド](./docs/real-ar-integration.md) |
 | 全班: 信号の正式なJSON・意味 | [protocol](../../packages/protocol/README.md) |
 | Server担当: 起動・回帰試験 | [テスト手順](./docs/testing.md) |
+| Server担当: 次のARイベント通信の実装 | [統合Workerでの実装計画](./docs/server-ar-game-events-plan.md) |
 | Server担当: 公開・Secret管理 | [運用手順](./docs/cloud-deployment.md) |
 | Web BE担当: 認証検証関数とCookieの接続 | [認証境界](./docs/authentication-boundary.md) |
 | 後続実装者: 永続化と残作業 | [DB設計](./docs/database-design.md)・[TODO](./docs/implementation-todo.md) |

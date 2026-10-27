@@ -10,7 +10,7 @@
     "dev:web": "npm run dev --workspace @machikane26/web",
     "build:cloudflare": "npm run build:cloudflare --workspace @machikane26/web",
     "preview:cloudflare": "wrangler dev --local --config wrangler.jsonc --port 8787",
-    "dev:cloudflare:test": "wrangler dev --local --config wrangler.jsonc --port 8790 --persist-to .wrangler/unified-tests --var APP_ENV:development --var AR_DEVICE_TOKEN:local-unified-ar --var HARDWARE_DEVICE_TOKEN:local-unified-hardware",
+    "dev:cloudflare:test": "node cloudflare/tests/dev.mjs",
     "deploy:cloudflare": "npm run deploy:cloudflare --workspace @machikane26/web",
     "cf-typegen": "wrangler types --config wrangler.jsonc --env-interface WorkerEnv --include-runtime false cloudflare/worker-configuration.d.ts",
     "test:cloudflare": "node --require ./apps/game-server/tests/register-typescript.cjs --test cloudflare/tests/*.test.cjs",

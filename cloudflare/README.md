@@ -4,12 +4,12 @@
 
 本番設定はルートの `wrangler.jsonc`、公開先は既存の `machikane26` です。
 
-- `/ws`: `router.ts` → `apps/game-server/src/worker.ts` → session単位の `GameState`。
-- その他: OpenNextが生成するNext.js handler。画面・HTTP API・静的ファイルを扱う。
+- `/ws` と `/api/ops/ar-integration/*`: `router.ts` → `apps/game-server/src/worker.ts` → session単位の `GameState`。
+- その他: OpenNextが生成するNext.js handler。画面・既存HTTP API・静的ファイルを扱う。
 - D1: 既存 `game-server-db` を再利用。SQL migrationの適用・保存層の実装は今回に含めない。
 - DO: 統合先に `GameState` を作成する設定。旧WorkerのDO状態を自動移行する設定ではない。
 
-ゲーム操作、WebのCookie発行・検証、AR実機との結合は追加実装・確認が必要です。統合してもWeb認証は有効にならず、既存の拒否処理を維持します。OpenNextのキャッシュは未構成です。ISR・revalidationを導入する際は共有キャッシュを設計してください。
+干渉開始から座標表示解禁までの状態遷移と、対象sessionに限定した運営APIを実装しました。Staff WebSocket認証とAR実機での確認は未完了です。統合してもWeb認証は有効にならず、既存の拒否処理を維持します。OpenNextのキャッシュは未構成です。ISR・revalidationを導入する際は共有キャッシュを設計してください。
 
 ## ローカル実行
 
@@ -39,7 +39,21 @@ npm run typecheck
 npm run lint
 ```
 
-ビルド後、ターミナル1で `npm run dev:cloudflare:test`、ターミナル2で `npm run test:cloudflare:integration` を実行します。8790番のローカルWorkerに対して、HTML・静的ファイル・認証拒否・AR/HardwareのHELLO・初回同期・再同期を検証します。試験用tokenは起動時のCLI引数でのみ指定し、本番configには入れません。状態は `.wrangler/unified-tests` にローカル保存します。終了時はCtrl+Cで停止します。実ARの合格判定とは別です。
+ビルド後、ターミナル1で `npm run dev:cloudflare:test`、ターミナル2で `npm run test:cloudflare:integration` を実行します。8790番の統合WorkerでHTML・静的ファイル・運営APIの認証／対象制限・prepare/start/clear・AR/Hardwareへの配信・AR完了通知と再同期を検証します。起動時に新しいローカルsessionを発行し、IDを `.wrangler/unified-tests/ar-integration-session-id` に保存します。試験tokenは起動スクリプトのローカル引数にだけ含め、本番configには入りません。状態は `.wrangler/unified-tests` に保存します。終了時はCtrl+Cで停止します。これは模擬クライアントの結合試験であり、実ARの合格判定とは別です。
+
+ローカル手動操作にはServer担当用CLIを使えます。別ターミナルでWorkerを起動した後、PowerShellでsession IDと試験tokenを環境変数へ設定します。
+
+```powershell
+$env:AR_INTEGRATION_SESSION_ID = (Get-Content .wrangler/unified-tests/ar-integration-session-id -Raw).Trim()
+$env:AR_INTEGRATION_OPERATOR_TOKEN = "local-unified-ops-token"
+npm run ops:ar-integration -- prepare
+npm run ops:ar-integration -- start
+npm run ops:ar-integration -- clear A
+```
+
+`prepare` は新規の専用sessionだけを `ACTIVE / ANALYSIS` に進め、進行済みsessionを巻き戻しません。各結合試験の起動で新しいsession IDを作るため、手動試験では現在のファイルに記録されたIDを使ってください。
+
+自動結合試験を実行するとそのsessionは最後まで進行します。続けてCLIを試す場合は、ローカルWorkerをCtrl+Cで止めて `npm run dev:cloudflare:test` を再起動し、新しいsession IDを読み直してください。
 
 bindingを変更したら、ルートで `npm run cf-typegen` を実行します。統合Workerの型とNext.jsのDOM型は別のtsconfigで検証します。
 
@@ -49,7 +63,7 @@ Next.js / eslint-config-nextはOpenNextの依存条件に合わせて16.4.1で�
 
 このコード変更だけでは公開環境は更新されません。以下を担当者が設定します。
 
-1. `machikane26` の「設定 → 変数とシークレット」で `AR_DEVICE_TOKEN` をSecretとして登録する。Hardwareを接続する場合は `HARDWARE_DEVICE_TOKEN` も登録する。既存tokenを使うなら安全な経路で引き継ぎ、Git・PR・ビルド変数・ログに書かない。旧WorkerのSecretは自動では引き継がれない。
+1. `machikane26` の「設定 → 変数とシークレット」で `AR_DEVICE_TOKEN` と `AR_INTEGRATION_OPERATOR_TOKEN` をSecretとして登録する。Hardwareを接続する場合は `HARDWARE_DEVICE_TOKEN` も登録する。`AR_INTEGRATION_SESSION_ID` は今回専用のsession IDを通常のWorker変数として登録する。確認完了後はoperator Secretとsession変数を削除する。既存tokenを使うなら安全な経路で引き継ぎ、Git・PR・ビルド変数・ログに書かない。旧WorkerのSecretは自動では引き継がれない。
 2. 同Workerのビルド設定を下表へ変更する。Gitリポジトリの再接続やWorker名の変更は不要。
 3. コードが本番ブランチへ入った後にビルド・デプロイを実行し、両方の成功を確認する。
 

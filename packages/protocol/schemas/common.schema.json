@@ -75,14 +75,34 @@
         "HARDWARE"
       ]
     },
-    "measurementValue": {
-      "description": "wavelength・syncの具体型確定までの暫定型。",
+    "wavelengthValue": {
+      "description": "中謎の波長。単位はnm。未選択時はnull。",
       "oneOf": [
         {
-          "type": "string"
+          "type": "integer",
+          "enum": [
+            450,
+            420,
+            590,
+            640
+          ]
         },
         {
-          "type": "number"
+          "type": "null"
+        }
+      ]
+    },
+    "sensitivityValue": {
+      "description": "中謎の感度。未選択時はnull。",
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "Low",
+            "Mid",
+            "High",
+            "Max"
+          ]
         },
         {
           "type": "null"

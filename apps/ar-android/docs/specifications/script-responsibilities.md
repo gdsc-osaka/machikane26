@@ -1,0 +1,99 @@
+# スクリプトの役割
+
+Status: Review（役割分担はユーザー指定。メソッド名などの詳細は設計段階の案）
+
+スクリプトは `Assets/Scripts/` にあります。
+
+## 1. 全体像
+
+```mermaid
+flowchart TD
+    subgraph Phase["フェーズ管理 (GameManagerScript とだけやり取りする)"]
+        GPM["GamePhaseManager<br/>WebSocket・本番用"]
+        BGPM["ButtonGamePhaseManager<br/>UIボタン・デバッグ用"]
+    end
+    GMS["GameManagerScript<br/>(頂点)"]
+    ACM["ARContentsManager"]
+    TIM["TrackingImagesManager"]
+    UIM["UIManager"]
+
+    GPM <--> GMS
+    BGPM <--> GMS
+    GMS --> ACM
+    ACM --> TIM
+    GMS --> UIM
+    TIM -. "トラッキングイベント" .-> ACM
+    ACM -. "トラッキングイベント" .-> GMS
+```
+
+- 実線: 呼び出し（上位 → 下位）。
+- 点線: イベント通知（下位 → 上位）。
+- **兄弟どうしや、階層を飛ばした呼び出しはしない**（例: `GamePhaseManager` が `TrackingImagesManager` を直接触らない）。
+- 初期化は既存コードと同じく、親が子の `Init(親)` を呼ぶ形にする。
+
+## 2. フェーズ管理（GameManagerScript とだけやり取りする）
+
+### 2.1 ButtonGamePhaseManager（[ButtonGamePhaseManager.cs](../../Assets/Scripts/ButtonGamePhaseManager.cs)）
+
+- UI のボタンでフェーズを変える。
+- サーバーと通信しないで動作確認するための **デバッグ用**。
+- **リリース時には削除する**。
+  - 削除しても他のスクリプトがコンパイルエラーにならないように、`GameManagerScript` からの参照は「無くてもよい（null 可）」にする。
+  - ボタン UI も `ButtonGamePhaseManager` 側の子オブジェクトにまとめ、一緒に消せるようにする。
+- `GamePhaseManager` と同じ `GameManagerScript` の API だけを使う。デバッグ専用の裏口 API は作らない（本番と同じ経路を試すため）。
+- 物理マーカーカードなしでもフィルター切り替えテストができる `toggleFilterButton` を備える。
+
+### 2.2 GamePhaseManager（[GamePhaseManager.cs](../../Assets/Scripts/GamePhaseManager.cs)）
+
+- WebSocket で Game Server と通信する。
+- サーバーからの指示（`STATE_SYNC`、`INTERFERENCE_STARTED` など）やゲームの流れに従って、`GameManagerScript` の API を呼んでフェーズを変える。
+- `GameManagerScript` が出すイベント（例: ノイズ除去演出の完了、大謎の完了）を受けて、サーバーへメッセージを送る。
+- 接続・`CLIENT_HELLO`・再接続・`STATE_SYNC` の手順もここが担当する。
+- 詳細は [protocol-integration.md](protocol-integration.md)。
+
+## 3. GameManagerScript を頂点とする、ゲーム状態の管理以外の部分
+
+### 3.1 GameManagerScript（[GameManagerScript.cs](../../Assets/Scripts/GameManagerScript.cs)）
+
+- `GamePhaseManager`（または `ButtonGamePhaseManager`）に対して、フェーズの管理に便利な関数・プロパティ・public 変数を用意する。
+- 管理者がサーバーからゲームの状態を **強制的に変えられる** ように、状態を柔軟に変えられる作りにする。
+  - 「順番に 1 つずつ進む」前提にしない。どの状態からどの状態へでも移れる（戻る・飛ばすも含む）。
+  - 「目標の状態を丸ごと渡すと、今の表示との差分を反映する」API を中心にする（[game-state-design.md](../design/game-state-design.md)）。
+- 子（`ARContentsManager` / `UIManager`）への指示と、子からのイベントの集約を行う。
+- 物理フィルターカード（`RedFilter`, `BlueFilter`, `PurpleFilter`）認識時の `SetFilter` 自動連動を管理。
+
+#### 3.1.1 ARContentsManager（[ARContentsManager.cs](../../Assets/Scripts/ARContentsManager.cs)）
+
+- AR 画面に出す 3D オブジェクト（Prefab）やマテリアルなどを持つ。
+- ゲームの状態に応じて、どの画像にどのコンテンツを出すかを決め、`TrackingImagesManager` に指示する。
+- チームごとにマーカーやコンテンツが異なる場合、**チームごとの `ARContentsManager` アセット（ScriptableObject）をインスペクターで切り替える** ことにより、コード内にチーム別の条件分岐を作らずに済む設計とする。
+- `TrackingImagesManager` から受けたトラッキングのイベント（マーカー発見・配置完了・見えた／見えなくなった など）を、`GameManagerScript` に知らせる。
+- 現在は `ScriptableObject`。エディタ上では Play を止めても非シリアライズのフィールドが残ることがあるので、`Init` で辞書などを必ずクリアする。
+
+##### 3.1.1.1 TrackingImagesManager（[TrackingImagesManager.cs](../../Assets/Scripts/TrackingImagesManager.cs)）
+
+- トラッキング画像の発見。
+  - 床や壁に固定された通常マーカーだけでなく、大謎で参加者が手持ちで動かす **物理フィルターカード**（`RedFilter`, `BlueFilter`, `PurpleFilter`）の画像認識も担当する。
+- AR Foundation が生成する **`ARTrackedImage.transform` の直下の子要素** としてマーカールートを配置・追従させる（実機検証により当初方式を正式採用）。
+- 画像をトラッキングしていないときも、しているときも、`ARContentsManager` からの **表示コンテンツの変更を受け付ける**。
+  - マーカールートがまだ無いときに受けた指示は保留し、マーカールートができたときに反映する。
+  - 画像認識中（`Tracking`）のみコンテンツを表示し、画面外では非表示とする。
+- 観測孔マーカーのトラッキング状態を判定する `IsObservationHoleTracked` を提供。
+- 詳細は [ar-tracking-design.md](../design/ar-tracking-design.md) と [ar-content-management.md](../design/ar-content-management.md)。
+
+#### 3.1.2 UIManager（[UIManager.cs](../../Assets/Scripts/UIManager.cs)）
+
+- 画面に出す文字情報など、Canvas を使った演出・参加者向け案内の管理。
+- フェーズの状況（観測・分析・干渉警告/ノイズ・解除・大謎 Step 案内・停止波発信）、観測孔認識状態、装着中フィルター（赤・青・紫）、目標星間座標の表示を担当。
+- デバッグ用の生トラッキング数値（`DiagnosticsHUD`）は本番参加者UIから除外されている。
+- 通信仕様に従い、AR 端末側での `teamId` 手動入力機能（受付 UI）はデバッグ用・オフライン用も含めて実装しない（Staff Web 側での端末割り当て、およびサーバーからの `STATE_SYNC` / `CLIENT_HELLO_RESULT` で自動的に確定する）。
+
+## 4. 既存スクリプトとの差分（実装時の注意）
+
+| `GameManagerScript` | 状態管理の頂点 | `ApplyState` による冪等な状態反映、固定座標（Preloaded Coordinates）の管理、イベント集約、フィルター状態連動 |
+| `GamePhaseManager` | WebSocket 実通信担当 | `Network.GameServerClient` による生 WebSocket 接続、HELLO 認証、状態同期、イベント中継 |
+| `ButtonGamePhaseManager` | デバッグ用ボタン UI | ボタンから `GameManagerScript` API によるフェーズ進行およびフィルター切り替え、手動再同期（Sync）を呼ぶ |
+| `ARContentsManager` | ScriptableObject による Prefab 管理 | チームごとのアセット切り替えに対応、ゲーム進行に応じた Prefab の決定 |
+| `TrackingImagesManager` | ARTrackedImage 子要素方式 | AR Foundation 生成の Transform 直下にマーカールートを配置。動的フィルターカード追従、画像トラッキング中のみ表示 |
+| `UIManager` | 参加者向け本番UI表示 | 進行フェーズ案内、ノイズ状態記述、観測孔認識状態、装着中フィルター、星間座標の表示 |
+| `ARLightEstimator` | 環境光の推定 | 光の推定を `Directional Light` に反映 |

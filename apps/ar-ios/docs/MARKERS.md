@@ -22,7 +22,7 @@
 | 識別名 | 種別 | 宣言上の`physicalWidth` | 状態 |
 |---|---|---:|---|
 | `FLOOR_A2` / `FLOOR_A3` / `FLOOR_A4` | 床 | 0.20 m | 予約。画像なし |
-| `FILTER_YELLOW` | Filter | 0.10 m | 予約。画像なし。ロジック側は`MarkerFilter.yellow`を受け付けるが、`FinalPuzzleConfig`の3 Stepでは使わない |
+| `FILTER_GREEN` / `FILTER_YELLOW` | Filter | 0.10 m | 予約。画像なし。物理フィルター候補。紫は赤＋青の組み合わせで生成する |
 | `POSTER_A` / `POSTER_B` / `POSTER_C` / `POSTER_D` | ポスター | 0.30 m（コメントでは約30〜60cm） | 予約。画像なし。認識時は`POSTER DETECTED`の表示だけで、ゲーム進行には使わない |
 
 A1〜A4の共通外観、紙の謎・星海図・モデルの接続関係は他班と未確定です。新しい画像を追加する際は、カタログ登録と画像の両方を揃え、`physicalWidth`は**印刷した実寸**に合わせます。
@@ -55,5 +55,5 @@ apps/ar-iosから `python archive/Experiments/Printables/generate_printables.py`
 ## 6. 現状の未検証
 
 - 実機での本番用品質（認識率、傾き、照明、反射、印刷実寸）。
-- A2〜A4/YELLOW/POSTER画像の作成。
+- A2〜A4/GREEN/YELLOW/POSTER画像の作成。
 - Android側の画像追跡の挙動（[ANDROID_PORTING.md](ANDROID_PORTING.md)）。

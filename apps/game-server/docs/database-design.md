@@ -102,8 +102,8 @@ session内の各teamの実行時状態。
 | column | type | constraint / meaning |
 |---|---|---|
 | `team_id` | TEXT | PK / NOT NULL |
-| `wavelength` | TEXT | NULL可。型確定後見直す |
-| `sync` | TEXT | NULL可。型確定後見直す |
+| `wavelength` | INTEGER | NULL可。450 / 420 / 590 / 640 nm |
+| `sensitivity` | TEXT | NULL可。感度（`Low` / `Mid` / `High` / `Max`） |
 | `interference_cleared` | INTEGER | Boolean / default 0 |
 | `final_puzzle_unlocked` | INTEGER | Boolean / default 0 |
 | `coordinates_revealed` | INTEGER | Boolean / default 0 |
@@ -191,14 +191,29 @@ Serverだけが参照するsession・teamごとの正解設定。`correct_ra`・
 |---|---|---|
 | `session_id` | TEXT | PK / FK / NOT NULL |
 | `team_id` | TEXT | PK / FK / NOT NULL |
-| `correct_wavelength` | TEXT | NOT NULL |
-| `correct_sync` | TEXT | NOT NULL |
+| `correct_wavelength` | INTEGER | NOT NULL。450 / 420 / 590 / 640 nm |
+| `correct_sensitivity` | TEXT | NOT NULL |
 | `correct_ra` | INTEGER | NOT NULL / 0〜23 |
 | `correct_dec` | INTEGER | NOT NULL / 0〜90 |
+
+`correct_wavelength` は中謎の4択の正解を表し、値は次の波長（単位: nm）のいずれかです。
+
+| value | 色の目安 |
+|---:|---|
+| `450` | 青 |
+| `420` | 紫〜青 |
+| `590` | 黄〜橙 |
+| `640` | 赤 |
+
+`correct_sensitivity` は中謎の「感度」の4択の正解を表し、値は `Low`、`Mid`、`High`、`Max` のいずれかです。
+
+現在の本番正解は全session・全team共通で `correct_wavelength = 590`、`correct_sensitivity = 'High'` とします。問題設定を登録するときはこの組み合わせを使用します。選択肢のenum・CHECK制約は4択のままとし、正解1種類には狭めません。本番の `correct_ra`・`correct_dec` は別途確定するため、Mockの12／35を本番値として登録しません。
 
 制約:
 
 ```sql
+CHECK (correct_wavelength IN (450, 420, 590, 640))
+CHECK (correct_sensitivity IN ('Low', 'Mid', 'High', 'Max'))
 CHECK (correct_ra BETWEEN 0 AND 23)
 CHECK (correct_dec BETWEEN 0 AND 90)
 ```
@@ -432,7 +447,7 @@ Staff向けresultはServerが指示を送る処理を受理した結果であり
 
 以下はprotocol確定後に型とCHECK制約へ反映する。
 
-- `wavelength`、`sync`、`color`、`pattern`のenum
+- `color`、`pattern`のenum
 - session/team/point等のID形式と最大長
 - 停止波演出の具体的な長さ。`stop_wave_effect_ends_at` は開始時にこの値から計算する
 - `GAME_CLEARED`時に各teamの `result` をどう確定するか

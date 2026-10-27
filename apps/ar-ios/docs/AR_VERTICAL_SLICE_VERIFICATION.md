@@ -2,6 +2,8 @@
 
 # AR Vertical Slice 実装・検証記録
 
+> 2026-10-16更新: 以下の再確認手順は、新しい正解角度（Yaw 90°／135°／210°、Elevation全Step45°）に更新しました。冒頭の過去のCI・実機合格報告は旧角度の実績であり、新しい角度での合格を示しません。変更後のGate B／C再確認が必要です。
+
 作成日: 2026-10-07
 対象リポジトリ: `TITANdayo/machikaneAR_TITANdayo`
 作業ブランチ: `codex/ar-standalone-vertical-slice` (Base SHA: `7073279383c11fff5155d89d777f0b88d5887a4d`)
@@ -59,16 +61,25 @@
 - [ ] **A-4. 干渉解除**: Debug Menuから `INTERFERENCE_CLEARED` を実行。ノイズ除去中表示に変わり、約1.2秒後に自動的に `INTERFERENCE_REMOVAL_PRESENTED` が送信され、大謎（SIGNAL TRACE）が解禁されること。※解除中や解禁後に重複 `INTERFERENCE_CLEARED` が来ても再初期化されないこと。
 
 ### Gate B: 大謎角度HUD ＆ SCANボタン照準（連打・鮮度・無効角度）
+- **現行実装の角度判定基準**:
+
+  | Step | Filter | Target Yaw | Target Elevation | 許容範囲 |
+  |---|---|---:|---:|---|
+  | 1 | BLUE | 90° | 45° | Yaw ±15° / Elevation ±12° |
+  | 2 | RED | 135° | 45° | Yaw ±15° / Elevation ±12° |
+  | 3 | PURPLE | 210°（計測表示−150°） | 45° | Yaw ±15° / Elevation ±12° |
+
+  Yaw/Elevationはアンカーローカル（マーカーローカル）の角度で、Yawの0°は+Z、正のYawは+X方向、正のElevationは物質を見下ろす位置です。許容範囲の境界値は含み、距離はSCAN判定に使いません。Blenderの45°・1.1mは制作確認用です。
 - [ ] **B-1. 角度HUD & クロスヘア表示**: 大謎解禁後、画面中央に照準クロスヘア、下部に `YAW`, `ELEV`, `DIST` および `[ SCAN ]` ボタンが表示されること。
 - [ ] **B-2. 相対角度の変化 & 実表示オフセット一致**: iPadを左右・上下に動かしてYaw/Elevが変化し、マーカーローカル基準および追従オフセットと直感的に一致すること。
 - [ ] **B-3. 鮮度期限（Pose Freshness $\le 0.5$s）& トラッキング喪失**: iPadを伏せるなどしてトラッキングが途切れた直後、または観測値が0.5秒以上途絶えた状態で `[ SCAN ]` を押してもスキャンが拒否（`TARGET NOT TRACKED`）されること。
 - [ ] **B-4. SCAN連打防止**: SCANボタンを連続で素早く連打しても、同一フレーム・同一条件で多重にStepが進行しないこと。
-- [ ] **B-5. 総当たり防止**: 目標角度から外れた状態で `[ SCAN ]` を押してもStepが進行せず、「SCAN MISALIGNED」または「NEED BLUE」等の警告ステータスが表示されること。
+- [ ] **B-5. 総当たり防止**: 対象StepのTarget Yaw/Elevationからそれぞれ±15°/±12°を超えた状態で `[ SCAN ]` を押してもStepが進行せず、「SCAN MISALIGNED」または「NEED BLUE」等の警告ステータスが表示されること。境界値ちょうどは成功扱いとする。
 
 ### Gate C: 3 Step ローカル進行 ＆ 模様剥離
-- [ ] **C-1. Step 1 (BLUE)**: BLUEフィルターカードを適用し、正面方向（Yaw ~0° / Elev ~35°）で `[ SCAN ]` を押す。スキャン成功し、外側表面バンドOverlay Aが剥離して進捗が35%になり、スリップ表示が開始すること。
-- [ ] **C-2. Step 2 (RED)**: REDフィルターに交換し、右斜め方向（Yaw ~60° / Elev ~40°）で `[ SCAN ]` を押す。スキャン成功し、外側表面バンドOverlay Bが剥離して進捗が65%になること。
-- [ ] **C-3. Step 3 (PURPLE)**: BLUE+REDの混色でPURPLEフィルターにし、左斜め方向（Yaw ~-60° / Elev ~50°）で `[ SCAN ]` を押す。スキャン成功し、星座星プレースホルダーが拡大発光し、進捗が100%になること。
+- [ ] **C-1. Step 1 (BLUE)**: BLUEフィルターカードを適用し、Yaw 90° ±15° / Elevation 45° ±12°の範囲で `[ SCAN ]` を押す。スキャン成功し、外側表面バンドOverlay Aが剥離して進捗が35%になり、スリップ表示が開始すること。
+- [ ] **C-2. Step 2 (RED)**: REDフィルターに交換し、Yaw 135° ±15° / Elevation 45° ±12°の範囲で `[ SCAN ]` を押す。スキャン成功し、外側表面バンドOverlay Bが剥離して進捗が65%になること。
+- [ ] **C-3. Step 3 (PURPLE)**: BLUE+REDの混色でPURPLEフィルターにし、Yaw -150°（210°と等価）±15° / Elevation 45° ±12°の範囲で `[ SCAN ]` を押す。スキャン成功し、星座星プレースホルダーが拡大発光し、進捗が100%になること。
 - [ ] **C-4. 座標提示 & 二重送信防止**: `FINAL_PUZZLE_COMPLETED` がMockへ送られ、`RA 12h / DEC +35°` の座標バナーが表示されること。完了後にもう一度 `[ SCAN ]` を押しても追加イベントが送信されないこと。
 
 ### Gate D: 全体通し、Staff強制復旧、フィナーレ ＆ リセット

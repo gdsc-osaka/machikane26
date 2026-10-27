@@ -26,7 +26,7 @@
    - 水平面 Raycast 吸着（`snapToHorizontalPlane`）と運動マスキング適応追従（`updateSmoothCorrection`）の組み込み。
    - `AR班_TODO.md` の「2. 床下観測 PoC を完成させる」を正式に完了（[x]）へ更新。
 2. **TODO 1: AR基盤の汎用化・整理**:
-   - マーカー定義（FLOOR_A1〜A4、FILTER_BLUE/RED/YELLOW、POSTER等）の型安全な設定構造化。
+   - マーカー定義（FLOOR_A1〜A4、FILTER_RED/BLUE/GREEN/YELLOW、POSTER等）の型安全な設定構造化。
    - AR内部状態（GameState: stage, currentFilter, interferenceCleared等）の整理。
 3. **TODO 3: 小謎の AR 体験完成**:
    - フィルター適用による未知物質の表面模様表示（♡ / △ / ○ 等の設定切り替え）。

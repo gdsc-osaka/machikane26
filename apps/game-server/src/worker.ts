@@ -3,6 +3,7 @@ import { isWebRole, unavailableWebSessionVerifier, type WebSessionVerifier } fro
 import { connectionConfig, WEBSOCKET_PATH } from "./config/connection";
 import { isId } from "./domain/ids";
 import type { RuntimeEnv } from "./env";
+import { handleArIntegrationOpsRequest, isArIntegrationOpsPath } from "./ops/ar-integration";
 import { requestForDurableObject } from "./websocket/connection";
 
 /** Tests replace the verifier through code; no public header/env flag injects an identity. */
@@ -10,6 +11,7 @@ export function createWorker(verifyWebSession: WebSessionVerifier = unavailableW
 	return {
 		async fetch(request: Request, env: RuntimeEnv): Promise<Response> {
 			const url = new URL(request.url);
+			if (isArIntegrationOpsPath(url.pathname)) return handleArIntegrationOpsRequest(request, env);
 			if (url.pathname === WEBSOCKET_PATH && request.method === "GET") {
 				if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
 					return new Response("Expected WebSocket upgrade", { status: 426 });

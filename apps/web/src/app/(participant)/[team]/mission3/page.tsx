@@ -1,0 +1,93 @@
+import type { Metadata } from "next";
+import { NoteBox, SectionHeading } from "@/app/(participant)/_components/blocks";
+import { BookIcon, TargetIcon } from "@/app/(participant)/_components/icons";
+import { MissionTimer } from "@/app/(participant)/_components/mission-timer";
+import { ActionArea, Card, PageHeading, SubButton } from "@/app/(participant)/_components/ui";
+import { parseTeamSegment, teamRoutes } from "@/content/participant/routes";
+import { LiveAnalysisMeter, TargetLink } from "./live-analysis";
+
+function buildScreen(teamId: string) {
+  return {
+    tag: "Mission 3 · 逆探知",
+    title: "信号の発信源を逆探知せよ",
+    description: ["未知物質を検出器として使い、信号が来た方向を突き止めよう。"],
+    heading: "いまやること",
+    steps: [
+      `研究資料から観測方向を割り出し、その方角・角度から観測孔 ${teamId} を観測する。`,
+      "観測FILTERを変え、星の模様が一番鮮明になる条件を探す。",
+    ],
+    meterHint: "解析の進み具合は観測装置に表示されます。100% になると、ここに座標の入力が出ます。",
+    interference: "干渉を受けると、観測装置の解析状態が少しずつ下がる。下がり始めたら、FILTERや角度を変えて、模様が鮮明に見える条件を探し直そう。",
+  } as const;
+}
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ team: string }>;
+}): Promise<Metadata> {
+  const { team } = await params;
+  const screen = buildScreen(parseTeamSegment(team) ?? "A");
+  return {
+    title: screen.title,
+    description: screen.description.join(""),
+  };
+}
+
+export default async function Mission3Page({
+  params,
+}: {
+  params: Promise<{ team: string }>;
+}) {
+  const { team } = await params;
+  const teamId = parseTeamSegment(team) ?? "A";
+  const screen = buildScreen(teamId);
+  const routes = teamRoutes(team);
+
+  return (
+    <div className="stack-page flex flex-1 flex-col">
+      <PageHeading
+        tag={screen.tag}
+        title={screen.title}
+        description={[...screen.description]}
+      />
+
+      <LiveAnalysisMeter hint={screen.meterHint} />
+
+      <Card className="stack-card pad-card flex flex-col px-4">
+        <SectionHeading icon={<TargetIcon className="h-[21px] w-[21px]" />}>
+          {screen.heading}
+        </SectionHeading>
+
+        <ol className="flex flex-col gap-1.5">
+          {screen.steps.map((line, index) => (
+            <li key={line} className="flex gap-3">
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-accent/40 bg-surface-sunken text-caption font-bold text-accent">
+                {index + 1}
+              </span>
+              <p className="flex-1 text-pretty pt-0.5 text-body font-medium tracking-[0.03em] text-text">
+                {line}
+              </p>
+            </li>
+          ))}
+        </ol>
+
+        <NoteBox tone="warning">{screen.interference}</NoteBox>
+      </Card>
+
+      <ActionArea>
+        <TargetLink />
+        <SubButton
+          href={routes.mission3Guide}
+          icon={<BookIcon className="h-[15px] w-[17px]" />}
+        >
+          観測装置使用ガイド
+        </SubButton>
+      </ActionArea>
+
+      <div className="stack-bottom flex flex-col">
+        <MissionTimer />
+      </div>
+    </div>
+  );
+}
