@@ -144,11 +144,23 @@ public static class AdoptedUISetup
         progressBarObj.transform.SetParent(progressObj.transform, false);
         var barRect = progressBarObj.AddComponent<RectTransform>();
         barRect.anchorMin = new Vector2(0, 0);
-        barRect.anchorMax = new Vector2(0.35f, 1); // 初期進捗
+        barRect.anchorMax = new Vector2(0f, 1); // 初期進捗 0%
         barRect.offsetMin = new Vector2(2, 2);
         barRect.offsetMax = new Vector2(-2, -2);
         var barImg = progressBarObj.AddComponent<Image>();
         barImg.color = new Color(0.0f, 0.94f, 1.0f, 0.85f); // #00f0ff
+
+        var progressGhostObj = new GameObject("BarGhost");
+        progressGhostObj.transform.SetParent(progressObj.transform, false);
+        var ghostRect = progressGhostObj.AddComponent<RectTransform>();
+        ghostRect.anchorMin = new Vector2(0, 0);
+        ghostRect.anchorMax = new Vector2(0, 1);
+        ghostRect.offsetMin = new Vector2(2, 2);
+        ghostRect.offsetMax = new Vector2(-2, -2);
+        var ghostImg = progressGhostObj.AddComponent<Image>();
+        ghostImg.color = new Color(0.97f, 0.43f, 0.47f, 0.35f); // #f76d7955 (スリップ損失分)
+        ghostImg.raycastTarget = false;
+        progressGhostObj.SetActive(false);
 
         var progressLabelObj = new GameObject("ProgressLabel");
         progressLabelObj.transform.SetParent(progressObj.transform, false);
@@ -326,6 +338,22 @@ public static class AdoptedUISetup
         {
             var statusField = typeof(UIManager).GetField("statusText", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
             if (statusField != null) statusField.SetValue(uiManager, statusText);
+
+            var fillRectField = typeof(UIManager).GetField("progressFillRect", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            if (fillRectField != null) fillRectField.SetValue(uiManager, barRect);
+
+            var fillImgField = typeof(UIManager).GetField("progressFillImage", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            if (fillImgField != null) fillImgField.SetValue(uiManager, barImg);
+
+            var ghostRectField = typeof(UIManager).GetField("progressGhostRect", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            if (ghostRectField != null) ghostRectField.SetValue(uiManager, ghostRect);
+
+            var ghostImgField = typeof(UIManager).GetField("progressGhostImage", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            if (ghostImgField != null) ghostImgField.SetValue(uiManager, ghostImg);
+
+            var labelField = typeof(UIManager).GetField("progressLabelText", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            if (labelField != null) labelField.SetValue(uiManager, progressLabel);
+
             EditorUtility.SetDirty(uiManager);
         }
 

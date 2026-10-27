@@ -1,5 +1,7 @@
 using System;
+using System.Collections;
 using UnityEngine;
+using UnityEngine.UI;
 using TMPro;
 using GameState;
 using Tracking;
@@ -18,12 +20,27 @@ public class UIManager : MonoBehaviour
     private float scanFeedbackTimer = 0f;
     private float angleUpdateTimer = 0f;
 
-    [Header("Progress HUD")]
+    [Header("Progress HUD (E23)")]
     [SerializeField]
     private RectTransform progressFillRect;
 
     [SerializeField]
+    private Image progressFillImage;
+
+    [SerializeField]
+    private RectTransform progressGhostRect;
+
+    [SerializeField]
+    private Image progressGhostImage;
+
+    [SerializeField]
     private TextMeshProUGUI progressLabelText;
+
+    // スリップゲージ補間アニメーション制御
+    private float currentDisplayProgress = 0f;
+    private float peakProgress = 0f;
+    private int lastHandledStep = -1;
+    private Coroutine progressAnimCoroutine = null;
 
     public void Init(GameManagerScript gameManagerScript)
     {
@@ -47,18 +64,8 @@ public class UIManager : MonoBehaviour
             }
         }
 
-        // 初期表示を反映
         // ProgressHUD 要素の自動バインド
-        if (progressFillRect == null)
-        {
-            var barObj = GameObject.Find("BarFill");
-            if (barObj != null) progressFillRect = barObj.GetComponent<RectTransform>();
-        }
-        if (progressLabelText == null)
-        {
-            var labelObj = GameObject.Find("ProgressLabel");
-            if (labelObj != null) progressLabelText = labelObj.GetComponent<TextMeshProUGUI>();
-        }
+        EnsureProgressElementsBound();
 
         if (gameManager != null)
         {
@@ -114,17 +121,7 @@ public class UIManager : MonoBehaviour
         string color = result.Success ? "#44FF44" : "#FFAA44";
         scanFeedbackMessage = $"<color={color}><b>[SCAN RESULT] {result.Message}</b></color>";
         scanFeedbackTimer = 4.0f;
-        // ProgressHUD 要素の自動バインド
-        if (progressFillRect == null)
-        {
-            var barObj = GameObject.Find("BarFill");
-            if (barObj != null) progressFillRect = barObj.GetComponent<RectTransform>();
-        }
-        if (progressLabelText == null)
-        {
-            var labelObj = GameObject.Find("ProgressLabel");
-            if (labelObj != null) progressLabelText = labelObj.GetComponent<TextMeshProUGUI>();
-        }
+        EnsureProgressElementsBound();
 
         if (gameManager != null)
         {
@@ -279,25 +276,284 @@ public class UIManager : MonoBehaviour
         statusText.text = sb.ToString();
 
         // 5. 採用演出の進捗ゲージ ＆ スリップ表示 (E23: 0 -> 35 -> 31 -> 65 -> 61 -> 100%)
-        float displayProgress = 0f;
-        if (state.CoordinatesRevealed || state.FinalPuzzleStep >= 3)
+        UpdateProgressState(state);
+    }
+
+    private void EnsureProgressElementsBound()
+    {
+        if (progressFillRect == null)
         {
-            displayProgress = 100f;
+            var barObj = GameObject.Find("BarFill");
+            if (barObj != null)
+            {
+                progressFillRect = barObj.GetComponent<RectTransform>();
+                progressFillImage = barObj.GetComponent<Image>();
+            }
         }
-        else if (state.FinalPuzzleUnlocked)
+        else if (progressFillImage == null)
         {
-            if (state.FinalPuzzleStep == 0) displayProgress = 0f;
-            else if (state.FinalPuzzleStep == 1) displayProgress = 31f; // Step 1 完了後のスリップ探索中
-            else if (state.FinalPuzzleStep == 2) displayProgress = 61f; // Step 2 完了後のスリップ探索中
+            progressFillImage = progressFillRect.GetComponent<Image>();
         }
 
+        if (progressGhostRect == null)
+        {
+            var ghostObj = GameObject.Find("BarGhost");
+            if (ghostObj != null)
+            {
+                progressGhostRect = ghostObj.GetComponent<RectTransform>();
+                progressGhostImage = ghostObj.GetComponent<Image>();
+            }
+            else if (progressFillRect != null && progressFillRect.parent != null)
+            {
+                var existingGhost = progressFillRect.parent.Find("BarGhost");
+                if (existingGhost != null)
+                {
+                    progressGhostRect = existingGhost.GetComponent<RectTransform>();
+                    progressGhostImage = existingGhost.GetComponent<Image>();
+                }
+                else
+                {
+                    // BarGhost（スリップ時の残像・損失領域表示）を自動生成
+                    var newGhostObj = new GameObject("BarGhost");
+                    newGhostObj.transform.SetParent(progressFillRect.parent, false);
+                    newGhostObj.transform.SetSiblingIndex(progressFillRect.GetSiblingIndex());
+                    progressGhostRect = newGhostObj.AddComponent<RectTransform>();
+                    progressGhostRect.anchorMin = new Vector2(0, 0);
+                    progressGhostRect.anchorMax = new Vector2(0, 1);
+                    progressGhostRect.offsetMin = new Vector2(2, 2);
+                    progressGhostRect.offsetMax = new Vector2(-2, -2);
+                    progressGhostImage = newGhostObj.AddComponent<Image>();
+                    progressGhostImage.color = new Color(0.97f, 0.43f, 0.47f, 0.35f); // #f76d7955
+                    progressGhostImage.raycastTarget = false;
+                    newGhostObj.SetActive(false);
+                }
+            }
+        }
+
+        if (progressLabelText == null)
+        {
+            var labelObj = GameObject.Find("ProgressLabel");
+            if (labelObj != null) progressLabelText = labelObj.GetComponent<TextMeshProUGUI>();
+        }
+    }
+
+    private void UpdateProgressState(ArGameState state)
+    {
+        EnsureProgressElementsBound();
+
+        if (state.CoordinatesRevealed || state.FinalPuzzleStep >= 3)
+        {
+            if (lastHandledStep < 3)
+            {
+                // Step 3 への到達アニメーション
+                lastHandledStep = 3;
+                if (progressAnimCoroutine != null) StopCoroutine(progressAnimCoroutine);
+                float startVal = currentDisplayProgress > 0 ? currentDisplayProgress : 61f;
+                progressAnimCoroutine = StartCoroutine(CoAnimateProgress(3, startVal, 100f, 100f));
+            }
+            else if (progressAnimCoroutine == null)
+            {
+                currentDisplayProgress = 100f;
+                peakProgress = 100f;
+                UpdateProgressUI(100f, 100f, isSlipping: false, "ANALYSIS PROGRESS: 100% [COMPLETE]");
+            }
+            return;
+        }
+
+        if (!state.FinalPuzzleUnlocked)
+        {
+            if (progressAnimCoroutine != null)
+            {
+                StopCoroutine(progressAnimCoroutine);
+                progressAnimCoroutine = null;
+            }
+            lastHandledStep = 0;
+            currentDisplayProgress = 0f;
+            peakProgress = 0f;
+            UpdateProgressUI(0f, 0f, isSlipping: false, "ANALYSIS PROGRESS: 0%");
+            return;
+        }
+
+        int currentStep = state.FinalPuzzleStep;
+
+        if (lastHandledStep == -1)
+        {
+            // 初回バインド時: アニメーションせずに現在の進捗状態をセット
+            lastHandledStep = currentStep;
+            float initVal = currentStep switch
+            {
+                1 => 31f,
+                2 => 61f,
+                _ => 0f
+            };
+            currentDisplayProgress = initVal;
+            peakProgress = currentStep switch
+            {
+                1 => 35f,
+                2 => 65f,
+                _ => 0f
+            };
+            UpdateProgressUI(currentDisplayProgress, peakProgress, isSlipping: (peakProgress > currentDisplayProgress));
+            return;
+        }
+
+        if (currentStep > lastHandledStep)
+        {
+            // 正解スキャンによる Step 前進！滑らかな上昇およびスリップ補間を再生 (E22/E23)
+            int step = currentStep;
+            lastHandledStep = currentStep;
+
+            float startVal = currentDisplayProgress;
+            float peakVal = step switch
+            {
+                1 => 35f,
+                2 => 65f,
+                _ => 100f
+            };
+            float slipVal = step switch
+            {
+                1 => 31f,
+                2 => 61f,
+                _ => 100f
+            };
+
+            if (progressAnimCoroutine != null) StopCoroutine(progressAnimCoroutine);
+            progressAnimCoroutine = StartCoroutine(CoAnimateProgress(step, startVal, peakVal, slipVal));
+        }
+        else if (currentStep < lastHandledStep)
+        {
+            // 巻き戻し・リセット
+            if (progressAnimCoroutine != null)
+            {
+                StopCoroutine(progressAnimCoroutine);
+                progressAnimCoroutine = null;
+            }
+            lastHandledStep = currentStep;
+            float resetVal = currentStep switch
+            {
+                1 => 31f,
+                2 => 61f,
+                _ => 0f
+            };
+            currentDisplayProgress = resetVal;
+            peakProgress = resetVal;
+            UpdateProgressUI(currentDisplayProgress, peakProgress, isSlipping: false);
+        }
+    }
+
+    private IEnumerator CoAnimateProgress(int step, float startVal, float peakVal, float slipVal)
+    {
+        // 1. 上昇フェーズ (約2.0秒)
+        float riseDuration = 2.0f;
+        float elapsed = 0f;
+        while (elapsed < riseDuration)
+        {
+            elapsed += Time.deltaTime;
+            float t = Mathf.Clamp01(elapsed / riseDuration);
+            float smoothT = Mathf.SmoothStep(0f, 1f, t);
+            currentDisplayProgress = Mathf.Lerp(startVal, peakVal, smoothT);
+            peakProgress = currentDisplayProgress;
+
+            UpdateProgressUI(currentDisplayProgress, peakProgress, isSlipping: false, $"ANALYSIS PROGRESS: {currentDisplayProgress:F1}% [SCANNING]");
+            yield return null;
+        }
+
+        currentDisplayProgress = peakVal;
+        peakProgress = peakVal;
+        UpdateProgressUI(currentDisplayProgress, peakProgress, isSlipping: false, $"ANALYSIS PROGRESS: {currentDisplayProgress:F0}% [LOCKED]");
+
+        // 2. ピーク安定時間 (0.6秒)
+        yield return new WaitForSeconds(0.6f);
+
+        // 3. スリップフェーズ (Step 1, 2: 35%->31%, 65%->61% へ約4秒かけて一時低下)
+        if (slipVal < peakVal)
+        {
+            float slipDuration = 4.0f;
+            elapsed = 0f;
+            while (elapsed < slipDuration)
+            {
+                elapsed += Time.deltaTime;
+                float t = Mathf.Clamp01(elapsed / slipDuration);
+                float smoothT = Mathf.SmoothStep(0f, 1f, t);
+                currentDisplayProgress = Mathf.Lerp(peakVal, slipVal, smoothT);
+
+                float loss = peakProgress - currentDisplayProgress;
+                UpdateProgressUI(currentDisplayProgress, peakProgress, isSlipping: true, $"ANALYSIS PROGRESS: {currentDisplayProgress:F1}% [SLIP -{loss:F1}%]");
+                yield return null;
+            }
+
+            currentDisplayProgress = slipVal;
+            float finalLoss = peakProgress - currentDisplayProgress;
+            UpdateProgressUI(currentDisplayProgress, peakProgress, isSlipping: true, $"ANALYSIS PROGRESS: {currentDisplayProgress:F0}% [ALIGN NEXT VECTOR]");
+        }
+        else
+        {
+            // Step 3 完了
+            UpdateProgressUI(100f, 100f, isSlipping: false, "ANALYSIS PROGRESS: 100% [ALL LAYERS ACQUIRED]");
+        }
+
+        progressAnimCoroutine = null;
+    }
+
+    private void UpdateProgressUI(float val, float peak, bool isSlipping, string customLabel = null)
+    {
         if (progressFillRect != null)
         {
-            progressFillRect.anchorMax = new Vector2(displayProgress / 100f, 1f);
+            progressFillRect.anchorMax = new Vector2(Mathf.Clamp01(val / 100f), 1f);
         }
+
+        if (progressFillImage != null)
+        {
+            if (val >= 99.9f)
+            {
+                progressFillImage.color = new Color(0.77f, 1.0f, 0.95f, 0.95f); // #C4FFF1 (Mint)
+            }
+            else if (isSlipping)
+            {
+                progressFillImage.color = new Color(1.0f, 0.65f, 0.55f, 0.90f); // #FFA68D (Coral Slip)
+            }
+            else
+            {
+                progressFillImage.color = new Color(0.0f, 0.94f, 1.0f, 0.85f); // #00F0FF (Cyan)
+            }
+        }
+
+        if (progressGhostRect != null)
+        {
+            float loss = Mathf.Max(0f, peak - val);
+            if (loss > 0.1f)
+            {
+                progressGhostRect.gameObject.SetActive(true);
+                progressGhostRect.anchorMin = new Vector2(Mathf.Clamp01(val / 100f), 0f);
+                progressGhostRect.anchorMax = new Vector2(Mathf.Clamp01(peak / 100f), 1f);
+            }
+            else
+            {
+                progressGhostRect.gameObject.SetActive(false);
+            }
+        }
+
         if (progressLabelText != null)
         {
-            progressLabelText.text = $"ANALYSIS PROGRESS: {displayProgress:F0}%";
+            if (!string.IsNullOrEmpty(customLabel))
+            {
+                progressLabelText.text = customLabel;
+            }
+            else
+            {
+                if (val >= 99.9f)
+                {
+                    progressLabelText.text = "ANALYSIS PROGRESS: 100% [COMPLETE]";
+                }
+                else if (isSlipping && (peak - val) > 0.1f)
+                {
+                    progressLabelText.text = $"ANALYSIS PROGRESS: {val:F1}% [SLIP -{(peak - val):F1}%]";
+                }
+                else
+                {
+                    progressLabelText.text = $"ANALYSIS PROGRESS: {val:F0}%";
+                }
+            }
         }
     }
 
@@ -314,17 +570,7 @@ public class UIManager : MonoBehaviour
 
     public void OnMarkerStateChanged(string imageName, MarkerMode mode, MarkerEventType eventType)
     {
-        // ProgressHUD 要素の自動バインド
-        if (progressFillRect == null)
-        {
-            var barObj = GameObject.Find("BarFill");
-            if (barObj != null) progressFillRect = barObj.GetComponent<RectTransform>();
-        }
-        if (progressLabelText == null)
-        {
-            var labelObj = GameObject.Find("ProgressLabel");
-            if (labelObj != null) progressLabelText = labelObj.GetComponent<TextMeshProUGUI>();
-        }
+        EnsureProgressElementsBound();
 
         if (gameManager != null)
         {

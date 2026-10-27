@@ -30,6 +30,7 @@ public class UnknownSubstancePresenter : MonoBehaviour
 
     private Material bismuthMaterial;
     private Coroutine activeAnimationCoroutine;
+    private int lastFinalPuzzleStep = 0;
 
     private static readonly int NoiseAmountProp = Shader.PropertyToID("_NoiseAmount");
     private static readonly int FilterModeProp = Shader.PropertyToID("_FilterMode");
@@ -96,11 +97,29 @@ public class UnknownSubstancePresenter : MonoBehaviour
         // 大謎の剥離進捗と星座発光
         if (state.FinalPuzzleUnlocked)
         {
-            float targetPeelA = state.FinalPuzzleStep >= 1 ? 1.0f : 0.0f;
-            float targetPeelB = state.FinalPuzzleStep >= 2 ? 1.0f : 0.0f;
+            // ステップ前進時に剥離＆光粒子アニメーションを自動再生 (E22)
+            if (state.FinalPuzzleStep > lastFinalPuzzleStep)
+            {
+                if (state.FinalPuzzleStep == 1 || state.FinalPuzzleStep == 2)
+                {
+                    PlayPeelAnimation(state.FinalPuzzleStep);
+                }
+            }
+            else if (state.FinalPuzzleStep < lastFinalPuzzleStep)
+            {
+                // リセット時
+                if (activeAnimationCoroutine != null)
+                {
+                    StopCoroutine(activeAnimationCoroutine);
+                    activeAnimationCoroutine = null;
+                }
+                bismuthMaterial.SetFloat(PeelAProp, state.FinalPuzzleStep >= 1 ? 1.0f : 0.0f);
+                bismuthMaterial.SetFloat(PeelBProp, state.FinalPuzzleStep >= 2 ? 1.0f : 0.0f);
+                bismuthMaterial.SetFloat(PeelGlowProp, 0.0f);
+                if (peelParticles != null) peelParticles.Stop();
+            }
 
-            bismuthMaterial.SetFloat(PeelAProp, targetPeelA);
-            bismuthMaterial.SetFloat(PeelBProp, targetPeelB);
+            lastFinalPuzzleStep = state.FinalPuzzleStep;
 
             if (state.FinalPuzzleStep >= 3 || state.CoordinatesRevealed)
             {
@@ -113,9 +132,17 @@ public class UnknownSubstancePresenter : MonoBehaviour
         }
         else
         {
+            lastFinalPuzzleStep = 0;
+            if (activeAnimationCoroutine != null)
+            {
+                StopCoroutine(activeAnimationCoroutine);
+                activeAnimationCoroutine = null;
+            }
             bismuthMaterial.SetFloat(PeelAProp, 0.0f);
             bismuthMaterial.SetFloat(PeelBProp, 0.0f);
+            bismuthMaterial.SetFloat(PeelGlowProp, 0.0f);
             bismuthMaterial.SetFloat(ConstellationEmissionProp, 0.0f);
+            if (peelParticles != null) peelParticles.Stop();
         }
     }
 
