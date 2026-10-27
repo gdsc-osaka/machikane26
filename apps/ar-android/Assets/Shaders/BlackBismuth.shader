@@ -15,6 +15,10 @@ Shader "Machikane/BlackBismuth"
         _YawC ("Projector Yaw C (deg)", Float) = 210.0
         _ElevationDeg ("Projector Elevation (deg)", Float) = 45.0
         _ConstellationEmission ("Constellation Emission", Range(0, 1)) = 0.0
+        _SmallPuzzleGlow ("Small Puzzle Red Glow", Range(0, 1)) = 0.0
+        _Step3Progress ("Step 3 Reveal Progress (65-100%)", Range(0, 1)) = 0.0
+        _ScreenCenterUV ("Screen Center UV", Vector) = (0.5, 0.5, 0, 0)
+        _ScreenColorRadius ("Screen Color Radius", Float) = 2.0
     }
 
     SubShader
@@ -58,6 +62,7 @@ Shader "Machikane/BlackBismuth"
                 float3 edgeAltitudes: TEXCOORD5;
                 float3 edgeMasks    : TEXCOORD6;
                 float3 objectPos    : TEXCOORD7;
+                float4 screenPos    : TEXCOORD8;
             };
 
             TEXTURE2D(_BaseMap);
@@ -76,6 +81,10 @@ Shader "Machikane/BlackBismuth"
                 float _YawC;
                 float _ElevationDeg;
                 float _ConstellationEmission;
+                float _SmallPuzzleGlow;
+                float _Step3Progress;
+                float4 _ScreenCenterUV;
+                float _ScreenColorRadius;
             CBUFFER_END
 
             // --- 幾何計算ヘルパー ---
@@ -276,6 +285,7 @@ Shader "Machikane/BlackBismuth"
                 output.edgeAltitudes = input.uv2.xyz;
                 output.edgeMasks = input.uv3.xyz;
                 output.objectPos = posOS;
+                output.screenPos = ComputeScreenPos(output.positionCS);
 
                 return output;
             }
@@ -373,6 +383,12 @@ Shader "Machikane/BlackBismuth"
                     projEmission += (purpleGlow + coreGlow) * _FilterBlend;
                 }
 
+                // スクリーン空間同心円着色マスク (PR #35: 画面上の物体中心を起点に展開)
+                float2 screenUV = input.screenPos.xy / max(input.screenPos.w, 0.0001);
+                float distFromCenter = length(screenUV - _ScreenCenterUV.xy);
+                float screenColorMask = smoothstep(_ScreenColorRadius, max(0.0, _ScreenColorRadius - 0.20), distFromCenter);
+                projEmission *= screenColorMask;
+
                 // 星座同定エフェクト (E26〜E28)
                 if (_ConstellationEmission > 0.001)
                 {
@@ -381,7 +397,32 @@ Shader "Machikane/BlackBismuth"
 
                 surface += projEmission;
 
-                // 4. 干渉ノイズ画面グリッチ (E11)
+                // 4. 小謎正解方向（Yaw 210°付近・仰角不問）の赤発光演出 (PR #35)
+                if (_SmallPuzzleGlow > 0.001)
+                {
+                    float reflected = abs(dot(N, normalize(float3(0.35, 0.75, 0.65))));
+                    float pulse = 1.0 + 0.08 * sin(_Time.y * 3.5);
+                    float3 redEmission = float3(0.72, 0.24, 0.16) * _SmallPuzzleGlow * 0.70 * facing * pulse * (0.85 + 0.35 * reflected);
+                    float3 redCore = float3(1.0, 0.35, 0.2) * _SmallPuzzleGlow * 1.5 * pow(facing, 2.0);
+                    surface += redEmission + redCore;
+                }
+
+                // 5. Step 3 (65〜100%) の結晶内光散乱および星座線パルス伝播演出 (PR #35)
+                if (_Step3Progress > 0.001)
+                {
+                    float pulseTime = _Time.y * 1.8;
+                    float waveFront = frac(pulseTime * 0.45);
+                    float waveDist = abs(uvC.y - lerp(-0.09, 0.09, waveFront));
+                    float transmission = exp(-pow(waveDist / 0.022, 2.0)) * patternValC;
+
+                    float internalScatter = exp(-pow((length(input.objectPos - float3(0, -0.25, 0)) - 0.15) / 0.08, 2.0)) * 0.25;
+
+                    float3 pulseColor = float3(0.16, 0.75, 1.0) * transmission * _Step3Progress * 2.5;
+                    float3 scatterColor = float3(0.35, 0.18, 0.55) * internalScatter * _Step3Progress;
+                    surface += (pulseColor + scatterColor) * facing;
+                }
+
+                // 6. 干渉ノイズ画面グリッチ (E11)
                 if (_NoiseAmount > 0.001)
                 {
                     float glitchStripe = step(0.65, sin(input.positionWS.y * 60.0 + _Time.y * 40.0));
