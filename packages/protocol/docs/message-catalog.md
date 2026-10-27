@@ -252,23 +252,7 @@ Server → 送信元Participant Web:
 
 - `correct: false` でも観測結果は保存し、`ok: true` を返します。Participant Webは角度を探し直すよう案内し、何度でも送り直せます。
 - 一致は完全一致で判定します（許容幅なし）。
-
-### 3.2 OBSERVATION_RECORDED
-
-正解の観測結果を保存した後、送信元を含む同じsessionの全Participant Webへ送ります。後続の謎では全teamの観測結果を使うため、正解でない角度は共有しません。
-
-```json
-{
-  "type": "OBSERVATION_RECORDED",
-  "payload": {
-    "observationId": "observation-001",
-    "teamId": "A",
-    "pointId": "A-1",
-    "yaw": 210,
-    "submittedAt": "2026-09-14T07:55:00.000Z"
-  }
-}
-```
+- 観測結果は送信元にだけ返し、他teamへは共有しません。
 
 ## 4. 中謎
 

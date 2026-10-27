@@ -164,14 +164,6 @@ export type ObservationSubmittedResultPayload = {
   correct: boolean;
 };
 
-export type ObservationRecordedPayload = {
-  observationId: Id;
-  teamId: TeamId;
-  pointId: Id;
-  yaw: Yaw;
-  submittedAt: Timestamp;
-};
-
 // ---------- interference.schema.json ----------
 
 export type InterferenceStartResultPayload = {
@@ -313,7 +305,6 @@ export const MESSAGE_TYPES = [
   "STATE_SYNC",
   "OBSERVATION_SUBMITTED",
   "OBSERVATION_SUBMITTED_RESULT",
-  "OBSERVATION_RECORDED",
   "INTERFERENCE_START_REQUESTED",
   "INTERFERENCE_START_REQUESTED_RESULT",
   "INTERFERENCE_STARTED",
@@ -353,7 +344,6 @@ export interface PayloadByType {
   STATE_SYNC: StateSyncPayload;
   OBSERVATION_SUBMITTED: ObservationSubmittedPayload;
   OBSERVATION_SUBMITTED_RESULT: ObservationSubmittedResultPayload;
-  OBSERVATION_RECORDED: ObservationRecordedPayload;
   INTERFERENCE_START_REQUESTED: EmptyPayload;
   INTERFERENCE_START_REQUESTED_RESULT: InterferenceStartResultPayload;
   INTERFERENCE_STARTED: InterferenceStartedPayload;

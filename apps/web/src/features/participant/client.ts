@@ -26,7 +26,7 @@ export interface ParticipantGameClient {
 
   /**
    * OBSERVATION_SUBMITTED。Server は小謎の正解の角度と照合して correct を返す（正解の値は返らない）。
-   * 正解のときだけ、全チームへ OBSERVATION_RECORDED で共有される
+   * 観測結果は他チームへ共有されない
    */
   submitObservation(observation: ObservationSubmittedPayload): Promise<ObservationSubmittedResultPayload>;
 

@@ -1,7 +1,6 @@
 import type {
   Coordinates,
   Message,
-  ObservationRecordedPayload,
   ParticipantStateSyncPayload,
 } from "@machikane26/ts-contracts";
 import type { ConnectionStatus } from "@/lib/game-server";
@@ -19,8 +18,6 @@ export type ParticipantGameState = {
   sessionId: string | null;
   /** 最後に受け取った STATE_SYNC にイベントを反映したもの。STATE_SYNC 前は null */
   snapshot: ParticipantStateSyncPayload | null;
-  /** OBSERVATION_RECORDED で共有された観測結果（全チーム分）。STATE_SYNC には含まれない */
-  observations: ObservationRecordedPayload[];
   /** このチームが送った座標。Server は正解を返さないので、表示用に手元で覚えておく */
   submittedCoordinates: Coordinates | null;
 };
@@ -29,7 +26,6 @@ export const initialParticipantState: ParticipantGameState = {
   connection: "idle",
   sessionId: null,
   snapshot: null,
-  observations: [],
   submittedCoordinates: null,
 };
 
@@ -47,18 +43,8 @@ export function applyServerMessage(
       sessionId: message.sessionId,
       snapshot: payload,
       // 別 session に切り替わったら、前の回の手元情報は捨てる
-      observations: sessionChanged ? [] : state.observations,
       submittedCoordinates: sessionChanged ? null : state.submittedCoordinates,
     };
-  }
-
-  if (message.type === "OBSERVATION_RECORDED") {
-    const already = state.observations.some(
-      (item) => item.observationId === message.payload.observationId,
-    );
-    return already
-      ? state
-      : { ...state, observations: [...state.observations, message.payload] };
   }
 
   const snapshot = state.snapshot;

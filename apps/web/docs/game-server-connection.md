@@ -96,7 +96,7 @@ Content-Type: application/json
 
 | 画面 | 送る | 受け取って変わるもの |
 |---|---|---|
-| Mission1 | `OBSERVATION_SUBMITTED`（`pointId`・`yaw`）。Server が小謎の正解の角度と照合する | RESULT の `correct`（違えば角度を探し直すよう案内、正解なら解析待ち）。正解の観測だけが `OBSERVATION_RECORDED` で全チームに共有され、ためておく |
+| Mission1 | `OBSERVATION_SUBMITTED`（`pointId`・`yaw`）。Server が小謎の正解の角度と照合する | RESULT の `correct`（違えば角度を探し直すよう案内、正解なら解析待ち）。観測結果は他チームへ共有されない |
 | Mission2 | `INTERFERENCE_SETTINGS_SUBMITTED`（両方選んだとき・選び直したとき） | RESULT の `interferenceCleared`（不一致ならその場で選び直しを案内、正解なら解除待ち）。`FINAL_PUZZLE_UNLOCKED` で大謎へ |
 | Mission3 | — | `FINAL_PUZZLE_COMPLETION_CONFIRMED` で解析 100%・座標入力へ |
 | 座標入力 | `COORDINATES_SUBMITTED`（整数の度数: RA 0〜359 / DEC −90〜90） | `COORDINATES_SUBMITTED_RESULT` の `correct`、`TEAM_READY` |

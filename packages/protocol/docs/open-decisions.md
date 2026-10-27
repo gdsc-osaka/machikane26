@@ -19,7 +19,6 @@ Status: Open
 ### 2.1 Observation
 
 - Observation履歴をHTTPとWebSocketのどちらで再取得するか
-- `OBSERVATION_RECORDED` をStaff Webにも配信するか
 - 小謎の角度に許容幅を設けるか（現在は完全一致）
 
 観測の入力は水平角（`yaw`）だけになり、`color`・`pattern` はなくなりました。

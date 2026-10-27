@@ -443,11 +443,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 			sessionId: attachment.sessionId, teamId: identity.teamId, requestId: message.requestId,
 			stateVersion: state.stateVersion, payload,
 		}));
-		// Other teams build on the shared Observations, so a wrong angle is not shared (message-catalog 3.2).
-		if (!correct) return;
-		this.broadcast(createEnvelope("OBSERVATION_RECORDED", {
-			sessionId: attachment.sessionId, teamId: saved.teamId, stateVersion: state.stateVersion, payload: { ...saved },
-		}), (target) => receivesSessionEvent(target, attachment.sessionId, ["PARTICIPANT_WEB"]));
+		// The small-puzzle result goes back to the sender only; it is not shared with other teams.
 	}
 
 	/**
