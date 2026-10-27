@@ -392,6 +392,38 @@ export interface ParticipantStateSyncPayload {
   gameClearedAt: string | null;
   result: ("CLEARED" | "NOT_CLEARED") | null;
   afterStoryAvailableUntil: string;
+  /**
+   * 未知信号の警告からの制限時間が切れる時刻（Serverが干渉開始時に確定）。干渉開始前はnull。
+   */
+  interferenceEndsAt: string | null;
+  /**
+   * このteamが最後に送った小謎の観測と、その正誤。未送信はnull。他teamの観測は含めない。
+   */
+  observation: {
+    /**
+     * 観測装置が表示する水平角。度。
+     */
+    yaw: number;
+    correct: boolean;
+  } | null;
+  /**
+   * このteamが最後に送った座標と、RA・DECそれぞれの正誤。未送信はnull。正解の値は含めない。
+   */
+  coordinatesSubmission: {
+    coordinates: Coordinates;
+    raCorrect: boolean;
+    decCorrect: boolean;
+  } | null;
+}
+export interface Coordinates {
+  /**
+   * 赤経。度単位の整数。
+   */
+  ra: number;
+  /**
+   * 赤緯。符号付きの度単位の整数。
+   */
+  dec: number;
 }
 export interface StaffStateSyncPayload {
   role: "STAFF_WEB";
@@ -546,16 +578,6 @@ export interface FinalPuzzleStepOverrideResultPayload {
 }
 export interface CoordinatesSubmittedPayload {
   coordinates: Coordinates;
-}
-export interface Coordinates {
-  /**
-   * 赤経。度単位の整数。
-   */
-  ra: number;
-  /**
-   * 赤緯。符号付きの度単位の整数。
-   */
-  dec: number;
 }
 export interface CoordinatesResultPayload {
   /**

@@ -11,6 +11,25 @@ function teamStateKey(teamId: TeamId): string {
 	return `team_state:${teamId}`;
 }
 
+function progressKey(teamId: TeamId): string {
+	return `participant_progress:${teamId}`;
+}
+
+/**
+ * What the team last sent, so a reload can show it again (Participant STATE_SYNC). Kept apart from
+ * TeamState: it is Participant-only and never goes into the Staff or AR snapshots.
+ */
+export interface ParticipantProgress {
+	observation: { yaw: number; correct: boolean } | null;
+	coordinatesSubmission: { coordinates: { ra: number; dec: number }; raCorrect: boolean; decCorrect: boolean } | null;
+}
+
+export const EMPTY_PROGRESS: ParticipantProgress = { observation: null, coordinatesSubmission: null };
+
+export async function readParticipantProgress(storage: Pick<DurableObjectStorage, "get">, teamId: TeamId): Promise<ParticipantProgress> {
+	return { ...EMPTY_PROGRESS, ...(await storage.get<ParticipantProgress>(progressKey(teamId))) };
+}
+
 /** The RESULT sent for the request, saved so that a resend gets the same answer. */
 export interface ParticipantProcessedRequest extends ProcessedRequestBase {
 	result: { type: string; payload: unknown };
@@ -71,7 +90,10 @@ export async function readParticipantState(
 
 export type ParticipantDecision =
 	| { kind: "reject" }
-	| { kind: "commit"; result: { type: string; payload: unknown }; stateVersion: number; session?: GameSessionState; team?: TeamState };
+	| {
+		kind: "commit"; result: { type: string; payload: unknown }; stateVersion: number;
+		session?: GameSessionState; team?: TeamState; progress?: Partial<ParticipantProgress>;
+	};
 
 export type ParticipantCommit =
 	| { kind: "committed"; record: ParticipantProcessedRequest; session: GameSessionState; team: TeamState }
@@ -103,6 +125,10 @@ export async function commitParticipantRequest(
 		const team = decision.team ?? current.team;
 		if (decision.session !== undefined) await transaction.put(SESSION_STATE_KEY, session);
 		if (decision.team !== undefined) await transaction.put(teamStateKey(request.teamId), team);
+		if (decision.progress !== undefined) {
+			const progress = await readParticipantProgress(transaction, request.teamId);
+			await transaction.put(progressKey(request.teamId), { ...progress, ...decision.progress });
+		}
 		await transaction.put(processedRequestKey(request.requestId), record);
 		return { kind: "committed", record, session, team };
 	});

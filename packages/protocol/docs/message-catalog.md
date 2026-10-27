@@ -124,10 +124,21 @@ Participant Web向け:
     "stopWaveEffectEndsAt": null,
     "gameClearedAt": null,
     "result": null,
-    "afterStoryAvailableUntil": "2027-01-01T00:00:00+09:00"
+    "afterStoryAvailableUntil": "2027-01-01T00:00:00+09:00",
+    "interferenceEndsAt": "2026-10-05T10:20:00.000Z",
+    "observation": {
+      "yaw": 210,
+      "correct": true
+    },
+    "coordinatesSubmission": null
   }
 }
 ```
+
+- `interferenceEndsAt`: 未知信号の警告からの制限時間が切れる時刻です。Serverが干渉開始時に1回だけ確定し、再接続・遅れて参加・再読み込みでも変わりません。干渉開始前は `null`。Participant Webは `INTERFERENCE_STARTED` を受け取ったら `STATE_SYNC_REQUESTED` で取り直します。
+- `observation`: このteamが最後に送った小謎の観測と正誤です。未送信は `null`。
+- `coordinatesSubmission`: このteamが最後に送った座標と、RA・DECそれぞれの正誤です。未送信は `null`。正解の値は含めません。
+- 停止波・クリア（`stopWaveEffect*`・`gameClearedAt`）と `result` は保存済みの状態から組み立てます。
 
 Staff Web向け:
 

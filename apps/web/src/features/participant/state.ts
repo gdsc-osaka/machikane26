@@ -18,7 +18,7 @@ export type ParticipantGameState = {
   sessionId: string | null;
   /** 最後に受け取った STATE_SYNC にイベントを反映したもの。STATE_SYNC 前は null */
   snapshot: ParticipantStateSyncPayload | null;
-  /** このチームが送った座標。Server は正解を返さないので、表示用に手元で覚えておく */
+  /** このチームが送った座標。STATE_SYNC の coordinatesSubmission（Server が覚えている最後の送信）が正 */
   submittedCoordinates: Coordinates | null;
 };
 
@@ -42,8 +42,9 @@ export function applyServerMessage(
       ...state,
       sessionId: message.sessionId,
       snapshot: payload,
-      // 別 session に切り替わったら、前の回の手元情報は捨てる
-      submittedCoordinates: sessionChanged ? null : state.submittedCoordinates,
+      // Server が覚えている最後の送信を正にする（再読み込み・別タブでも戻る）。別 session なら前の回の値は捨てる
+      submittedCoordinates:
+        payload.coordinatesSubmission?.coordinates ?? (sessionChanged ? null : state.submittedCoordinates),
     };
   }
 
@@ -86,4 +87,24 @@ function snapshotPatch(message: Message): Partial<ParticipantStateSyncPayload> |
     default:
       return null;
   }
+}
+
+/** 観測を送った結果を、次の STATE_SYNC を待たずに snapshot へ反映する（再読み込み後は STATE_SYNC から戻る） */
+export function withObservationResult(
+  state: ParticipantGameState,
+  observation: NonNullable<ParticipantStateSyncPayload["observation"]>,
+): ParticipantGameState {
+  return state.snapshot ? { ...state, snapshot: { ...state.snapshot, observation } } : state;
+}
+
+/** 座標を送った結果を反映する。RA・DEC それぞれの正誤も残し、入れ直しのときに合っている側を固定する */
+export function withCoordinatesResult(
+  state: ParticipantGameState,
+  coordinatesSubmission: NonNullable<ParticipantStateSyncPayload["coordinatesSubmission"]>,
+): ParticipantGameState {
+  return {
+    ...state,
+    submittedCoordinates: coordinatesSubmission.coordinates,
+    snapshot: state.snapshot ? { ...state.snapshot, coordinatesSubmission } : state.snapshot,
+  };
 }

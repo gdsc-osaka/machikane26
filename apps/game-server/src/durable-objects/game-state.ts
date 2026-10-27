@@ -16,6 +16,8 @@ import { parseMessage, requestIdOf, safeClose, sendJson, type ErrorCode, type We
 import type { StaffStateSyncPayload } from "../protocol/generated/messages";
 import { handleParticipantRequest, type ParticipantRequest } from "../application/participant-requests";
 import { recordAudit } from "../storage/audit-log";
+import { readParticipantProgress } from "../storage/participant-requests";
+import { INTERFERENCE_DURATION_MS } from "../config/game";
 import { executeGameAction, prepareIntegrationSession, type GameActionExecution, type IntegrationPreparationExecution } from "../storage/processed-requests";
 import {
 	getAttachment, helloExpired, INTERNAL_WEB_CONNECTION_HEADER, readWebConnection,
@@ -89,8 +91,23 @@ export class GameState extends DurableObject<RuntimeEnv> {
 	 */
 	async applyGameAction(action: GameAction): Promise<GameActionExecution> {
 		const execution = await executeGameAction(this.ctx.storage, action);
+		const started = execution.events.find((event) => event.kind === "interferenceStarted");
+		if (started !== undefined) await this.fixInterferenceDeadline(started.occurredAt);
 		this.dispatchGameActionEvents(action.sessionId, execution.events.map(createGameActionEventDelivery));
 		return execution;
+	}
+
+	/**
+	 * The Participant time limit counts from the interference start, once per session: a resend or a
+	 * later start never moves it (Participant STATE_SYNC `interferenceEndsAt`).
+	 */
+	private async fixInterferenceDeadline(startedAt: string): Promise<void> {
+		await this.ctx.storage.transaction(async (transaction) => {
+			const session = await transaction.get<GameSessionState>("game_session_state");
+			if (session === undefined || session.interferenceEndsAt !== undefined) return;
+			const interferenceEndsAt = new Date(Date.parse(startedAt) + INTERFERENCE_DURATION_MS).toISOString();
+			await transaction.put("game_session_state", { ...session, interferenceEndsAt });
+		});
 	}
 
 	/** Internal Durable Object RPC for the narrowly scoped operator API. */
@@ -355,6 +372,8 @@ export class GameState extends DurableObject<RuntimeEnv> {
 				activeEffects: [],
 			};
 		} else if (identity.role === "PARTICIPANT_WEB") {
+			// Everything from the saved state: no fixed false/null for the stop wave, clear or deadline.
+			const progress = await readParticipantProgress(this.ctx.storage, identity.teamId);
 			payload = {
 				role: identity.role, sessionStatus: state.status, phase: state.phase, teamId: identity.teamId,
 				wavelength: teamState?.wavelength ?? null, sensitivity: teamState?.sync ?? null,
@@ -362,7 +381,14 @@ export class GameState extends DurableObject<RuntimeEnv> {
 				finalPuzzleUnlocked: teamState?.finalPuzzleUnlocked ?? false,
 				coordinatesRevealed: teamState?.coordinatesRevealed ?? false,
 				ready: teamState?.ready ?? false, result: teamState?.result ?? null,
-				afterStoryAvailableUntil: AFTER_STORY_AVAILABLE_UNTIL, ...stopWave,
+				afterStoryAvailableUntil: AFTER_STORY_AVAILABLE_UNTIL,
+				stopWaveEffectStarted: state.stopWaveEffectStartedAt !== undefined,
+				stopWaveEffectStartedAt: state.stopWaveEffectStartedAt ?? null,
+				stopWaveEffectEndsAt: state.stopWaveEffectEndsAt ?? null,
+				gameClearedAt: state.gameClearedAt ?? null,
+				interferenceEndsAt: state.interferenceEndsAt ?? null,
+				observation: progress.observation,
+				coordinatesSubmission: progress.coordinatesSubmission,
 			};
 		} else if (identity.role === "STAFF_WEB") {
 			const teams = await Promise.all(TEAM_IDS.map((id) => this.getTeamState(id)));

@@ -343,3 +343,44 @@ test("DO converts storage failures to retryable INTERNAL_ERROR without leaking e
   assert.equal(JSON.stringify(socket.sent).includes("database-password-secret"), false);
   assert.equal(socket.closed[0].code, 1011);
 });
+
+test("the Participant time limit is fixed once at the interference start and survives a restart", async () => {
+  const { state, socket, values } = setup(participant);
+  await state.prepareIntegrationSession("session-01", randomUUID());
+  const start = (requestId) => state.applyGameAction({
+    kind: "startInterference", requestId, sessionId: "session-01",
+    actor: { kind: "operator", principalId: "test-operator", sessionId: "session-01", teamId: null },
+  });
+  await start(randomUUID());
+  const endsAt = values.get("game_session_state").interferenceEndsAt;
+  assert.equal(Date.parse(endsAt) - Date.parse(values.get("game_session_state").updatedAt), 20 * 60 * 1000);
+  await start(randomUUID()); // already INTERFERENCE: accepted without an event, the deadline does not move
+  assert.equal(values.get("game_session_state").interferenceEndsAt, endsAt);
+
+  await state.webSocketMessage(socket, JSON.stringify(message("STATE_SYNC_REQUESTED", { sessionId: "session-01", teamId: "A", payload: {} })));
+  const sync = socket.sent.at(-1);
+  assert.equal(sync.type, "STATE_SYNC");
+  assert.equal(sync.payload.interferenceEndsAt, endsAt);
+  assert.deepEqual([sync.payload.observation, sync.payload.coordinatesSubmission], [null, null]);
+});
+
+test("Participant STATE_SYNC restores the team's last answers and the saved stop wave / clear times", async () => {
+  const { state, socket, values } = setup(participant);
+  await state.prepareIntegrationSession("session-01", randomUUID());
+  values.set("game_session_state", {
+    ...values.get("game_session_state"), phase: "FINAL_TRANSMISSION",
+    stopWaveEffectStartedAt: "2026-10-27T10:00:03.000Z", stopWaveEffectEndsAt: "2026-10-27T10:00:18.000Z",
+    gameClearedAt: "2026-10-27T10:00:18.000Z",
+  });
+  values.set("participant_progress:A", {
+    observation: { yaw: 210, correct: true },
+    coordinatesSubmission: { coordinates: { ra: 200, dec: -25 }, raCorrect: true, decCorrect: false },
+  });
+  await state.webSocketMessage(socket, JSON.stringify(message("STATE_SYNC_REQUESTED", { sessionId: "session-01", teamId: "A", payload: {} })));
+  const { payload } = socket.sent.at(-1);
+  assert.equal(payload.stopWaveEffectStarted, true);
+  assert.equal(payload.stopWaveEffectStartedAt, "2026-10-27T10:00:03.000Z");
+  assert.equal(payload.gameClearedAt, "2026-10-27T10:00:18.000Z");
+  assert.deepEqual(payload.observation, { yaw: 210, correct: true });
+  assert.deepEqual(payload.coordinatesSubmission, { coordinates: { ra: 200, dec: -25 }, raCorrect: true, decCorrect: false });
+});

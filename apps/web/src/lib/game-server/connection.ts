@@ -132,6 +132,14 @@ export class GameServerConnection {
     });
   }
 
+  /**
+   * 返事を待たない request を送る（STATE_SYNC_REQUESTED など。返事は STATE_SYNC として onMessage に届く）。
+   * つながっていなければ送らない。つなぎ直すと Server が STATE_SYNC を送り直すので、取りこぼしにならない。
+   */
+  send(envelope: Envelope) {
+    this.sendRaw(envelope);
+  }
+
   private open() {
     if (this.stopped) return;
     this.setStatus(

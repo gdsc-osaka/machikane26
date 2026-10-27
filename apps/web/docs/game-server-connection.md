@@ -124,8 +124,7 @@ protocol 側で決まったら、ここに書いた場所だけを差し替え�
 | 観測地点の `pointId` | 1チーム1地点として `<team>-1` を送る | `content/participant/inputs.ts` の `observationPayload` |
 | Analysis 開始の message（open-decisions 2.2） | モックは STATE_SYNC で代用 | `mock/mock-client.ts` |
 | 大謎の途中経過（35% / 65%） | Server に届かないため「解析中」と表示し、完了時だけ 100% | `mission3/live-analysis.tsx` |
-| 残り時間 | 未知信号の警告を表示した時点から、Web 内で 20 分を数える（Server の時刻は STATE_SYNC にない） | `_components/mission-timer.tsx` |
-| 送った座標の表示 | 手元の記憶だけ（本物の Server では再読み込みで消える） | `state.ts` の `submittedCoordinates` |
+| 残り時間が 0 秒になったときの遷移 | Server が干渉開始時に締切（STATE_SYNC の `interferenceEndsAt`）を確定し、Web はそこから数える。0 秒で停止波送信画面（`FINAL_TRANSMISSION`）へ移す Server の処理は、AR にも `FINAL_TRANSMISSION_STARTED` が届くため未実装（担当と確認中）。それまでは 00:00 のまま止まる | `_components/mission-timer.tsx` |
 | ping 間隔・再接続の上限（open-decisions 5） | 再接続は 1 秒から倍々で最大 15 秒 | `lib/game-server/connection.ts` |
 
 ## 7. モックで確認する

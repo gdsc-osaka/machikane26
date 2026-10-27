@@ -134,3 +134,22 @@ test("audit entries summarise outcomes without inputs or answers", async () => {
 		for (const secret of ["200", "-25", "\"ra\"", "\"dec\""]) assert.equal(audit.includes(secret), false, secret);
 	} finally { db.close(); }
 });
+
+test("the team's last observation and coordinates are kept for the Participant STATE_SYNC", async () => {
+	const db = seededDb();
+	try {
+		const storage = memoryStorage({ game_session_state: session() });
+		await run(storage, db, request("OBSERVATION_SUBMITTED", { pointId: "A-1", yaw: 90 }));
+		assert.deepEqual(storage.values.get("participant_progress:A").observation, { yaw: 90, correct: false });
+		await run(storage, db, request("OBSERVATION_SUBMITTED", { pointId: "A-1", yaw: 210 }));
+		assert.deepEqual(storage.values.get("participant_progress:A").observation, { yaw: 210, correct: true });
+
+		storage.values.set("game_session_state", session({ phase: "INTERFERENCE" }));
+		storage.values.set("team_state:A", team({ finalPuzzleUnlocked: true, coordinatesRevealed: true }));
+		await run(storage, db, request("COORDINATES_SUBMITTED", { coordinates: { ra: 200, dec: 25 } }));
+		assert.deepEqual(storage.values.get("participant_progress:A"), {
+			observation: { yaw: 210, correct: true },
+			coordinatesSubmission: { coordinates: { ra: 200, dec: 25 }, raCorrect: true, decCorrect: false },
+		});
+	} finally { db.close(); }
+});

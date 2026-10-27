@@ -92,6 +92,19 @@ export type ParticipantStateSyncPayload = {
   gameClearedAt: NullableTimestamp;
   result: TeamResult;
   afterStoryAvailableUntil: Timestamp;
+  /** 未知信号の警告からの制限時間が切れる時刻（Serverが干渉開始時に確定）。干渉開始前はnull。 */
+  interferenceEndsAt: NullableTimestamp;
+  /** このteamが最後に送った小謎の観測と、その正誤。未送信はnull。他teamの観測は含めない。 */
+  observation: {
+    yaw: Yaw;
+    correct: boolean;
+  } | null;
+  /** このteamが最後に送った座標と、RA・DECそれぞれの正誤。未送信はnull。正解の値は含めない。 */
+  coordinatesSubmission: {
+    coordinates: Coordinates;
+    raCorrect: boolean;
+    decCorrect: boolean;
+  } | null;
 };
 
 export type StaffStateSyncPayload = {

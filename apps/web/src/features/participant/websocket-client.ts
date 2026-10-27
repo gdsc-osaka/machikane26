@@ -8,7 +8,13 @@ import {
 import { NotSyncedError, type InterferenceValues, type ParticipantGameClient } from "./client";
 import { rememberJoinedTeam } from "./join";
 import { participantSocketUrl } from "./server-url";
-import { applyServerMessage, initialParticipantState, type ParticipantGameState } from "./state";
+import {
+  applyServerMessage,
+  initialParticipantState,
+  withCoordinatesResult,
+  withObservationResult,
+  type ParticipantGameState,
+} from "./state";
 
 /**
  * 本物の Game Server へ WebSocket でつなぐクライアント。
@@ -33,6 +39,10 @@ export class WebSocketParticipantClient implements ParticipantGameClient {
           rememberJoinedTeam(message.payload.teamId);
         }
         this.update(applyServerMessage(this.state, message));
+        // 制限時間の締切は INTERFERENCE_STARTED に入っていないので、STATE_SYNC で取り直す
+        if (message.type === "INTERFERENCE_STARTED" && this.state.snapshot) {
+          this.connection.send(createRequest("STATE_SYNC_REQUESTED", {}, this.target()));
+        }
       },
       onStatusChange: (connection: ConnectionStatus) => this.update({ ...this.state, connection }),
       onInvalidMessage: (reason, raw) => {
@@ -65,7 +75,9 @@ export class WebSocketParticipantClient implements ParticipantGameClient {
     const response = await this.connection.request(
       createRequest("OBSERVATION_SUBMITTED", observation, this.target()),
     );
-    return expectResult(response, "OBSERVATION_SUBMITTED_RESULT").payload;
+    const result = expectResult(response, "OBSERVATION_SUBMITTED_RESULT").payload;
+    this.update(withObservationResult(this.state, { yaw: observation.yaw, correct: result.correct }));
+    return result;
   }
 
   async submitCoordinates(coordinates: Coordinates) {
@@ -73,7 +85,8 @@ export class WebSocketParticipantClient implements ParticipantGameClient {
       createRequest("COORDINATES_SUBMITTED", { coordinates }, this.target()),
     );
     const result = expectResult(response, "COORDINATES_SUBMITTED_RESULT");
-    this.update({ ...this.state, submittedCoordinates: coordinates });
+    const { raCorrect, decCorrect } = result.payload;
+    this.update(withCoordinatesResult(this.state, { coordinates, raCorrect, decCorrect }));
     return result.payload;
   }
 

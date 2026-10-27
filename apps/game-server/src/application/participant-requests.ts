@@ -131,7 +131,10 @@ async function submitObservation(request: Request & { message: Extract<Participa
 	const correct = judgeObservation(saved.yaw, { yaw: answers.observationYaw });
 	const payload = { ok: true as const, observationId: saved.observationId, submittedAt: saved.submittedAt, correct };
 	return settle(request, await commit(request, (session) => acceptsObservation(session)
-		? { kind: "commit", result: { type: "OBSERVATION_SUBMITTED_RESULT", payload }, stateVersion: session.stateVersion }
+		? {
+			kind: "commit", result: { type: "OBSERVATION_SUBMITTED_RESULT", payload }, stateVersion: session.stateVersion,
+			progress: { observation: { yaw: saved.yaw, correct } },
+		}
 		: { kind: "reject" }), () => ({
 		// The small-puzzle result goes back to the sender only; it is not shared with other teams.
 		deliveries: [],
@@ -184,9 +187,10 @@ async function submitCoordinates(request: Request & { message: Extract<Participa
 		if (!acceptsCoordinates(session, team)) return { kind: "reject" };
 		const plan = planCoordinates(session, team, message.payload.coordinates, answers, context.now());
 		const payload = { correct: plan.correct, raCorrect: plan.raCorrect, decCorrect: plan.decCorrect };
+		const progress = { coordinatesSubmission: { coordinates: message.payload.coordinates, raCorrect: plan.raCorrect, decCorrect: plan.decCorrect } };
 		return plan.correct
-			? { kind: "commit", result: { type: "COORDINATES_SUBMITTED_RESULT", payload }, stateVersion: plan.session.stateVersion, session: plan.session, team: plan.team }
-			: { kind: "commit", result: { type: "COORDINATES_SUBMITTED_RESULT", payload }, stateVersion: plan.session.stateVersion };
+			? { kind: "commit", result: { type: "COORDINATES_SUBMITTED_RESULT", payload }, stateVersion: plan.session.stateVersion, session: plan.session, team: plan.team, progress }
+			: { kind: "commit", result: { type: "COORDINATES_SUBMITTED_RESULT", payload }, stateVersion: plan.session.stateVersion, progress };
 	}), (session, team) => {
 		const teamId = context.identity.teamId;
 		const audit: AuditEntry[] = [{
