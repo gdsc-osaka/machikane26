@@ -101,6 +101,12 @@ public class GameManagerScript : MonoBehaviour
             stopWavePresenter.Init(this);
         }
 
+        var interferencePresenter = FindAnyObjectByType<InterferencePresenter>();
+        if (interferencePresenter != null)
+        {
+            interferencePresenter.Init(this);
+        }
+
         // 初期状態を適用
         ApplyState(currentState);
     }

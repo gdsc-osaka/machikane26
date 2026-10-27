@@ -89,7 +89,17 @@ public class ButtonGamePhaseManager : MonoBehaviour
     private void Update()
     {
         // 大謎進行中に画面タップされた場合、UI要素以外のタップならSCAN判定を実行
-        if (gameManager != null && Input.GetMouseButtonDown(0))
+        bool pointerDown = false;
+#if ENABLE_INPUT_SYSTEM
+        if (UnityEngine.InputSystem.Pointer.current != null)
+        {
+            pointerDown = UnityEngine.InputSystem.Pointer.current.press.wasPressedThisFrame;
+        }
+#elif ENABLE_LEGACY_INPUT_MANAGER
+        pointerDown = Input.GetMouseButtonDown(0);
+#endif
+
+        if (gameManager != null && pointerDown)
         {
             var state = gameManager.CurrentState;
             if (state.Phase == GamePhase.Interference && state.FinalPuzzleUnlocked && state.FinalPuzzleStep < 3)

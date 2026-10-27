@@ -48,6 +48,48 @@ public static class AdoptedUISetup
         hudRect.offsetMin = Vector2.zero;
         hudRect.offsetMax = Vector2.zero;
 
+        // --- 全画面干渉ノイズ オーバーレイ (E11/E14) ---
+        string matDir = "Assets/Materials";
+        if (!AssetDatabase.IsValidFolder(matDir))
+        {
+            AssetDatabase.CreateFolder("Assets", "Materials");
+        }
+        string interferenceMatPath = "Assets/Materials/InterferencePostProcess.mat";
+        Material interferenceMat = AssetDatabase.LoadAssetAtPath<Material>(interferenceMatPath);
+        Shader interferenceShader = Shader.Find("Machikane/InterferencePostProcess");
+        if (interferenceShader != null)
+        {
+            if (interferenceMat == null)
+            {
+                interferenceMat = new Material(interferenceShader);
+                AssetDatabase.CreateAsset(interferenceMat, interferenceMatPath);
+            }
+            else
+            {
+                interferenceMat.shader = interferenceShader;
+            }
+        }
+
+        var interferenceOverlayObj = new GameObject("InterferenceOverlay");
+        interferenceOverlayObj.transform.SetParent(hudRoot.transform, false);
+        var overlayRect = interferenceOverlayObj.AddComponent<RectTransform>();
+        overlayRect.anchorMin = Vector2.zero;
+        overlayRect.anchorMax = Vector2.one;
+        overlayRect.offsetMin = Vector2.zero;
+        overlayRect.offsetMax = Vector2.zero;
+
+        var rawImg = interferenceOverlayObj.AddComponent<RawImage>();
+        if (interferenceMat != null) rawImg.material = interferenceMat;
+        rawImg.raycastTarget = false; // タッチ入力を妨げない
+
+        var interferencePresenter = interferenceOverlayObj.AddComponent<InterferencePresenter>();
+        var overlayField = typeof(InterferencePresenter).GetField("overlayImage", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        var matField = typeof(InterferencePresenter).GetField("interferenceMaterial", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        if (overlayField != null) overlayField.SetValue(interferencePresenter, rawImg);
+        if (matField != null) matField.SetValue(interferencePresenter, interferenceMat);
+
+        interferenceOverlayObj.SetActive(false); // 初期は非アクティブ
+
         // --- コーナーブラケット (四隅の [ ] マーク) ---
         CreateCornerBracket(hudRoot.transform, "TopLeft", new Vector2(0, 1), new Vector2(40, -40), font);
         CreateCornerBracket(hudRoot.transform, "TopRight", new Vector2(1, 1), new Vector2(-40, -40), font);
