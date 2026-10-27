@@ -8,7 +8,8 @@ Unity（AR Foundation 6.6 / ARCore）製 Android AR クライアントの要件�
 ```text
 docs/
 ├─ README.md                      … この目次
-├─ open-questions.md              … 未決事項・要確認事項
+├─ TODO.md                        … 実装計画・残存タスクリスト（進捗に合わせて更新）
+├─ open-questions.md              … 未決事項・確認済み事項
 ├─ requirements/                  … 何を作るか（要件）
 │  ├─ project-overview.md         … ゲーム全体での AR の役割
 │  └─ ar-requirements.md          … AR 表示・トラッキングの機能／非機能要件
@@ -40,6 +41,7 @@ docs/
 | 通信・フェーズを実装する | `specifications/protocol-integration.md` → `design/game-state-design.md` |
 | 表示するコンテンツを追加する | `design/ar-content-management.md` → `design/adopted-presentation-design.md` |
 | 演出やシェーダーを移植する | `design/adopted-presentation-design.md` → `../ar-ios/previews/adopted/` |
+| 実装計画・残タスクを確認する | `TODO.md` |
 
 ## 外部の正本・参考資料
 
