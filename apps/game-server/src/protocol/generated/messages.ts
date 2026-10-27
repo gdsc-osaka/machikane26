@@ -762,10 +762,9 @@ export interface TeamResetResultPayload {
   teamId: "A" | "B" | "C" | "D";
 }
 /**
- * Serverが保存を終えた後、対象teamのParticipant Web・割り当て済みAR・Staff Webへ送る。受け取ったclientはteamIdの観測をローカルから破棄し、続けてSTATE_SYNC_REQUESTEDでフラグを取り直す。teamIdをpayloadに置くのは、Staff WebではEnvelopeのteam idがnullでどのteamか判別できないため。
+ * Serverが保存を終えた後、対象teamのParticipant Web・割り当て済みAR・Staff Webへ送る。対象teamはEnvelopeのteam idで示す（宛先はいずれもそのteamに関係する接続なので、受け取る側はこれで判別できる）。受け取ったclientはそのteamの観測をローカルから破棄し、続けてSTATE_SYNC_REQUESTEDでフラグを取り直す。
  */
 export interface TeamResetEventPayload {
-  teamId: "A" | "B" | "C" | "D";
   reset: true;
 }
 

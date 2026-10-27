@@ -813,10 +813,10 @@ ServerはそのteamのTeamStateとObservationを初期化し、保存後に対�
 
 `TEAM_RESET` はそれ自体がローカル状態の破棄の指示です。`STATE_SYNC` にObservationは含まれないため、取り直すだけでは各clientが持つ古い観測が消えません。受け取ったclientは次を行います。
 
-- payloadの `teamId` の観測を、自分が保持している一覧から破棄する。ほかのteamの共有済み観測は無効になりません。
+- Envelopeの `teamId` の観測を、自分が保持している一覧から破棄する。ほかのteamの共有済み観測は無効になりません。
 - 続いて `STATE_SYNC_REQUESTED` を送り、フラグを取り直す。
 
-payloadに `teamId` を置くのは、Staff Webが受け取るときEnvelopeの `teamId` が `null` で、どのteamのリセットか判別できないためです。
+対象teamはEnvelopeの `teamId` で示します。宛先はいずれもそのteamに関係する接続（そのteamのParticipant Web、割り当て済みAR、Staff Web）なので、受け取る側はこれで判別できます。Staff Webが送る側のとき（`TEAM_RESET_REQUESTED`）だけEnvelopeの `teamId` を `null` にし、対象をpayloadで指定します。この制約はclientからの送信にかかるもので、Serverからのeventには当てはまりません。
 
 新しく接続したclientが過去の観測を復元する方法は、このmessageとは別の未決事項です（[open-decisions 2.1](./open-decisions.md) の「Observation履歴をHTTPとWebSocketのどちらで再取得するか」）。
 
@@ -848,8 +848,8 @@ Server → 対象teamのParticipant Web / 割り当て済みAR / Staff Web:
 ```json
 {
   "type": "TEAM_RESET",
+  "teamId": "A",
   "payload": {
-    "teamId": "A",
     "reset": true
   }
 }
