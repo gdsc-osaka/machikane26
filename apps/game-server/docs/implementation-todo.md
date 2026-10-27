@@ -105,7 +105,8 @@ HELLO期限はattachmentへ保存し、DO Alarmで無通信の未認証接続も
 
 ### A-4. DO Storageの本実装
 
-- [ ] DB設計に沿って `game_session_state`、`team_states`、`processed_requests` のSQL schema・初期化・schema version更新を実装する。現在のkey/value形式の保存は最小実装であり、設計のSQLテーブルは未実装と扱う。
+- [x] DO StorageはSQLite-backed DOのKey-Value APIを正式に採用する（DB設計 3）。SQLテーブルへの移行は行わない。各keyの項目定義はDB設計 3.1〜3.4。
+- [x] Participantの回答: session状態・team状態・処理済みrequest・最後の送信（`participant_progress`）を同じtransactionで更新し、保存後にresult・eventを送る。D1との照合（観測の再送）も実装済み。
 - [ ] 初期化時にD1のsessionとteam集合を確認する。接続URLから任意sessionを作らず、A〜Dを一貫して初期化し、保存済みsessionIdとの不一致を拒否する。
 - [ ] 開始／終了日時、停止波開始・終了日時、クリア確定時刻など、現在の型に不足する保存項目と制約を実装する。
 - [ ] session状態、team状態、stateVersion、処理済みrequestを同一transactionで更新する保存インターフェースを作る。

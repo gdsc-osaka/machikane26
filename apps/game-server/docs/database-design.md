@@ -62,7 +62,19 @@ INTEGER NOT NULL DEFAULT 0 CHECK (value IN (0, 1))
 
 ## 3. Durable Object Storage
 
-1つのDurable Objectが1つのsessionだけを担当するため、DO内tableでは原則として `session_id` を複合主キーへ含めない。Objectの割り当てと保存済み `session_id` が一致することを初期化時に検証する。
+1つのDurable Objectが1つのsessionだけを担当するため、DO内の記録では原則として `session_id` を複合主キーへ含めない。Objectの割り当てと保存済み `session_id` が一致することを初期化時に検証する。
+
+**保存方式**: SQLite-backed Durable ObjectのKey-Value API（`ctx.storage.get` / `put` / `transaction`）を正式に採用する。DO内でSQLテーブル（`ctx.storage.sql`）へ移行することは要求しない。以下の表は各keyに保存するオブジェクトの項目定義であり、SQLのcolumnではない（TypeScriptでは `camelCase`）。D1は引き続きSQLテーブルで、migrationで管理する。
+
+| key | 内容 | 定義 |
+|---|---|---|
+| `game_session_state` | sessionの実行時状態（1つ） | 3.1・`src/domain/game-state.ts` |
+| `team_state:<A〜D>` | teamの実行時状態 | 3.2・`src/domain/game-state.ts` |
+| `participant_progress:<A〜D>` | Participant Webが最後に送った観測・座標と正誤（再読み込み時の復元用。Participant向け `STATE_SYNC` だけに使う） | 3.4・`src/storage/participant-requests.ts` |
+| `processed_request:<requestId>` | 処理済みrequest | 3.3・`src/storage/processed-requests.ts` |
+
+- 複数のkeyを一緒に変える更新（state・team・処理済みrequest）は `ctx.storage.transaction` の中で行う。transactionの中で外部I/O（D1・fetch）を待たない。D1の読み書きはtransactionの前に済ませ、transactionの中で受付条件を確認し直してから保存する。
+- 保存に成功してからresult・eventを送る。
 
 ### 3.1 game_session_state
 
@@ -78,6 +90,7 @@ INTEGER NOT NULL DEFAULT 0 CHECK (value IN (0, 1))
 | `stop_wave_effect_started` | INTEGER | Boolean / default 0 |
 | `stop_wave_effect_started_at` | TEXT | NULL可。Server時刻 |
 | `stop_wave_effect_ends_at` | TEXT | NULL可。Server時刻 |
+| `interference_ends_at` | TEXT | NULL可。未知信号の警告からの制限時間の締切。干渉開始時に1回だけ確定し、再送・2回目の開始では変えない（`src/config/game.ts`、20分） |
 | `game_cleared_at` | TEXT | NULL可。Server時刻 |
 | `started_at` | TEXT | NULL可 |
 | `finished_at` | TEXT | NULL可 |
@@ -121,21 +134,33 @@ CHECK (team_id IN ('A', 'B', 'C', 'D'))
 
 ### 3.3 processed_requests
 
-WebSocket再接続時の再送を二重処理しないために使用する。
+WebSocket再接続時の再送を二重処理しないために使用する。ARのゲーム操作とParticipantの回答で、key・共通項目・照合規則を共通にする（`ProcessedRequestBase`）。
 
-| column | type | constraint / meaning |
-|---|---|---|
-| `request_id` | TEXT | PK / NOT NULL |
-| `request_type` | TEXT | NOT NULL |
-| `request_hash` | TEXT | NOT NULL。typeと正規化payload等から計算 |
-| `result_type` | TEXT | NOT NULL |
-| `result_payload` | TEXT | NOT NULL / valid JSON |
-| `state_version` | INTEGER | NOT NULL |
-| `processed_at` | TEXT | NOT NULL |
+| 項目 | constraint / meaning |
+|---|---|
+| `requestId` | keyと同じ |
+| `requestType` | ゲーム操作の種類、またはParticipantのmessage type |
+| `fingerprint` | SHA-256。type・対象（session・team）・正規化payload・操作主体（AR端末、Participant Access等）から計算 |
+| `stateVersion` | resultに付けたstateVersion |
+| `processedAt` | Server時刻 |
+| `response` | ゲーム操作の結果（ゲーム操作のみ） |
+| `result` | 送ったRESULTのtypeとpayload（Participantの回答のみ） |
 
-- 同じrequestId・同じrequestHashなら、保存済みresultを返す。
-- 同じrequestId・異なるrequestHashなら `CONFLICT` を返す。
+- 同じrequestId・同じrequestType・同じfingerprintなら、保存済みresultを返す（状態は変えず、eventも送り直さない）。
+- 同じrequestIdで、requestTypeまたはfingerprintが違えば `CONFLICT` を返す。ゲーム操作とParticipantの回答の間で同じrequestIdを使い回した場合も同じ。
+- 観測（D1が記録の正本）は、D1への保存後にDOの記録が失われた再送でも、D1の保存済みの入力と照合し、違えば `CONFLICT` にする（6.2）。
 - session終了までは削除しない。
+
+### 3.4 participant_progress
+
+Participant Webの再読み込み・別タブで、このteamが最後に送った値を戻すための記録。Participant向け `STATE_SYNC` の `observation`・`coordinatesSubmission` になる。他teamの値や履歴の一覧は持たない。Staff・ARのsnapshotには含めない。
+
+| 項目 | constraint / meaning |
+|---|---|
+| `observation` | `{ yaw, correct }` または null。最後に送った小謎の観測と正誤 |
+| `coordinatesSubmission` | `{ coordinates: { ra, dec }, raCorrect, decCorrect }` または null。正解の値は持たない |
+
+回答の処理済みrequestと同じtransactionで更新する。
 
 ## 4. D1のtable
 
@@ -284,6 +309,8 @@ ON observations(session_id, team_id, point_id, submitted_at DESC);
 - credential、Cookie、join code、正解座標、正解設定
 
 GameEventへの書き込み失敗で、Durable Object Storageへ確定済みのゲーム進行を巻き戻さない。失敗はWorkersの構造化ログへ記録する。
+
+現在の書き込み（`src/storage/audit-log.ts`）: Participantの回答（観測・中謎・座標）の結果を `REQUEST`（`APPLIED` / `INCORRECT` / `REJECTED`）として、`TEAM_READY`・`INTERFERENCE_CLEARED` を `EVENT` として記録する。payloadは `{ correct }` などの要約だけで、入力値（正解と同じ値になりうる）や正解は書かない。ARのゲーム操作・Staff操作の記録は、それぞれの処理を実装するときに同じ関数で足す。
 
 推奨index:
 

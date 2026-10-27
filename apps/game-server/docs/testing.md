@@ -30,6 +30,8 @@ npm run typecheck
 
 `npm test` はSchema生成物の同期、認証・role／session／team検証、DOのHELLO・状態同期・期限・保存失敗、座標を送らない契約、文書のJSON例を検証します。
 
+D1を使う単体試験は、`node:sqlite` にmigrationをすべて適用したものをD1の代わりにします（`tests/support/fake-d1.cjs`）。`tests/participant-access.test.cjs` は同じQRの同時交換（同じミリ秒）、`tests/participant-requests.test.cjs` は参加者の回答のユースケース（終了後の拒否、D1の保存済みの入力との照合、再送とCONFLICT、正解後のロック、監査ログに入力・正解を書かないこと、最後の送信の保存）を検証します。
+
 Schemaを変更した場合は `npm run protocol:generate` を実行し、`src/protocol/generated/` もcommitします。`npm run protocol:check` は書き込まず同期を検査します。型とvalidatorを手で編集しません。
 
 ## 実WebSocketの回帰試験
