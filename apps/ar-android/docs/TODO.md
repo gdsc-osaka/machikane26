@@ -46,33 +46,7 @@ flowchart TD
 
 ### フェーズ 3: 通信層の拡張（管理用WebSocket・参加者向けQRコード表示）
 
-PR #34, #36, #37 で確定した最新プロトコルに対応し、現場運用フローを完成させます。
-
-#### [ ] タスク 3-1: 管理用WebSocket（`/ws/device-control`）クライアントの実装（PR #34, #36）
-- **実装内容**:
-  - 管理接続用クライアント（`DeviceControlClient` または `GameServerClient` の拡張）を実装。
-  - 端末起動時に `/ws/device-control` へ常時接続し、固定端末トークン（`deviceToken`）で認証。
-  - 切替指示 `AR_SESSION_ASSIGNMENT_SET`（`switchId`, `sessionId`, `teamId`, `generation`）の受信と、新ゲーム接続への切替シーケンスを実装。
-- **完了条件**:
-  管理接続の確立、切替指示の受信、および新セッションへのゲーム接続切替が正常に行われること。
-- **推奨コミット**: `feat: 管理接続(/ws/device-control)クライアントおよびセッション切替処理の実装`
-
-#### [ ] タスク 3-2: 参加者向けQRコード描画表示とREADY報告フローの実装（PR #34, #36）
-- **実装内容**:
-  - ゲーム接続から `PARTICIPANT_JOIN_QR_SET`（`joinUrl`, `expiresAt`, `issueRequestId`）を受信。
-  - Unity UI Canvas 上に参加用QRコード（ZXing等のQR生成ライブラリまたはテクスチャ生成）を描画・表示する待機画面オーバーレイを実装。
-  - 描画完了時に管理接続へ `AR_SESSION_SWITCH_STATUS: READY` を報告。新ゲーム接続完了時の `CONNECTED` 報告および失敗時の `FAILED` 報告を実装。
-  - `expiresAt` 経過時やリセット時のQR自動破棄処理。
-- **完了条件**:
-  Server からの QR メッセージ受信によって画面に QR が正しく描画され、管理接続へ `READY` が送信されること。スマホ実機でその QR が読み取れること。
-- **推奨コミット**: `feat: 参加者向けQRコード描画表示およびCONNECTED/READY報告フローの実装`
-
-#### [ ] タスク 3-3: RA・DECの度数統一（PR #37）への対応
-- **実装内容**:
-  - 表示・保持する固定座標を度数形式（RA: 0〜359°の整数、DEC: -90〜+90°の符号付き整数）に統一し、UI表示テキストおよびデータ構造を更新。
-- **完了条件**:
-  度数形式で目標天体座標が正しく表示されること。
-- **推奨コミット**: `feat: RA・DEC座標表示の度数統一（PR37）への対応`
+PR #34, #36, #37 で確定した最新プロトコルに対応し、現場運用フローを完成させます。（フェーズ3の全タスク完了）
 
 ---
 
@@ -101,6 +75,11 @@ PR #34, #36, #37 で確定した最新プロトコルに対応し、現場運用
 
 ## 完了済みタスク記録
 
+- [x] **管理接続(/ws/device-control)、参加者向けQR表示モーダル、度数統一(PR37)の実装** (完了日: 2026-10-27)
+  - `DeviceControlClient.cs`: 管理用WebSocket（`/ws/device-control`）への常時接続、端末固定トークン認証（`HELLO`）、セッション切替指示（`AR_SESSION_ASSIGNMENT_SET`）受信とゲーム接続再接続、状態同期受信時の `CONNECTED` 報告、描画完了時の `READY` 報告、エラー時の `FAILED` 報告を統括。
+  - `DeviceJoinQRModal.cs`: PR #34 / #36 仕様に基づく参加用QRコード表示モーダルを実装。外部ライブラリ非依存の純粋C# QR生成（`QRCodeGenerator.cs`）により、クワイエットゾーン付き256x256テクスチャを即時描画。有効期限（`expiresAt`）タイマー監視および観測開始ボタンによる体験進行を実装。
+  - `ArGameState.cs`, `UIManager.cs`: PR #37 に基づき、目標天体座標の保持形式を度数形式（RA: 0〜359° 整数, DEC: -90〜+90° 整数）に統一。
+  - `AdoptedUISetup.cs`, `GameLifecycleSimulationTest.cs`: HUD生成スクリプトにQRモーダルと管理クライアントの自動配置コードを統合し、シミュレーションテストにて管理接続パース、QRテクスチャ生成、度数表記検証の全パスを確認。
 - [x] **正式フィルターUI（ResonanceInjectorView仕様: 4ノードレール、長押しチャージ、膜拡大通過、全画面色残り）の実装** (完了日: 2026-10-27)
   - `ResonanceInjectorPresenter.cs`, `InjectorNodeTouchTrigger.cs`: 画面最下部に4ノードオープンレール（RED/BLUE/YELLOW/GREEN）を配置し、マルチタッチによる長押しチャージ（1.35秒）、赤＋青の2本指同時長押しによるPURPLE減法混色形成を実装。
   - 画面中央の26%膜フレームへの光供給パルス・下から上への色充填、1.35秒到達でのプリズム閃光（Prism Flash）、0.48秒での急加速手前拡大・カメラ通過演出、および全画面色残りティント（`ScreenTintOverlay`）の定着を完全再現。

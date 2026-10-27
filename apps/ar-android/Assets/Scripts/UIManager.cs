@@ -245,8 +245,8 @@ public class UIManager : MonoBehaviour
         {
             var coords = state.RevealedCoordinates.Value;
             sb.AppendLine();
-            sb.AppendLine($"<color=#44FFFF><b>TARGET COORDS: RA {coords.RightAscension:F2}h / DEC {coords.Declination:F2} deg</b></color>");
-            sb.AppendLine($"<size=85%><color=#44FFFF>★ 目標星間座標: 赤経 {coords.RightAscension:F2}h / 赤緯 {coords.Declination:F2}°</color></size>");
+            sb.AppendLine($"<color=#44FFFF><b>TARGET COORDS: RA {coords.RightAscension}° / DEC {coords.Declination}°</b></color>");
+            sb.AppendLine($"<size=85%><color=#44FFFF>★ 目標星間座標: 赤経 {coords.RightAscension}° / 赤緯 {coords.Declination}°</color></size>");
         }
 
         // スキャン成否メッセージの表示

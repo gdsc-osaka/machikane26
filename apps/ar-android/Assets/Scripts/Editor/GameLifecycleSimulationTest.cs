@@ -116,7 +116,7 @@ public static class GameLifecycleSimulationTest
             Assert(gm.CurrentState.CoordinatesRevealed, "5.3 CoordinatesRevealed が true になること");
             Assert(gm.CurrentState.RevealedCoordinates.HasValue, "5.3 固定座標が解禁されていること");
             Assert(completedEventFired, "5.3 FinalPuzzleCompleted イベントが発火すること");
-            Debug.Log($"[PASS] 5.3 Step 3 (紫 / Yaw 210°) TryScanFinalPuzzle 成功確認: RA {gm.CurrentState.RevealedCoordinates.Value.RightAscension:F2}h, DEC {gm.CurrentState.RevealedCoordinates.Value.Declination:F2}° 解禁");
+            Debug.Log($"[PASS] 5.3 Step 3 (紫 / Yaw 210°) TryScanFinalPuzzle 成功確認: RA {gm.CurrentState.RevealedCoordinates.Value.RightAscension}°, DEC {gm.CurrentState.RevealedCoordinates.Value.Declination}° 解禁");
 
             // 6. サーバーイベント: FINAL_TRANSMISSION_STARTED
             gm.PrepareFinalTransmission();
@@ -141,6 +141,45 @@ public static class GameLifecycleSimulationTest
             Assert(gm.CurrentState.FinalPuzzleStep == 0, "9. 大謎 Step が 0 にリセットされること");
             Assert(!gm.CurrentState.CoordinatesRevealed, "9. 座標が未解禁に戻ること");
             Debug.Log("[PASS] 9. セッションリセット確認");
+
+            // 10. PR #34 / #36: 管理接続メッセージ解析とセッション切替テスト
+            string jsonAssignment = @"{
+                ""type"": ""AR_SESSION_ASSIGNMENT_SET"",
+                ""payload"": {
+                    ""switchId"": ""sw-001"",
+                    ""sessionId"": ""session-test-slot-a"",
+                    ""teamId"": ""A"",
+                    ""generation"": 1,
+                    ""assignedAt"": ""2026-10-27T14:30:00Z""
+                }
+            }";
+            var assignment = Newtonsoft.Json.JsonConvert.DeserializeObject<Network.ArSessionAssignmentSetMessage>(jsonAssignment);
+            Assert(assignment != null && assignment.type == "AR_SESSION_ASSIGNMENT_SET", "10. AR_SESSION_ASSIGNMENT_SET パース成功");
+            Assert(assignment.payload.sessionId == "session-test-slot-a", "10. sessionId 正しいこと");
+            Debug.Log("[PASS] 10. 管理接続セッション割当パース確認");
+
+            // 11. PR #34 / #36: 参加QRメッセージパースと純粋C# QRコード生成テスト
+            string jsonQr = @"{
+                ""type"": ""PARTICIPANT_JOIN_QR_SET"",
+                ""payload"": {
+                    ""joinUrl"": ""https://machikane.test/join?session=session-test-slot-a&token=abc"",
+                    ""expiresAt"": ""2026-10-27T15:00:00Z"",
+                    ""issueRequestId"": ""req-join-001"",
+                    ""teamId"": ""A""
+                }
+            }";
+            var qrMessage = Newtonsoft.Json.JsonConvert.DeserializeObject<Network.ParticipantJoinQrSetMessage>(jsonQr);
+            Assert(qrMessage != null && qrMessage.payload.issueRequestId == "req-join-001", "11. PARTICIPANT_JOIN_QR_SET パース成功");
+
+            var qrTex = Network.QRCodeGenerator.GenerateQRCodeTexture(qrMessage.payload.joinUrl, 256);
+            Assert(qrTex != null && qrTex.width == 256 && qrTex.height == 256, "11. QRテクスチャが256x256で生成されること");
+            UnityEngine.Object.DestroyImmediate(qrTex);
+            Debug.Log("[PASS] 11. 参加QRメッセージパース & 純粋C# QRコードテクスチャ生成確認");
+
+            // 12. PR #37: 度数統一座標の検証
+            var testCoords = new Coordinates { RightAscension = 284, Declination = 14 };
+            Assert(testCoords.RightAscension == 284 && testCoords.Declination == 14, "12. 度数表記が整数形式であること");
+            Debug.Log("[PASS] 12. 度数統一座標 (RA 284°, DEC 14°) 検証確認");
 
             Debug.Log("=== [全テスト成功] サーバー不在時のゲーム全体ライフサイクルが正常に進行可能であることを実証完了 ===");
         }

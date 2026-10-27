@@ -117,15 +117,15 @@ public class GameManagerScript : MonoBehaviour
         ApplyState(currentState);
     }
 
-    [Header("Preloaded Coordinates (Fixed RA/DEC per Team)")]
-    [Tooltip("チームごとの固定座標（ARアプリ事前保持用）")]
+    [Header("Preloaded Coordinates (Fixed RA/DEC in Degrees per Team - PR #37)")]
+    [Tooltip("チームごとの固定座標（PR #37: RA 0〜359°, DEC -90〜+90°）")]
     [SerializeField]
     private List<TeamCoordinateEntry> preloadedCoordinates = new()
     {
-        new() { teamId = "A", coordinates = new Coordinates(12.5f, 35.0f) },
-        new() { teamId = "B", coordinates = new Coordinates(15.2f, -10.4f) },
-        new() { teamId = "C", coordinates = new Coordinates(18.0f, 42.1f) },
-        new() { teamId = "D", coordinates = new Coordinates(21.3f, -25.6f) },
+        new() { teamId = "A", coordinates = new Coordinates(210, -60) },
+        new() { teamId = "B", coordinates = new Coordinates(217, -62) },
+        new() { teamId = "C", coordinates = new Coordinates(200, -50) },
+        new() { teamId = "D", coordinates = new Coordinates(225, -45) },
     };
 
     [Serializable]

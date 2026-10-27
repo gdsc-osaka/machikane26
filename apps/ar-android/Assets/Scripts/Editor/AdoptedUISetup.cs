@@ -406,24 +406,6 @@ public static class AdoptedUISetup
         SetFieldValue(tPresenter, injectorPresenter, "filmFillImage", filmFillImg);
         SetFieldValue(tPresenter, injectorPresenter, "prismFlashImage", prismImg);
         SetFieldValue(tPresenter, injectorPresenter, "screenTintOverlay", tintImg);
-        scanBtnRect.offsetMin = Vector2.zero;
-        scanBtnRect.offsetMax = Vector2.zero;
-
-        var scanBtnImg = scanBtnObj.AddComponent<Image>();
-        scanBtnImg.color = new Color(0.10f, 0.28f, 0.35f, 0.95f);
-        var scanBtn = scanBtnObj.AddComponent<Button>();
-
-        var scanBtnTextObj = new GameObject("Text");
-        scanBtnTextObj.transform.SetParent(scanBtnObj.transform, false);
-        var scanTextRect = scanBtnTextObj.AddComponent<RectTransform>();
-        scanTextRect.anchorMin = Vector2.zero;
-        scanTextRect.anchorMax = Vector2.one;
-        var scanBtnText = scanBtnTextObj.AddComponent<TextMeshProUGUI>();
-        if (font != null) scanBtnText.font = font;
-        scanBtnText.fontSize = 22;
-        scanBtnText.color = Color.white;
-        scanBtnText.alignment = TextAlignmentOptions.Center;
-        scanBtnText.text = "<b>[SCAN] 観測実行</b>";
 
         // (C) 画面右上: サーバーなし進行用デバッグボタン
         var nextBtnObj = new GameObject("DebugNextStepButton");
@@ -514,6 +496,113 @@ public static class AdoptedUISetup
         if (telemField != null) telemField.SetValue(stopWavePresenter, statusText);
 
         slitObj.SetActive(false); // 初期状態は非アクティブ
+
+        // --- 3.6 PR #34 / #36 参加者用 QR コード表示モーダル (DeviceJoinQRModal) ---
+        var qrModalObj = new GameObject("DeviceJoinQRModal");
+        qrModalObj.transform.SetParent(hudRoot.transform, false);
+        var qrModalRect = qrModalObj.AddComponent<RectTransform>();
+        qrModalRect.anchorMin = Vector2.zero;
+        qrModalRect.anchorMax = Vector2.one;
+        qrModalRect.offsetMin = Vector2.zero;
+        qrModalRect.offsetMax = Vector2.zero;
+
+        var qrBgImg = qrModalObj.AddComponent<Image>();
+        qrBgImg.color = new Color(0.02f, 0.05f, 0.08f, 0.92f); // 暗背景
+
+        // QR コンテナ (中央配置)
+        var qrCardObj = new GameObject("QRCard");
+        qrCardObj.transform.SetParent(qrModalObj.transform, false);
+        var qrCardRect = qrCardObj.AddComponent<RectTransform>();
+        qrCardRect.anchorMin = new Vector2(0.5f, 0.5f);
+        qrCardRect.anchorMax = new Vector2(0.5f, 0.5f);
+        qrCardRect.sizeDelta = new Vector2(400, 520);
+
+        var cardBg = qrCardObj.AddComponent<Image>();
+        cardBg.color = new Color(0.05f, 0.12f, 0.18f, 0.95f);
+
+        // チーム名
+        var teamTextObj = new GameObject("TeamText");
+        teamTextObj.transform.SetParent(qrCardObj.transform, false);
+        var teamTextRect = teamTextObj.AddComponent<RectTransform>();
+        teamTextRect.anchorMin = new Vector2(0.05f, 0.85f);
+        teamTextRect.anchorMax = new Vector2(0.95f, 0.96f);
+        teamTextRect.offsetMin = Vector2.zero;
+        teamTextRect.offsetMax = Vector2.zero;
+        var teamText = teamTextObj.AddComponent<TextMeshProUGUI>();
+        if (font != null) teamText.font = font;
+        teamText.fontSize = 24;
+        teamText.color = new Color(0.0f, 0.94f, 1.0f, 1.0f);
+        teamText.alignment = TextAlignmentOptions.Center;
+        teamText.text = "<b>TEAM --</b>";
+
+        // QR RawImage
+        var qrImgObj = new GameObject("QRImage");
+        qrImgObj.transform.SetParent(qrCardObj.transform, false);
+        var qrImgRect = qrImgObj.AddComponent<RectTransform>();
+        qrImgRect.anchorMin = new Vector2(0.5f, 0.5f);
+        qrImgRect.anchorMax = new Vector2(0.5f, 0.5f);
+        qrImgRect.anchoredPosition = new Vector2(0, 20);
+        qrImgRect.sizeDelta = new Vector2(256, 256);
+        var qrRawImg = qrImgObj.AddComponent<RawImage>();
+
+        // 案内テキスト
+        var guideTextObj = new GameObject("GuideText");
+        guideTextObj.transform.SetParent(qrCardObj.transform, false);
+        var guideTextRect = guideTextObj.AddComponent<RectTransform>();
+        guideTextRect.anchorMin = new Vector2(0.05f, 0.16f);
+        guideTextRect.anchorMax = new Vector2(0.95f, 0.28f);
+        guideTextRect.offsetMin = Vector2.zero;
+        guideTextRect.offsetMax = Vector2.zero;
+        var guideText = guideTextObj.AddComponent<TextMeshProUGUI>();
+        if (font != null) guideText.font = font;
+        guideText.fontSize = 15;
+        guideText.color = new Color(0.85f, 0.95f, 1.0f, 0.9f);
+        guideText.alignment = TextAlignmentOptions.Center;
+        guideText.text = "スマートフォンでQRコードを読み取り、\n参加登録を行ってください。";
+
+        // 観測開始ボタン
+        var enterBtnObj = new GameObject("EnterExperienceButton");
+        enterBtnObj.transform.SetParent(qrCardObj.transform, false);
+        var enterBtnRect = enterBtnObj.AddComponent<RectTransform>();
+        enterBtnRect.anchorMin = new Vector2(0.1f, 0.04f);
+        enterBtnRect.anchorMax = new Vector2(0.9f, 0.14f);
+        enterBtnRect.offsetMin = Vector2.zero;
+        enterBtnRect.offsetMax = Vector2.zero;
+        var enterBtnImg = enterBtnObj.AddComponent<Image>();
+        enterBtnImg.color = new Color(0.0f, 0.70f, 0.75f, 1.0f);
+        var enterBtn = enterBtnObj.AddComponent<Button>();
+
+        var enterTextObj = new GameObject("Text");
+        enterTextObj.transform.SetParent(enterBtnObj.transform, false);
+        var enterTextRect = enterTextObj.AddComponent<RectTransform>();
+        enterTextRect.anchorMin = Vector2.zero;
+        enterTextRect.anchorMax = Vector2.one;
+        var enterBtnText = enterTextObj.AddComponent<TextMeshProUGUI>();
+        if (font != null) enterBtnText.font = font;
+        enterBtnText.fontSize = 18;
+        enterBtnText.color = Color.black;
+        enterBtnText.alignment = TextAlignmentOptions.Center;
+        enterBtnText.text = "<b>観測を開始する</b>";
+
+        var qrModal = qrModalObj.AddComponent<Network.DeviceJoinQRModal>();
+        SetFieldValue(typeof(Network.DeviceJoinQRModal), qrModal, "modalRoot", qrModalObj);
+        SetFieldValue(typeof(Network.DeviceJoinQRModal), qrModal, "teamText", teamText);
+        SetFieldValue(typeof(Network.DeviceJoinQRModal), qrModal, "qrCodeImage", qrRawImg);
+        SetFieldValue(typeof(Network.DeviceJoinQRModal), qrModal, "guideText", guideText);
+        SetFieldValue(typeof(Network.DeviceJoinQRModal), qrModal, "enterExperienceButton", enterBtn);
+
+        qrModalObj.SetActive(false); // 初期は非表示
+
+        // --- 3.7 管理WebSocketクライアント (DeviceControlClient) ---
+        var devClient = Object.FindAnyObjectByType<Network.DeviceControlClient>();
+        if (devClient == null)
+        {
+            var devClientObj = new GameObject("DeviceControlClient");
+            devClient = devClientObj.AddComponent<Network.DeviceControlClient>();
+        }
+        var gm = Object.FindAnyObjectByType<GameManagerScript>();
+        SetFieldValue(typeof(Network.DeviceControlClient), devClient, "gameManager", gm);
+        SetFieldValue(typeof(Network.DeviceControlClient), devClient, "qrModal", qrModal);
 
         // 4. UIManager と ButtonGamePhaseManager へのコンポーネント参照バインド
         var uiManager = Object.FindAnyObjectByType<UIManager>();

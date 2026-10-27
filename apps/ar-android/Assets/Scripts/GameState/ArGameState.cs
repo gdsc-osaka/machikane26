@@ -24,16 +24,37 @@ namespace GameState
     [Serializable]
     public struct Coordinates
     {
-        public float RightAscension; // 赤経 (RA)
-        public float Declination;    // 赤緯 (DEC)
+        public int RightAscension; // 赤経 (RA: 0〜359° 整数)
+        public int Declination;    // 赤緯 (DEC: -90〜+90° 整数)
+
+        public Coordinates(int ra, int dec)
+        {
+            RightAscension = (ra % 360 + 360) % 360;
+            Declination = Mathf.Clamp(dec, -90, 90);
+        }
 
         public Coordinates(float ra, float dec)
         {
-            RightAscension = ra;
-            Declination = dec;
+            RightAscension = (Mathf.RoundToInt(ra) % 360 + 360) % 360;
+            Declination = Mathf.Clamp(Mathf.RoundToInt(dec), -90, 90);
         }
 
-        public override string ToString() => $"RA: {RightAscension:F2}, DEC: {Declination:F2}";
+        public override string ToString() => $"RA: {RightAscension}°, DEC: {Declination}°";
+    }
+
+    [Serializable]
+    public struct ParticipantJoinQrData
+    {
+        public string JoinUrl;
+        public string ExpiresAt;
+        public string IssueRequestId;
+
+        public ParticipantJoinQrData(string joinUrl, string expiresAt, string issueRequestId)
+        {
+            JoinUrl = joinUrl;
+            ExpiresAt = expiresAt;
+            IssueRequestId = issueRequestId;
+        }
     }
 
     public enum StopWaveStatus
@@ -66,7 +87,12 @@ namespace GameState
         public bool FinalPuzzleUnlocked = false;
         public int FinalPuzzleStep = 0; // 0〜3 (ローカルメモリ保持)
         public bool CoordinatesRevealed = false;
+        [NonSerialized]
         public Coordinates? RevealedCoordinates = null;
+
+        // 参加者用QRコード (PR #34, #36)
+        [NonSerialized]
+        public ParticipantJoinQrData? ParticipantQr = null;
 
         // 停止波・クリア演出
         public bool StopWaveEffectStarted = false;
@@ -136,6 +162,7 @@ namespace GameState
                 FinalPuzzleStep = this.FinalPuzzleStep,
                 CoordinatesRevealed = this.CoordinatesRevealed,
                 RevealedCoordinates = this.RevealedCoordinates,
+                ParticipantQr = this.ParticipantQr,
                 StopWaveEffectStarted = this.StopWaveEffectStarted,
                 StopWaveEffectStartedAt = this.StopWaveEffectStartedAt,
                 StopWaveEffectEndsAt = this.StopWaveEffectEndsAt,
