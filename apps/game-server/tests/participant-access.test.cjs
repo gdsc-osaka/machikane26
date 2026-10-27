@@ -1,38 +1,11 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { DatabaseSync } = require("node:sqlite");
 const { createHash } = require("node:crypto");
-const { readdirSync, readFileSync } = require("node:fs");
-const { join } = require("node:path");
 const { redeemJoinCode, verifyParticipantAccess } = require("../src/storage/participant-access.ts");
-
-/** The subset of D1 used by storage/participant-access.ts, on node:sqlite. batch() is one transaction. */
-function fakeD1(db) {
-	const statement = (sql, values = []) => ({
-		sql, values,
-		bind: (...next) => statement(sql, next),
-		first: async () => db.prepare(sql).get(...values) ?? null,
-		run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...values).changes) } }),
-	});
-	return {
-		prepare: (sql) => statement(sql),
-		batch: async (statements) => {
-			db.exec("BEGIN");
-			try {
-				const results = statements.map(({ sql, values }) => ({ meta: { changes: Number(db.prepare(sql).run(...values).changes) } }));
-				db.exec("COMMIT");
-				return results;
-			} catch (error) { db.exec("ROLLBACK"); throw error; }
-		},
-	};
-}
+const { fakeD1, migratedDatabase } = require("./support/fake-d1.cjs");
 
 function seededDatabase() {
-	const db = new DatabaseSync(":memory:");
-	const migrations = join(__dirname, "../migrations");
-	for (const name of readdirSync(migrations).filter((file) => file.endsWith(".sql")).sort()) {
-		db.exec(readFileSync(join(migrations, name), "utf8"));
-	}
+	const db = migratedDatabase();
 	db.prepare("INSERT INTO game_sessions VALUES ('s1', NULL, NULL, '2099-01-01T00:00:00.000Z', 'now', 'now')").run();
 	db.prepare("INSERT INTO session_teams VALUES ('s1', 'A', 'now')").run();
 	db.prepare(`INSERT INTO participant_join_codes (join_code_hash, session_id, team_id, issued_at, expires_at)
