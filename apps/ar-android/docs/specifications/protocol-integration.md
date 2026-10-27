@@ -1,6 +1,6 @@
 # サーバー通信とフェーズの対応
 
-Status: Draft
+Status: Review (2026-10-27 更新)
 
 正本は `packages/protocol/` です。ここには **AR（Unity）側でどう扱うか** だけを書きます。メッセージの JSON 形式は正本を見てください。
 
@@ -8,13 +8,17 @@ Status: Draft
 - [通信の横断ルール](../../../../packages/protocol/docs/protocol-design.md)
 - [ゲーム進行](../../../../packages/protocol/docs/game-flow.md)
 - [JSON Schema](../../../../packages/protocol/schemas/websocket-message.schema.json)
+- [セッション切替・参加QR共通仕様（PR #36）](../../../../docs/qr-session-ar-spec.md)
 
 ## 1. AR が受け取るメッセージ
+
+### 1.1 ゲーム接続（GameState DO 向け WebSocket）
 
 | type | いつ | GamePhaseManager → GameManagerScript で行うこと |
 |---|---|---|
 | `CLIENT_HELLO_RESULT` | `CLIENT_HELLO` の応答 | 失敗なら UI にエラー表示。成功なら `STATE_SYNC_REQUESTED` を送る |
 | `STATE_SYNC` | 接続直後・再接続後・要求時 | 状態を丸ごと反映（§3） |
+| `PARTICIPANT_JOIN_QR_SET` | Staff が参加QRを発行（PR #34） | 受信した `joinUrl` をもとに待機画面上に QR コードを描画。完了後、管理接続経由で `READY` を報告（§6） |
 | `INTERFERENCE_STARTED` | Staff が未知信号を開始 | ノイズ表示を開始 |
 | `INTERFERENCE_CLEARED` | 中謎が正解（波長: 590nm, 感度: High） | ノイズ除去演出を開始。完了したら `INTERFERENCE_REMOVAL_PRESENTED` を送る |
 | `INTERFERENCE_REMOVAL_PRESENTED_RESULT` | 上の応答 | `finalPuzzleUnlocked` を反映し、大謎を開始できる状態にする |
@@ -24,16 +28,34 @@ Status: Draft
 | `STOP_WAVE_EFFECT_STARTED` | Staff が全体演出を開始 | Server 指定の共通絶対開始時刻 `startedAt` / `endsAt` に従って演出を同期（§5） |
 | `ERROR` | 処理失敗 | `retryable` に応じて再送 or UI 表示 |
 
+### 1.2 管理接続（DeviceManager DO 向け WebSocket: `/ws/device-control`）
+
+| type | いつ | 処理内容 |
+|---|---|---|
+| `AR_SESSION_ASSIGNMENT_SET` | Staff がセッション切替を実行 | 旧セッションのゲーム接続・旧QRを解除し、指定された `sessionId` / `teamId` で新ゲーム接続を開始（§6） |
+| `AR_SESSION_SWITCH_STATUS_RESULT` | `AR_SESSION_SWITCH_STATUS` の応答 | 送信成功の確認。失敗時は再送制御 |
+
 ## 2. AR が送るメッセージ
+
+### 2.1 ゲーム接続
 
 | type | いつ | 送信のきっかけ（GameManagerScript のイベント） |
 |---|---|---|
-| `CLIENT_HELLO` | 接続・再接続の直後に最初に送る | （GamePhaseManager 内部。10秒以内に送信。sessionId・teamId は null） |
+| `CLIENT_HELLO` | 接続・再接続の直後に最初に送る | （GamePhaseManager 内部。10秒以内に送信。sessionId・teamId は割当値） |
 | `STATE_SYNC_REQUESTED` | 認証成功後・状態の欠落を疑ったとき | （GamePhaseManager 内部） |
 | `INTERFERENCE_REMOVAL_PRESENTED` | ノイズ除去の表示が終わったとき | `InterferenceRemovalPresented` |
 | `FINAL_PUZZLE_COMPLETED` | 3 Step すべて成功したとき（1 回だけ） | `FinalPuzzleCompleted` |
 
-途中の Step 1・2 はサーバーに送りません。
+途中の Step 1・2 はサーバーに送りません（ARアプリ内で完結）。
+
+### 2.2 管理接続
+
+| type | いつ | 送信内容 |
+|---|---|---|
+| `CLIENT_HELLO` | 管理接続確立直後 | `role: "AR"`, `deviceToken: "<端末固定トークン>"` |
+| `AR_SESSION_SWITCH_STATUS` (CONNECTED) | 新セッションのゲーム接続が HELLO・初回 `STATE_SYNC` を完了したとき | `status: "CONNECTED"`, `switchId`, `generation` |
+| `AR_SESSION_SWITCH_STATUS` (READY) | `PARTICIPANT_JOIN_QR_SET` を受け取り QR を画面に描画したとき | `status: "READY"`, `switchId`, `generation`, `issueRequestId` |
+| `AR_SESSION_SWITCH_STATUS` (FAILED) | 切替処理または接続に回復不能なエラーが発生したとき | `status: "FAILED"`, `errorCode`, `reason` |
 
 ## 3. STATE_SYNC の反映
 
@@ -62,17 +84,19 @@ AR 向け `STATE_SYNC` の項目と、ローカル状態への反映方法です
 - **固定RA・DECはARが初めから保持する**:
   - チームやアプリ設定として固定の座標値（RA / DEC）をあらかじめ保持し、Server からは座標値を受信しない（通常完了、Staff の Step 3 指定、`STATE_SYNC` のいずれでも座標値は送られない）。
   - Server が受理済みの完了・表示解禁状態は `coordinatesRevealed: true` から復元し、保持済みの座標を表示する。`coordinatesRevealed` が false または null では表示しない。
+  - **度数への統一契約（PR #37）**: 提示する天体座標は度数（RA: 整数 0〜359°、DEC: 符号付き整数 -90〜+90°）に統一される。
 - **大謎の 3 Step 進行と正解仕様**:
-  - **フィルター操作**: 物理フィルターカードのスキャンは廃止され、**UI上のボタン長押し（色を混ぜる場合は2つのボタンを同時長押し）** に変更（デザイン詳細待ちのため実装は保留、カードスキャン機能は削除）。
+  - **フィルター操作**: 物理フィルターカードのスキャンは廃止。**画面下部4ノードレール（RED / BLUE / YELLOW / GREEN）の長押し（1.35秒）** でフィルター膜を形成し、赤＋青の2ノード同時長押しで紫（PURPLE）を形成する（詳細は [`adopted-presentation-design.md`](../design/adopted-presentation-design.md)）。
   - **正解順と目標角度**:
     - Step 1: 青 (BLUE) / `Yaw 90° / Elevation 45°`
     - Step 2: 赤 (RED) / `Yaw 135° / Elevation 45°`
-    - Step 3: 紫 (PURPLE, 赤＋青ボタン同時長押し) / `Yaw 210° / Elevation 45°`
+    - Step 3: 紫 (PURPLE, 赤＋青同時長押し) / `Yaw 210° / Elevation 45°`
     - 許容範囲: 全Step共通で `Yaw ±15° / Elevation ±12°`（境界値含む）
-  - **描画と判定の分離**: プレビュー（PR31）の投影角度（0°/60°/120°・45°）は仮版であり、本番正解角度（90°/135°/210°・45°）のSCAN判定ロジックと描画パイプラインを分離して設計する（詳細は [`adopted-presentation-design.md`](../design/adopted-presentation-design.md)）。
-  - フィルター・角度の正誤判定、途中 Step、妨害線（剥離・光粒子）演出は AR アプリ内で管理する。
-  - 通常は 3 Step 完了時だけ Server へ `FINAL_PUZZLE_COMPLETED` を通知する。
-  - 途中 Step はメモリ内で管理し、通信再接続では維持するが、アプリ終了・再起動時は Step 0 からやり直す。
+  - **描画と判定のローカル完結**:
+    - アナモルフォーシス投影（`BlackBismuth.shader`）は、アプリ内部で特定角度（Yaw 90°/135°/210°, Elev 45°）からリアルタイム投影されており、サーバーから動的に角度情報を受信して書き換える構成ではない。
+    - カメラ姿勢と正解角度の判定（SCANボタン押下時）および途中Stepの管理、剥離演出（Peel）はすべて AR アプリ内でローカルに完結・判定する。
+    - 通常は 3 Step すべてが完了した瞬間だけ、Server へ `FINAL_PUZZLE_COMPLETED` を1回のみ通知する。
+    - 途中 Step はメモリ内で管理し、通信再接続では維持するが、アプリ終了・再起動時は Step 0 からやり直す。
 - **Staff Override (`FINAL_PUZZLE_STEP_SET`)**:
   - `step` は完了済み Step 数（1 = 35%、2 = 65%、3 = 100%・保持座標の表示解禁）。
   - `overrideRequestId` を session・team ごとにメモリ内の集合で保持し、**適用済みなら無視** する。
@@ -97,22 +121,41 @@ AR 向け `STATE_SYNC` の項目と、ローカル状態への反映方法です
 
 各端末では OS 等の自動時刻同期が有効であり、Server との時計差が十分に小さいことを前提とします（現行プロトコルでは clock offset 推定等は行いません）。
 
-## 6. WebSocket 実通信の実装方針
+## 6. セッション切替と参加者向けQRコード表示フロー（PR #34, #36）
 
-[AR接続ガイド（real-ar-integration.md）](../../../game-server/docs/real-ar-integration.md) に準拠して実装します。
+スタッフ操作による新セッション準備・端末一括切替から、参加者代表スマホによるQR読み取りまでのフローです。
+
+1. **管理接続の維持**:
+   - AR 端末は起動時、常時 `/ws/device-control` に接続し、固定端末トークン（`deviceToken`）で認証。
+2. **切替指示の受信**:
+   - Staff が新セッションを作成し一括切替を実行すると、管理接続に `AR_SESSION_ASSIGNMENT_SET`（`switchId`, `sessionId`, `teamId`, `generation`）が届く。
+3. **ゲーム接続の再確立**:
+   - AR 端末は旧セッションのゲーム接続・表示・途中状態を破棄し、指定された新セッションへゲーム接続を開始。
+   - `CLIENT_HELLO`（`sessionId`, `teamId` を含める）および初回の `STATE_SYNC` を完了。
+4. **CONNECTED 報告**:
+   - ゲーム接続が正常に確立したら、管理接続へ `AR_SESSION_SWITCH_STATUS`（`status: "CONNECTED"`）を報告。
+5. **参加QR発行と描画**:
+   - Staff 側から QR 発行要求が行われると、ゲーム接続へ `PARTICIPANT_JOIN_QR_SET`（`joinUrl`, `expiresAt`, `issueRequestId`）が届く。
+   - AR 画面（UI Canvas）上に参加用QRコードを描画・表示する。
+6. **READY 報告**:
+   - 画面上に QR が正常に表示されたら、管理接続へ `AR_SESSION_SWITCH_STATUS`（`status: "READY"`, `issueRequestId`）を報告。
+   - Server が 4 台の READY を確認し、Staff 画面に「準備完了 4/4」が表示される。
+7. **参加者による読み取りと待機**:
+   - 参加チームの代表者がスマホで QR を読み取ると、Cookie 認証を経て参加者Webの待機画面へ入る。
+   - Staff がゲーム開始操作を行うまで、AR 端末は QR 待機画面を維持する。
+
+## 7. WebSocket 実通信の実装方針
 
 | 項目 | 方針・仕様 |
 |---|---|
-| 接続先 URL | `wss://machikane26-game-server.gdsc-osaka.workers.dev/ws?sessionId=ar-integration-001&teamId=A`（URLパラメータは結合用暫定） |
+| 接続先 URL | 管理接続: `wss://.../ws/device-control`<br>ゲーム接続: `wss://.../ws?sessionId={sessionId}&teamId={teamId}` |
 | transport | 生 WebSocket、UTF-8 JSON。`System.Net.WebSockets.ClientWebSocket` を使用（Android / IL2CPP で動作可能） |
 | 接続 header | `Origin`・`Cookie` は付けない。URL に `role=AR` も付けない |
-| 認証・初期化 | 接続後 10 秒以内に `CLIENT_HELLO` を送信。**HELLO 本体の `sessionId`・`teamId` は両方 `null`**。`role: "AR"`, `clientId`, `clientVersion: "0.1.0"`, `deviceToken` を含める |
-| 受信継続 | 受信ループは 1 件で止めず同じ接続で継続。`CLIENT_HELLO_RESULT`（以後の送信は `assignedSessionId` / `assignedTeamId` を使用）、初回 `STATE_SYNC`、追加 `STATE_SYNC`、`ERROR` を受信 |
-| 再同期要求 | AR 操作等から `STATE_SYNC_REQUESTED`（新しい `requestId`、`stateVersion` は送らない）を送信し、追加の `STATE_SYNC` を受領 |
-| スレッド安全 | 受信スレッドから `ConcurrentQueue` に積み、Unity のメインスレッド（`Update` / `Tick`）で安全に `GameManagerScript` へ反映 |
-| ログ・セキュリティ | `deviceToken` や HELLO の JSON 全体はログ・リポジトリに出さない。type, requestId, sessionId, teamId, stateVersion のみを安全に記録 |
+| 認証・初期化 | 管理接続: HELLO で `role: "AR"`, `deviceToken: "<端末固定トークン>"`<br>ゲーム接続: 割当後の HELLO で `role: "AR"`, `clientId`, `sessionId`, `teamId` |
+| スレッド安全 | 受信スレッドから `ConcurrentQueue` に積み、Unity のメインスレッド（`Update`）で安全に `GameManagerScript` へ反映 |
+| セキュリティ | `deviceToken` や生 URL はログ・リポジトリに出さない。`expiresAt` を過ぎた QR は速やかに破棄する |
 
-## 7. 既存コードのイベント名との対応
+## 8. 既存コードのイベント名との対応
 
 既存の `GameManagerScript` / `GamePhaseManager` には、古い仕様のイベント名が残っています。実装時に置き換えてください。
 
