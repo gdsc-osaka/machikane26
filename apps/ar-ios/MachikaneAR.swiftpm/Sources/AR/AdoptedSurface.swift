@@ -103,8 +103,10 @@ enum AdoptedSurface {
         material.metallic = .init(floatLiteral: Float(filterPass?.formedFraction ?? 0))
         material.custom.value.y = OfflineGlowPreview.packedY(original: material.custom.value.y, step: step, peeling: peelingStep != nil, glow: offlineSmallGlow)
         if extent == nil {
-            let scanningStars = peelingStep == 3 && offlineVisual.finalScanProgress >= 0
-            let materialMode = scanningStars ? 6 : offlineVisual.mode
+            let scanningStars = offlineVisual.mode != 5 && peelingStep == 3 && offlineVisual.finalScanProgress >= 0
+            // Mode 5 is the brief HUD handover; mode 7 skips the identifying
+            // patterns entirely once the chart has faded out.
+            let materialMode = scanningStars ? 6 : (offlineVisual.mode == 5 && OfflineVisualTimeline.identificationOpacity(mode: 5, elapsed: offlineVisual.elapsed) <= 0 ? 7 : offlineVisual.mode)
             let materialTime = scanningStars ? offlineVisual.finalScanProgress : offlineVisual.elapsed
             material.roughness = .init(floatLiteral: Float(min(16,materialTime)/16))
             material.metallic = .init(floatLiteral: Float(materialMode+8*offlinePeelColor)/32)

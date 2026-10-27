@@ -3,14 +3,13 @@
   "platform": "iphoneos",
   "minimumIOS": "16.0",
   "source": "Sources/Resources/adopted-surface.metal.txt",
-  "sourceSHA256": "2d9805d1bf5f4509319f1fa96970fcc82c83519fa665ea26053caf4964dba2be",
-  "librarySHA256": "95d8570e605164708c8073fec8023a3283459d4cc46f0ac83e527e99e13fc4f8",
+  "sourceSHA256": "6f287149ab67b47478f71373eed0e9a059f73efd683edf7b0dcdd13171d1fc2c",
+  "librarySHA256": "69b62c2f51d33d8120261c5b8099eb08d2cf54fed6567325a02754d5eac9cb59",
   "functions": [
     "adopted_surface",
     "adopted_cavity",
     "offline_interference"
   ],
   "xcode": "Xcode 16.4\nBuild version 16F6",
-  "target": "air64-apple-ios16.0",
-  "variant": "OFFLINE_DEBUG"
+  "target": "air64-apple-ios16.0"
 }

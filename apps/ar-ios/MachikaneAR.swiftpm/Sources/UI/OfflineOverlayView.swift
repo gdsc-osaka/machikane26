@@ -20,18 +20,23 @@ struct OfflineOverlayView: UIViewRepresentable {
     func updateUIView(_ view: WKWebView,context: Context) {
         let pose=tracking.isTrackingNormal && tracking.isObservationPoseValid
         let mode=tracking.offlineVisual.mode
-        let active = mode >= 4 || (pose && tracking.productionOpeningSeconds < 4.65)
+        let chartVisible = mode == 4 || (mode == 5 && OfflineVisualTimeline.identificationOpacity(mode: mode, elapsed: tracking.offlineVisual.elapsed) > 0)
+        let active = chartVisible || (mode < 4 && pose && tracking.productionOpeningSeconds < 4.65)
         let key="\(active)/\(pose)/\(mode)"
         let now=ProcessInfo.processInfo.systemUptime
         let coordinator=context.coordinator
         guard key != coordinator.lastKey || (active && now-coordinator.lastSent >= 1.0/30) else { return }
         coordinator.lastKey=key;coordinator.lastSent=now
-        let projection:Any = mode >= 4 ? (tracking.offlineProjectionJSON.data(using:.utf8).flatMap{try? JSONSerialization.jsonObject(with:$0)}) ?? [:] : [:]
+        let projection:Any = chartVisible ? (tracking.offlineProjectionJSON.data(using:.utf8).flatMap{try? JSONSerialization.jsonObject(with:$0)}) ?? [:] : [:]
         let coordinates = session.coordinates
-        let object:[String:Any] = ["active":active,"projection":projection,"valid":pose,"mode":mode,
+        // During the short handover draw the last identified chart, then send
+        // active=false so its requestAnimationFrame loop and canvas both stop.
+        let overlayMode = mode == 5 ? 4 : mode
+        let overlayElapsed = mode == 5 ? 5.95 : tracking.offlineVisual.elapsed
+        let object:[String:Any] = ["active":active,"projection":projection,"valid":pose,"mode":overlayMode,
             "showCoordinates":coordinates != nil,
             "raDegrees":coordinates.map { $0.ra as Any } ?? NSNull(), "decDegrees":coordinates.map { $0.dec as Any } ?? NSNull(),
-            "elapsed":tracking.offlineVisual.elapsed,"chartTime":tracking.offlineVisual.chartTime,
+            "elapsed":overlayElapsed,"chartTime":tracking.offlineVisual.chartTime,
             "dim":session.isPeeling || session.filterPanelOpen || session.injector.isBusy,
             "opening":tracking.productionOpeningSeconds]
         guard let data=try? JSONSerialization.data(withJSONObject:object),let json=String(data:data,encoding:.utf8) else { return }

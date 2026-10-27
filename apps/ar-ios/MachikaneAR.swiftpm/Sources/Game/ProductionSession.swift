@@ -253,6 +253,9 @@ public final class ProductionSession: ObservableObject {
 extension ProductionSession {
     private func setVisualCue(_ cue: OfflineCue, at date: Date) {
         guard cue != visualCue else { return }
+        // An in-flight filter pass otherwise masks the material mode, allowing
+        // the identifying shader to survive behind the newly opened HUD.
+        if cue == .stopWave { closeFilters() }
         visualCue = cue; visualCueStartedAt = date
     }
     private func updateOfflineVisuals(_ date: Date) {
@@ -272,7 +275,15 @@ extension ProductionSession {
         if desired != .stopWave && (!tracking.productionOpeningComplete || !tracking.isTrackingNormal) { visualCueStartedAt = date }
         let smallPuzzle = OfflineVisualTimeline.smallPuzzleCueEnabled(cue: desired, completedSteps: communication.completedSteps)
         if tracking.offlineSmallPuzzleEnabled != smallPuzzle { tracking.offlineSmallPuzzleEnabled = smallPuzzle }
-        var sample = OfflineVisualTimeline.sample(cue: desired, elapsed: date.timeIntervalSince(visualCueStartedAt))
+        // Follow the server clock during the handover, including a late reconnect:
+        // do not replay the fade after the HUD is already underway or finished.
+        let visualElapsed: Double
+        switch stopWaveClock {
+        case .playing(let elapsed, _): visualElapsed = elapsed
+        case .ended: visualElapsed = 16
+        default: visualElapsed = date.timeIntervalSince(visualCueStartedAt)
+        }
+        var sample = OfflineVisualTimeline.sample(cue: desired, elapsed: visualElapsed)
         if peelTicket?.step == 3 && tracking.isTrackingNormal && tracking.isObservationPoseValid {
             sample.finalScanProgress = OfflineVisualTimeline.finalScanStars(step: 3, progress: displayProgress)
         }

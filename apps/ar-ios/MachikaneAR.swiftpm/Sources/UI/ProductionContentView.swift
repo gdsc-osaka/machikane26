@@ -42,7 +42,9 @@ struct ProductionContentView: View {
                         .transaction { $0.animation = nil }.ignoresSafeArea().allowsHitTesting(false)
                 }
             }.compositingGroup()
-            OfflineOverlayView(session: session,tracking: session.tracking).ignoresSafeArea().allowsHitTesting(false)
+            OfflineOverlayView(session: session,tracking: session.tracking)
+                .opacity(OfflineVisualTimeline.identificationOpacity(mode: session.tracking.offlineVisual.mode, elapsed: session.tracking.offlineVisual.elapsed))
+                .ignoresSafeArea().allowsHitTesting(false)
             OfflineAngleReadout(tracking: session.tracking,dimmed: session.isPeeling || session.filterPanelOpen || session.injector.isBusy,now: session.now).ignoresSafeArea()
             if isStopWavePlaying { NativeStopWaveHUD(state: session.stopWaveClock).allowsHitTesting(false) }
             VStack(spacing: 0) {

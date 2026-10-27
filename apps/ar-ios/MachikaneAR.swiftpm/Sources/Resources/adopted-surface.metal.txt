@@ -198,7 +198,9 @@ float2 project_uv(float3 p,float3 right,float3 up,float3 forward,float distance)
  if(peelColor==2)tint=mix(float3(1.,.15,.27),float3(.68,.35,.96),smoothstep(0.,1.,pb));
  float active=filter>0&&filter<6?1.:0.;
  if(offlineMode==4)active*=mix(1.,.15,smoothstep(0.,1.,effectTime));
- if(offlineMode==5)active=.12;;
+ float identificationFade=offlineMode==5?1.-smoothstep(0.,.32,effectTime):1.;
+ if(offlineMode==5)active=.12*identificationFade;
+ if(offlineMode==7)active=0.;
  float hot=filter==2&&offlineMode==0?clamp(-u.y,0.,1.):0.;
  if(active>0.){float2 am=patternA(ua,pa,hot),bm=patternB(ub,pb,hot);a=am.x;b=bm.x;graph=patternStars(uc,hot);star=graph.x;halo=max(am.y,max(bm.y,graph.z));}
  float signal=max(a,max(b,star))*active,signalDx=dfdx(signal);
@@ -225,23 +227,35 @@ float2 project_uv(float3 p,float3 right,float3 up,float3 forward,float distance)
  // This avoids an independently projected 2D star/line drifting over the mesh.
  if(active>0.&&(offlineMode==4||offlineMode==5||offlineMode==6)){
   float learned=1.;
-  float ignition=0.;
+  float ignition=0.,age=0.,progress=1.;
   if(offlineMode==6){
-   float progress=clamp(effectTime,0.,1.);
+   progress=clamp(effectTime,0.,1.);
    // Complete the wave early enough for every flare to settle before mode 4.
-   float front=progress*.46,age=front-graph.y;
+   float front=progress*.46;age=front-graph.y;
    learned=smoothstep(0.,.035,progress)*(1.-smoothstep(front-.012,front+.012,graph.y));
    ignition=smoothstep(0.,.006,age)*(1.-smoothstep(.020,.070,age))*(1.-smoothstep(.86,1.,progress));
+   // A restrained signal passes along the existing constellation edges as
+   // the stars resolve; it uses the same graph distance and fades before 100%.
+   float transmission=exp(-pow(age/.016,2.))*graph.x*(1.-smoothstep(.82,1.,progress));
+   color+=float3(.06,.22,.28)*transmission*facing;
   }
   // Hold the acquired stars continuously as the scan transitions into identification.
-  color=max(color,base+float3(.16,.92,1.10)*starPoints*1.6*learned*facing);
-  if(ignition>.001 && starPoints>.000001){
-   // A short four-point glint plus soft local light, all on the same 3D surface.
+  color=mix(color,max(color,base+float3(.16,.92,1.10)*starPoints*1.6*learned*facing),identificationFade);
+  if(offlineMode==6 && learned>.001 && starPoints>.00000001){
+   // Resolve a small white core out of light scattered inside the crystal.
+   // A soft coloured halo and a short asymmetric flare avoid an LED-like blink.
    float2 q=nearestCentaurusOffset(uc);
-   float glow=exp(-dot(q,q)/(.009*.009));
-   float horizontal=exp(-pow(q.y/.0012,2.)-pow(q.x/.014,2.));
-   float vertical=exp(-pow(q.x/.0012,2.)-pow(q.y/.009,2.));
-   color+=float3(.25,.75,1.)*(.55*glow+.68*(horizontal+vertical))*ignition*facing;
+   float focus=smoothstep(.002,.045,age),sigma=mix(.011,.006,focus);
+   float scatter=exp(-dot(q,q)/(sigma*sigma));
+   float core=exp(-dot(q,q)/(.0015*.0015));
+   float horizontal=exp(-pow(q.y/.0009,2.)-pow(q.x/.009,2.));
+   float vertical=exp(-pow(q.x/.0009,2.)-pow(q.y/.0055,2.));
+   float variation=.88+.12*sin(dot(uc-q,float2(83.,137.)));
+   float settle=1.-smoothstep(.86,1.,progress);
+   color+=(float3(.14,.27,.48)*scatter*(.14+.32*ignition)
+          +float3(.74,.88,1.)*core*(.12+.46*ignition)
+          +float3(.32,.68,.82)*(horizontal+.55*vertical)*ignition*.26)
+          *variation*learned*settle*facing;
   }
   if(offlineMode==4||offlineMode==5){
    float scan=offlineMode==5?1.:clamp(effectTime,0.,1.);
@@ -249,7 +263,7 @@ float2 project_uv(float3 p,float3 right,float3 up,float3 forward,float distance)
    float front=mix(.105,-.105,eased);
    float scanned=smoothstep(front-.004,front+.004,uc.y);
    float3 cyan=base+float3(.10,.85,1.05)*(star*1.1+starPoints*.8)*facing;
-   color=mix(color,max(color,cyan),scanned);
+   color=mix(color,max(color,cyan),scanned*identificationFade);
   }
  }
  // Ported E11/E14 material contamination and E15 graph propagation. The real camera is not moved.
@@ -287,7 +301,15 @@ float2 project_uv(float3 p,float3 right,float3 up,float3 forward,float distance)
  }
  float alpha=1.;if(opening<6.5){
   float scanZ=opening>=6.5?-.6:-.4*smoothstep(.7,3.5,opening);if(p.z<scanZ)discard_fragment();
-  float radius=length(p-float3(0.,-.069090128,-.158703506))+sin(dot(p,float3(12.,9.,15.)))*.002;
+  // Start the material reveal at the mineral's projected centre, not at a
+  // fixed point on its surface. The old point only looked centred from one
+  // camera position; the player can observe the object from any azimuth.
+  float4x4 projection=params.uniforms().view_to_projection();
+  float4 centerView=mv*float4(0.,-.25,0.,1.); // model-space centre (0,0,-.25) in native axes
+  float4 clip=projection*float4(viewP,1.),centerClip=projection*centerView;
+  float2 ndc=clip.xy/max(clip.w,.001),centerNdc=centerClip.xy/max(centerClip.w,.001);
+  float2 focal=max(abs(float2(projection[0][0],projection[1][1])),float2(.001));
+  float radius=length((ndc-centerNdc)/focal)*abs(centerView.z)+sin(dot(p,float3(12.,9.,15.)))*.002;
   float travel=max(0.,opening-4.25),materialRadius=-.018+.1*travel+.24*travel*travel;
   float material=opening<4.25?0.:1.-smoothstep(materialRadius-.009,materialRadius+.009,radius);
   float3 wire=1.-smoothstep(float3(0.),fwidth(bary)*1.15,bary);wire*=mask;

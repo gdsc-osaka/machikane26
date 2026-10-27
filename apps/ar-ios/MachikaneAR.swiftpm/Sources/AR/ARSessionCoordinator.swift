@@ -305,7 +305,7 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
                 state.updateObservationPose(pose: pose, timestamp: frame.timestamp, observedAt: observedAt)
             }
 
-            if gameState.offlineVisual.mode >= 4, observedAt.timeIntervalSince(lastOfflineProjection) >= 1.0/30, let view=arView {
+            if OfflineVisualTimeline.projectsIdentification(mode: gameState.offlineVisual.mode), observedAt.timeIntervalSince(lastOfflineProjection) >= 1.0/30, let view=arView {
                 lastOfflineProjection=observedAt
                 gameState.offlineProjectionJSON=OfflineARProjection.json(view:view,anchor:worldAnchor.transform,offset:currentOffsetPosition,distance:gameState.offlineRenderDistanceMeters,yaw:pose.yawDegrees)
             }

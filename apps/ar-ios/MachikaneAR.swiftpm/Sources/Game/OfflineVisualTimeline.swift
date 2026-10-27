@@ -15,6 +15,15 @@ public struct OfflineVisualSample: Equatable, Codable {
 
 /// Seconds from the adopted opening/finale timelines; independent of AR camera movement.
 public enum OfflineVisualTimeline {
+    /// Keep the identification annotations just long enough to hand over to the
+    /// opening HUD, then stop the chart rather than rendering it behind the HUD.
+    public static func identificationOpacity(mode: Int, elapsed: Double) -> Double {
+        guard mode == 5 else { return 1 }
+        guard elapsed.isFinite else { return 0 }
+        let p = max(0, min(1, elapsed / 0.32))
+        return 1 - p * p * (3 - 2 * p)
+    }
+    public static func projectsIdentification(mode: Int) -> Bool { mode == 4 }
     /// Star reveal follows the visible 65–100% progress; it is visual only.
     public static func finalScanStars(step: Int?, progress: Double) -> Double {
         guard step == 3, progress.isFinite else { return 0 }
