@@ -31,6 +31,9 @@ const participantSync = {
   gameClearedAt: null,
   result: null,
   afterStoryAvailableUntil: "2027-01-01T00:00:00+09:00",
+  interferenceEndsAt: null,
+  observation: null,
+  coordinatesSubmission: null,
 };
 
 const requestId = "0192f0c4-7a3e-7b1c-9d2e-3f4a5b6c7d8e";
