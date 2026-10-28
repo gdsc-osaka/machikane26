@@ -64,7 +64,19 @@ INTEGER NOT NULL DEFAULT 0 CHECK (value IN (0, 1))
 
 ## 3. Durable Object Storage
 
-1つのDurable Objectが1つのsessionだけを担当するため、DO内tableでは原則として `session_id` を複合主キーへ含めない。Objectの割り当てと保存済み `session_id` が一致することを初期化時に検証する。
+1つのDurable Objectが1つのsessionだけを担当するため、DO内の記録では原則として `session_id` を複合主キーへ含めない。Objectの割り当てと保存済み `session_id` が一致することを初期化時に検証する。
+
+**保存方式**: SQLite-backed Durable ObjectのKey-Value API（`ctx.storage.get` / `put` / `transaction`）を正式に採用する。DO内でSQLテーブル（`ctx.storage.sql`）へ移行することは要求しない。以下の表は各keyに保存するオブジェクトの項目定義であり、SQLのcolumnではない（TypeScriptでは `camelCase`）。D1は引き続きSQLテーブルで、migrationで管理する。
+
+| key | 内容 | 定義 |
+|---|---|---|
+| `game_session_state` | sessionの実行時状態（1つ） | 3.1・`src/domain/game-state.ts` |
+| `team_state:<A〜D>` | teamの実行時状態 | 3.2・`src/domain/game-state.ts` |
+| `participant_progress:<A〜D>` | Participant Webが最後に送った観測・座標と正誤（再読み込み時の復元用。Participant向け `STATE_SYNC` だけに使う） | 3.4・`src/storage/participant-requests.ts` |
+| `processed_request:<requestId>` | 処理済みrequest | 3.3・`src/storage/processed-requests.ts` |
+
+- 複数のkeyを一緒に変える更新（state・team・処理済みrequest）は `ctx.storage.transaction` の中で行う。transactionの中で外部I/O（D1・fetch）を待たない。D1の読み書きはtransactionの前に済ませ、transactionの中で受付条件を確認し直してから保存する。
+- 保存に成功してからresult・eventを送る。
 
 ### 3.1 game_session_state
 
@@ -80,6 +92,7 @@ INTEGER NOT NULL DEFAULT 0 CHECK (value IN (0, 1))
 | `stop_wave_effect_started` | INTEGER | Boolean / default 0 |
 | `stop_wave_effect_started_at` | TEXT | NULL可。Server時刻 |
 | `stop_wave_effect_ends_at` | TEXT | NULL可。Server時刻 |
+| `interference_ends_at` | TEXT | NULL可。未知信号の警告からの制限時間の締切。干渉開始時に1回だけ確定し、再送・2回目の開始では変えない（`src/config/game.ts`、20分） |
 | `game_cleared_at` | TEXT | NULL可。Server時刻 |
 | `started_at` | TEXT | NULL可 |
 | `finished_at` | TEXT | NULL可 |
@@ -123,21 +136,33 @@ CHECK (team_id IN ('A', 'B', 'C', 'D'))
 
 ### 3.3 processed_requests
 
-WebSocket再接続時の再送を二重処理しないために使用する。
+WebSocket再接続時の再送を二重処理しないために使用する。ARのゲーム操作とParticipantの回答で、key・共通項目・照合規則を共通にする（`ProcessedRequestBase`）。
 
-| column | type | constraint / meaning |
-|---|---|---|
-| `request_id` | TEXT | PK / NOT NULL |
-| `request_type` | TEXT | NOT NULL |
-| `request_hash` | TEXT | NOT NULL。typeと正規化payload等から計算 |
-| `result_type` | TEXT | NOT NULL |
-| `result_payload` | TEXT | NOT NULL / valid JSON |
-| `state_version` | INTEGER | NOT NULL |
-| `processed_at` | TEXT | NOT NULL |
+| 項目 | constraint / meaning |
+|---|---|
+| `requestId` | keyと同じ |
+| `requestType` | ゲーム操作の種類、またはParticipantのmessage type |
+| `fingerprint` | SHA-256。type・対象（session・team）・正規化payload・操作主体（AR端末、Participant Access等）から計算 |
+| `stateVersion` | resultに付けたstateVersion |
+| `processedAt` | Server時刻 |
+| `response` | ゲーム操作の結果（ゲーム操作のみ） |
+| `result` | 送ったRESULTのtypeとpayload（Participantの回答のみ） |
 
-- 同じrequestId・同じrequestHashなら、保存済みresultを返す。
-- 同じrequestId・異なるrequestHashなら `CONFLICT` を返す。
+- 同じrequestId・同じrequestType・同じfingerprintなら、保存済みresultを返す（状態は変えず、eventも送り直さない）。
+- 同じrequestIdで、requestTypeまたはfingerprintが違えば `CONFLICT` を返す。ゲーム操作とParticipantの回答の間で同じrequestIdを使い回した場合も同じ。
+- 観測（D1が記録の正本）は、D1への保存後にDOの記録が失われた再送でも、D1の保存済みの入力と照合し、違えば `CONFLICT` にする（6.2）。
 - session終了までは削除しない。
+
+### 3.4 participant_progress
+
+Participant Webの再読み込み・別タブで、このteamが最後に送った値を戻すための記録。Participant向け `STATE_SYNC` の `observation`・`coordinatesSubmission` になる。他teamの値や履歴の一覧は持たない。Staff・ARのsnapshotには含めない。
+
+| 項目 | constraint / meaning |
+|---|---|
+| `observation` | `{ yaw, correct }` または null。最後に送った小謎の観測と正誤 |
+| `coordinatesSubmission` | `{ coordinates: { ra, dec }, raCorrect, decCorrect }` または null。正解の値は持たない |
+
+回答の処理済みrequestと同じtransactionで更新する。
 
 ## 4. D1のtable
 
@@ -194,13 +219,15 @@ Serverだけが参照する全session・全team共通の正解設定。`id = 1` 
 | column | type | constraint / meaning |
 |---|---|---|
 | `id` | INTEGER | PK / NOT NULL / 常に1。最大1行 |
-| `correct_observation_yaw` | INTEGER | NOT NULL / 0〜360°。小謎の正解水平角 |
+| `correct_observation_yaw` | INTEGER | NOT NULL / 0〜360°。小謎で物質が最も強く輝く正解水平角。完全一致で判定 |
 | `correct_wavelength` | INTEGER | NOT NULL。450 / 420 / 590 / 640 nm |
 | `correct_sensitivity` | TEXT | NOT NULL。Low / Mid / High / Max |
 | `correct_ra` | INTEGER | NOT NULL / 0〜359° |
 | `correct_dec` | INTEGER | NOT NULL / −90〜90° |
 
 このtableは `STRICT` とし、角度や波長へ小数・不正な文字列を保存できないようにする。`session_id`・`team_id`・それらへの外部キーは持たない。
+
+この共通tableは初めから度数形式の正解だけを登録するため、旧table用の`coordinate_format`列は持たない。旧座標形式の保護と移行経緯は7.1節で扱う。
 
 `correct_wavelength` は中謎の4択の正解を表し、値は次の波長（単位: nm）のいずれかです。
 
@@ -242,8 +269,7 @@ Participant Webから送られた観測結果を上書きせず全件保存す�
 | `session_id` | TEXT | FK / NOT NULL |
 | `team_id` | TEXT | FK / NOT NULL |
 | `point_id` | TEXT | FK / NOT NULL |
-| `color` | TEXT | NOT NULL |
-| `pattern` | TEXT | NOT NULL |
+| `yaw` | INTEGER | 0〜360。入力された水平角（migration `0002` で追加。正誤に関係なく保存する） |
 | `submitted_at` | TEXT | NOT NULL。Server時刻 |
 
 - UNIQUE: `(session_id, request_id)`
@@ -292,6 +318,8 @@ ON observations(session_id, team_id, point_id, submitted_at DESC);
 
 GameEventへの書き込み失敗で、Durable Object Storageへ確定済みのゲーム進行を巻き戻さない。失敗はWorkersの構造化ログへ記録する。
 
+現在の書き込み（`src/storage/audit-log.ts`）: Participantの回答（観測・中謎・座標）の結果を `REQUEST`（`APPLIED` / `INCORRECT` / `REJECTED`）として、`TEAM_READY`・`INTERFERENCE_CLEARED` を `EVENT` として記録する。payloadは `{ correct }` などの要約だけで、入力値（正解と同じ値になりうる）や正解は書かない。ARのゲーム操作・Staff操作の記録は、それぞれの処理を実装するときに同じ関数で足す。
+
 推奨index:
 
 ```sql
@@ -317,6 +345,7 @@ QRコードへ埋め込むjoin codeのServer側記録。
 | `issued_at` | TEXT | NOT NULL |
 | `expires_at` | TEXT | NOT NULL。発行25分後 |
 | `redeemed_at` | TEXT | NULL可 |
+| `redeemed_access_id` | TEXT | NULL可。交換に成功した要求が発行したAccessのID（migration `0005`）。同じミリ秒の同時交換でも、このIDを書いた要求だけが旧Accessの失効と新Accessの発行を行う |
 | `revoked_at` | TEXT | NULL可 |
 
 - FK: `(session_id, team_id) -> session_teams(session_id, team_id)`
@@ -467,12 +496,14 @@ Staff向けresultはServerが指示を送る処理を受理した結果であり
 
 今回の追加migrationは [0006_create_shared_game_puzzle_configs.sql](../migrations/0006_create_shared_game_puzzle_configs.sql)。関連PRで使用中の0001〜0005と採番が重ならないようにする。既存の `0000_create_initial_schema.sql` や適用済みmigrationは書き換えない。
 
+旧`team_puzzle_configs`にはmigration `0004`で`coordinate_format`（`degrees` / `legacy`）が追加され、既存座標は`legacy`として自動変換せず保持される。旧tableを読む間は`legacy`の座標を度数として判定しない。旧tableの`correct_observation_yaw`はNULL可であり、観測の正解が未登録なら`INTERNAL_ERROR`とする。一方、新しい共通tableでは全正解項目を必須とする。旧tableの度数形式への移行経緯は[0004時点の座標形式の移行](../../../docs/coordinate-degrees-transition.md)を参照し、共通正解への切替後のsession作成は6.6節に従う。
+
 1. migrationで `game_puzzle_configs` を作成する。session・team別に異なる値や旧座標形式が残り得るため、旧 `team_puzzle_configs` から正解を自動選択・コピーしない。本番値が未確定のため、このmigrationに正解seedは含めない。
 2. 初期設定時に本番正解を1行登録し、ARの事前保持座標と一致することを確認する。
-3. #26・#34・#37の統合時に、正解repositoryを共通行の取得へ切り替え、session作成APIのチーム別正解入力・INSERTを削除する。生成されるsessionやDOに正解を複製しない。座標のvalidatorも度数契約へ揃える。
+3. mainに入った#26由来の判定repositoryは後続PR #41で共通行の取得へ切り替える。#34由来のsession作成APIのチーム別正解入力・INSERTは、その統合後に別PRで削除する。生成されるsessionやDOに正解を複製しない。座標のvalidatorは度数契約を維持する。
 4. 新旧コードの互換性のため、このmigrationでは旧tableと既存データを残す。参照切替後は新tableだけを正本とし、旧tableとの二重書込・判定時のfallbackは実装しない。旧tableの削除は全参照の切替確認後に別の追加migrationで行う。
 
-今回の変更範囲は設計書と共通tableの追加であり、未マージPR側のAPI・repository切替や本番D1への適用を完了したものではない。
+今回の変更範囲は設計書と共通tableの追加であり、API・repositoryの参照切替や本番D1への適用を完了したものではない。現在の`src/storage/puzzle.ts`は旧`team_puzzle_configs`を参照しており、上記の後続対応で切り替える。
 
 ## 8. DB実装前に残る項目
 

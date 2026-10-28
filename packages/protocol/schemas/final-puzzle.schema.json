@@ -28,7 +28,9 @@
             "enum": [
               "FINAL_PUZZLE_COMPLETED",
               "FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED",
-              "COORDINATES_SUBMITTED"
+              "COORDINATES_SUBMITTED",
+              "COORDINATES_OVERRIDE_REQUESTED",
+              "TEAM_READY_OVERRIDE_REQUESTED"
             ]
           }
         },
@@ -46,7 +48,9 @@
             "enum": [
               "FINAL_PUZZLE_COMPLETED_RESULT",
               "FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED_RESULT",
-              "COORDINATES_SUBMITTED_RESULT"
+              "COORDINATES_SUBMITTED_RESULT",
+              "COORDINATES_OVERRIDE_REQUESTED_RESULT",
+              "TEAM_READY_OVERRIDE_REQUESTED_RESULT"
             ]
           }
         },
@@ -166,7 +170,7 @@
       "then": {
         "properties": {
           "teamId": { "$ref": "./common.schema.json#/$defs/teamId" },
-          "payload": { "$ref": "#/$defs/correctResultPayload" }
+          "payload": { "$ref": "#/$defs/coordinatesResultPayload" }
         }
       }
     },
@@ -179,6 +183,54 @@
         "properties": {
           "teamId": { "$ref": "./common.schema.json#/$defs/teamId" },
           "payload": { "$ref": "#/$defs/teamReadyPayload" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "type": { "const": "COORDINATES_OVERRIDE_REQUESTED" } },
+        "required": ["type"]
+      },
+      "then": {
+        "properties": {
+          "teamId": { "type": "null" },
+          "payload": { "$ref": "#/$defs/coordinatesOverridePayload" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "type": { "const": "COORDINATES_OVERRIDE_REQUESTED_RESULT" } },
+        "required": ["type"]
+      },
+      "then": {
+        "properties": {
+          "teamId": { "type": "null" },
+          "payload": { "$ref": "#/$defs/coordinatesOverrideResultPayload" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "type": { "const": "TEAM_READY_OVERRIDE_REQUESTED" } },
+        "required": ["type"]
+      },
+      "then": {
+        "properties": {
+          "teamId": { "type": "null" },
+          "payload": { "$ref": "#/$defs/teamOverridePayload" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "type": { "const": "TEAM_READY_OVERRIDE_REQUESTED_RESULT" } },
+        "required": ["type"]
+      },
+      "then": {
+        "properties": {
+          "teamId": { "type": "null" },
+          "payload": { "$ref": "#/$defs/staffOverrideResultPayload" }
         }
       }
     }
@@ -196,7 +248,11 @@
         "FINAL_PUZZLE_STEP_SET",
         "COORDINATES_SUBMITTED",
         "COORDINATES_SUBMITTED_RESULT",
-        "TEAM_READY"
+        "TEAM_READY",
+        "COORDINATES_OVERRIDE_REQUESTED",
+        "COORDINATES_OVERRIDE_REQUESTED_RESULT",
+        "TEAM_READY_OVERRIDE_REQUESTED",
+        "TEAM_READY_OVERRIDE_REQUESTED_RESULT"
       ]
     },
     "emptyPayload": {
@@ -271,11 +327,60 @@
       },
       "additionalProperties": false
     },
-    "correctResultPayload": {
+    "coordinatesResultPayload": {
       "type": "object",
-      "required": ["correct"],
+      "required": ["correct", "raCorrect", "decCorrect"],
       "properties": {
+        "correct": {
+          "description": "RA・DECの両方が正解のときtrue。",
+          "type": "boolean"
+        },
+        "raCorrect": {
+          "description": "送られたRAが正解か。合っている側をParticipant Webで確定表示するために返す。",
+          "type": "boolean"
+        },
+        "decCorrect": {
+          "description": "送られたDECが正解か。合っている側をParticipant Webで確定表示するために返す。",
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "coordinatesOverridePayload": {
+      "description": "Staffが参加者の代わりに座標を入れる。対象teamはpayloadで指定し、Envelopeのteam idはnullにする。",
+      "type": "object",
+      "required": ["teamId", "coordinates"],
+      "properties": {
+        "teamId": { "$ref": "./common.schema.json#/$defs/teamId" },
+        "coordinates": { "$ref": "./common.schema.json#/$defs/coordinates" }
+      },
+      "additionalProperties": false
+    },
+    "coordinatesOverrideResultPayload": {
+      "type": "object",
+      "required": ["ok", "teamId", "correct"],
+      "properties": {
+        "ok": { "const": true },
+        "teamId": { "$ref": "./common.schema.json#/$defs/teamId" },
         "correct": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "teamOverridePayload": {
+      "description": "対象teamだけを指定するStaff操作。Envelopeのteam idはnullにする。",
+      "type": "object",
+      "required": ["teamId"],
+      "properties": {
+        "teamId": { "$ref": "./common.schema.json#/$defs/teamId" }
+      },
+      "additionalProperties": false
+    },
+    "staffOverrideResultPayload": {
+      "type": "object",
+      "required": ["ok", "teamId"],
+      "properties": {
+        "ok": { "const": true },
+        "teamId": { "$ref": "./common.schema.json#/$defs/teamId" }
       },
       "additionalProperties": false
     },

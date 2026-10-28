@@ -165,7 +165,7 @@ Schemaは既存形式を原則維持する。変更が必要な場合だけproto
 
 ## 9. 参照
 
-- [ゲーム進行仕様](../../../packages/protocol/docs/game-flow.md)
+- [ゲーム進行仕様](../../../docs/game-flow.md)
 - [メッセージカタログ](../../../packages/protocol/docs/message-catalog.md)
 - [通信・認証・再送の設計](../../../packages/protocol/docs/protocol-design.md)
 - [DO・処理済みrequestの設計](./database-design.md)

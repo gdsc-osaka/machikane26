@@ -8,9 +8,12 @@
 // - 各関数は Promise を返す（将来 fetch() に置き換えても呼び出し側は無修正でOK）
 // - subscribe() で状態変化を購読できる（将来はWebSocketのイベント受信で
 //   同じ subscribe の仕組みに乗せる想定）
+// - 拒否は ProtocolRejection で返す。本物と形を揃えておかないと、拒否の
+//   出し分け（もう一度試す／このまま押しても通らない）をモックで確かめられない。
+//   ここで投げるのはどれも「いまその状態ではない」なので retryable は false
 // ============================================================
 
-import { GameApi } from "./GameApi";
+import { GameApi, ProtocolRejection } from "./GameApi";
 import {
   canStartAnalysis,
   canRequestFinalTransmission,
@@ -29,7 +32,6 @@ import {
   FilterColor,
   EventType,
   Observation,
-  ObservationAngle,
   Wavelength,
   Sensitivity,
   ObservationPointId,
@@ -45,6 +47,9 @@ function uid() {
 }
 
 // ---------- 初期モックデータ ----------
+
+/** モックの小謎の正解。本番の値（210）はここに置かない */
+const MOCK_CORRECT_OBSERVATION_YAW = 90;
 
 let globalState: GlobalState = {
   phase: "OBSERVATION",
@@ -84,22 +89,22 @@ function mkTeam(id: TeamId, name: string, progress: Partial<Team> = {}): Team {
  * （全4件揃うこと）を画面上で確認できるようにするための仮置き。
  */
 function mkInitialObservations(): Observation[] {
-  const seed: Array<[string, Wavelength, Sensitivity, FilterColor, ObservationAngle]> = [
-    ["A", 450, "Low", "GREEN", "SHALLOW"],
-    ["B", 450, "Low", "GREEN", "OVERHEAD"],
-    ["C", 450, "Low", "GREEN", "DIAGONAL"],
+  const seed: Array<[string, Wavelength, Sensitivity, FilterColor, number]> = [
+    ["A", 450, "Low", "GREEN", MOCK_CORRECT_OBSERVATION_YAW],
+    ["B", 450, "Low", "GREEN", MOCK_CORRECT_OBSERVATION_YAW],
+    ["C", 450, "Low", "GREEN", MOCK_CORRECT_OBSERVATION_YAW],
     // 4地点そろった状態から始める。揃っていないと演出画面に押せる合図が
     // 1つも無く、画面を触るときに見た目を確認できない
-    ["D", 450, "Low", "GREEN", "OVERHEAD"],
+    ["D", 450, "Low", "GREEN", MOCK_CORRECT_OBSERVATION_YAW],
   ];
-  return seed.map(([pointId, wavelength, sensitivity, filter, angle]) => ({
+  return seed.map(([pointId, wavelength, sensitivity, filter, yaw]) => ({
     observationId: uid(),
     teamId: pointId as TeamId,
     pointId: pointId as Observation["pointId"],
     wavelength,
     sensitivity,
     filter,
-    angle,
+    yaw,
     observedAt: nowIso(),
   }));
 }
@@ -124,16 +129,17 @@ function mkInitialObservations(): Observation[] {
  */
 export const puzzleConfig: PuzzleConfig = {
   points: [
-    { pointId: "A", teamId: "A", correctFilter: "GREEN", correctAngle: "SHALLOW" },
-    { pointId: "B", teamId: "B", correctFilter: "GREEN", correctAngle: "SHALLOW" },
-    { pointId: "C", teamId: "C", correctFilter: "GREEN", correctAngle: "SHALLOW" },
-    { pointId: "D", teamId: "D", correctFilter: "GREEN", correctAngle: "SHALLOW" },
+    { pointId: "A", teamId: "A", correctFilter: "GREEN" },
+    { pointId: "B", teamId: "B", correctFilter: "GREEN" },
+    { pointId: "C", teamId: "C", correctFilter: "GREEN" },
+    { pointId: "D", teamId: "D", correctFilter: "GREEN" },
   ],
   teams: [
     {
       teamId: "A",
       correctWavelength: 450,
       correctSensitivity: "Low",
+      correctObservationYaw: MOCK_CORRECT_OBSERVATION_YAW,
       // 赤経・赤緯の具体値は未確定
       correctRa: null,
       correctDec: null,
@@ -142,6 +148,7 @@ export const puzzleConfig: PuzzleConfig = {
       teamId: "B",
       correctWavelength: 450,
       correctSensitivity: "Low",
+      correctObservationYaw: MOCK_CORRECT_OBSERVATION_YAW,
       // 赤経・赤緯の具体値は未確定
       correctRa: null,
       correctDec: null,
@@ -150,6 +157,7 @@ export const puzzleConfig: PuzzleConfig = {
       teamId: "C",
       correctWavelength: 450,
       correctSensitivity: "Low",
+      correctObservationYaw: MOCK_CORRECT_OBSERVATION_YAW,
       // 赤経・赤緯の具体値は未確定
       correctRa: null,
       correctDec: null,
@@ -158,6 +166,7 @@ export const puzzleConfig: PuzzleConfig = {
       teamId: "D",
       correctWavelength: 450,
       correctSensitivity: "Low",
+      correctObservationYaw: MOCK_CORRECT_OBSERVATION_YAW,
       // HARD は2組を求める
       // 赤経・赤緯の具体値は未確定
       correctRa: null,
@@ -285,7 +294,7 @@ export async function joinTeam(teamId: TeamId): Promise<void> {
  */
 export async function startAnalysis(): Promise<void> {
   if (!canStartAnalysis(snapshot())) {
-    throw new Error("Analysisを実行できる状態ではありません");
+    throw new ProtocolRejection("Analysisを実行できる状態ではありません", false);
   }
   globalState = { ...globalState, phase: "ANALYSIS" };
   events.push(mkEvent("ANALYSIS_STARTED", null, {}));
@@ -295,7 +304,7 @@ export async function startAnalysis(): Promise<void> {
 /** 未知信号を発生させる。フェーズが INTERFERENCE へ進む */
 export async function startInterference(): Promise<void> {
   if (!canStartInterference(snapshot())) {
-    throw new Error("未知信号を発生させられる状態ではありません");
+    throw new ProtocolRejection("未知信号を発生させられる状態ではありません", false);
   }
   // チームごとの状態は動かさない。中謎に入ったかどうかはフェーズが表す
   globalState = { ...globalState, phase: "INTERFERENCE" };
@@ -311,7 +320,7 @@ export async function startInterference(): Promise<void> {
 export async function requestFinalTransmission(): Promise<void> {
   const current = snapshot();
   if (!canRequestFinalTransmission(current)) {
-    throw new Error("停止波ボタンへ切り替えられる状態ではありません");
+    throw new ProtocolRejection("停止波ボタンへ切り替えられる状態ではありません", false);
   }
   globalState = { ...globalState, phase: "FINAL_TRANSMISSION" };
   events.push(mkEvent("FINAL_TRANSMISSION_STARTED", null, { requestedBy: "staff" }));
@@ -328,7 +337,7 @@ export async function requestFinalTransmission(): Promise<void> {
 export async function startStopWaveEffect(): Promise<void> {
   const current = snapshot();
   if (!canStartStopWaveEffect(current)) {
-    throw new Error("停止波演出を始められる状態ではありません");
+    throw new ProtocolRejection("停止波演出を始められる状態ではありません", false);
   }
   const readyTeams = readyTeamIds(current);
   globalState = { ...globalState, phase: "FINISHED" };
@@ -474,30 +483,29 @@ export const FILTER_COLORS: FilterColor[] = ["BLUE", "RED", "PURPLE", null];
  */
 export async function submitObservation(input: {
   pointId: ObservationPointId;
-  filter: FilterColor;
-  angle: ObservationAngle | null;
+  yaw: number;
 }): Promise<void> {
   const teamId = input.pointId.slice(0, 1) as TeamId;
-  const rest = (globalState.sharedObservations ?? []).filter(
-    (o) => o.pointId !== input.pointId
-  );
+  const recorded = globalState.sharedObservations ?? [];
+  const rest = recorded.filter((o) => o.pointId !== input.pointId);
+  const previous = recorded.find((o) => o.pointId === input.pointId);
   const observation: Observation = {
     observationId: uid(),
     teamId,
     pointId: input.pointId,
-    // 小謎の時点では波長・同期タイミングはまだ登場しない
+    // 小謎の時点では波長・感度はまだ登場しない
     wavelength: null,
     sensitivity: null,
-    filter: input.filter,
-    angle: input.angle,
+    // 反応色はAR端末が持つ。代理入力では触らず、記録済みの値をそのまま残す
+    filter: previous?.filter ?? null,
+    yaw: input.yaw,
     observedAt: nowIso(),
   };
   globalState = { ...globalState, sharedObservations: [...rest, observation] };
   events.push(
     mkEvent("OBSERVATION_SUBMITTED", teamId, {
       pointId: input.pointId,
-      filter: input.filter,
-      angle: input.angle,
+      yaw: input.yaw,
       source: "staff-override",
     })
   );

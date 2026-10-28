@@ -3,17 +3,15 @@
 import { useState } from "react";
 import {
   Team,
-  ObservationAngle,
   Wavelength,
   Sensitivity,
   WAVELENGTHS,
   SENSITIVITIES,
 } from "@machikane/core";
 import {
-  ANGLE_LABEL,
-  ANGLE_OPTIONS,
   PROGRESS_LABEL,
   PROGRESS_TONE,
+  retryHint,
 } from "@/features/staff/labels";
 import {
   observationByPoint,
@@ -27,9 +25,17 @@ import { Badge } from "@/components/ui/Badge";
 import { api } from "@/lib/api";
 import { useAction } from "@/features/staff/hooks/useAction";
 
+/** 代理入力の水平角。0〜360の整数だけを通し、それ以外は null */
+function parseYaw(input: string): number | null {
+  if (input.trim() === "") return null;
+  const yaw = Number(input);
+  return Number.isInteger(yaw) && yaw >= 0 && yaw <= 360 ? yaw : null;
+}
+
 export function TeamCard({ team, session }: { team: Team; session: GameSession }) {
   const [recoveryOpen, setRecoveryOpen] = useState(false);
-  const { run, error, busy } = useAction();
+  const { run, error, retryable, busy } = useAction();
+  const hint = retryHint(retryable);
   // 小謎は1チーム1地点（2026-10-06 変更）。
   const observations = observationByPoint(session).filter(
     (r) => teamOfPoint(session, r.pointId) === team.teamId
@@ -41,7 +47,8 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
     送られて参加者の入力を消してしまう。
     空欄は「変更しない」として扱い、入っている値は下の表示とプレースホルダで見る。
   */
-  const [obsAngle, setObsAngle] = useState<ObservationAngle | "">("");
+  // 観測孔ごとに別の入力。1チーム1孔だが、ループで出している以上まとめて持たない
+  const [obsYaw, setObsYaw] = useState<Record<string, string>>({});
   const puzzle = teamPuzzle(session, team.teamId);
   // null は「情報が無い」。切断と区別する
   const arConnected = isArConnected(session, team.teamId);
@@ -97,9 +104,9 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
         {/* ── 小謎 ───────────────────────────── */}
         <div className="rounded border border-base-line bg-base-panel2 p-2">
           {/*
-            小謎で参加者が入れるのは観測角度だけ。フィルターはAR端末が認識する
-            ので、ここには出さない。正誤も判定せず、入力されたかどうかだけ見る
-            （2026-10-17）
+            小謎で参加者が入れるのは水平角だけ。反応色はAR端末が認識する
+            ので、ここには出さない。正誤はServerが判定する（2026-10-25 に
+            判定する方針へ変更）。ここでは入力された角度と正解を並べて出す
           */}
           <div className="mb-1.5 text-xs font-medium text-white">小謎</div>
           {observations.map(({ pointId, observation }) => (
@@ -110,12 +117,17 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
                   <>
                     <span className="text-signal-green">入力済み</span>
                     <span className="text-white">
-                      {observation.angle ? ANGLE_LABEL[observation.angle] : "—"}
+                      {observation.yaw !== null ? `${observation.yaw}°` : "—"}
                     </span>
                   </>
                 ) : (
                   <span className="text-signal-amber">未入力</span>
                 )}
+              </div>
+              {/* 正解はServerだけが持つ。STATE_SYNCで届くまでは「—」のまま */}
+              <div className="flex flex-wrap items-baseline gap-x-2 text-signal-dim">
+                <span className="w-10">正解</span>
+                <span>{puzzle?.correctObservationYaw != null ? `${puzzle.correctObservationYaw}°` : "—"}</span>
               </div>
             </div>
           ))}
@@ -184,6 +196,7 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
           {error && (
             <div className="border-t border-signal-red/40 bg-signal-red/10 px-3 py-2 text-xs text-signal-red">
               {error}
+              {hint && `（${hint}）`}
             </div>
           )}
 
@@ -195,51 +208,60 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
               </div>
 
               {/*
-                小謎で参加者が入れるのは角度だけ。フィルターはAR端末が認識するので
-                欄を出さない。上書きしてもフィルターは今の値のまま送る
+                小謎で参加者が入れるのは水平角だけ。反応色はAR端末が認識するので
+                こちらは値を持たない（protocol の OBSERVATION_SUBMITTED も同じ）
               */}
               <div>
-                <div className="mb-1 text-xs text-signal-dim">小謎（観測角度）</div>
-                {observations.map(({ pointId, observation }) => (
-                  <div key={pointId} className="flex items-end gap-2">
-                    <label className="flex min-w-0 flex-1 flex-col gap-1 text-xs text-signal-dim">
-                      観測角度
-                      <select
-                        value={obsAngle}
-                        onChange={(e) => setObsAngle(e.target.value as ObservationAngle | "")}
-                        className="w-full min-w-0 rounded border border-base-line bg-base-panel2 px-2 py-1 font-mono text-xs text-white"
-                      >
-                        <option value="">
-                          {observation?.angle
-                            ? `いまの値（${ANGLE_LABEL[observation.angle]}）のまま`
-                            : "選んでください"}
-                        </option>
-                        {ANGLE_OPTIONS.map((a) => (
-                          <option key={a} value={a}>
-                            {ANGLE_LABEL[a]}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <button
-                      onClick={() =>
-                        run(async () => {
-                          if (obsAngle === "") return;
-                          await api.submitObservation({
-                            pointId,
-                            filter: observation?.filter ?? null,
-                            angle: obsAngle,
-                          });
-                          setObsAngle("");
-                        })
-                      }
-                      disabled={busy || obsAngle === ""}
-                      className="shrink-0 whitespace-nowrap rounded border border-base-line bg-base-panel2 px-3 py-1.5 text-xs text-white transition hover:border-signal-amber disabled:opacity-50"
-                    >
-                      上書き
-                    </button>
-                  </div>
-                ))}
+                <div className="mb-1 text-xs text-signal-dim">小謎（水平角）</div>
+                {observations.map(({ pointId, observation }) => {
+                  const input = obsYaw[pointId] ?? "";
+                  const yaw = parseYaw(input);
+                  // 空欄は「変更しない」。範囲外は押させず、理由をその場に出す
+                  const invalid = input !== "" && yaw === null;
+                  return (
+                    <div key={pointId} className="space-y-1">
+                      <div className="flex items-end gap-2">
+                        <label className="flex min-w-0 flex-1 flex-col gap-1 text-xs text-signal-dim">
+                          水平角（0〜360）
+                          <input
+                            value={input}
+                            onChange={(e) =>
+                              setObsYaw((prev) => ({ ...prev, [pointId]: e.target.value }))
+                            }
+                            inputMode="numeric"
+                            type="number"
+                            min={0}
+                            max={360}
+                            placeholder={
+                              observation?.yaw !== null && observation?.yaw !== undefined
+                                ? `いまの値 ${observation.yaw} のまま`
+                                : "0〜360"
+                            }
+                            className={`w-full min-w-0 rounded border bg-base-panel2 px-2 py-1 font-mono text-xs text-white ${
+                              invalid ? "border-signal-red" : "border-base-line"
+                            }`}
+                          />
+                        </label>
+                        <button
+                          onClick={() =>
+                            run(async () => {
+                              if (yaw === null) return;
+                              await api.submitObservation({ pointId, yaw });
+                              setObsYaw((prev) => ({ ...prev, [pointId]: "" }));
+                            })
+                          }
+                          disabled={busy || yaw === null}
+                          className="shrink-0 whitespace-nowrap rounded border border-base-line bg-base-panel2 px-3 py-1.5 text-xs text-white transition hover:border-signal-amber disabled:opacity-50"
+                        >
+                          上書き
+                        </button>
+                      </div>
+                      {invalid && (
+                        <p className="text-xs text-signal-red">0〜360 の整数を入れてください</p>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
 
 

@@ -10,7 +10,7 @@ Version: 0.1
 
 読む目的ごとの参照先:
 
-- ゲーム全体の進行: [game-flow.md](./game-flow.md)
+- ゲーム全体の進行: [共通仕様](../../../docs/game-flow.md)
 - 確定済みmessageの送信タイミングとJSON例: [message-catalog.md](./message-catalog.md)
 - まだ判断が必要な項目: [open-decisions.md](./open-decisions.md)
 - fieldの型と必須条件: [JSON Schema](../schemas/README.md)
@@ -58,7 +58,8 @@ Serverは、クライアントがmessageへ書いたrole・sessionId・teamIdだ
 - join codeは発行直後から利用でき、未使用でも25分後に失効する。
 - join codeをHTTPで参加者セッションへ交換し、使用済みにする。
 - 1つのsession・teamにつき有効な参加者セッションは1つとする。
-- 同じCookieから新しいWebSocketが接続した場合は古い接続を閉じ、新しい接続を採用する。
+- 同じCookieから新しいWebSocketが接続した場合は古い接続を閉じ、新しい接続を採用する。古い接続はclose code `4000`（Replaced by a newer connection）で閉じる。閉じられたclientは自動で再接続しない（再接続すると今度は新しい接続を閉じ、互いに閉じ合うため）。参加者が「この画面で続ける」を選んだときだけ接続し直す。
+- QRの再登録でteamの参加者セッションを発行し直したときは、旧セッションの接続をclose code `4001`（Participant access was reissued）で閉じる。旧Cookieは失効しているので、clientは再接続せず、QRの読み取り直しを案内する。
 - Cookieを失った場合は、Staffが古い参加者セッションを失効させて再発行する。
 - 別ブラウザやシークレットモードは別端末として扱う。
 - session終了後も、2026年12月31日末までは後日談を閲覧できる。
@@ -68,6 +69,7 @@ Serverは、クライアントがmessageへ書いたrole・sessionId・teamIdだ
 - WebSocket接続・再接続直後に `CLIENT_HELLO` で端末identityを確認する。
 - ARの登録、team割り当て、端末交換はStaff画面から行う。
 - ARのsession・team割り当てを変更するだけなら、接続中の端末が `CLIENT_HELLO` を送り直す必要はない。
+- [採用したsession切替フロー](../../../docs/qr-session-ar-spec.md)では管理接続を維持し、ゲーム用WebSocketは新sessionへ接続し直す。新しいゲーム接続では `CLIENT_HELLO` と初回 `STATE_SYNC` が必要。上の規則は同じ接続を維持した割当変更についてのものであり、新規接続の認証を省略する意味ではない。管理messageのSchemaは確定済みで、管理DO・公開入口は後続実装。
 - Hardwareはteamへ個別割り当てせず、session内の全teamで共有する1台の共通演出端末として扱う。
 - `INTERFERENCE_COMPLETED` は完了teamごとに共有Hardwareへ1回送り、`INTERFERENCE_ALL_TEAMS_COMPLETED` は全team完了時に共有Hardwareへ1回だけ送る。
 
@@ -75,7 +77,7 @@ Serverは、クライアントがmessageへ書いたrole・sessionId・teamIdだ
 
 WebクライアントはHTTPでCookieを取得してからWebSocketへ接続します。WebSocket接続時にServerはCookieとOriginを検証し、roleに応じた `STATE_SYNC` を返します。Webクライアントは `CLIENT_HELLO` を送りません。
 
-AR / Hardwareは接続後に `CLIENT_HELLO` を送り、認証成功後にroleに応じた `STATE_SYNC` を受け取ります。認証完了前にゲーム操作を送ることはできません。
+ゲーム用WebSocketのAR / Hardwareは接続後に `CLIENT_HELLO` を送り、認証成功後にroleに応じた `STATE_SYNC` を受け取ります。認証完了前にゲーム操作を送ることはできません。
 
 切断後は再接続し、Serverが管理する現在状態を `STATE_SYNC` で復元します。取り逃したeventをクライアント側で推測して再生しません。ARの未完了の途中Stepは通信再接続ではメモリ内の値を維持し、アプリ終了・再起動ではStep 0へ戻します。Serverが受理済みの大謎完了は `STATE_SYNC` から復元します。
 
@@ -89,13 +91,36 @@ Staffの大謎強制遷移は、対象teamに割り当てられた接続中のAR
 
 role別のsnapshot内容は [message-catalog.md](./message-catalog.md) を参照してください。
 
+### 4.1 AR端末管理接続
+
+session非依存の管理WebSocketを使い、公開入口は`/ws/device-control`を予定します。管理DO・公開handlerは未実装です。ゲーム用の接続・初期同期とは次を区別します。
+
+- 既存CLIENT_HELLOでclientId・deviceTokenを認証し、登録・失効を確認する。ARだけを許可し、Web・Hardwareを受け付けない。
+- 既存CLIENT_HELLO_RESULTを返し、割当済みなら最新のAR_SESSION_ASSIGNMENT_SETを送る。未割当なら待機し、仮のゲームsessionを作らない。
+- 管理接続ではゲーム用STATE_SYNC_REQUESTEDを使わない。再接続時の最新割当通知で復旧する。
+- ARは管理接続を維持し、割当ごとにゲーム接続を作り直す。新ゲーム接続ではHELLO・STATE_SYNCが必要。
+- 端末IDは認証済みclientIdから確定し、管理payloadへdeviceIdやcredentialを追加しない。
+
+### 4.2 管理報告の再送・順序
+
+管理3メッセージの送信条件・受理条件・JSON例は[メッセージカタログ](./message-catalog.md)、機械的な制約は[device-control.schema.json](../schemas/device-control.schema.json)を正本にします。
+
+- 同じ報告の通信再送は同じrequestId・payload。statusや発行IDを変える報告には新しいrequestIdを使う。
+- Serverは現在の認可割当・発行ID・期限を確認した上で、同じ要求へ保存済みRESULTを返し、副作用を繰り返さない。旧contextの保存済みRESULTで現在の完了状態を復元しない。
+- retryableな一時ERRORを確定成功RESULTとして固定しない。元payloadを変えない再送で再評価できるようにする。
+- 古いCONNECTEDで新しいREADYを巻き戻さない。実際の切断・現在の失敗・期限切れは、疎通と相関情報を確認して別途反映する。
+- ARは旧socketや旧描画タスクのcallbackを世代で破棄する。接続復帰では最新割当を確認してから必要な報告を行う。
+- #34の同じ発行requestIdの再送ではRESULTだけで、QRは再配信されない。URL紛失時はStaffが新requestIdで発行し、新発行IDのREADYを待つ。
+
 ## 5. 権限と配信
 
 Serverはroleごとに送信可能なmessage typeを制限します。認証済みでも、別role・別team・別sessionの操作は許可しません。
 
 配信範囲はmessageごとに [message-catalog.md](./message-catalog.md) で定義します。
 
-ゲーム進行messageは必ず対象sessionを持ち、Envelopeの `sessionId` を非nullとします。未割り当てAR・Hardwareや認証前の通信を扱う接続系messageだけは `null` を許可します。`teamId`はteam単位とsession全体のmessageがあるため、message typeごとに制約します。
+ゲーム進行messageは必ず対象sessionを持ち、Envelopeの `sessionId` を非nullとします。接続系はmessage typeに応じてnullを許可します。session非依存のAR管理messageはsessionId・teamIdをnullに固定し、対象session/teamを割当指示のpayloadへ置きます。`teamId`はその他もmessage typeごとに制約します。
+
+AR管理接続の割当指示・状況報告・受理RESULTは[メッセージカタログ](./message-catalog.md)に従います。既存の端末認証を再利用し、ゲーム用接続では管理報告を受け付けません。管理用の世代はassignmentVersionで管理し、ゲームのstateVersionを流用しません。Schemaの追加は管理DOや公開管理入口の実装完了を意味しません。
 
 | scope | 意味 |
 |---|---|
