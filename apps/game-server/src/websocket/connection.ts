@@ -20,8 +20,12 @@ export const REPLACED_CONNECTION_CLOSE_CODE = 4000;
  */
 export const REVOKED_ACCESS_CLOSE_CODE = 4001;
 
-/** Close code for an AR game socket whose session assignment was switched (docs/qr-session-ar-spec.md 6.1). */
-export const ASSIGNMENT_CHANGED_CLOSE_CODE = 4002;
+/**
+ * Close code for an AR game socket whose session assignment was switched (docs/qr-session-ar-spec.md 6.1).
+ * Same value as REVOKED_ACCESS_CLOSE_CODE: that one is sent only to Participant sockets and this one
+ * only to AR sockets, and the AR app (#35) already waits for its new assignment on 4001.
+ */
+export const ASSIGNMENT_CHANGED_CLOSE_CODE = 4001;
 
 /**
  * A registered AR device's game connection: the D1 assignment it was admitted with, and an ID for

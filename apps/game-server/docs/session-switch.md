@@ -70,7 +70,7 @@ GET /api/admin/device-switches/{switchId}
 → 200 { "deviceSwitch": { switchId, targetSessionId, current, completedAt, replacedAt, readyCount, deviceCount, devices: [...] } }
 ```
 
-- 順序: 切替と希望割当を DO に保存 → D1 の割当（session・version・switchId）を更新 → 旧 session の AR ゲーム接続を close code `4002` で閉じる → 各端末の管理接続へ `AR_SESSION_ASSIGNMENT_SET`。
+- 順序: 切替と希望割当を DO に保存 → D1 の割当（session・version・switchId）を更新 → 旧 session の AR ゲーム接続を close code `4001` で閉じる（AR だけに送る。参加者の `4001` は Access 失効で、別の意味） → 各端末の管理接続へ `AR_SESSION_ASSIGNMENT_SET`。
 - 同じ requestId の再送は同じ切替を返し、途中で止まった D1 更新・指示だけを続ける（version は増えない）。
 - まだ 4/4 になっていない切替があるときは `SWITCH_IN_PROGRESS`。置き換えるときだけ `replaceIncomplete: true`。
 - 旧 session が `ACTIVE` なら `PREVIOUS_SESSION_ACTIVE`。**session を終わらせる操作がまだ無いため**、それまでは `allowActivePreviousSession: true` で進められる（暫定）。

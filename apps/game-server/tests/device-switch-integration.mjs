@@ -190,7 +190,7 @@ try {
 	// (The resend of the first switch request re-sent version 1; the device ignores a repeat.)
 	const second = await devices.A.control.wait((value) => value.type === "AR_SESSION_ASSIGNMENT_SET" && value.payload.assignmentVersion === 2);
 	assert.equal(second.payload.sessionId, next.body.sessionId);
-	assert.equal(await devices.A.game.closed, 4002);
+	assert.equal(await devices.A.game.closed, 4001);
 	assert.equal((await status("A", { status: "CONNECTED", issueRequestId: null })).payload.code, "INVALID_STATE");
 	assert.equal((await http("/api/admin/device-switches/current", { cookie: staffCookie })).body.deviceSwitch.switchId, replaced.body.deviceSwitch.switchId);
 	assert.equal((await progress()).current, false);
