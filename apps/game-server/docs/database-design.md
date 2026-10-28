@@ -502,7 +502,11 @@ Staff向けresultはServerが指示を送る処理を受理した結果であり
 3. #26・#34・#37の統合時に、正解repositoryを共通行の取得へ切り替え、session作成APIのチーム別正解入力・INSERTを削除する。生成されるsessionやDOに正解を複製しない。座標のvalidatorも度数契約へ揃える。
 4. 新旧コードの互換性のため、このmigrationでは旧tableと既存データを残す。参照切替後は新tableだけを正本とし、旧tableとの二重書込・判定時のfallbackは実装しない。旧tableの削除は全参照の切替確認後に別の追加migrationで行う。
 
-今回の変更範囲は設計書と共通tableの追加であり、未マージPR側のAPI・repository切替や本番D1への適用を完了したものではない。
+切替の状況:
+
+- 参加者の判定（小謎・中謎・座標。`src/storage/puzzle.ts` の `findGamePuzzleConfig`）は `game_puzzle_configs WHERE id = 1` だけを読む。旧tableへのfallbackはしない。共通行が未登録なら設定エラー（`INTERNAL_ERROR`、再送しても通らない）。開発用の登録（`npm run dev:join-codes`）も共通行を登録する。
+- session作成API（#34 由来）からのA〜Dの正解入力と、旧tableへのINSERTの削除は、#34 側の作業として残る。
+- 本番D1へのmigration適用と、本番の正解1行の登録は行っていない。
 
 ## 8. DB実装前に残る項目
 

@@ -245,7 +245,7 @@ Participant Web → Server:
 }
 ```
 
-Serverは観測結果を履歴として保存し、小謎の正解の角度（`team_puzzle_configs.correct_observation_yaw`）と一致したかを返します。正解の値そのものは返しません。
+Serverは観測結果を履歴として保存し、小謎の正解の角度（`game_puzzle_configs.correct_observation_yaw`。全session・全team共通）と一致したかを返します。正解の値そのものは返しません。
 
 Server → 送信元Participant Web:
 

@@ -11,7 +11,7 @@ import {
 	commitParticipantRequest, findProcessedRequest, participantFingerprint, readParticipantState,
 	type ParticipantCommit, type ParticipantDecision,
 } from "../storage/participant-requests";
-import { findTeamPuzzleConfig, insertObservation, observationPointExists, type TeamPuzzleConfig } from "../storage/puzzle";
+import { findGamePuzzleConfig, insertObservation, observationPointExists, type GamePuzzleConfig } from "../storage/puzzle";
 import type { GameActionEventDelivery } from "./game-action-messages";
 
 // Participant answer use cases: Mission 1 (Observation), Mission 2 (Interference settings) and the
@@ -67,9 +67,9 @@ function failure(request: Request, code: ErrorCode, message: string, details?: {
 const notAcceptedNow = (request: Request) => failure(request, "INVALID_STATE", "This answer is not accepted now.");
 const conflict = (request: Request) => failure(request, "CONFLICT", "The requestId was already used for a different request.");
 
-/** A setup problem on the Server, not the participant's registration; retrying does not help. */
+/** The shared answers are not registered: a setup problem on the Server, not the participant's registration; retrying does not help. */
 function missingAnswers(request: Request): ParticipantOutcome {
-	console.error("Team puzzle config is missing for the connected team");
+	console.error("The shared puzzle answers (game_puzzle_configs id = 1) are not registered");
 	return failure(request, "INTERNAL_ERROR", "The team puzzle is not configured.");
 }
 
@@ -99,8 +99,9 @@ function settle(
 	};
 }
 
-async function loadAnswers(request: Request): Promise<TeamPuzzleConfig | null> {
-	return findTeamPuzzleConfig(request.context.db, request.context.sessionId, request.context.identity.teamId);
+/** The answers are shared by every session and team (game_puzzle_configs, id = 1). */
+async function loadAnswers(request: Request): Promise<GamePuzzleConfig | null> {
+	return findGamePuzzleConfig(request.context.db);
 }
 
 function commit(request: Request, decide: (session: GameSessionState, team: TeamState) => ParticipantDecision) {
@@ -117,7 +118,7 @@ async function submitObservation(request: Request & { message: Extract<Participa
 		return failure(request, "INVALID_MESSAGE", "Unknown observation point.", { field: "pointId" });
 	}
 	const answers = await loadAnswers(request);
-	if (answers === null || answers.observationYaw === null) return missingAnswers(request);
+	if (answers === null) return missingAnswers(request);
 
 	// D1 is the record of Observations, right or wrong; the request succeeds only after the INSERT
 	// (database-design 6.2). A resend whose DO record was lost finds the row saved first: if that
@@ -181,8 +182,6 @@ async function submitCoordinates(request: Request & { message: Extract<Participa
 	const { message, context } = request;
 	const answers = await loadAnswers(request);
 	if (answers === null) return missingAnswers(request);
-	// Answers saved before migration 0004 are in hours/unsigned degrees; never judge them as degrees.
-	if (answers.coordinateFormat !== "degrees") return failure(request, "INVALID_STATE", "Coordinate settings need to be updated by staff.");
 	return settle(request, await commit(request, (session, team) => {
 		if (!acceptsCoordinates(session, team)) return { kind: "reject" };
 		const plan = planCoordinates(session, team, message.payload.coordinates, answers, context.now());

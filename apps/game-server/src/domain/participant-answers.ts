@@ -15,8 +15,6 @@ export interface InterferenceAnswer {
 export interface CoordinatesAnswer {
 	readonly ra: number;
 	readonly dec: number;
-	/** Pre-0004 hours/unsigned answers cannot be compared with signed degrees. */
-	readonly coordinateFormat: "legacy" | "degrees";
 }
 
 /** After the session ends, Participant Web is read-only (after-story); every answer is refused. */
