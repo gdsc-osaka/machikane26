@@ -1,3 +1,6 @@
 APP_ENV=development
 AR_DEVICE_TOKEN=replace-with-a-local-ar-token
 HARDWARE_DEVICE_TOKEN=replace-with-a-local-hardware-token
+# スタッフ共通パスワードのSHA-256（小文字16進）。未設定のあいだログインは常に503
+# printf %s 'ここにパスワード' | shasum -a 256 | cut -d" " -f1
+# STAFF_PASSWORD_HASH=
