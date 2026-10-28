@@ -15,7 +15,7 @@ import { authorizeMessage } from "../protocol/permissions";
 import { parseMessage, requestIdOf, safeClose, sendJson, type ErrorCode, type WebSocketMessage } from "../protocol/transport";
 import type { StaffStateSyncPayload } from "../protocol/generated/messages";
 import { handleParticipantRequest, type ParticipantRequest } from "../application/participant-requests";
-import { recordAudit } from "../storage/audit-log";
+import { recordAudit, type AuditEntry } from "../storage/audit-log";
 import { readParticipantProgress } from "../storage/participant-requests";
 import { findAfterStoryAvailableUntil } from "../storage/game-sessions";
 import { INTERFERENCE_DURATION_MS } from "../config/game";
@@ -232,15 +232,24 @@ export class GameState extends DurableObject<RuntimeEnv> {
 					this.sendError(socket, attachment, message.requestId, "FORBIDDEN", "An authenticated Staff connection is required.", false);
 					return;
 				}
+				const targetTeamId = "teamId" in message.payload ? message.payload.teamId : null;
 				// Step指定はARへの指示なので、受け取る相手がいないうちは状態を変えずに断る
 				// (database-design 4.9)。繋いでから押せば通るので retryable。
 				if (message.type === "FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED"
 					&& !this.hasConnectedAr(attachment.sessionId, message.payload.teamId)) {
 					this.sendError(socket, attachment, message.requestId, "INVALID_STATE", "The team's AR device is not connected.", true);
+					await this.recordStaffAction(attachment.sessionId, message, targetTeamId, {
+						outcome: "REJECTED", errorCode: "INVALID_STATE",
+					});
 					return;
 				}
 				const action = createStaffGameAction(message, identity, attachment.sessionId);
 				const execution = await this.applyGameAction(action);
+				await this.recordStaffAction(attachment.sessionId, message, targetTeamId, {
+					stateVersion: execution.response.stateVersion,
+					outcome: !execution.response.ok ? "REJECTED" : execution.changed ? "APPLIED" : "NOOP",
+					...(execution.response.ok ? {} : { errorCode: execution.response.code }),
+				});
 				if (!execution.response.ok) {
 					this.sendError(socket, attachment, message.requestId, execution.response.code, "The game action was rejected.", false);
 					return;
@@ -479,6 +488,23 @@ export class GameState extends DurableObject<RuntimeEnv> {
 				payload: { code, message, retryable, ...(details === undefined ? {} : { details }) },
 			}),
 		);
+	}
+
+	/**
+	 * Staff操作をD1の game_events へ残す（database-design 4.6）。当日トラブルを追うための記録で、
+	 * 状態の復元には使わない。書き込みに失敗しても保存済みの進行は巻き戻さない（recordAudit が best effort）。
+	 *
+	 * 断った操作も残す。「押したのに進まなかった」を後から追えるのは、結果を記録してあるときだけ。
+	 */
+	private async recordStaffAction(
+		sessionId: string,
+		message: { type: string; requestId: string },
+		teamId: TeamId | null,
+		outcome: Pick<AuditEntry, "outcome" | "errorCode" | "stateVersion">,
+	): Promise<void> {
+		await recordAudit(this.env.game_server_db, sessionId, [{
+			kind: "REQUEST", type: message.type, teamId, requestId: message.requestId, ...outcome,
+		}], now());
 	}
 
 	/** 対象teamのARが認証済みで接続中か。Step指定の送り先が実在することの確認。 */

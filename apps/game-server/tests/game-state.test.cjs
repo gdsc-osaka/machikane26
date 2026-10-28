@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const Module = require("node:module");
 const { randomUUID } = require("node:crypto");
 const { isMessage } = require("../src/protocol/transport.ts");
+const { fakeD1, migratedDatabase } = require("./support/fake-d1.cjs");
 
 // The runtime integration script separately exercises the real workerd class.
 const originalLoad = Module._load;
@@ -27,7 +28,7 @@ function makeSocket(identity = null, deadline = Date.now() + 10_000, sessionId =
   };
 }
 
-function setup(identity = null, deadline = Date.now() + 10_000) {
+function setup(identity = null, deadline = Date.now() + 10_000, extraEnv = {}) {
   const values = new Map();
   let alarm = null;
   const socket = makeSocket(identity, deadline);
@@ -53,7 +54,8 @@ function setup(identity = null, deadline = Date.now() + 10_000) {
       },
     },
   };
-  return { state: new GameState(ctx, { AR_DEVICE_TOKEN: "ar-token", HARDWARE_DEVICE_TOKEN: "hw-token" }), socket, sockets, values, ctx, alarm: () => alarm };
+  const env = { AR_DEVICE_TOKEN: "ar-token", HARDWARE_DEVICE_TOKEN: "hw-token", ...extraEnv };
+  return { state: new GameState(ctx, env), socket, sockets, values, ctx, alarm: () => alarm };
 }
 const message = (type = "CLIENT_HELLO", changes = {}) => ({
   protocolVersion: "0.1", type, requestId: randomUUID(), sessionId: null, teamId: null,
@@ -267,6 +269,44 @@ test("Staff's final puzzle Step override needs a connected AR, tells only that A
   await state.webSocketMessage(socket, JSON.stringify(override(1)));
   assert.equal(socket.sent.at(-1).type, "ERROR");
   assert.equal(socket.sent.at(-1).payload.code, "INVALID_STATE");
+});
+
+test("Staff operations are recorded in game_events, refusals included, with no inputs in the payload", async () => {
+  const db = migratedDatabase();
+  try {
+    // game_events は session_id に外部キーがあり、node:sqlite は外部キーを既定で有効にする
+    db.prepare("INSERT INTO game_sessions VALUES ('session-01', NULL, NULL, '2099-01-01T00:00:00.000Z', 'now', 'now')").run();
+    const { state, socket, sockets, values } = setup(staff, undefined, { game_server_db: fakeD1(db) });
+    const rows = () => db.prepare(
+      `SELECT team_id, kind, type, state_version, outcome, error_code, payload FROM game_events ORDER BY rowid`,
+    ).all();
+    await state.prepareIntegrationSession("session-01", randomUUID());
+    const send = (type, payload) => state.webSocketMessage(socket, JSON.stringify({
+      protocolVersion: "0.1", type, requestId: randomUUID(), sessionId: "session-01", teamId: null,
+      timestamp: "2026-10-24T00:00:00.000Z", payload,
+    }));
+
+    // 送り先のARがいないので断られる。断った操作も残す
+    await send("FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED", { teamId: "A", targetStep: 3 });
+    await send("INTERFERENCE_START_REQUESTED", {});
+    await send("INTERFERENCE_CLEAR_OVERRIDE_REQUESTED", { teamId: "A" });
+    await send("INTERFERENCE_CLEAR_OVERRIDE_REQUESTED", { teamId: "A" });
+
+    assert.deepEqual(rows().map(({ type, team_id, outcome, error_code }) => [type, team_id, outcome, error_code]), [
+      ["FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED", "A", "REJECTED", "INVALID_STATE"],
+      ["INTERFERENCE_START_REQUESTED", null, "APPLIED", null],
+      ["INTERFERENCE_CLEAR_OVERRIDE_REQUESTED", "A", "APPLIED", null],
+      // 2回目は状態が動かないので NOOP。押したこと自体は残る
+      ["INTERFERENCE_CLEAR_OVERRIDE_REQUESTED", "A", "NOOP", null],
+    ]);
+    assert.deepEqual(rows().map(({ kind }) => kind), ["REQUEST", "REQUEST", "REQUEST", "REQUEST"]);
+    // 入力値や正解は payload に書かない
+    assert.deepEqual(rows().map(({ payload }) => payload), [null, null, null, null]);
+    // 断ったものは stateVersion を持たない（状態に触っていない）
+    assert.equal(rows()[0].state_version, null);
+    assert.equal(rows()[2].state_version, values.get("game_session_state").stateVersion);
+    assert.equal(sockets.length, 1);
+  } finally { db.close(); }
 });
 
 test("DO HELLO result echoes requestId; STATE_SYNC has stateVersion but no requestId", async () => {
