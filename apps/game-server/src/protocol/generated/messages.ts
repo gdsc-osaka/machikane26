@@ -74,15 +74,6 @@ export type WebSocketMessage =
     }
   | {
       protocolVersion: "0.1";
-      type: "OBSERVATION_RECORDED";
-      sessionId: string;
-      teamId: ("A" | "B" | "C" | "D") | null;
-      timestamp: string;
-      stateVersion: number;
-      payload: ObservationRecordedPayload;
-    }
-  | {
-      protocolVersion: "0.1";
       type: "INTERFERENCE_START_REQUESTED";
       requestId: string;
       sessionId: string;
@@ -108,6 +99,25 @@ export type WebSocketMessage =
       timestamp: string;
       stateVersion: number;
       payload: InterferenceStartedPayload;
+    }
+  | {
+      protocolVersion: "0.1";
+      type: "INTERFERENCE_SETTINGS_SUBMITTED";
+      requestId: string;
+      sessionId: string;
+      teamId: "A" | "B" | "C" | "D";
+      timestamp: string;
+      payload: InterferenceSettingsSubmittedPayload;
+    }
+  | {
+      protocolVersion: "0.1";
+      type: "INTERFERENCE_SETTINGS_SUBMITTED_RESULT";
+      requestId: string;
+      sessionId: string;
+      teamId: "A" | "B" | "C" | "D";
+      timestamp: string;
+      stateVersion: number;
+      payload: InterferenceSettingsSubmittedResultPayload;
     }
   | {
       protocolVersion: "0.1";
@@ -248,7 +258,7 @@ export type WebSocketMessage =
       teamId: "A" | "B" | "C" | "D";
       timestamp: string;
       stateVersion: number;
-      payload: CorrectResultPayload;
+      payload: CoordinatesResultPayload;
     }
   | {
       protocolVersion: "0.1";
@@ -365,13 +375,13 @@ export interface ParticipantStateSyncPayload {
   phase: "OBSERVATION" | "ANALYSIS" | "INTERFERENCE" | "FINAL_TRANSMISSION" | "FINISHED";
   teamId: "A" | "B" | "C" | "D";
   /**
-   * wavelength・syncの具体型確定までの暫定型。
+   * 中謎の波長。単位はnm。未選択時はnull。
    */
-  wavelength: string | number | null;
+  wavelength: (450 | 420 | 590 | 640) | null;
   /**
-   * wavelength・syncの具体型確定までの暫定型。
+   * 中謎の感度。未選択時はnull。
    */
-  sync: string | number | null;
+  sensitivity: ("Low" | "Mid" | "High" | "Max") | null;
   interferenceCleared: boolean;
   finalPuzzleUnlocked: boolean;
   coordinatesRevealed: boolean;
@@ -382,6 +392,38 @@ export interface ParticipantStateSyncPayload {
   gameClearedAt: string | null;
   result: ("CLEARED" | "NOT_CLEARED") | null;
   afterStoryAvailableUntil: string;
+  /**
+   * 未知信号の警告からの制限時間が切れる時刻（Serverが干渉開始時に確定）。干渉開始前はnull。
+   */
+  interferenceEndsAt: string | null;
+  /**
+   * このteamが最後に送った小謎の観測と、その正誤。未送信はnull。他teamの観測は含めない。
+   */
+  observation: {
+    /**
+     * 観測装置が表示する水平角。度。
+     */
+    yaw: number;
+    correct: boolean;
+  } | null;
+  /**
+   * このteamが最後に送った座標と、RA・DECそれぞれの正誤。未送信はnull。正解の値は含めない。
+   */
+  coordinatesSubmission: {
+    coordinates: Coordinates;
+    raCorrect: boolean;
+    decCorrect: boolean;
+  } | null;
+}
+export interface Coordinates {
+  /**
+   * 赤経。度単位の整数。
+   */
+  ra: number;
+  /**
+   * 赤緯。符号付きの度単位の整数。
+   */
+  dec: number;
 }
 export interface StaffStateSyncPayload {
   role: "STAFF_WEB";
@@ -405,13 +447,13 @@ export interface StaffStateSyncPayload {
 export interface StaffTeamState {
   teamId: "A" | "B" | "C" | "D";
   /**
-   * wavelength・syncの具体型確定までの暫定型。
+   * 中謎の波長。単位はnm。未選択時はnull。
    */
-  wavelength: string | number | null;
+  wavelength: (450 | 420 | 590 | 640) | null;
   /**
-   * wavelength・syncの具体型確定までの暫定型。
+   * 中謎の感度。未選択時はnull。
    */
-  sync: string | number | null;
+  sensitivity: ("Low" | "Mid" | "High" | "Max") | null;
   interferenceCleared: boolean;
   finalPuzzleUnlocked: boolean;
   coordinatesRevealed: boolean;
@@ -449,23 +491,24 @@ export interface HardwareStateSyncPayload {
    */
   activeEffects: {}[];
 }
+/**
+ * 参加者が観測結果を確定したときに送る。入力するのは水平角だけで、反応色はAR端末が扱う。
+ */
 export interface ObservationSubmittedPayload {
   pointId: string;
-  color: string;
-  pattern: string;
+  /**
+   * 観測装置が表示する水平角。度。
+   */
+  yaw: number;
 }
+/**
+ * correct は小謎の正解の角度と一致したか。正解の値そのものは返さない。
+ */
 export interface ObservationSubmittedResultPayload {
   ok: true;
   observationId: string;
   submittedAt: string;
-}
-export interface ObservationRecordedPayload {
-  observationId: string;
-  teamId: "A" | "B" | "C" | "D";
-  pointId: string;
-  color: string;
-  pattern: string;
-  submittedAt: string;
+  correct: boolean;
 }
 export interface InterferenceStartResultPayload {
   ok: true;
@@ -473,6 +516,22 @@ export interface InterferenceStartResultPayload {
 }
 export interface InterferenceStartedPayload {
   phase: "INTERFERENCE";
+}
+/**
+ * Participant Webで選んだ中謎のwavelength・sensitivity（感度）。両方そろったときだけ送る。
+ */
+export interface InterferenceSettingsSubmittedPayload {
+  wavelength: 450 | 420 | 590 | 640;
+  sensitivity: "Low" | "Mid" | "High" | "Max";
+}
+/**
+ * 保存した値と、両方正解して干渉を解除したか。正解の値そのものは返さない。
+ */
+export interface InterferenceSettingsSubmittedResultPayload {
+  ok: true;
+  wavelength: 450 | 420 | 590 | 640;
+  sensitivity: "Low" | "Mid" | "High" | "Max";
+  interferenceCleared: boolean;
 }
 export interface InterferenceClearedPayload {
   cleared: true;
@@ -520,12 +579,19 @@ export interface FinalPuzzleStepOverrideResultPayload {
 export interface CoordinatesSubmittedPayload {
   coordinates: Coordinates;
 }
-export interface Coordinates {
-  ra: number;
-  dec: number;
-}
-export interface CorrectResultPayload {
+export interface CoordinatesResultPayload {
+  /**
+   * RA・DECの両方が正解のときtrue。
+   */
   correct: boolean;
+  /**
+   * 送られたRAが正解か。合っている側をParticipant Webで確定表示するために返す。
+   */
+  raCorrect: boolean;
+  /**
+   * 送られたDECが正解か。合っている側をParticipant Webで確定表示するために返す。
+   */
+  decCorrect: boolean;
 }
 export interface TeamReadyPayload {
   ready: true;
@@ -555,6 +621,6 @@ export interface GameClearedPayload {
   clearedAt: string;
 }
 
-export const MESSAGE_TYPES = ["CLIENT_HELLO","CLIENT_HELLO_RESULT","ERROR","STATE_SYNC_REQUESTED","STATE_SYNC","OBSERVATION_SUBMITTED","OBSERVATION_SUBMITTED_RESULT","OBSERVATION_RECORDED","INTERFERENCE_START_REQUESTED","INTERFERENCE_START_REQUESTED_RESULT","INTERFERENCE_STARTED","INTERFERENCE_CLEARED","INTERFERENCE_REMOVAL_PRESENTED","INTERFERENCE_REMOVAL_PRESENTED_RESULT","INTERFERENCE_COMPLETED","INTERFERENCE_ALL_TEAMS_COMPLETED","FINAL_PUZZLE_UNLOCKED","FINAL_PUZZLE_COMPLETED","FINAL_PUZZLE_COMPLETED_RESULT","FINAL_PUZZLE_COMPLETION_CONFIRMED","FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED","FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED_RESULT","FINAL_PUZZLE_STEP_SET","COORDINATES_SUBMITTED","COORDINATES_SUBMITTED_RESULT","TEAM_READY","FINAL_TRANSMISSION_REQUESTED","FINAL_TRANSMISSION_REQUESTED_RESULT","FINAL_TRANSMISSION_STARTED","STOP_WAVE_EFFECT_REQUESTED","STOP_WAVE_EFFECT_REQUESTED_RESULT","STOP_WAVE_EFFECT_STARTED","GAME_CLEARED"] as const;
-export const CLIENT_MESSAGE_TYPES = ["CLIENT_HELLO","STATE_SYNC_REQUESTED","OBSERVATION_SUBMITTED","INTERFERENCE_START_REQUESTED","INTERFERENCE_REMOVAL_PRESENTED","FINAL_PUZZLE_COMPLETED","FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED","COORDINATES_SUBMITTED","FINAL_TRANSMISSION_REQUESTED","STOP_WAVE_EFFECT_REQUESTED"] as const;
+export const MESSAGE_TYPES = ["CLIENT_HELLO","CLIENT_HELLO_RESULT","ERROR","STATE_SYNC_REQUESTED","STATE_SYNC","OBSERVATION_SUBMITTED","OBSERVATION_SUBMITTED_RESULT","INTERFERENCE_START_REQUESTED","INTERFERENCE_START_REQUESTED_RESULT","INTERFERENCE_STARTED","INTERFERENCE_SETTINGS_SUBMITTED","INTERFERENCE_SETTINGS_SUBMITTED_RESULT","INTERFERENCE_CLEARED","INTERFERENCE_REMOVAL_PRESENTED","INTERFERENCE_REMOVAL_PRESENTED_RESULT","INTERFERENCE_COMPLETED","INTERFERENCE_ALL_TEAMS_COMPLETED","FINAL_PUZZLE_UNLOCKED","FINAL_PUZZLE_COMPLETED","FINAL_PUZZLE_COMPLETED_RESULT","FINAL_PUZZLE_COMPLETION_CONFIRMED","FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED","FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED_RESULT","FINAL_PUZZLE_STEP_SET","COORDINATES_SUBMITTED","COORDINATES_SUBMITTED_RESULT","TEAM_READY","FINAL_TRANSMISSION_REQUESTED","FINAL_TRANSMISSION_REQUESTED_RESULT","FINAL_TRANSMISSION_STARTED","STOP_WAVE_EFFECT_REQUESTED","STOP_WAVE_EFFECT_REQUESTED_RESULT","STOP_WAVE_EFFECT_STARTED","GAME_CLEARED"] as const;
+export const CLIENT_MESSAGE_TYPES = ["CLIENT_HELLO","STATE_SYNC_REQUESTED","OBSERVATION_SUBMITTED","INTERFERENCE_START_REQUESTED","INTERFERENCE_SETTINGS_SUBMITTED","INTERFERENCE_REMOVAL_PRESENTED","FINAL_PUZZLE_COMPLETED","FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED","COORDINATES_SUBMITTED","FINAL_TRANSMISSION_REQUESTED","STOP_WAVE_EFFECT_REQUESTED"] as const;
 export const PROTOCOL_VERSION = "0.1" as const;

@@ -95,30 +95,6 @@
       "if": {
         "properties": {
           "type": {
-            "enum": [
-              "OBSERVATION_RECORDED"
-            ]
-          }
-        },
-        "required": [
-          "type"
-        ]
-      },
-      "then": {
-        "required": [
-          "stateVersion"
-        ],
-        "not": {
-          "required": [
-            "requestId"
-          ]
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "type": {
             "const": "OBSERVATION_SUBMITTED"
           }
         },
@@ -158,25 +134,6 @@
           }
         }
       }
-    },
-    {
-      "if": {
-        "properties": {
-          "type": {
-            "const": "OBSERVATION_RECORDED"
-          }
-        },
-        "required": [
-          "type"
-        ]
-      },
-      "then": {
-        "properties": {
-          "payload": {
-            "$ref": "#/$defs/observationRecordedPayload"
-          }
-        }
-      }
     }
   ],
   "additionalProperties": false,
@@ -185,36 +142,34 @@
       "type": "string",
       "enum": [
         "OBSERVATION_SUBMITTED",
-        "OBSERVATION_SUBMITTED_RESULT",
-        "OBSERVATION_RECORDED"
+        "OBSERVATION_SUBMITTED_RESULT"
       ]
     },
     "observationSubmittedPayload": {
+      "description": "参加者が観測結果を確定したときに送る。入力するのは水平角だけで、反応色はAR端末が扱う。",
       "type": "object",
       "required": [
         "pointId",
-        "color",
-        "pattern"
+        "yaw"
       ],
       "properties": {
         "pointId": {
           "$ref": "./common.schema.json#/$defs/id"
         },
-        "color": {
-          "type": "string"
-        },
-        "pattern": {
-          "type": "string"
+        "yaw": {
+          "$ref": "./common.schema.json#/$defs/yaw"
         }
       },
       "additionalProperties": false
     },
     "observationSubmittedResultPayload": {
+      "description": "correct は小謎の正解の角度と一致したか。正解の値そのものは返さない。",
       "type": "object",
       "required": [
         "ok",
         "observationId",
-        "submittedAt"
+        "submittedAt",
+        "correct"
       ],
       "properties": {
         "ok": {
@@ -225,38 +180,9 @@
         },
         "submittedAt": {
           "$ref": "./common.schema.json#/$defs/timestamp"
-        }
-      },
-      "additionalProperties": false
-    },
-    "observationRecordedPayload": {
-      "type": "object",
-      "required": [
-        "observationId",
-        "teamId",
-        "pointId",
-        "color",
-        "pattern",
-        "submittedAt"
-      ],
-      "properties": {
-        "observationId": {
-          "$ref": "./common.schema.json#/$defs/id"
         },
-        "teamId": {
-          "$ref": "./common.schema.json#/$defs/teamId"
-        },
-        "pointId": {
-          "$ref": "./common.schema.json#/$defs/id"
-        },
-        "color": {
-          "type": "string"
-        },
-        "pattern": {
-          "type": "string"
-        },
-        "submittedAt": {
-          "$ref": "./common.schema.json#/$defs/timestamp"
+        "correct": {
+          "type": "boolean"
         }
       },
       "additionalProperties": false

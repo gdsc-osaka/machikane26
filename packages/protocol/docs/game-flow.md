@@ -59,9 +59,9 @@ StaffはStaff Webへログインし、AR端末をsession・teamへ割り当て�
 
 ## 4. 観測
 
-Participant Webから観測地点、色、模様を `OBSERVATION_SUBMITTED` で送ります。
+Participant Webから観測地点と、物質がいちばん強く輝く水平角（`yaw`）を `OBSERVATION_SUBMITTED` で送ります。Serverが小謎の正解の角度と照合し、一致したかを返します。
 
-Serverは観測結果を履歴として保存し、`OBSERVATION_RECORDED` で同じsessionの全Participant Webへ共有します。後続の謎では、全teamが集めたObservationを使用します。
+Serverは観測結果を正誤に関係なく履歴として保存し、送信元へ正誤だけを返します。観測結果はteam間で共有しません。
 
 観測を終えてAnalysisへ進める具体的な条件は未決です。
 
@@ -75,7 +75,7 @@ Analysisを開始する条件と、その開始messageは [open-decisions.md](./
 
 ## 6. 中謎・ノイズ除去
 
-Participant Webでwavelengthとsensitivity（感度）を操作します。どちらかを更新するたびにServerが現在の両方の値を判定します。
+Participant Webでwavelengthとsensitivity（感度）を操作します。両方を選んだ後、どちらかを更新するたびに `INTERFERENCE_SETTINGS_SUBMITTED` で現在の両方の値を送り、Serverが判定します。両方が正解した後は値を変更できません。
 
 両方が初めて正解したとき:
 

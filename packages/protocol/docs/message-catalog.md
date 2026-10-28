@@ -124,10 +124,21 @@ Participant Web向け:
     "stopWaveEffectEndsAt": null,
     "gameClearedAt": null,
     "result": null,
-    "afterStoryAvailableUntil": "2027-01-01T00:00:00+09:00"
+    "afterStoryAvailableUntil": "2027-01-01T00:00:00+09:00",
+    "interferenceEndsAt": "2026-10-05T10:20:00.000Z",
+    "observation": {
+      "yaw": 210,
+      "correct": true
+    },
+    "coordinatesSubmission": null
   }
 }
 ```
+
+- `interferenceEndsAt`: 未知信号の警告からの制限時間が切れる時刻です。Serverが干渉開始時に1回だけ確定し、再接続・遅れて参加・再読み込みでも変わりません。干渉開始前は `null`。Participant Webは `INTERFERENCE_STARTED` を受け取ったら `STATE_SYNC_REQUESTED` で取り直します。
+- `observation`: このteamが最後に送った小謎の観測と正誤です。未送信は `null`。
+- `coordinatesSubmission`: このteamが最後に送った座標と、RA・DECそれぞれの正誤です。未送信は `null`。正解の値は含めません。
+- 停止波・クリア（`stopWaveEffect*`・`gameClearedAt`）と `result` は保存済みの状態から組み立てます。
 
 Staff Web向け:
 
@@ -220,7 +231,7 @@ Hardware向け:
 
 ### 3.1 OBSERVATION_SUBMITTED / OBSERVATION_SUBMITTED_RESULT
 
-参加者が観測結果を確定したときに送ります。
+参加者が観測結果（小謎の答え）を確定したときに送ります。入力するのは、観測装置が表示する物質がいちばん強く輝く水平角（`yaw`、0〜360度）だけです。反応色はAR端末が扱います。
 
 Participant Web → Server:
 
@@ -229,11 +240,12 @@ Participant Web → Server:
   "type": "OBSERVATION_SUBMITTED",
   "payload": {
     "pointId": "A-1",
-    "color": "RED",
-    "pattern": "STRIPED"
+    "yaw": 210
   }
 }
 ```
+
+Serverは観測結果を履歴として保存し、小謎の正解の角度（`team_puzzle_configs.correct_observation_yaw`）と一致したかを返します。正解の値そのものは返しません。
 
 Server → 送信元Participant Web:
 
@@ -243,28 +255,15 @@ Server → 送信元Participant Web:
   "payload": {
     "ok": true,
     "observationId": "observation-001",
-    "submittedAt": "2026-09-14T07:55:00.000Z"
+    "submittedAt": "2026-09-14T07:55:00.000Z",
+    "correct": true
   }
 }
 ```
 
-### 3.2 OBSERVATION_RECORDED
-
-Observation保存後、送信元を含む同じsessionの全Participant Webへ送ります。
-
-```json
-{
-  "type": "OBSERVATION_RECORDED",
-  "payload": {
-    "observationId": "observation-001",
-    "teamId": "A",
-    "pointId": "A-1",
-    "color": "RED",
-    "pattern": "STRIPED",
-    "submittedAt": "2026-09-14T07:55:00.000Z"
-  }
-}
-```
+- `correct: false` でも観測結果は保存し、`ok: true` を返します。Participant Webは角度を探し直すよう案内し、何度でも送り直せます。
+- 一致は完全一致で判定します（許容幅なし）。
+- 観測結果は送信元にだけ返し、他teamへは共有しません。
 
 ## 4. 中謎
 
@@ -306,7 +305,44 @@ Server → 同じsessionのParticipant Web / Staff Web / 割り当て済みAR、
 
 Participant Webは警告画面へ遷移し、ARはノイズ表示を開始し、Hardwareは警告音などの固定演出を開始します。現在はHardware専用effect messageへ変換せず、全roleが同じeventを受け取ってroleごとの動作を行います。
 
-### 4.2 INTERFERENCE_CLEARED
+### 4.2 INTERFERENCE_SETTINGS_SUBMITTED / RESULT
+
+Participant Webで、wavelengthとsensitivity（感度）の両方を選んだとき、およびどちらかを選び直したときに送ります。片方だけが選ばれている間は送りません。
+
+Participant Web → Server:
+
+```json
+{
+  "type": "INTERFERENCE_SETTINGS_SUBMITTED",
+  "payload": {
+    "wavelength": 590,
+    "sensitivity": "High"
+  }
+}
+```
+
+Serverは対象teamの現在の値として保存し、両方が正解かを判定してから送信元へ返します。
+
+Server → 送信元Participant Web:
+
+```json
+{
+  "type": "INTERFERENCE_SETTINGS_SUBMITTED_RESULT",
+  "payload": {
+    "ok": true,
+    "wavelength": 590,
+    "sensitivity": "High",
+    "interferenceCleared": true
+  }
+}
+```
+
+- `interferenceCleared: true` は両方が正解したことを表します。Participant Webは「信号と一致・干渉を解除中」を表示し、`FINAL_PUZZLE_UNLOCKED` を待ちます。正解の値そのものは返しません。
+- 両方が初めて正解したとき、Serverは続けて該当teamのARへ `INTERFERENCE_CLEARED` を送ります。
+- 正解後は値を変更できません。正解後の送信、および `phase` が `INTERFERENCE` 以外のときの送信は `INVALID_STATE` で拒否します。
+- 保存した値はParticipant Web・Staff Web向け `STATE_SYNC` の `wavelength`・`sensitivity`・`interferenceCleared` に反映されます。
+
+### 4.3 INTERFERENCE_CLEARED
 
 Serverがwavelengthとsensitivity（感度）の両方を正解と判定したとき、該当teamのARへ送ります。ARはノイズ除去演出を開始します。
 
@@ -319,7 +355,7 @@ Serverがwavelengthとsensitivity（感度）の両方を正解と判定した�
 }
 ```
 
-### 4.3 INTERFERENCE_REMOVAL_PRESENTED / RESULT
+### 4.4 INTERFERENCE_REMOVAL_PRESENTED / RESULT
 
 ARがノイズ除去後の表示を完了したときに送ります。
 
@@ -372,7 +408,7 @@ session内の全teamの中謎完了をServerが確認したとき、session全�
 }
 ```
 
-### 4.4 FINAL_PUZZLE_UNLOCKED
+### 4.5 FINAL_PUZZLE_UNLOCKED
 
 ノイズ除去表示完了をServerが受理した後、該当teamのParticipant Webへ送ります。Participant Webは大謎画面へ遷移します。
 
@@ -499,12 +535,14 @@ Server → 送信元Participant Web:
 {
   "type": "COORDINATES_SUBMITTED_RESULT",
   "payload": {
-    "correct": true
+    "correct": false,
+    "raCorrect": true,
+    "decCorrect": false
   }
 }
 ```
 
-不正解の場合は `correct` を `false` にします。
+座標は整数の度数で、RAは0〜359、DECは−90〜90です。`raCorrect`・`decCorrect` はRA・DECそれぞれの正誤、`correct` は両方が正解のとき `true` です。Participant Webは合っている側の入力を確定表示し、違う側だけを入れ直してもらいます。正解の値そのものは返しません。
 
 ### 5.6 TEAM_READY
 

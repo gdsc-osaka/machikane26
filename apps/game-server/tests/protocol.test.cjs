@@ -74,7 +74,9 @@ test("HELLO and conditional payloads are strict", () => {
     assert.equal(isMessage({ ...hello(), payload: { ...hello().payload, ...changes } }), false);
   }
   assert.equal(isMessage(request("FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED", { teamId: null, payload: { teamId: "A", targetStep: 4 } })), false);
-  assert.equal(isMessage(request("COORDINATES_SUBMITTED", { payload: { coordinates: { ra: 24, dec: 45 } } })), false);
+  assert.equal(isMessage(request("COORDINATES_SUBMITTED", { payload: { coordinates: { ra: 360, dec: 45 } } })), false);
+  assert.equal(isMessage(request("COORDINATES_SUBMITTED", { payload: { coordinates: { ra: 200, dec: -25 } } })), true);
+  assert.equal(isMessage(request("COORDINATES_SUBMITTED", { payload: { coordinates: { ra: 200, dec: -91 } } })), false);
 });
 
 test("AR completion and override payloads unlock preloaded coordinates without sending values", () => {

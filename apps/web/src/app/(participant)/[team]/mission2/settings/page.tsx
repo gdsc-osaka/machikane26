@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { sensitivityOptions, wavelengthOptions } from "@/content/participant/answers";
+import { sensitivityOptions, wavelengthOptions } from "@/content/participant/inputs";
 import { parseTeamSegment, teamRoutes } from "@/content/participant/routes";
 import { AlertStrip } from "@/app/(participant)/_components/blocks";
 import { BookIcon } from "@/app/(participant)/_components/icons";
@@ -28,7 +28,7 @@ const screen = {
     options: sensitivityOptions.map((label) => ({ label })),
   },
   targetLabel: "再観測対象",
-  waitTitle: "信号と一致しませんでした",
+  waitTitle: "研究室サーバーに送りました",
 } as const;
 
 export const metadata: Metadata = {

@@ -166,7 +166,7 @@
       "then": {
         "properties": {
           "teamId": { "$ref": "./common.schema.json#/$defs/teamId" },
-          "payload": { "$ref": "#/$defs/correctResultPayload" }
+          "payload": { "$ref": "#/$defs/coordinatesResultPayload" }
         }
       }
     },
@@ -271,11 +271,22 @@
       },
       "additionalProperties": false
     },
-    "correctResultPayload": {
+    "coordinatesResultPayload": {
       "type": "object",
-      "required": ["correct"],
+      "required": ["correct", "raCorrect", "decCorrect"],
       "properties": {
-        "correct": { "type": "boolean" }
+        "correct": {
+          "description": "RA・DECの両方が正解のときtrue。",
+          "type": "boolean"
+        },
+        "raCorrect": {
+          "description": "送られたRAが正解か。合っている側をParticipant Webで確定表示するために返す。",
+          "type": "boolean"
+        },
+        "decCorrect": {
+          "description": "送られたDECが正解か。合っている側をParticipant Webで確定表示するために返す。",
+          "type": "boolean"
+        }
       },
       "additionalProperties": false
     },

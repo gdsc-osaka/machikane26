@@ -53,7 +53,8 @@
           "type": {
             "enum": [
               "INTERFERENCE_START_REQUESTED",
-              "INTERFERENCE_REMOVAL_PRESENTED"
+              "INTERFERENCE_REMOVAL_PRESENTED",
+              "INTERFERENCE_SETTINGS_SUBMITTED"
             ]
           }
         },
@@ -78,7 +79,8 @@
           "type": {
             "enum": [
               "INTERFERENCE_START_REQUESTED_RESULT",
-              "INTERFERENCE_REMOVAL_PRESENTED_RESULT"
+              "INTERFERENCE_REMOVAL_PRESENTED_RESULT",
+              "INTERFERENCE_SETTINGS_SUBMITTED_RESULT"
             ]
           }
         },
@@ -183,6 +185,50 @@
           },
           "payload": {
             "$ref": "#/$defs/interferenceStartedPayload"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "INTERFERENCE_SETTINGS_SUBMITTED"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "teamId": {
+            "$ref": "./common.schema.json#/$defs/teamId"
+          },
+          "payload": {
+            "$ref": "#/$defs/interferenceSettingsSubmittedPayload"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "INTERFERENCE_SETTINGS_SUBMITTED_RESULT"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "teamId": {
+            "$ref": "./common.schema.json#/$defs/teamId"
+          },
+          "payload": {
+            "$ref": "#/$defs/interferenceSettingsSubmittedResultPayload"
           }
         }
       }
@@ -328,6 +374,8 @@
         "INTERFERENCE_START_REQUESTED",
         "INTERFERENCE_START_REQUESTED_RESULT",
         "INTERFERENCE_STARTED",
+        "INTERFERENCE_SETTINGS_SUBMITTED",
+        "INTERFERENCE_SETTINGS_SUBMITTED_RESULT",
         "INTERFERENCE_CLEARED",
         "INTERFERENCE_REMOVAL_PRESENTED",
         "INTERFERENCE_REMOVAL_PRESENTED_RESULT",
@@ -360,6 +408,72 @@
       "properties": {
         "phase": {
           "const": "INTERFERENCE"
+        }
+      },
+      "additionalProperties": false
+    },
+    "interferenceSettingsSubmittedPayload": {
+      "description": "Participant Webで選んだ中謎のwavelength・sensitivity（感度）。両方そろったときだけ送る。",
+      "type": "object",
+      "required": [
+        "wavelength",
+        "sensitivity"
+      ],
+      "properties": {
+        "wavelength": {
+          "type": "integer",
+          "enum": [
+            450,
+            420,
+            590,
+            640
+          ]
+        },
+        "sensitivity": {
+          "type": "string",
+          "enum": [
+            "Low",
+            "Mid",
+            "High",
+            "Max"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "interferenceSettingsSubmittedResultPayload": {
+      "description": "保存した値と、両方正解して干渉を解除したか。正解の値そのものは返さない。",
+      "type": "object",
+      "required": [
+        "ok",
+        "wavelength",
+        "sensitivity",
+        "interferenceCleared"
+      ],
+      "properties": {
+        "ok": {
+          "const": true
+        },
+        "wavelength": {
+          "type": "integer",
+          "enum": [
+            450,
+            420,
+            590,
+            640
+          ]
+        },
+        "sensitivity": {
+          "type": "string",
+          "enum": [
+            "Low",
+            "Mid",
+            "High",
+            "Max"
+          ]
+        },
+        "interferenceCleared": {
+          "type": "boolean"
         }
       },
       "additionalProperties": false

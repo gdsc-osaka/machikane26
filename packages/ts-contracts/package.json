@@ -1,10 +1,22 @@
 {
-  "name": "@machikane/ts-contracts",
+  "name": "@machikane26/ts-contracts",
   "version": "0.1.0",
   "private": true,
+  "description": "packages/protocol の JSON Schema から生成した TypeScript 型と受信検証",
+  "type": "module",
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts"
+  },
+  "scripts": {
+    "generate": "node scripts/generate.mjs",
+    "check": "node scripts/generate.mjs --check",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/validate.test.mjs"
+  },
+  "devDependencies": {
+    "ajv": "^8.20.0",
+    "typescript": "^5.9.3"
   }
 }

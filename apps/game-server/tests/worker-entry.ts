@@ -1,6 +1,7 @@
 // This entry point is used ONLY by tests/wrangler.jsonc, never by production src/index.ts.
 export { GameState } from "./game-state-fixture";
 import { createWorker } from "../src/worker";
+import { d1WebSessionVerifier } from "../src/auth/d1-web-session";
 import { isId, isTeamId } from "../src/domain/ids";
 import type { WebSessionVerifier } from "../src/auth/identity";
 import type { RuntimeEnv } from "../src/env";
@@ -17,23 +18,29 @@ const verifyFixtureSession: WebSessionVerifier = async ({ role, token }) => {
 	return { ok: false, reason: "UNAUTHENTICATED" };
 };
 
-const worker = createWorker(verifyFixtureSession);
+// Fixture Cookies first; otherwise a real Cookie from the QR join (local D1), so the
+// Participant Web can be driven against this server while the fixture sets the phase.
+const verifyFixtureOrD1 = (env: RuntimeEnv): WebSessionVerifier => async (credential) => {
+	const fixture = await verifyFixtureSession(credential);
+	return fixture.ok ? fixture : d1WebSessionVerifier(env)(credential);
+};
+
 export default {
 	async fetch(request: Request, env: RuntimeEnv & { TEST_SIGNAL_TOKEN: string }): Promise<Response> {
 		const url = new URL(request.url);
 		const startMatch = /^\/_test\/sessions\/([^/]+)\/interference\/start$/.exec(url.pathname);
 		const clearMatch = /^\/_test\/sessions\/([^/]+)\/teams\/A\/interference\/clear$/.exec(url.pathname);
-		const match = startMatch ?? clearMatch;
-		if (request.method !== "POST" || match === null) return worker.fetch(request, env);
+		const stateMatch = /^\/_test\/sessions\/([^/]+)\/state$/.exec(url.pathname);
+		const match = startMatch ?? clearMatch ?? stateMatch;
+		if (request.method !== "POST" || match === null) return createWorker(verifyFixtureOrD1(env)).fetch(request, env);
 		if (!env.TEST_SIGNAL_TOKEN || request.headers.get("X-Test-Signal-Token") !== env.TEST_SIGNAL_TOKEN) {
 			return new Response("Invalid test token", { status: 401 });
 		}
 		const sessionId = match[1];
 		if (!isId(sessionId)) return new Response("Invalid sessionId", { status: 400 });
-		const internalPath = startMatch === null
-			? "/internal/test/interference/clear"
-			: "/internal/test/interference/start";
+		const internalPath = startMatch !== null ? "/internal/test/interference/start"
+			: clearMatch !== null ? "/internal/test/interference/clear" : "/internal/test/state";
 		const internal = new URL(`${internalPath}?sessionId=${encodeURIComponent(sessionId)}`, url);
-		return env.GAME_STATE.getByName(sessionId).fetch(new Request(internal, { method: "POST" }));
+		return env.GAME_STATE.getByName(sessionId).fetch(new Request(internal, { method: "POST", body: await request.text() }));
 	},
 };
