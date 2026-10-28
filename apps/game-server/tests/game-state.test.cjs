@@ -207,6 +207,68 @@ test("Staff can accept a team's coordinates on its behalf, and the TEAM_READY it
   }
 });
 
+test("Staff's final puzzle Step override needs a connected AR, tells only that AR, and confirms only on Step 3", async () => {
+  const { state, socket, sockets, values } = setup(staff);
+  const participantSocket = makeSocket(participant, undefined, "session-01", null);
+  const arSocket = makeSocket(arIdentity, undefined, "session-01", null);
+  const team = (changes) => ({
+    teamId: "A", wavelength: null, sync: null, interferenceCleared: true,
+    finalPuzzleUnlocked: true, coordinatesRevealed: false, ready: false, result: null,
+    updatedAt: "2026-10-24T00:00:00.000Z", ...changes,
+  });
+  const override = (targetStep) => ({
+    protocolVersion: "0.1", type: "FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED", requestId: randomUUID(),
+    sessionId: "session-01", teamId: null, timestamp: "2026-10-24T00:00:00.000Z",
+    payload: { teamId: "A", targetStep },
+  });
+  values.set("game_session_state", {
+    sessionId: "session-01", status: "ACTIVE", phase: "INTERFERENCE", stateVersion: 6,
+    updatedAt: "2026-10-24T00:00:00.000Z",
+  });
+  values.set("team_state:A", team());
+
+  // ARが繋がっていないあいだは状態を変えずに断る。繋いでから押せば通るので retryable
+  await state.webSocketMessage(socket, JSON.stringify(override(3)));
+  assert.equal(socket.sent.at(-1).type, "ERROR");
+  assert.equal(socket.sent.at(-1).payload.code, "INVALID_STATE");
+  assert.equal(socket.sent.at(-1).payload.retryable, true);
+  assert.equal(values.get("team_state:A").coordinatesRevealed, false);
+
+  sockets.push(participantSocket, arSocket);
+
+  // Step 1・2 はARへの指示だけ。サーバーの状態も stateVersion も動かさない
+  for (const step of [1, 2]) {
+    const before = values.get("game_session_state").stateVersion;
+    await state.webSocketMessage(socket, JSON.stringify(override(step)));
+    const result = socket.sent.at(-1);
+    assert.equal(result.type, "FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED_RESULT");
+    assert.deepEqual(result.payload, { ok: true, teamId: "A", targetStep: step });
+    assert.equal(values.get("game_session_state").stateVersion, before, `step ${step}`);
+    assert.equal(values.get("team_state:A").coordinatesRevealed, false, `step ${step}`);
+    const sent = arSocket.sent.filter(({ type }) => type === "FINAL_PUZZLE_STEP_SET").at(-1);
+    assert.equal(sent.payload.step, step);
+    assert.equal(sent.teamId, "A");
+    // 指示したStepはどこにも保存しない（再接続で過去の指示を自動適用しないため）
+    assert.equal("targetStep" in values.get("team_state:A"), false);
+  }
+  // 大謎の進捗はAR内にあるので、参加者には届かない
+  assert.equal(participantSocket.sent.filter(({ type }) => type === "FINAL_PUZZLE_STEP_SET").length, 0);
+
+  // Step 3 のときだけサーバーも大謎完了として座標を解禁する
+  const third = override(3);
+  await state.webSocketMessage(socket, JSON.stringify(third));
+  assert.equal(values.get("team_state:A").coordinatesRevealed, true);
+  assert.equal(arSocket.sent.filter(({ type }) => type === "FINAL_PUZZLE_STEP_SET").at(-1).payload.step, 3);
+  assert.equal(participantSocket.sent.filter(({ type }) => type === "FINAL_PUZZLE_COMPLETION_CONFIRMED").length, 1);
+  assert.equal(socket.sent.at(-1).type, "FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED_RESULT");
+
+  // 大謎が解放されていないteamには指定できない
+  values.set("team_state:A", team({ finalPuzzleUnlocked: false }));
+  await state.webSocketMessage(socket, JSON.stringify(override(1)));
+  assert.equal(socket.sent.at(-1).type, "ERROR");
+  assert.equal(socket.sent.at(-1).payload.code, "INVALID_STATE");
+});
+
 test("DO HELLO result echoes requestId; STATE_SYNC has stateVersion but no requestId", async () => {
   const { state, socket, values } = setup();
   const hello = message();

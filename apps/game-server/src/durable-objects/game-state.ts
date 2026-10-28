@@ -225,10 +225,18 @@ export class GameState extends DurableObject<RuntimeEnv> {
 			}
 			if (message.type === "INTERFERENCE_START_REQUESTED"
 				|| message.type === "INTERFERENCE_CLEAR_OVERRIDE_REQUESTED"
-				|| message.type === "TEAM_READY_OVERRIDE_REQUESTED") {
+				|| message.type === "TEAM_READY_OVERRIDE_REQUESTED"
+				|| message.type === "FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED") {
 				const identity = attachment.identity;
 				if (identity?.role !== "STAFF_WEB") {
 					this.sendError(socket, attachment, message.requestId, "FORBIDDEN", "An authenticated Staff connection is required.", false);
+					return;
+				}
+				// Step指定はARへの指示なので、受け取る相手がいないうちは状態を変えずに断る
+				// (database-design 4.9)。繋いでから押せば通るので retryable。
+				if (message.type === "FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED"
+					&& !this.hasConnectedAr(attachment.sessionId, message.payload.teamId)) {
+					this.sendError(socket, attachment, message.requestId, "INVALID_STATE", "The team's AR device is not connected.", true);
 					return;
 				}
 				const action = createStaffGameAction(message, identity, attachment.sessionId);
@@ -471,6 +479,15 @@ export class GameState extends DurableObject<RuntimeEnv> {
 				payload: { code, message, retryable, ...(details === undefined ? {} : { details }) },
 			}),
 		);
+	}
+
+	/** 対象teamのARが認証済みで接続中か。Step指定の送り先が実在することの確認。 */
+	private hasConnectedAr(sessionId: string, teamId: TeamId): boolean {
+		return this.ctx.getWebSockets().some((socket) => {
+			if (socket.readyState !== 1) return false;
+			const attachment = getAttachment(socket);
+			return attachment !== null && receivesTeamEvent(attachment, sessionId, teamId, ["AR"]);
+		});
 	}
 
 	private dispatchGameActionEvents(sessionId: string, events: readonly GameActionEventDelivery[]): void {

@@ -13,6 +13,7 @@ export type StaffGameActionMessage = Extract<
 		type: "INTERFERENCE_START_REQUESTED"
 		| "INTERFERENCE_CLEAR_OVERRIDE_REQUESTED"
 		| "TEAM_READY_OVERRIDE_REQUESTED"
+		| "FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED"
 	}
 >;
 
@@ -37,6 +38,15 @@ export function createStaffGameAction(message: StaffGameActionMessage, identity:
 				requestId: message.requestId,
 				sessionId,
 				teamId: message.payload.teamId,
+				actor,
+			};
+		case "FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED":
+			return {
+				kind: "setFinalPuzzleStep",
+				requestId: message.requestId,
+				sessionId,
+				teamId: message.payload.teamId,
+				targetStep: message.payload.targetStep,
 				actor,
 			};
 	}

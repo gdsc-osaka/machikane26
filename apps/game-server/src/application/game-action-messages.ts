@@ -43,6 +43,12 @@ export function createGameActionResultMessage(
 				requestId: action.requestId, sessionId: action.sessionId, teamId: null,
 				stateVersion: response.stateVersion, payload: { ok: true, teamId: action.teamId },
 			}, timestamp);
+		case "setFinalPuzzleStep":
+			return createEnvelope("FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED_RESULT", {
+				requestId: action.requestId, sessionId: action.sessionId, teamId: null,
+				stateVersion: response.stateVersion,
+				payload: { ok: true, teamId: action.teamId, targetStep: action.targetStep },
+			}, timestamp);
 		case "finalPuzzleCompleted":
 			return createEnvelope("FINAL_PUZZLE_COMPLETED_RESULT", {
 				requestId: action.requestId, sessionId: action.sessionId, teamId: action.teamId,
@@ -105,6 +111,15 @@ export function createGameActionEventDelivery(event: GameActionEvent): GameActio
 					{ scope: "team", teamId: event.teamId, roles: ["PARTICIPANT_WEB"] },
 					{ scope: "session", roles: ["STAFF_WEB"] },
 				],
+			};
+		case "finalPuzzleStepSet":
+			// 宛先は対象teamのARだけ。進捗はAR内にあるので、ほかのclientには関係しない。
+			return {
+				message: createEnvelope("FINAL_PUZZLE_STEP_SET", {
+					sessionId: event.sessionId, teamId: event.teamId, stateVersion: event.stateVersion,
+					payload: { step: event.targetStep, overrideRequestId: event.overrideRequestId },
+				}, event.occurredAt),
+				audiences: [{ scope: "team", teamId: event.teamId, roles: ["AR"] }],
 			};
 		case "finalPuzzleCompletionConfirmed":
 			return {
