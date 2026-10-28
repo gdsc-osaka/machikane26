@@ -395,7 +395,7 @@ Staff WebへログインしたブラウザごとのServer側セッション。
 | `expires_at` | TEXT | NOT NULL。発行10時間後 |
 | `revoked_at` | TEXT | NULL可 |
 
-Staff共通credentialのpassword hashはCloudflare Secretに置き、D1へ保存しない。credentialの緊急交換時はSecretを更新し、既存のStaffSessionをすべてrevokeする。
+Staff共通credentialのpassword hashはCloudflare Secretに置き、D1へ保存しない。hashはSHA-256（小文字16進）とする。credentialの緊急交換時はSecretを更新し、既存のStaffSessionをすべてrevokeする。
 
 ## 5. 主な関係
 
