@@ -18,9 +18,13 @@ test("pages, assets and HTTP APIs go to Next.js with the original request/env/co
   }
 });
 
-test("/ws including rejected/non-GET requests stays at the existing Game Server boundary", async () => {
-  for (const method of ["GET", "POST", "OPTIONS"]) {
-    const request = new Request("https://example.test/ws?sessionId=test", { method });
+test("/ws and the Participant QR join stay at the Game Server boundary, including rejected methods", async () => {
+  for (const [path, method] of [
+    ["/ws?sessionId=test", "GET"], ["/ws?sessionId=test", "POST"], ["/ws?sessionId=test", "OPTIONS"],
+    ["/api/auth/participant/join", "POST"], ["/api/auth/participant/join", "GET"],
+    ["/api/auth/participant/session", "GET"],
+  ]) {
+    const request = new Request(`https://example.test${path}`, { method });
     const expected = new Response("rejected", { status: 403 });
     const env = {};
     const ctx = {};

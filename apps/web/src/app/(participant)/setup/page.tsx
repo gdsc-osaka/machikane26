@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { BalancedContent, Card, PageHeading } from "@/app/(participant)/_components/ui";
+import { isServerMode } from "@/features/participant";
+import { ResumeJoinedTeam } from "./resume-joined-team";
 import { SetupForm } from "./setup-form";
 
 const screen = {
@@ -31,12 +33,55 @@ const screen = {
   },
 } as const;
 
-export const metadata: Metadata = {
-  title: screen.title,
-  description: screen.description.join(""),
-};
+/**
+ * 本物の Game Server につなぐときの表示。チームは QR の join code で決まるので、ここでは選ばせない。
+ * QR を読み取ると /join?code=... が開き、参加登録してチームの画面へ移る。
+ */
+const qrScreen = {
+  tag: "SETUP · 参加登録",
+  title: "QRコードを読み取ってください",
+  description: [
+    "チームごとに配られたQRコードを、",
+    "スマートフォンのカメラで読み取ってください。",
+  ],
+  notes: [
+    "参加者用Webにログインできるのは、",
+    "1チームにつき1人だけです。",
+  ],
+  resumeLabel: "チーム {team} の画面に戻る",
+} as const;
 
+export const metadata: Metadata = isServerMode
+  ? { title: qrScreen.title, description: qrScreen.description.join("") }
+  : { title: screen.title, description: screen.description.join("") };
+
+function QrSetup() {
+  return (
+    <div className="stack-page flex flex-1 flex-col">
+      <div className="flex flex-col gap-1">
+        <PageHeading
+          tag={qrScreen.tag}
+          title={qrScreen.title}
+          description={[...qrScreen.description]}
+        />
+        <div className="text-body font-bold tracking-[0.04em] text-warning">
+          {qrScreen.notes.map((line) => (
+            <p key={line}>{line}</p>
+          ))}
+        </div>
+      </div>
+
+      <BalancedContent position="upper">
+        <ResumeJoinedTeam label={qrScreen.resumeLabel} />
+      </BalancedContent>
+    </div>
+  );
+}
+
+/** モックで動かすときは、チームを選んで始める（Server がないので QR の join code を交換できない） */
 export default function SetupPage() {
+  if (isServerMode) return <QrSetup />;
+
   return (
     <div className="stack-page flex flex-1 flex-col">
       <div className="flex flex-col gap-1">

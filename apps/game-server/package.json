@@ -6,6 +6,7 @@
     "deploy": "npm --prefix ../.. run deploy:cloudflare",
     "tail": "wrangler tail --config ../../wrangler.jsonc",
     "dev": "wrangler dev",
+    "dev:join-codes": "node scripts/dev-issue-join-codes.mjs",
     "start": "wrangler dev",
     "ops:ar-integration": "node scripts/ar-integration.mjs",
     "cf-typegen": "wrangler types",
@@ -14,7 +15,7 @@
     "protocol:generate": "node scripts/generate-protocol.mjs",
     "protocol:check": "node scripts/generate-protocol.mjs --check",
     "dev:test": "wrangler dev --config tests/wrangler.jsonc --port 8788 --persist-to .wrangler/integration-tests",
-    "test:websocket": "node tests/websocket-integration.mjs && node tests/websocket-errors.mjs"
+    "test:websocket": "node tests/websocket-integration.mjs && node tests/websocket-errors.mjs && node tests/participant-integration.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.3",

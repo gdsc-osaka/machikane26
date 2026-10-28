@@ -14,7 +14,7 @@ import {
   isSetupComplete,
   storageKeys,
   type SetupInput,
-} from "@/content/participant/answers";
+} from "@/content/participant/inputs";
 import { teamRoutes, teamSegment, type TeamId } from "@/content/participant/routes";
 
 export function SetupForm({
@@ -46,7 +46,7 @@ export function SetupForm({
 
   const start = () => {
     const teamId = input.teamId as TeamId;
-    // 登録し直したら、この端末に残っている前回の入力・残り時間を消して最初から始める
+    // 登録し直したら、この端末に残っている前回の入力・残り時間・（モックの）進行を消して最初から始める
     resetLocalProgress(teamId);
     router.push(teamRoutes(teamSegment(teamId)).standby);
   };

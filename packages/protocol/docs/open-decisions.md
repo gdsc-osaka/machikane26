@@ -18,11 +18,9 @@ Status: Open
 
 ### 2.1 Observation
 
-- `color` と `pattern` の具体的な選択肢
-- Observation履歴をHTTPとWebSocketのどちらで再取得するか
-- `OBSERVATION_RECORDED` をStaff Webにも配信するか
+- 小謎の角度に許容幅を設けるか（現在は完全一致）
 
-現在は `color` と `pattern` を暫定的にstringとしてSchema化しています。
+観測の入力は水平角（`yaw`）だけになり、`color`・`pattern` はなくなりました。
 
 ### 2.2 Analysis開始
 
@@ -31,15 +29,7 @@ Status: Open
 - Analysis開始eventをどのroleへ送るか
 - request / result / eventの正式なtype名
 
-### 2.3 wavelength・sensitivity（感度）
-
-- 両方正解後に操作をロックするか
-- Participant Webへ「正解・AR確認待ち」をどう表示するか
-- request / resultの最終payload
-
-現在の推奨は、両方正解後に更新をロックし、追加更新を `INVALID_STATE` とすることです。
-
-### 2.4 停止波・ゲーム結果
+### 2.3 停止波・ゲーム結果
 
 - 初期演出時間15秒・試験用準備猶予2秒を採用。実際の演出尺、許容開始差と本番の準備猶予は実機測定後に調整する。
 - 演出終了時はreadyに関係なく全teamをCLEAREDにする。クリア画面・後日談も共通とし、readyは座標正解の進捗として維持する。結果の方針は決定済み。
@@ -48,7 +38,7 @@ Status: Open
 
 演出終了時は`phase=FINISHED`・`gameClearedAt=endsAt`とし、`status=ACTIVE`を維持します。正式session終了はStaffの次枠切替操作へ組み込む後続処理です。詳細は[AR–Server要検討事項のD-2・D-5](../../../docs/ar-server-open-decisions.md)を参照してください。
 
-### 2.5 session切り替え
+### 2.4 session切り替え
 
 - 次sessionをStaffが明示するか、Serverが自動選択するか
 - AR割り当てを切り替えrequestに含めるか、Staff画面で事前設定するか
@@ -56,9 +46,9 @@ Status: Open
 
 現在の推奨は、次sessionをStaffが明示し、AR割り当てをStaff画面で事前設定することです。
 
-### 2.6 最終入力座標・AR実機調整
+### 2.5 最終入力座標・AR実機調整
 
-- ARへ表示しParticipant Webへ入力する、本番RA・DECの値（現在の12h／+35°はMock）
+- ARへ表示しParticipant Webへ入力する本番RA・DECの値は、スタッフが安全な設定経路で登録する（Mock値は本番に使用しない）。
 - 確定した大謎の正解角度に対する、会場・本番モデルでの結像と許容幅の検証
 
 大謎の目標角度（Yaw 90° → 135° → 210°、Elevation全Step45°）と中謎の正解（590 nm／High）は決定済みです。角度の許容幅は従来のYaw ±15°／Elevation ±12°を維持し、実機検証の完了とは分けて扱います。

@@ -4,11 +4,11 @@ Web BE・後続Server実装者向け。通信JSONの正本は [protocol](../../.
 
 ## URL・Cookie
 
-| 用途 | 本番Webとの契約（未接続） | ローカル |
+| 用途 | 本番Webとの契約 | ローカル |
 |---|---|---|
 | Web | `https://machi26.gdgoc-osaka.jp` | `http://localhost:3000` |
 | WebSocket | `wss://machi26.gdgoc-osaka.jp/ws` | `ws://localhost:8787/ws` |
-| 認証HTTPの予約prefix | `/api/auth/`（handler未実装） | 同左 |
+| 認証HTTPの予約prefix | `/api/auth/`。実装済みは参加登録 `POST /api/auth/participant/join` のみ | 同左（`next dev` は `/api/auth/participant/*` を中継） |
 
 現在の公開状況は [運用手順](./cloud-deployment.md)、統合先の設定は [統合Workerの手順](../../../cloudflare/README.md) を参照。WebのCookie契約とARのdeviceToken認証は別です。独自ドメインの統合設定はルートのWranglerで定義しますが、公開確認は別途必要です。
 
@@ -44,7 +44,54 @@ type WebSessionVerifier = (credential: { role: WebRole; token: string })
 | FORBIDDEN | 403 |
 | UNAVAILABLE（未接続・DB障害） | 503 |
 
-例外も入口で503へ変換し、内部情報は返しません。通常entryは現在 `unavailableWebSessionVerifier` を使うため、正規Origin＋Cookieでも503です。Cookie欠落は401、Origin不一致は403です。
+例外も入口で503へ変換し、内部情報は返しません。通常entryは `d1WebSessionVerifier`（`src/auth/d1-web-session.ts`）を使います。Participant CookieはD1の `participant_accesses` でhash・期限・失効を照合します。Staffのログインは別担当で実装中のため、Staff Cookieは現在503です（接続するときはこの関数のSTAFF_WEB分岐を置き換えます）。Cookie欠落は401、Origin不一致は403です。
+
+## 参加登録（QR join code → Participant Cookie）
+
+`src/http/participant-join.ts`。統合Workerでは `cloudflare/router.ts` がこのパスだけをGame Serverへ回します（`/api/auth/` のほかのパスはNext.jsへ行きます）。
+
+```http
+POST /api/auth/participant/join
+Content-Type: application/json
+
+{ "joinCode": "..." }
+```
+
+| 応答 | 意味 |
+|---|---|
+| `200 { sessionId, teamId }` ＋ `Set-Cookie: machikane26_participant_access=...` | 交換できた。Cookieの期限は `game_sessions.after_story_available_until` |
+| `401 { error: "UNAUTHENTICATED" | "REVOKED" | "EXPIRED" }` | 存在しない・失効済み・発行から25分を過ぎたcode |
+| `409 { error: "ALREADY_REDEEMED" }` | 使用済みのcode |
+| `400 INVALID_REQUEST` / `403 FORBIDDEN` / `503 UNAVAILABLE` | body不正 / 許可外のOrigin / D1障害 |
+
+- join codeの使用済み化、同じteamの旧Accessの失効、新Accessの発行を1つのD1 batch（transaction）で行います。1つのsession・teamで有効なAccessは常に1つです。
+- 交換に成功したら、Workerはsessionのdurable objectのRPC `closeRevokedParticipantSockets` を呼び、旧Accessでつながっている接続をclose code `4001` で閉じます。旧端末は再接続しても401になります。
+- 生のjoin code・Cookie tokenは保存せず、ログにも出しません。D1にはSHA-256 hashだけを置きます。
+- join codeの発行（Staff Web）は未実装です。ローカルでは `npm run dev:join-codes` で発行します（[Serverテスト](./testing.md)）。
+
+## 参加登録の確認
+
+`src/http/participant-session.ts`。ブラウザはWebSocketの401を読めないため、Participant Webはつながらないときにこれで「この端末の参加登録が無い・失効した」のかを確かめる。統合Workerでは `cloudflare/router.ts` がGame Serverへ回す。
+
+```http
+GET /api/auth/participant/session   (Participant Cookie)
+```
+
+| 応答 | 意味 |
+|---|---|
+| `200 { sessionId, teamId }` | 登録は有効 |
+| `401 { error: "UNAUTHENTICATED" | "REVOKED" | "EXPIRED" }` | Cookieが無い・失効・期限切れ |
+| `503 { error: "UNAVAILABLE" }` | D1障害 |
+
+Cookieの持ち主が知っている値だけを返す読み取り専用のHTTPで、CORSを付けないため他サイトからは読めない。
+
+## 重複接続
+
+同じParticipant Cookie（同じ `participantAccessId`）で新しいWebSocketが接続したとき、またはQRの再登録で同じteamのAccessが発行し直されたときは、古い接続を閉じます（protocol-design 3.2）。同じCookieの新しい接続に置き換えたときは `4000`、QRの再登録で旧Accessを失効させたときは `4001` です。Participant Webはどちらでも自動で再接続せず、`4000` では「この画面で続ける」を選んだときだけ、`4001` ではQRの読み取り直しを案内します。
+
+## 開発用Origin
+
+`APP_ENV=development` のときだけ、`DEV_ALLOWED_ORIGINS`（カンマ区切り。例: `http://192.168.0.10:3000`）を許可Originに追加します。スマホ実機から試すときに `.dev.vars` へ書きます。本番では無視します。
 
 ## 処理の経路
 
@@ -52,11 +99,11 @@ type WebSessionVerifier = (credential: { role: WebRole; token: string })
 2. AR／HardwareはOrigin・Cookie・role queryなしで接続し、10秒以内の `CLIENT_HELLO` でdeviceTokenを照合します。現在はrole共通tokenとURL指定の暫定割り当てです。
 3. `worker.ts` は内部DO bindingへ接続を渡します。公開headerの `x-machikane-web-connection` と生Cookieを消し、Webの場合だけ検証済み情報を付けます。公開headerで認証を迂回しません。
 4. `GameState.fetch()` がsocketとattachmentを作成。端末のゲーム状態はHELLO成功後にだけ初期化します。WebSocket確立後のmessageは `GameState.webSocketMessage()` が直接受け、Worker入口を毎回通りません。
-5. 受信はサイズ・JSON・Schema・role・対象を検証。送信は `sendJson()` でSchemaとServer→Client方向を検証します。未知typeはUNKNOWN_TYPE、許可済みでも未実装のゲーム操作はINVALID_STATEです。
+5. 受信はサイズ・JSON・Schema・role・対象を検証。送信は `sendJson()` でSchemaとServer→Client方向を検証します。未知typeはUNKNOWN_TYPE、許可済みでも未実装のゲーム操作（Staff操作・AR通知）はINVALID_STATEです。
 
-attachmentはidentity・接続先・HELLO期限を休止後も復元するための情報、DO Storageはsession・teamの初期状態です。D1は設計・migrationのみで、現在の通信処理は読み書きしていません。
+attachmentはidentity・接続先・HELLO期限を休止後も復元するための情報、DO Storageはsession・teamの初期状態です。D1は参加登録・Participant Cookieの照合・Observationの保存・中謎と座標の正解設定の参照に使います。
 
-Webの期限は受信・配信時に確認します。HELLO期限はDO Alarmで切断します。D1による継続的な失効確認、無通信時のWeb期限切断、重複接続整理、共有Hardware・未割り当てARの本番経路は後続作業です。
+Webの期限は受信・配信時に確認します。HELLO期限はDO Alarmで切断します。接続後のD1による継続的な失効確認、無通信時のWeb期限切断、共有Hardware・未割り当てARの本番経路は後続作業です。
 
 ## テストと後続実装
 

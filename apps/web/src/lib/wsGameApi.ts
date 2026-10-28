@@ -7,15 +7,21 @@
 // まだ仕様が無いので、呼ばれたら例外を投げる。黙って何もしないと、押した
 // のに直らない理由が当日分からなくなる。
 
-import type { GameApi } from "./GameApi";
+import { ProtocolRejection, type GameApi } from "./GameApi";
 import type { GameSession, PuzzleConfig, ConnectionStatus } from "@machikane/core";
 import { commands } from "./commands";
 import { connect, toGameSession, type SocketStatus } from "./socket";
 
-/** 仕様が決まっていない操作。呼ばれたら理由を添えて落とす */
+/**
+ * 仕様が決まっていない操作。呼ばれたら理由を添えて落とす。
+ *
+ * retryable は false。サーバーの拒否ではないが、スタッフから見れば同じで、
+ * 送り先が無い以上は何度押しても通らない。押し続けさせないために明示する。
+ */
 function notInProtocol(name: string): never {
-  throw new Error(
-    `${name} は protocol にメッセージが定義されていません。サーバー側の仕様が決まってから繋ぎます。`
+  throw new ProtocolRejection(
+    `${name} は protocol にメッセージが定義されていません。サーバー側の仕様が決まってから繋ぎます。`,
+    false
   );
 }
 
@@ -60,6 +66,10 @@ export function createWsGameApi(opts: {
     try {
       await socket.request(message);
     } catch (e) {
+      // 操作名を足しつつ、retryable は落とさない
+      if (e instanceof ProtocolRejection) {
+        throw new ProtocolRejection(`${name}：${e.message}`, e.retryable);
+      }
       throw new Error(`${name}：${e instanceof Error ? e.message : "失敗しました"}`);
     }
   }

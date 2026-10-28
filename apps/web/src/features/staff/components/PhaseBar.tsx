@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { GameSession } from "@machikane/core";
 import { observationProgress, readyTeamIds } from "@machikane/core";
-import { PHASE_LABEL, PHASE_TONE } from "@/features/staff/labels";
+import { PHASE_LABEL, PHASE_TONE, retryHint } from "@/features/staff/labels";
 import { Badge } from "@/components/ui/Badge";
 import { api } from "@/lib/api";
 import { useAction } from "@/features/staff/hooks/useAction";
@@ -16,7 +16,8 @@ import { useAction } from "@/features/staff/hooks/useAction";
  */
 export function PhaseBar({ session }: { session: GameSession }) {
   const [confirmReset, setConfirmReset] = useState(false);
-  const { run, error, busy } = useAction();
+  const { run, error, retryable, busy } = useAction();
+  const hint = retryHint(retryable);
 
   const globalState = session.global;
   // null は「サーバーから観測が届いていないので件数が分からない」
@@ -96,6 +97,7 @@ export function PhaseBar({ session }: { session: GameSession }) {
       {error && (
         <div className="border-t border-signal-red/40 bg-signal-red/10 px-6 py-2 text-xs text-signal-red">
           {error}
+          {hint && `（${hint}）`}
         </div>
       )}
     </header>

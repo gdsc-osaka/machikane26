@@ -34,12 +34,20 @@ export const DEVELOPMENT_CONNECTION: ConnectionConfig = {
 	cookie: { path: "/", httpOnly: true, secure: false, sameSite: "Lax" },
 };
 
-// Only an explicit local-development setting enables localhost Origins.
-export function connectionConfig(environment: string | undefined): ConnectionConfig {
-	return environment === "development" ? DEVELOPMENT_CONNECTION : PRODUCTION_CONNECTION;
+/**
+ * Only an explicit local-development setting enables localhost Origins.
+ * `devAllowedOrigins` (comma-separated, e.g. a phone's LAN URL `http://192.168.0.10:3000`)
+ * is added in development only and ignored in production.
+ */
+export function connectionConfig(environment: string | undefined, devAllowedOrigins?: string): ConnectionConfig {
+	if (environment !== "development") return PRODUCTION_CONNECTION;
+	const extra = (devAllowedOrigins ?? "").split(",").map((origin) => origin.trim())
+		.filter((origin) => /^https?:\/\/[^/\s]+$/.test(origin));
+	if (extra.length === 0) return DEVELOPMENT_CONNECTION;
+	return { ...DEVELOPMENT_CONNECTION, allowedWebOrigins: [...new Set([...DEVELOPMENT_CONNECTION.allowedWebOrigins, ...extra])] };
 }
 
-/** Shared Cookie attributes for the future login/join handlers. Domain is intentionally omitted. */
+/** Shared Cookie attributes for the login/join handlers. Domain is intentionally omitted. */
 export function sessionCookieAttributes(config: ConnectionConfig): string {
 	return `Path=${config.cookie.path}; HttpOnly; SameSite=${config.cookie.sameSite}${config.cookie.secure ? "; Secure" : ""}`;
 }
