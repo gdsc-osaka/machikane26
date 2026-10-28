@@ -34,11 +34,12 @@ POST /api/auth/staff/logout    → 200 { "ok": true }（session を失効し Coo
 
 ```http
 POST /api/admin/sessions
-{ "requestId": "<uuid>", "teams": { "A": { "observationYaw": 210, "wavelength": 590, "sensitivity": "High", "ra": 12, "dec": 35 }, "B": {...}, "C": {...}, "D": {...} } }
+{ "requestId": "<uuid>", "teams": { "A": { "observationYaw": 210, "wavelength": 590, "sensitivity": "High", "ra": 200, "dec": -25 }, "B": {...}, "C": {...}, "D": {...} } }
 → 200 { "requestId", "sessionId", "status": "PREPARED", "created": true|false }
 → 409 CONFLICT（同じ requestId で中身が違う） / 400 INVALID_REQUEST
 ```
 
+- 座標の正解は符号付きの度数（RA 0〜359、DEC −90〜90。migration 0004）。
 - Server が sessionId を発行し、D1 に session・A〜D・各チームの正解を登録 → その sessionId の GameState DO を `WAITING / OBSERVATION` で初期化 → `PREPARED`。
 - 同じ requestId の再送は同じ session を返す（途中で失敗していても同じ session で続きから）。二重押しでも session は増えない。
 - 観測地点は open-decisions 2.1 が決まるまで `<team>-1` を仮に登録する（値は `UNSET`）。
@@ -69,7 +70,7 @@ GET /api/admin/device-switches/{switchId}
 → 200 { "deviceSwitch": { switchId, targetSessionId, current, completedAt, replacedAt, readyCount, deviceCount, devices: [...] } }
 ```
 
-- 順序: 切替と希望割当を DO に保存 → D1 の割当（session・version・switchId）を更新 → 旧 session の AR ゲーム接続を close code `4001` で閉じる → 各端末の管理接続へ `AR_SESSION_ASSIGNMENT_SET`。
+- 順序: 切替と希望割当を DO に保存 → D1 の割当（session・version・switchId）を更新 → 旧 session の AR ゲーム接続を close code `4002` で閉じる → 各端末の管理接続へ `AR_SESSION_ASSIGNMENT_SET`。
 - 同じ requestId の再送は同じ切替を返し、途中で止まった D1 更新・指示だけを続ける（version は増えない）。
 - まだ 4/4 になっていない切替があるときは `SWITCH_IN_PROGRESS`。置き換えるときだけ `replaceIncomplete: true`。
 - 旧 session が `ACTIVE` なら `PREVIOUS_SESSION_ACTIVE`。**session を終わらせる操作がまだ無いため**、それまでは `allowActivePreviousSession: true` で進められる（暫定）。

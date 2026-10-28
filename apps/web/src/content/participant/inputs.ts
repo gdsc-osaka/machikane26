@@ -82,6 +82,23 @@ export function normalizeInterference(input: InterferenceInput): InterferenceInp
   };
 }
 
+/**
+ * 画面に出す選択。Server が保存した値（STATE_SYNC の wavelength・sensitivity）を基準にし、
+ * 参加者が選び直していて、まだ受け付けられていない（未送信・送信中・失敗）あいだだけ手元の下書きを出す。
+ * 片方だけ選んだ途中も下書き。Server に何も保存されていなければ下書き。
+ */
+export function displayedInterference(
+  draft: InterferenceInput,
+  saved: { wavelength: number | null; sensitivity: string | null } | null,
+  editing: boolean,
+): InterferenceInput {
+  if (editing || !saved || (saved.wavelength === null && saved.sensitivity === null)) return draft;
+  return normalizeInterference({
+    wavelength: saved.wavelength === null ? "" : String(saved.wavelength),
+    sensitivity: saved.sensitivity ?? "",
+  });
+}
+
 /** 両方そろっていれば Server へ送る値を返す。どちらか未選択なら null */
 export function interferenceValues(input: InterferenceInput) {
   const wavelength = wavelengthOptions.find((v) => String(v) === input.wavelength);

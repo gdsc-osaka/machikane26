@@ -26,21 +26,22 @@ type Field = {
   label: string;
   jp: string;
   unit: string;
+  min: number;
   max: number;
 };
 
 /** protocol の座標（common.schema.json の coordinates）と同じ範囲 */
 const FIELDS: readonly Field[] = [
-  { key: "ra", label: "RA", jp: "赤経", unit: "h", max: 23 },
-  { key: "dec", label: "DEC", jp: "赤緯", unit: "°", max: 90 },
+  { key: "ra", label: "RA", jp: "赤経", unit: "°", min: 0, max: 359 },
+  { key: "dec", label: "DEC", jp: "赤緯", unit: "°", min: -90, max: 90 },
 ];
 
 function isFilled(value: string) {
-  return /^\d+$/.test(value);
+  return /^-?\d+$/.test(value);
 }
 
 function inRange(value: string, field: Field) {
-  return isFilled(value) && Number(value) <= field.max;
+  return isFilled(value) && Number(value) >= field.min && Number(value) <= field.max;
 }
 
 function FieldRow({
@@ -57,7 +58,7 @@ function FieldRow({
   wrong: boolean;
 }) {
   const inputId = useId();
-  const outOfRange = isFilled(value) && Number(value) > field.max;
+  const outOfRange = isFilled(value) && !inRange(value, field);
 
   return (
     <SunkenPanel
@@ -74,20 +75,31 @@ function FieldRow({
 
       <div className="flex flex-1 flex-col items-center">
         <div className="flex items-baseline gap-1">
+          {field.key === "dec" ? (
+            <select
+              aria-label="赤緯の符号"
+              value={value.startsWith("-") ? "-" : "+"}
+              disabled={locked}
+              onChange={(event) => onChange(field.key, `${event.target.value === "-" ? "-" : ""}${value.replace(/[^0-9]/g, "")}`)}
+              className="min-h-[44px] rounded-chip border-2 border-line-chip bg-surface-raised px-2 text-header text-white"
+            >
+              <option value="+">+</option>
+              <option value="-">−</option>
+            </select>
+          ) : null}
           <input
             id={inputId}
             type="text"
             inputMode="numeric"
             pattern="[0-9]*"
-            maxLength={2}
+            maxLength={3}
             autoComplete="off"
             placeholder="0"
-            value={value}
+            value={field.key === "dec" ? value.replace(/^-/, "") : value}
             readOnly={locked}
             aria-invalid={wrong || outOfRange ? true : undefined}
             onChange={(event) =>
-              // 数字以外（全角数字・記号など）は入れない
-              onChange(field.key, event.target.value.replace(/\D/g, ""))
+              onChange(field.key, `${field.key === "dec" && value.startsWith("-") ? "-" : ""}${event.target.value.replace(/\D/g, "")}`)
             }
             className={`min-h-[44px] w-[4.2em] rounded-chip border-2 bg-surface-raised px-1 text-center text-header font-extrabold tabular-nums outline-none transition-colors placeholder:text-text-faint focus-visible:border-accent ${
               locked
@@ -102,7 +114,7 @@ function FieldRow({
 
         {outOfRange ? (
           <p role="alert" className="mt-1 text-label font-bold text-danger-soft">
-            0 〜 {field.max} の範囲で入力してください
+            {field.min} 〜 {field.max} の範囲で入力してください
           </p>
         ) : null}
       </div>
@@ -113,7 +125,7 @@ function FieldRow({
         </span>
       ) : (
         <span className="w-[4.2em] shrink-0 text-right text-label text-text-faint">
-          0〜{field.max}
+          {field.min}〜{field.max}
         </span>
       )}
     </SunkenPanel>
@@ -143,18 +155,26 @@ export function AntennaControls({
   const router = useRouter();
   const team = useTeamSegment();
   const client = useParticipantClient();
-  const { snapshot, submittedCoordinates } = useParticipantState();
+  const { snapshot, submittedCoordinates, sessionId } = useParticipantState();
+  // Old sessions stored RA in hours. Never reuse those drafts or confirmed values as degrees.
+  const inputScope = `degrees-v1:${sessionId ?? "pending"}`;
   const [draft, setDraft] = useSessionState<TargetInput>(
-    teamStorageKey(team, "target"),
+    `${teamStorageKey(team, "target")}:${inputScope}`,
     initialTarget,
   );
   // Server が「合っている」と返した側。入れ直しのあいだも固定しておく
-  const [confirmed, setConfirmed] = useSessionState<TargetConfirmed>(
-    teamStorageKey(team, "targetConfirmed"),
+  const [localConfirmed, setConfirmed] = useSessionState<TargetConfirmed>(
+    `${teamStorageKey(team, "targetConfirmed")}:${inputScope}`,
     initialTargetConfirmed,
   );
   const [sending, setSending] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  // この端末に記録がなくても（再読み込み・別タブ）、Server が覚えている最後の送信の「合っていた側」は固定する
+  const saved = snapshot?.coordinatesSubmission ?? null;
+  const confirmed: TargetConfirmed = {
+    ra: localConfirmed.ra ?? (saved?.raCorrect ? String(saved.coordinates.ra) : null),
+    dec: localConfirmed.dec ?? (saved?.decCorrect ? String(saved.coordinates.dec) : null),
+  };
 
   const ready = Boolean(snapshot?.ready);
   // 送信済みで確定したら、送った値を表示する
@@ -201,8 +221,8 @@ export function AntennaControls({
     }
   };
 
-  // RA は 24時間 = 360°、DEC は 0〜90° をアンテナの傾きとして表す
-  const raAngle = ((Number(values.ra || 0) / 24) * 360 - 90) * (Math.PI / 180);
+  // RA・DEC はどちらも度数。DEC は南北を区別する符号付きの値。
+  const raAngle = (Number(values.ra || 0) - 90) * (Math.PI / 180);
   const needleX = 48 + Math.cos(raAngle) * 34;
   const needleY = 48 + Math.sin(raAngle) * 34;
   const needleColor = ready
@@ -266,10 +286,10 @@ export function AntennaControls({
             fontWeight="700"
             textAnchor="middle"
           >
-            <text x="48" y="14">0h</text>
-            <text x="84" y="51">6h</text>
-            <text x="48" y="90">12h</text>
-            <text x="12" y="51">18h</text>
+            <text x="48" y="14">0°</text>
+            <text x="84" y="51">90°</text>
+            <text x="48" y="90">180°</text>
+            <text x="12" y="51">270°</text>
           </g>
         </svg>
 
@@ -283,10 +303,10 @@ export function AntennaControls({
           >
             <div
               className="w-full rounded-full bg-gradient-to-t from-accent to-accent-purple transition-[height] duration-150"
-              style={{ height: `${(Math.min(Number(values.dec || 0), 90) / 90) * 100}%` }}
+              style={{ height: `${((Math.max(-90, Math.min(Number(values.dec) || 0, 90)) + 90) / 180) * 100}%` }}
             />
           </div>
-          <span className="text-label text-text-muted">90° / 0°</span>
+          <span className="text-label text-text-muted">+90° / −90°</span>
         </div>
 
         <div

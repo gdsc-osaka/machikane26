@@ -105,7 +105,8 @@ HELLO期限はattachmentへ保存し、DO Alarmで無通信の未認証接続も
 
 ### A-4. DO Storageの本実装
 
-- [ ] DB設計に沿って `game_session_state`、`team_states`、`processed_requests` のSQL schema・初期化・schema version更新を実装する。現在のkey/value形式の保存は最小実装であり、設計のSQLテーブルは未実装と扱う。
+- [x] DO StorageはSQLite-backed DOのKey-Value APIを正式に採用する（DB設計 3）。SQLテーブルへの移行は行わない。各keyの項目定義はDB設計 3.1〜3.4。
+- [x] Participantの回答: session状態・team状態・処理済みrequest・最後の送信（`participant_progress`）を同じtransactionで更新し、保存後にresult・eventを送る。D1との照合（観測の再送）も実装済み。
 - [ ] 初期化時にD1のsessionとteam集合を確認する。接続URLから任意sessionを作らず、A〜Dを一貫して初期化し、保存済みsessionIdとの不一致を拒否する。
 - [ ] 開始／終了日時、停止波開始・終了日時、クリア確定時刻など、現在の型に不足する保存項目と制約を実装する。
 - [ ] session状態、team状態、stateVersion、処理済みrequestを同一transactionで更新する保存インターフェースを作る。
@@ -182,7 +183,7 @@ HELLO期限はattachmentへ保存し、DO Alarmで無通信の未認証接続も
 | [ ] Staffログイン・ログアウト、Cookie発行・検証・10時間失効 | Staff Web → HTTP → Web BE | D1保存層、WebSocketへの認証情報受け渡し |
 | [ ] QR発行・再発行、join codeの1回限り交換、Participant Accessの発行・失効・後日談期限 | Staff／Participant Web → HTTP → Web BE | 交換（`POST /api/auth/participant/join`）・Access発行と旧Access失効・Cookie照合・Staffの `PARTICIPANT_JOIN_QR_REQUESTED` による発行・再発行とARへのQR表示指示は実装済み。Staffログイン・Cookie照合、session準備API、AR端末の登録・切替・CONNECTED/READYの照合（[session-switch.md](./session-switch.md)）も実装済み。Staff Webの画面とARの描画・報告が残る |
 | [ ] session作成・一覧・選択、端末登録・credential発行／失効・AR割り当ての管理機能 | Staff Web → 管理HTTP API等 → D1／接続管理 | API形式は担当間で確定。保存・接続管理はA |
-| [x] 観測の入力受理、保存成功後のresultと `OBSERVATION_RECORDED`、履歴取得 | Participant Web → Server → 同sessionのParticipant Web | 受理・小謎の角度の判定（`correct`）・D1保存・再送・正解だけの共有は実装済み。履歴の再取得経路・Staffへの配信・許容幅はDで未決 |
+| [x] 観測の入力受理、保存成功後のresult | Participant Web → Server → 送信元のParticipant Web | 受理・小謎の角度の判定（`correct`）・D1保存・再送は実装済み。観測結果はteam間で共有しない。許容幅はDで未決 |
 | [ ] Observation終了／Analysis開始、通常の開始・終了条件 | Staff Web → Server → 確定した対象role | 条件とmessageがDで未決 |
 | [ ] `INTERFERENCE_START_REQUESTED`、result、`INTERFERENCE_STARTED` | Staff Web → Server → 同sessionのWeb／割り当て済みAR・共有Hardware | 正常な前phaseの検証、DO transaction、共通配信。テスト入口を本番handlerと同一視しない |
 | [x] 波長・感度の更新受理、正誤判定、正解後ロック、初回 `INTERFERENCE_CLEARED` | Participant Web → Server → 対象teamのAR | `INTERFERENCE_SETTINGS_SUBMITTED`／RESULT をprotocolへ追加して実装 |

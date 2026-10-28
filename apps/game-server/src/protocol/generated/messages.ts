@@ -74,15 +74,6 @@ export type WebSocketMessage =
     }
   | {
       protocolVersion: "0.1";
-      type: "OBSERVATION_RECORDED";
-      sessionId: string;
-      teamId: ("A" | "B" | "C" | "D") | null;
-      timestamp: string;
-      stateVersion: number;
-      payload: ObservationRecordedPayload;
-    }
-  | {
-      protocolVersion: "0.1";
       type: "INTERFERENCE_START_REQUESTED";
       requestId: string;
       sessionId: string;
@@ -462,6 +453,38 @@ export interface ParticipantStateSyncPayload {
   gameClearedAt: string | null;
   result: ("CLEARED" | "NOT_CLEARED") | null;
   afterStoryAvailableUntil: string;
+  /**
+   * 未知信号の警告からの制限時間が切れる時刻（Serverが干渉開始時に確定）。干渉開始前はnull。
+   */
+  interferenceEndsAt: string | null;
+  /**
+   * このteamが最後に送った小謎の観測と、その正誤。未送信はnull。他teamの観測は含めない。
+   */
+  observation: {
+    /**
+     * 観測装置が表示する水平角。度。
+     */
+    yaw: number;
+    correct: boolean;
+  } | null;
+  /**
+   * このteamが最後に送った座標と、RA・DECそれぞれの正誤。未送信はnull。正解の値は含めない。
+   */
+  coordinatesSubmission: {
+    coordinates: Coordinates;
+    raCorrect: boolean;
+    decCorrect: boolean;
+  } | null;
+}
+export interface Coordinates {
+  /**
+   * 赤経。度単位の整数。
+   */
+  ra: number;
+  /**
+   * 赤緯。符号付きの度単位の整数。
+   */
+  dec: number;
 }
 export interface StaffStateSyncPayload {
   role: "STAFF_WEB";
@@ -548,16 +571,6 @@ export interface ObservationSubmittedResultPayload {
   submittedAt: string;
   correct: boolean;
 }
-export interface ObservationRecordedPayload {
-  observationId: string;
-  teamId: "A" | "B" | "C" | "D";
-  pointId: string;
-  /**
-   * 観測装置が表示する水平角。度。
-   */
-  yaw: number;
-  submittedAt: string;
-}
 export interface InterferenceStartResultPayload {
   ok: true;
   phase: "INTERFERENCE";
@@ -626,10 +639,6 @@ export interface FinalPuzzleStepOverrideResultPayload {
 }
 export interface CoordinatesSubmittedPayload {
   coordinates: Coordinates;
-}
-export interface Coordinates {
-  ra: number;
-  dec: number;
 }
 export interface CoordinatesResultPayload {
   /**
@@ -766,7 +775,7 @@ export interface ArSessionSwitchStatusResultPayload {
   assignmentVersion: number;
 }
 
-export const MESSAGE_TYPES = ["CLIENT_HELLO","CLIENT_HELLO_RESULT","ERROR","STATE_SYNC_REQUESTED","STATE_SYNC","OBSERVATION_SUBMITTED","OBSERVATION_SUBMITTED_RESULT","OBSERVATION_RECORDED","INTERFERENCE_START_REQUESTED","INTERFERENCE_START_REQUESTED_RESULT","INTERFERENCE_STARTED","INTERFERENCE_SETTINGS_SUBMITTED","INTERFERENCE_SETTINGS_SUBMITTED_RESULT","INTERFERENCE_CLEARED","INTERFERENCE_REMOVAL_PRESENTED","INTERFERENCE_REMOVAL_PRESENTED_RESULT","INTERFERENCE_COMPLETED","INTERFERENCE_ALL_TEAMS_COMPLETED","FINAL_PUZZLE_UNLOCKED","FINAL_PUZZLE_COMPLETED","FINAL_PUZZLE_COMPLETED_RESULT","FINAL_PUZZLE_COMPLETION_CONFIRMED","FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED","FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED_RESULT","FINAL_PUZZLE_STEP_SET","COORDINATES_SUBMITTED","COORDINATES_SUBMITTED_RESULT","TEAM_READY","FINAL_TRANSMISSION_REQUESTED","FINAL_TRANSMISSION_REQUESTED_RESULT","FINAL_TRANSMISSION_STARTED","STOP_WAVE_EFFECT_REQUESTED","STOP_WAVE_EFFECT_REQUESTED_RESULT","STOP_WAVE_EFFECT_STARTED","GAME_CLEARED","PARTICIPANT_JOIN_QR_REQUESTED","PARTICIPANT_JOIN_QR_REQUESTED_RESULT","PARTICIPANT_JOIN_QR_SET","AR_SESSION_ASSIGNMENT_SET","AR_SESSION_SWITCH_STATUS","AR_SESSION_SWITCH_STATUS_RESULT"] as const;
+export const MESSAGE_TYPES = ["CLIENT_HELLO","CLIENT_HELLO_RESULT","ERROR","STATE_SYNC_REQUESTED","STATE_SYNC","OBSERVATION_SUBMITTED","OBSERVATION_SUBMITTED_RESULT","INTERFERENCE_START_REQUESTED","INTERFERENCE_START_REQUESTED_RESULT","INTERFERENCE_STARTED","INTERFERENCE_SETTINGS_SUBMITTED","INTERFERENCE_SETTINGS_SUBMITTED_RESULT","INTERFERENCE_CLEARED","INTERFERENCE_REMOVAL_PRESENTED","INTERFERENCE_REMOVAL_PRESENTED_RESULT","INTERFERENCE_COMPLETED","INTERFERENCE_ALL_TEAMS_COMPLETED","FINAL_PUZZLE_UNLOCKED","FINAL_PUZZLE_COMPLETED","FINAL_PUZZLE_COMPLETED_RESULT","FINAL_PUZZLE_COMPLETION_CONFIRMED","FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED","FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED_RESULT","FINAL_PUZZLE_STEP_SET","COORDINATES_SUBMITTED","COORDINATES_SUBMITTED_RESULT","TEAM_READY","FINAL_TRANSMISSION_REQUESTED","FINAL_TRANSMISSION_REQUESTED_RESULT","FINAL_TRANSMISSION_STARTED","STOP_WAVE_EFFECT_REQUESTED","STOP_WAVE_EFFECT_REQUESTED_RESULT","STOP_WAVE_EFFECT_STARTED","GAME_CLEARED","PARTICIPANT_JOIN_QR_REQUESTED","PARTICIPANT_JOIN_QR_REQUESTED_RESULT","PARTICIPANT_JOIN_QR_SET","AR_SESSION_ASSIGNMENT_SET","AR_SESSION_SWITCH_STATUS","AR_SESSION_SWITCH_STATUS_RESULT"] as const;
 export const CLIENT_MESSAGE_TYPES = ["CLIENT_HELLO","STATE_SYNC_REQUESTED","OBSERVATION_SUBMITTED","INTERFERENCE_START_REQUESTED","INTERFERENCE_SETTINGS_SUBMITTED","INTERFERENCE_REMOVAL_PRESENTED","FINAL_PUZZLE_COMPLETED","FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED","COORDINATES_SUBMITTED","FINAL_TRANSMISSION_REQUESTED","STOP_WAVE_EFFECT_REQUESTED","PARTICIPANT_JOIN_QR_REQUESTED","AR_SESSION_SWITCH_STATUS"] as const;
 export const DEVICE_CONTROL_MESSAGE_TYPES = ["AR_SESSION_ASSIGNMENT_SET","AR_SESSION_SWITCH_STATUS","AR_SESSION_SWITCH_STATUS_RESULT"] as const;
 export const PROTOCOL_VERSION = "0.1" as const;

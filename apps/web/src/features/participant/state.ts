@@ -1,7 +1,6 @@
 import type {
   Coordinates,
   Message,
-  ObservationRecordedPayload,
   ParticipantStateSyncPayload,
 } from "@machikane26/ts-contracts";
 import type { ConnectionStatus } from "@/lib/game-server";
@@ -13,15 +12,19 @@ import type { ConnectionStatus } from "@/lib/game-server";
  * 画面はこの状態だけを見て表示を決める（AR Android の game-state-design と同じ考え方）。
  * 再接続すると Server が STATE_SYNC を送り直すので、取り逃したイベントを推測して補わない。
  */
+/**
+ * unregistered: WebSocket が開けず、確かめたらこの端末の参加登録（Cookie）が無い・失効していた。
+ * QR を読み取り直してもらう（websocket-client.ts）。
+ */
+export type ParticipantConnectionStatus = ConnectionStatus | "unregistered";
+
 export type ParticipantGameState = {
-  connection: ConnectionStatus;
+  connection: ParticipantConnectionStatus;
   /** STATE_SYNC の Envelope にある sessionId。request の宛先に使う */
   sessionId: string | null;
   /** 最後に受け取った STATE_SYNC にイベントを反映したもの。STATE_SYNC 前は null */
   snapshot: ParticipantStateSyncPayload | null;
-  /** OBSERVATION_RECORDED で共有された観測結果（全チーム分）。STATE_SYNC には含まれない */
-  observations: ObservationRecordedPayload[];
-  /** このチームが送った座標。Server は正解を返さないので、表示用に手元で覚えておく */
+  /** このチームが送った座標。STATE_SYNC の coordinatesSubmission（Server が覚えている最後の送信）が正 */
   submittedCoordinates: Coordinates | null;
 };
 
@@ -29,7 +32,6 @@ export const initialParticipantState: ParticipantGameState = {
   connection: "idle",
   sessionId: null,
   snapshot: null,
-  observations: [],
   submittedCoordinates: null,
 };
 
@@ -46,19 +48,10 @@ export function applyServerMessage(
       ...state,
       sessionId: message.sessionId,
       snapshot: payload,
-      // 別 session に切り替わったら、前の回の手元情報は捨てる
-      observations: sessionChanged ? [] : state.observations,
-      submittedCoordinates: sessionChanged ? null : state.submittedCoordinates,
+      // Server が覚えている最後の送信を正にする（再読み込み・別タブでも戻る）。別 session なら前の回の値は捨てる
+      submittedCoordinates:
+        payload.coordinatesSubmission?.coordinates ?? (sessionChanged ? null : state.submittedCoordinates),
     };
-  }
-
-  if (message.type === "OBSERVATION_RECORDED") {
-    const already = state.observations.some(
-      (item) => item.observationId === message.payload.observationId,
-    );
-    return already
-      ? state
-      : { ...state, observations: [...state.observations, message.payload] };
   }
 
   const snapshot = state.snapshot;
@@ -100,4 +93,24 @@ function snapshotPatch(message: Message): Partial<ParticipantStateSyncPayload> |
     default:
       return null;
   }
+}
+
+/** 観測を送った結果を、次の STATE_SYNC を待たずに snapshot へ反映する（再読み込み後は STATE_SYNC から戻る） */
+export function withObservationResult(
+  state: ParticipantGameState,
+  observation: NonNullable<ParticipantStateSyncPayload["observation"]>,
+): ParticipantGameState {
+  return state.snapshot ? { ...state, snapshot: { ...state.snapshot, observation } } : state;
+}
+
+/** 座標を送った結果を反映する。RA・DEC それぞれの正誤も残し、入れ直しのときに合っている側を固定する */
+export function withCoordinatesResult(
+  state: ParticipantGameState,
+  coordinatesSubmission: NonNullable<ParticipantStateSyncPayload["coordinatesSubmission"]>,
+): ParticipantGameState {
+  return {
+    ...state,
+    submittedCoordinates: coordinatesSubmission.coordinates,
+    snapshot: state.snapshot ? { ...state.snapshot, coordinatesSubmission } : state.snapshot,
+  };
 }

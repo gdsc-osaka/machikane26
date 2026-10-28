@@ -1,6 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
 import { identityTeamId, isIdentityExpired, type DeviceIdentity, type ParticipantIdentity } from "../auth/identity";
-import { sha256Hex } from "../auth/tokens";
 import { createArGameAction, createStaffGameAction } from "../application/game-action-commands";
 import {
 	createGameActionEventDelivery, createGameActionResultMessage, type GameActionEventDelivery,
@@ -16,19 +15,28 @@ import { authorizeMessage } from "../protocol/permissions";
 import { parseMessage, PROTOCOL_VERSION, requestIdOf, safeClose, sendJson, type ErrorCode, type WebSocketMessage } from "../protocol/transport";
 import type { StaffStateSyncPayload } from "../protocol/generated/messages";
 import { issueJoinCode } from "../storage/participant-access";
-import { findTeamPuzzleConfig, insertObservation, observationPointExists } from "../storage/puzzle";
 import { authenticateArDevice } from "../storage/devices";
 import type { GameConnectionNotice } from "./device-manager";
 import { deviceManager } from "./device-manager-stub";
-import { executeGameAction, prepareIntegrationSession, type GameActionExecution, type IntegrationPreparationExecution } from "../storage/processed-requests";
+import { handleParticipantRequest, type ParticipantRequest } from "../application/participant-requests";
+import { recordAudit } from "../storage/audit-log";
+import { readParticipantProgress } from "../storage/participant-requests";
+import { findAfterStoryAvailableUntil } from "../storage/game-sessions";
+import { INTERFERENCE_DURATION_MS } from "../config/game";
+import {
+	executeGameAction, prepareIntegrationSession, processedRequestKey, sha256Fingerprint,
+	type GameActionExecution, type IntegrationPreparationExecution, type ProcessedRequestBase,
+} from "../storage/processed-requests";
 import {
 	getAttachment, helloExpired, INTERNAL_WEB_CONNECTION_HEADER, readWebConnection,
-	receivesSessionEvent, receivesTeamEvent, ASSIGNMENT_CHANGED_CLOSE_CODE, REPLACED_CONNECTION_CLOSE_CODE,
+	receivesSessionEvent, receivesTeamEvent, ASSIGNMENT_CHANGED_CLOSE_CODE, REPLACED_CONNECTION_CLOSE_CODE, REVOKED_ACCESS_CLOSE_CODE,
 	type ConnectionAttachment, type DeviceConnection,
 } from "../websocket/connection";
 
 // Current protocol deadline; A-6 will read session metadata through the D1 repository.
-const AFTER_STORY_AVAILABLE_UNTIL = "2026-12-31T15:00:00.000Z";
+/** Used only when D1 has no row for the session (test sessions) or cannot be read (protocol default). */
+const DEFAULT_AFTER_STORY_AVAILABLE_UNTIL = "2026-12-31T15:00:00.000Z";
+const AFTER_STORY_KEY = "after_story_available_until";
 
 function isSessionId(value: string | null): value is string {
 	return isId(value);
@@ -43,47 +51,12 @@ function now(): string {
 }
 
 type MessageOf<T extends WebSocketMessage["type"]> = Extract<WebSocketMessage, { type: T }>;
-type ParticipantRequest = MessageOf<"OBSERVATION_SUBMITTED" | "INTERFERENCE_SETTINGS_SUBMITTED" | "COORDINATES_SUBMITTED">;
-
-/**
- * A Participant request already answered; a resend with the same requestId gets the saved result
- * (database-design 3.3). Game actions keep their own record shape in storage/processed-requests.ts
- * under the same key, so reusing a requestId across the two is a CONFLICT either way.
- */
-interface ProcessedRequest {
-	requestType: string;
-	requestHash: string;
-	resultType: string;
-	resultPayload: unknown;
-	stateVersion: number;
-	processedAt: string;
-}
-
-type ProcessedRecord = (resultType: string, resultPayload: unknown, stateVersion: number) => ProcessedRequest;
-
-function processedRequestKey(requestId: string): string {
-	return `processed_request:${requestId}`;
-}
-
-function teamStateKey(teamId: TeamId): string {
-	return `team_state:${teamId}`;
-}
-
-/** Key order must not change the hash, so objects are serialized with sorted keys. */
-function canonicalJson(value: unknown): string {
-	if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
-	if (typeof value === "object" && value !== null) {
-		const entries = Object.keys(value).sort()
-			.map((key) => `${JSON.stringify(key)}:${canonicalJson((value as Record<string, unknown>)[key])}`);
-		return `{${entries.join(",")}}`;
-	}
-	return JSON.stringify(value);
-}
-
 type StaffRequest = MessageOf<"PARTICIPANT_JOIN_QR_REQUESTED">;
 
-function requestHash(message: ParticipantRequest | StaffRequest): Promise<string> {
-	return sha256Hex(canonicalJson({ type: message.type, sessionId: message.sessionId, teamId: message.teamId, payload: message.payload }));
+/** A Staff QR request already answered; same key and base shape as the other processed requests. */
+interface ProcessedJoinQrRequest extends ProcessedRequestBase {
+	resultType: "PARTICIPANT_JOIN_QR_REQUESTED_RESULT";
+	resultPayload: unknown;
 }
 
 function initialSessionState(sessionId: string): GameSessionState {
@@ -136,8 +109,23 @@ export class GameState extends DurableObject<RuntimeEnv> {
 	 */
 	async applyGameAction(action: GameAction): Promise<GameActionExecution> {
 		const execution = await executeGameAction(this.ctx.storage, action);
+		const started = execution.events.find((event) => event.kind === "interferenceStarted");
+		if (started !== undefined) await this.fixInterferenceDeadline(started.occurredAt);
 		this.dispatchGameActionEvents(action.sessionId, execution.events.map(createGameActionEventDelivery));
 		return execution;
+	}
+
+	/**
+	 * The Participant time limit counts from the interference start, once per session: a resend or a
+	 * later start never moves it (Participant STATE_SYNC `interferenceEndsAt`).
+	 */
+	private async fixInterferenceDeadline(startedAt: string): Promise<void> {
+		await this.ctx.storage.transaction(async (transaction) => {
+			const session = await transaction.get<GameSessionState>("game_session_state");
+			if (session === undefined || session.interferenceEndsAt !== undefined) return;
+			const interferenceEndsAt = new Date(Date.parse(startedAt) + INTERFERENCE_DURATION_MS).toISOString();
+			await transaction.put("game_session_state", { ...session, interferenceEndsAt });
+		});
 	}
 
 	/** Internal Durable Object RPC for the narrowly scoped operator API. */
@@ -441,7 +429,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 		for (const socket of this.ctx.getWebSockets()) {
 			const identity = getAttachment(socket)?.identity;
 			if (identity?.role === "PARTICIPANT_WEB" && identity.teamId === teamId && identity.participantAccessId !== currentAccessId) {
-				safeClose(socket, REPLACED_CONNECTION_CLOSE_CODE, "Participant access was reissued");
+				safeClose(socket, REVOKED_ACCESS_CLOSE_CODE, "Participant access was reissued");
 			}
 		}
 	}
@@ -455,49 +443,20 @@ export class GameState extends DurableObject<RuntimeEnv> {
 		}
 	}
 
-	private broadcast(message: WebSocketMessage, receives: (attachment: ConnectionAttachment) => boolean): void {
-		for (const socket of this.ctx.getWebSockets()) {
-			const attachment = getAttachment(socket);
-			// sendJson closes only the failing socket, so one broken peer does not stop the others.
-			if (socket.readyState === 1 && attachment !== null && receives(attachment)) sendJson(socket, message);
-		}
-	}
-
-	/** Reads without writing, so a rejected request leaves storage untouched. */
-	private async readState(sessionId: string): Promise<GameSessionState> {
-		const state = await this.getState();
-		if (state !== null && state.sessionId !== sessionId) throw new Error("Durable Object sessionId does not match the requested session");
-		return state ?? initialSessionState(sessionId);
-	}
-
-	private async readTeam(teamId: TeamId): Promise<TeamState> {
-		return (await this.getTeamState(teamId)) ?? createInitialTeamState(teamId, now());
-	}
-
 	private async handleParticipantRequest(socket: WebSocket, attachment: ConnectionAttachment, message: ParticipantRequest): Promise<void> {
 		// authorizeMessage has already matched role, session and team against the Cookie identity.
 		const identity = attachment.identity as ParticipantIdentity;
-		const hash = await requestHash(message);
-		const processed = await this.ctx.storage.get<ProcessedRequest>(processedRequestKey(message.requestId));
-		if (processed !== undefined) {
-			if (processed.requestHash !== hash || processed.requestType !== message.type) {
-				this.sendError(socket, attachment, message.requestId, "CONFLICT", "The requestId was already used for a different request.", false);
-				return;
-			}
-			// A resend after a lost result: return the saved result without applying the request again.
-			sendJson(socket, {
-				protocolVersion: PROTOCOL_VERSION, type: processed.resultType, requestId: message.requestId,
-				sessionId: attachment.sessionId, teamId: identity.teamId, timestamp: now(),
-				stateVersion: processed.stateVersion, payload: processed.resultPayload,
-			});
-			return;
+		const outcome = await handleParticipantRequest({
+			storage: this.ctx.storage, db: this.env.game_server_db, identity, sessionId: attachment.sessionId, now,
+		}, message);
+		// The use case has saved everything before returning; send the result, then the events.
+		if (outcome.kind === "error") {
+			this.sendError(socket, attachment, message.requestId, outcome.code, outcome.message, outcome.retryable, outcome.details);
+		} else {
+			sendJson(socket, outcome.message);
+			this.dispatchGameActionEvents(attachment.sessionId, outcome.deliveries);
 		}
-		const record: ProcessedRecord = (resultType, resultPayload, stateVersion) => ({
-			requestType: message.type, requestHash: hash, resultType, resultPayload, stateVersion, processedAt: now(),
-		});
-		if (message.type === "OBSERVATION_SUBMITTED") return this.handleObservation(socket, attachment, identity, message, record);
-		if (message.type === "INTERFERENCE_SETTINGS_SUBMITTED") return this.handleInterferenceSettings(socket, attachment, identity, message, record);
-		return this.handleCoordinates(socket, attachment, identity, message, record);
+		await recordAudit(this.env.game_server_db, attachment.sessionId, outcome.audit, now());
 	}
 
 	/**
@@ -506,10 +465,10 @@ export class GameState extends DurableObject<RuntimeEnv> {
 	 */
 	private async handleJoinQrRequest(socket: WebSocket, attachment: ConnectionAttachment, message: StaffRequest): Promise<void> {
 		const { teamId } = message.payload;
-		const hash = await requestHash(message);
-		const processed = await this.ctx.storage.get<ProcessedRequest>(processedRequestKey(message.requestId));
+		const fingerprint = await sha256Fingerprint(JSON.stringify([message.type, attachment.sessionId, null, message.payload]));
+		const processed = await this.ctx.storage.get<ProcessedJoinQrRequest>(processedRequestKey(message.requestId));
 		if (processed !== undefined) {
-			if (processed.requestHash !== hash || processed.requestType !== message.type) {
+			if (processed.fingerprint !== fingerprint || processed.requestType !== message.type) {
 				this.sendError(socket, attachment, message.requestId, "CONFLICT", "The requestId was already used for a different request.", false);
 				return;
 			}
@@ -522,7 +481,8 @@ export class GameState extends DurableObject<RuntimeEnv> {
 			return;
 		}
 		const receivesQr = (target: ConnectionAttachment) => receivesTeamEvent(target, attachment.sessionId, teamId, ["AR"]);
-		const state = await this.readState(attachment.sessionId);
+		// Read only: a rejected request leaves storage untouched.
+		const state = (await this.getState()) ?? initialSessionState(attachment.sessionId);
 		if (state.status === "FINISHED") {
 			this.sendError(socket, attachment, message.requestId, "INVALID_STATE", "The session has finished.", false);
 			return;
@@ -565,9 +525,9 @@ export class GameState extends DurableObject<RuntimeEnv> {
 		const joinUrl = `${config.webOrigin}/join?code=${encodeURIComponent(issued.joinCode)}`;
 		const payload = { ok: true as const, teamId, expiresAt: issued.expiresAt };
 		await this.ctx.storage.put(processedRequestKey(message.requestId), {
-			requestType: message.type, requestHash: hash, resultType: "PARTICIPANT_JOIN_QR_REQUESTED_RESULT",
+			requestId: message.requestId, requestType: message.type, fingerprint, resultType: "PARTICIPANT_JOIN_QR_REQUESTED_RESULT",
 			resultPayload: payload, stateVersion: state.stateVersion, processedAt: now(),
-		} satisfies ProcessedRequest);
+		} satisfies ProcessedJoinQrRequest);
 		sendJson(socket, createEnvelope("PARTICIPANT_JOIN_QR_REQUESTED_RESULT", {
 			sessionId: attachment.sessionId, teamId: null, requestId: message.requestId, stateVersion: state.stateVersion, payload,
 		}));
@@ -576,158 +536,8 @@ export class GameState extends DurableObject<RuntimeEnv> {
 			sessionId: attachment.sessionId, teamId, stateVersion: state.stateVersion,
 			payload: { issueRequestId: message.requestId, joinUrl, expiresAt: issued.expiresAt },
 		});
-		if (manager === null) this.broadcast(qr, receivesQr);
-		else if (managed[0].target.readyState === 1) sendJson(managed[0].target, qr);
-	}
-
-	private async handleObservation(
-		socket: WebSocket,
-		attachment: ConnectionAttachment,
-		identity: ParticipantIdentity,
-		message: MessageOf<"OBSERVATION_SUBMITTED">,
-		record: ProcessedRecord,
-	): Promise<void> {
-		const state = await this.readState(attachment.sessionId);
-		if (state.status !== "ACTIVE" || state.phase !== "OBSERVATION") {
-			this.sendError(socket, attachment, message.requestId, "INVALID_STATE", "Observations are accepted only during OBSERVATION.", false);
-			return;
-		}
-		const db = this.env.game_server_db;
-		if (!(await observationPointExists(db, message.payload.pointId))) {
-			this.sendError(socket, attachment, message.requestId, "INVALID_MESSAGE", "Unknown observation point.", false, { field: "pointId" });
-			return;
-		}
-		const config = await findTeamPuzzleConfig(db, attachment.sessionId, identity.teamId);
-		if (config === null || config.observationYaw === null) {
-			console.error("Small puzzle answer is missing for the connected team");
-			this.sendError(socket, attachment, message.requestId, "INTERNAL_ERROR", "The team puzzle is not configured.", false);
-			return;
-		}
-		// D1 is the record of Observations; the request succeeds only after the INSERT (database-design 6.2).
-		// Every answer is kept as history, right or wrong.
-		const saved = await insertObservation(db, attachment.sessionId, message.requestId, {
-			observationId: crypto.randomUUID(), teamId: identity.teamId, ...message.payload, submittedAt: now(),
-		});
-		// The small puzzle: only whether the yaw matches is returned, never the answer (message-catalog 3.1).
-		const correct = saved.yaw === config.observationYaw;
-		const payload = { ok: true as const, observationId: saved.observationId, submittedAt: saved.submittedAt, correct };
-		await this.ctx.storage.put(processedRequestKey(message.requestId), record("OBSERVATION_SUBMITTED_RESULT", payload, state.stateVersion));
-		sendJson(socket, createEnvelope("OBSERVATION_SUBMITTED_RESULT", {
-			sessionId: attachment.sessionId, teamId: identity.teamId, requestId: message.requestId,
-			stateVersion: state.stateVersion, payload,
-		}));
-		// Other teams build on the shared Observations, so a wrong angle is not shared (message-catalog 3.2).
-		if (!correct) return;
-		this.broadcast(createEnvelope("OBSERVATION_RECORDED", {
-			sessionId: attachment.sessionId, teamId: saved.teamId, stateVersion: state.stateVersion, payload: { ...saved },
-		}), (target) => receivesSessionEvent(target, attachment.sessionId, ["PARTICIPANT_WEB"]));
-	}
-
-	/**
-	 * Reads the session and team, checks `accepts`, then loads the team's answers from D1 and
-	 * checks again: other requests can run while the D1 query is in flight.
-	 */
-	private async loadForAnswer(
-		socket: WebSocket,
-		attachment: ConnectionAttachment,
-		identity: ParticipantIdentity,
-		requestId: string,
-		accepts: (state: GameSessionState, team: TeamState) => boolean,
-	) {
-		const read = async () => {
-			const state = await this.readState(attachment.sessionId);
-			const team = await this.readTeam(identity.teamId);
-			return accepts(state, team) ? { state, team } : null;
-		};
-		const rejectState = () => {
-			this.sendError(socket, attachment, requestId, "INVALID_STATE", "This answer is not accepted now.", false);
-			return null;
-		};
-		if ((await read()) === null) return rejectState();
-		const config = await findTeamPuzzleConfig(this.env.game_server_db, attachment.sessionId, identity.teamId);
-		if (config === null) {
-			// A setup problem on the Server, not the participant's registration (TEAM_NOT_FOUND would read
-			// as "registration not found" on the Web). Retrying does not help until staff register the config.
-			console.error("Team puzzle config is missing for the connected team");
-			this.sendError(socket, attachment, requestId, "INTERNAL_ERROR", "The team puzzle is not configured.", false);
-			return null;
-		}
-		const current = await read();
-		return current === null ? rejectState() : { ...current, config };
-	}
-
-	private async handleInterferenceSettings(
-		socket: WebSocket,
-		attachment: ConnectionAttachment,
-		identity: ParticipantIdentity,
-		message: MessageOf<"INTERFERENCE_SETTINGS_SUBMITTED">,
-		record: ProcessedRecord,
-	): Promise<void> {
-		// Once both answers are correct the inputs are locked (message-catalog 4.2).
-		const loaded = await this.loadForAnswer(socket, attachment, identity, message.requestId,
-			(state, team) => state.status === "ACTIVE" && state.phase === "INTERFERENCE" && !team.interferenceCleared);
-		if (loaded === null) return;
-		const { wavelength, sensitivity } = message.payload;
-		const cleared = wavelength === loaded.config.wavelength && sensitivity === loaded.config.sensitivity;
-		const updatedAt = now();
-		const state = { ...loaded.state, stateVersion: loaded.state.stateVersion + 1, updatedAt };
-		// The stored field is named `sync` (domain/game-state.ts).
-		const team: TeamState = { ...loaded.team, wavelength, sync: sensitivity, interferenceCleared: cleared, updatedAt };
-		const payload = { ok: true as const, wavelength, sensitivity, interferenceCleared: cleared };
-		// A multi-key put is atomic: state, team and the processed request are saved together.
-		await this.ctx.storage.put({
-			game_session_state: state,
-			[teamStateKey(identity.teamId)]: team,
-			[processedRequestKey(message.requestId)]: record("INTERFERENCE_SETTINGS_SUBMITTED_RESULT", payload, state.stateVersion),
-		});
-		sendJson(socket, createEnvelope("INTERFERENCE_SETTINGS_SUBMITTED_RESULT", {
-			sessionId: attachment.sessionId, teamId: identity.teamId, requestId: message.requestId,
-			stateVersion: state.stateVersion, payload,
-		}));
-		if (!cleared) return;
-		// The team's AR removes the noise and then reports INTERFERENCE_REMOVAL_PRESENTED (message-catalog 4.3).
-		this.broadcast(createEnvelope("INTERFERENCE_CLEARED", {
-			sessionId: attachment.sessionId, teamId: identity.teamId, stateVersion: state.stateVersion, payload: { cleared: true },
-		}), (target) => receivesTeamEvent(target, attachment.sessionId, identity.teamId, ["AR"]));
-	}
-
-	private async handleCoordinates(
-		socket: WebSocket,
-		attachment: ConnectionAttachment,
-		identity: ParticipantIdentity,
-		message: MessageOf<"COORDINATES_SUBMITTED">,
-		record: ProcessedRecord,
-	): Promise<void> {
-		const loaded = await this.loadForAnswer(socket, attachment, identity, message.requestId,
-			(state, team) => state.phase !== "FINISHED" && team.coordinatesRevealed && !team.ready);
-		if (loaded === null) return;
-		const { ra, dec } = message.payload.coordinates;
-		const raCorrect = ra === loaded.config.ra;
-		const decCorrect = dec === loaded.config.dec;
-		const correct = raCorrect && decCorrect;
-		// The answer itself is never returned; only which side matched (message-catalog 5.5).
-		const payload = { correct, raCorrect, decCorrect };
-		const updatedAt = now();
-		const state = correct ? { ...loaded.state, stateVersion: loaded.state.stateVersion + 1, updatedAt } : loaded.state;
-		const processed = record("COORDINATES_SUBMITTED_RESULT", payload, state.stateVersion);
-		if (correct) {
-			await this.ctx.storage.put({
-				game_session_state: state,
-				[teamStateKey(identity.teamId)]: { ...loaded.team, ready: true, updatedAt } satisfies TeamState,
-				[processedRequestKey(message.requestId)]: processed,
-			});
-		} else {
-			await this.ctx.storage.put(processedRequestKey(message.requestId), processed);
-		}
-		sendJson(socket, createEnvelope("COORDINATES_SUBMITTED_RESULT", {
-			sessionId: attachment.sessionId, teamId: identity.teamId, requestId: message.requestId,
-			stateVersion: state.stateVersion, payload,
-		}));
-		if (!correct) return;
-		this.broadcast(createEnvelope("TEAM_READY", {
-			sessionId: attachment.sessionId, teamId: identity.teamId, stateVersion: state.stateVersion, payload: { ready: true },
-		}), (target) => receivesTeamEvent(target, attachment.sessionId, identity.teamId, ["PARTICIPANT_WEB"])
-			|| receivesSessionEvent(target, attachment.sessionId, ["STAFF_WEB"]));
+		const targets = manager === null ? arSockets.map(({ target }) => target) : [managed[0].target];
+		for (const target of targets) if (target.readyState === 1) sendJson(target, qr);
 	}
 
 	private async sendStateSync(socket: WebSocket, attachment: ConnectionAttachment): Promise<void> {
@@ -748,6 +558,8 @@ export class GameState extends DurableObject<RuntimeEnv> {
 				activeEffects: [],
 			};
 		} else if (identity.role === "PARTICIPANT_WEB") {
+			// Everything from the saved state: no fixed false/null for the stop wave, clear or deadline.
+			const progress = await readParticipantProgress(this.ctx.storage, identity.teamId);
 			payload = {
 				role: identity.role, sessionStatus: state.status, phase: state.phase, teamId: identity.teamId,
 				wavelength: teamState?.wavelength ?? null, sensitivity: teamState?.sync ?? null,
@@ -755,7 +567,14 @@ export class GameState extends DurableObject<RuntimeEnv> {
 				finalPuzzleUnlocked: teamState?.finalPuzzleUnlocked ?? false,
 				coordinatesRevealed: teamState?.coordinatesRevealed ?? false,
 				ready: teamState?.ready ?? false, result: teamState?.result ?? null,
-				afterStoryAvailableUntil: AFTER_STORY_AVAILABLE_UNTIL, ...stopWave,
+				afterStoryAvailableUntil: await this.afterStoryAvailableUntil(attachment.sessionId),
+				stopWaveEffectStarted: state.stopWaveEffectStartedAt !== undefined,
+				stopWaveEffectStartedAt: state.stopWaveEffectStartedAt ?? null,
+				stopWaveEffectEndsAt: state.stopWaveEffectEndsAt ?? null,
+				gameClearedAt: state.gameClearedAt ?? null,
+				interferenceEndsAt: state.interferenceEndsAt ?? null,
+				observation: progress.observation,
+				coordinatesSubmission: progress.coordinatesSubmission,
 			};
 		} else if (identity.role === "STAFF_WEB") {
 			const teams = await Promise.all(TEAM_IDS.map((id) => this.getTeamState(id)));
@@ -794,6 +613,25 @@ export class GameState extends DurableObject<RuntimeEnv> {
 				payload,
 			}),
 		);
+	}
+
+	/**
+	 * The after-story deadline of this session from D1 `game_sessions` (the same value the Participant
+	 * Cookie expires at). Read once and kept in DO Storage; the session row does not change.
+	 */
+	private async afterStoryAvailableUntil(sessionId: string): Promise<string> {
+		const cached = await this.ctx.storage.get<string>(AFTER_STORY_KEY);
+		if (cached !== undefined) return cached;
+		try {
+			const fromD1 = await findAfterStoryAvailableUntil(this.env.game_server_db, sessionId);
+			if (fromD1 !== null) {
+				await this.ctx.storage.put(AFTER_STORY_KEY, fromD1);
+				return fromD1;
+			}
+		} catch {
+			console.error("Could not read the after-story deadline from D1; using the default");
+		}
+		return DEFAULT_AFTER_STORY_AVAILABLE_UNTIL;
 	}
 
 	private sendError(

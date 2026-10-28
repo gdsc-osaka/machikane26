@@ -10,11 +10,13 @@ export interface TeamPuzzleConfig {
 	readonly sensitivity: string;
 	readonly ra: number;
 	readonly dec: number;
+	/** Pre-migration hours/unsigned coordinates cannot be interpreted as signed degrees. */
+	readonly coordinateFormat: "legacy" | "degrees";
 }
 
 export async function findTeamPuzzleConfig(db: D1Database, sessionId: string, teamId: TeamId): Promise<TeamPuzzleConfig | null> {
 	const row = await db.prepare(
-		`SELECT correct_observation_yaw, correct_wavelength, correct_sensitivity, correct_ra, correct_dec
+		`SELECT correct_observation_yaw, correct_wavelength, correct_sensitivity, correct_ra, correct_dec, coordinate_format
 		FROM team_puzzle_configs WHERE session_id = ? AND team_id = ?`,
 	).bind(sessionId, teamId).first<{
 		correct_observation_yaw: number | null;
@@ -22,6 +24,7 @@ export async function findTeamPuzzleConfig(db: D1Database, sessionId: string, te
 		correct_sensitivity: string;
 		correct_ra: number;
 		correct_dec: number;
+		coordinate_format: "legacy" | "degrees";
 	}>();
 	if (row === null) return null;
 	return {
@@ -30,6 +33,7 @@ export async function findTeamPuzzleConfig(db: D1Database, sessionId: string, te
 		sensitivity: row.correct_sensitivity,
 		ra: Number(row.correct_ra),
 		dec: Number(row.correct_dec),
+		coordinateFormat: row.coordinate_format,
 	};
 }
 

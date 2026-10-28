@@ -124,10 +124,21 @@ Participant Web向け:
     "stopWaveEffectEndsAt": null,
     "gameClearedAt": null,
     "result": null,
-    "afterStoryAvailableUntil": "2027-01-01T00:00:00+09:00"
+    "afterStoryAvailableUntil": "2027-01-01T00:00:00+09:00",
+    "interferenceEndsAt": "2026-10-05T10:20:00.000Z",
+    "observation": {
+      "yaw": 210,
+      "correct": true
+    },
+    "coordinatesSubmission": null
   }
 }
 ```
+
+- `interferenceEndsAt`: 未知信号の警告からの制限時間が切れる時刻です。Serverが干渉開始時に1回だけ確定し、再接続・遅れて参加・再読み込みでも変わりません。干渉開始前は `null`。Participant Webは `INTERFERENCE_STARTED` を受け取ったら `STATE_SYNC_REQUESTED` で取り直します。
+- `observation`: このteamが最後に送った小謎の観測と正誤です。未送信は `null`。
+- `coordinatesSubmission`: このteamが最後に送った座標と、RA・DECそれぞれの正誤です。未送信は `null`。正解の値は含めません。
+- 停止波・クリア（`stopWaveEffect*`・`gameClearedAt`）と `result` は保存済みの状態から組み立てます。
 
 Staff Web向け:
 
@@ -411,23 +422,7 @@ Server → 送信元Participant Web:
 
 - `correct: false` でも観測結果は保存し、`ok: true` を返します。Participant Webは角度を探し直すよう案内し、何度でも送り直せます。
 - 一致は完全一致で判定します（許容幅なし）。
-
-### 3.2 OBSERVATION_RECORDED
-
-正解の観測結果を保存した後、送信元を含む同じsessionの全Participant Webへ送ります。後続の謎では全teamの観測結果を使うため、正解でない角度は共有しません。
-
-```json
-{
-  "type": "OBSERVATION_RECORDED",
-  "payload": {
-    "observationId": "observation-001",
-    "teamId": "A",
-    "pointId": "A-1",
-    "yaw": 210,
-    "submittedAt": "2026-09-14T07:55:00.000Z"
-  }
-}
-```
+- 観測結果は送信元にだけ返し、他teamへは共有しません。
 
 ## 4. 中謎
 
@@ -706,7 +701,7 @@ Server → 送信元Participant Web:
 }
 ```
 
-`raCorrect`・`decCorrect` はRA・DECそれぞれの正誤、`correct` は両方が正解のとき `true` です。Participant Webは合っている側の入力を確定表示し、違う側だけを入れ直してもらいます。正解の値そのものは返しません。
+座標は整数の度数で、RAは0〜359、DECは−90〜90です。`raCorrect`・`decCorrect` はRA・DECそれぞれの正誤、`correct` は両方が正解のとき `true` です。Participant Webは合っている側の入力を確定表示し、違う側だけを入れ直してもらいます。正解の値そのものは返しません。
 
 ### 5.6 TEAM_READY
 

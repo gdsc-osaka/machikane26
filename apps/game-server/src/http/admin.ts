@@ -45,7 +45,8 @@ function parseTeams(value: unknown): Record<TeamId, TeamPuzzleSettings> | null {
 		const team = value[teamId];
 		if (!isRecord(team) || Object.keys(team).length !== 5) return null;
 		const { observationYaw, wavelength, sensitivity, ra, dec } = team;
-		if (!integerIn(observationYaw, 0, 360) || !integerIn(ra, 0, 23) || !integerIn(dec, 0, 90)) return null;
+		// Coordinates are signed degrees (migration 0004): RA 0-359, DEC -90-90.
+		if (!integerIn(observationYaw, 0, 360) || !integerIn(ra, 0, 359) || !integerIn(dec, -90, 90)) return null;
 		if (!(WAVELENGTHS as readonly unknown[]).includes(wavelength) || !(SENSITIVITIES as readonly unknown[]).includes(sensitivity)) return null;
 		teams[teamId] = { observationYaw, ra, dec, wavelength: wavelength as TeamPuzzleSettings["wavelength"], sensitivity: sensitivity as TeamPuzzleSettings["sensitivity"] };
 	}

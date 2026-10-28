@@ -5,13 +5,33 @@ import type { GameSessionState, TeamState } from "../domain/game-state";
 
 const SESSION_STATE_KEY = "game_session_state";
 
-interface ProcessedRequestRecord {
+/**
+ * Shape and key shared by every processed request: the game actions below and the Participant
+ * answers (storage/participant-requests.ts). One requestId maps to one record whatever its kind,
+ * so reusing a requestId for a different request is a CONFLICT on either path
+ * (a different requestType or fingerprint never replays the other record).
+ */
+export interface ProcessedRequestBase {
 	requestId: string;
-	requestType: GameAction["kind"] | "prepareIntegrationSession";
+	requestType: string;
+	/** SHA-256 of the canonical request: type, target, payload and actor. */
 	fingerprint: string;
-	response: StoredGameActionResponse;
 	stateVersion: number;
 	processedAt: string;
+}
+
+export function processedRequestKey(requestId: string): string {
+	return `processed_request:${requestId}`;
+}
+
+export async function sha256Fingerprint(canonicalRequest: string): Promise<string> {
+	const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonicalRequest));
+	return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+interface ProcessedRequestRecord extends ProcessedRequestBase {
+	requestType: GameAction["kind"] | "prepareIntegrationSession";
+	response: StoredGameActionResponse;
 }
 
 export type StoredGameActionResponse = GameActionResponse | { ok: false; stateVersion: number; code: "CONFLICT" };
@@ -46,8 +66,7 @@ async function requestFingerprint(action: GameAction): Promise<string> {
 		{}, // The current action messages have empty payloads; keep the hash shape explicit.
 		actorFingerprint(action),
 	]);
-	const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonicalRequest));
-	return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+	return sha256Fingerprint(canonicalRequest);
 }
 
 async function preparationFingerprint(sessionId: string): Promise<string> {
@@ -55,8 +74,7 @@ async function preparationFingerprint(sessionId: string): Promise<string> {
 		"prepareIntegrationSession", sessionId, null, {},
 		["operator", "ar-integration-operator", sessionId, null],
 	]);
-	const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonicalRequest));
-	return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+	return sha256Fingerprint(canonicalRequest);
 }
 
 function unchangedFailure(response: GameActionResponse): boolean {
@@ -69,7 +87,7 @@ export async function executeGameAction(
 	timestamp = new Date().toISOString(),
 ): Promise<GameActionExecution> {
 	const fingerprint = await requestFingerprint(action);
-	const requestKey = `processed_request:${action.requestId}`;
+	const requestKey = processedRequestKey(action.requestId);
 
 	return storage.transaction(async (transaction) => {
 		const existing = await transaction.get<ProcessedRequestRecord>(requestKey);
@@ -131,7 +149,7 @@ export async function prepareIntegrationSession(
 	timestamp = new Date().toISOString(),
 ): Promise<IntegrationPreparationExecution> {
 	const fingerprint = await preparationFingerprint(sessionId);
-	const requestKey = `processed_request:${requestId}`;
+	const requestKey = processedRequestKey(requestId);
 
 	return storage.transaction(async (transaction) => {
 		const existingRequest = await transaction.get<ProcessedRequestRecord>(requestKey);

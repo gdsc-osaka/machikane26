@@ -40,7 +40,7 @@ async function request(connection, message) {
 	return connection.wait((value) => value.requestId === message.requestId);
 }
 
-const puzzle = { observationYaw: 210, wavelength: 590, sensitivity: "High", ra: 12, dec: 35 };
+const puzzle = { observationYaw: 210, wavelength: 590, sensitivity: "High", ra: 200, dec: -25 };
 
 try {
 	// 1. Staff login (shared credential → D1 staff session Cookie).
@@ -61,9 +61,11 @@ try {
 	const sessionId = prepared.body.sessionId;
 	const again = await http("/api/admin/sessions", { method: "POST", body: sessionRequest, cookie: staffCookie });
 	assert.deepEqual([again.body.sessionId, again.body.created], [sessionId, false]);
-	const changed = { ...sessionRequest, teams: { ...sessionRequest.teams, A: { ...puzzle, ra: 13 } } };
+	const changed = { ...sessionRequest, teams: { ...sessionRequest.teams, A: { ...puzzle, ra: 201 } } };
 	assert.equal((await http("/api/admin/sessions", { method: "POST", body: changed, cookie: staffCookie })).status, 409);
 	assert.equal((await http("/api/admin/sessions", { method: "POST", body: { requestId: crypto.randomUUID(), teams: {} }, cookie: staffCookie })).status, 400);
+	const outOfRange = { requestId: crypto.randomUUID(), teams: { ...sessionRequest.teams, D: { ...puzzle, dec: 91 } } };
+	assert.equal((await http("/api/admin/sessions", { method: "POST", body: outOfRange, cookie: staffCookie })).status, 400);
 
 	// 3. Register the four AR devices (fixed slots A-D); each credential is shown once.
 	const devices = {};
@@ -188,7 +190,7 @@ try {
 	// (The resend of the first switch request re-sent version 1; the device ignores a repeat.)
 	const second = await devices.A.control.wait((value) => value.type === "AR_SESSION_ASSIGNMENT_SET" && value.payload.assignmentVersion === 2);
 	assert.equal(second.payload.sessionId, next.body.sessionId);
-	assert.equal(await devices.A.game.closed, 4001);
+	assert.equal(await devices.A.game.closed, 4002);
 	assert.equal((await status("A", { status: "CONNECTED", issueRequestId: null })).payload.code, "INVALID_STATE");
 	assert.equal((await http("/api/admin/device-switches/current", { cookie: staffCookie })).body.deviceSwitch.switchId, replaced.body.deviceSwitch.switchId);
 	assert.equal((await progress()).current, false);

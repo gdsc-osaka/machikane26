@@ -18,8 +18,6 @@ Status: Open
 
 ### 2.1 Observation
 
-- Observation履歴をHTTPとWebSocketのどちらで再取得するか
-- `OBSERVATION_RECORDED` をStaff Webにも配信するか
 - 小謎の角度に許容幅を設けるか（現在は完全一致）
 
 観測の入力は水平角（`yaw`）だけになり、`color`・`pattern` はなくなりました。
@@ -48,7 +46,7 @@ Staffが次sessionを準備し、固定AR4台へ指示するフローは採用�
 
 ### 2.5 最終入力座標・AR実機調整
 
-- ARへ表示しParticipant Webへ入力する、本番RA・DECの値（現在の12h／+35°はMock）
+- ARへ表示しParticipant Webへ入力する本番RA・DECの値は、スタッフが安全な設定経路で登録する（Mock値は本番に使用しない）。
 - 確定した大謎の正解角度に対する、会場・本番モデルでの結像と許容幅の検証
 
 大謎の目標角度（Yaw 90° → 135° → 210°、Elevation全Step45°）と中謎の正解（590 nm／High）は決定済みです。角度の許容幅は従来のYaw ±15°／Elevation ±12°を維持し、実機検証の完了とは分けて扱います。

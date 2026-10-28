@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  checkParticipantRegistration,
   PARTICIPANT_JOIN_PATH,
   parseJoinResponse,
   redeemJoinCode,
@@ -69,4 +70,12 @@ test("モックの join code は A〜D / teamA〜teamD", () => {
   assert.deepEqual(redeemMockJoinCode("teamB"), { ok: true, teamId: "B" });
   assert.deepEqual(redeemMockJoinCode("d"), { ok: true, teamId: "D" });
   assert.deepEqual(redeemMockJoinCode("E"), { ok: false, reason: "invalid" });
+});
+
+test("つながらないときの参加登録の確認: 200 は登録あり、401 は QR の読み取り直し、それ以外は判断しない", async () => {
+  const reply = (status: number) => (async () => new Response("{}", { status })) as unknown as typeof fetch;
+  assert.equal(await checkParticipantRegistration(reply(200)), "registered");
+  assert.equal(await checkParticipantRegistration(reply(401)), "unregistered");
+  assert.equal(await checkParticipantRegistration(reply(503)), "unknown");
+  assert.equal(await checkParticipantRegistration((async () => { throw new Error("offline"); }) as unknown as typeof fetch), "unknown");
 });

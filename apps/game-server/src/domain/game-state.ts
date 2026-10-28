@@ -12,6 +12,12 @@ export interface GameSessionState {
 	phase: GamePhase;
 	stateVersion: number;
 	updatedAt: string;
+	/** Fixed when INTERFERENCE starts (config/game.ts). Absent before that. */
+	interferenceEndsAt?: string;
+	/** Stop-wave effect and clear times (database-design 3.1). Absent until they happen. */
+	stopWaveEffectStartedAt?: string;
+	stopWaveEffectEndsAt?: string;
+	gameClearedAt?: string;
 }
 
 export interface TeamState {

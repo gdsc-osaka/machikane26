@@ -61,7 +61,7 @@ StaffはStaff Webへログインし、AR端末をsession・teamへ割り当て�
 
 Participant Webから観測地点と、物質がいちばん強く輝く水平角（`yaw`）を `OBSERVATION_SUBMITTED` で送ります。Serverが小謎の正解の角度と照合し、一致したかを返します。
 
-Serverは観測結果を履歴として保存し、正解した観測結果を `OBSERVATION_RECORDED` で同じsessionの全Participant Webへ共有します。後続の謎では、全teamが集めたObservationを使用します。
+Serverは観測結果を正誤に関係なく履歴として保存し、送信元へ正誤だけを返します。観測結果はteam間で共有しません。
 
 観測を終えてAnalysisへ進める具体的な条件は未決です。
 

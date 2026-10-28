@@ -31,6 +31,9 @@ const participantSync = {
   gameClearedAt: null,
   result: null,
   afterStoryAvailableUntil: "2027-01-01T00:00:00+09:00",
+  interferenceEndsAt: null,
+  observation: null,
+  coordinatesSubmission: null,
 };
 
 const requestId = "0192f0c4-7a3e-7b1c-9d2e-3f4a5b6c7d8e";
@@ -50,11 +53,13 @@ test("OBSERVATION_SUBMITTED は水平角 yaw（0〜360）を受け付ける", ()
   assert.equal(validate(outOfRange), false);
 });
 
-test("COORDINATES_SUBMITTED は RA 0〜23 / DEC 0〜90", () => {
-  const ok = envelope("COORDINATES_SUBMITTED", { coordinates: { ra: 12, dec: 35 } }, { requestId });
-  const bad = envelope("COORDINATES_SUBMITTED", { coordinates: { ra: 24, dec: 35 } }, { requestId });
-  assert.equal(validate(ok), true);
-  assert.equal(validate(bad), false);
+test("COORDINATES_SUBMITTED は度単位のRA 0〜359 / DEC −90〜90", () => {
+  for (const coordinates of [{ ra: 0, dec: -90 }, { ra: 200, dec: -25 }, { ra: 359, dec: 90 }]) {
+    assert.equal(validate(envelope("COORDINATES_SUBMITTED", { coordinates }, { requestId })), true);
+  }
+  for (const coordinates of [{ ra: -1, dec: 0 }, { ra: 360, dec: 0 }, { ra: 0, dec: -91 }, { ra: 0, dec: 91 }, { ra: 12.5, dec: 1 }]) {
+    assert.equal(validate(envelope("COORDINATES_SUBMITTED", { coordinates }, { requestId })), false);
+  }
 });
 
 test("STOP_WAVE_EFFECT_STARTED と GAME_CLEARED を受け付ける", () => {

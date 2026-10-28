@@ -31,7 +31,9 @@ export type WavelengthValue = 450 | 420 | 590 | 640 | null;
 export type SensitivityValue = "Low" | "Mid" | "High" | "Max" | null;
 
 export type Coordinates = {
+  /** 赤経。度単位の整数。 */
   ra: number;
+  /** 赤緯。符号付きの度単位の整数。 */
   dec: number;
 };
 
@@ -90,6 +92,19 @@ export type ParticipantStateSyncPayload = {
   gameClearedAt: NullableTimestamp;
   result: TeamResult;
   afterStoryAvailableUntil: Timestamp;
+  /** 未知信号の警告からの制限時間が切れる時刻（Serverが干渉開始時に確定）。干渉開始前はnull。 */
+  interferenceEndsAt: NullableTimestamp;
+  /** このteamが最後に送った小謎の観測と、その正誤。未送信はnull。他teamの観測は含めない。 */
+  observation: {
+    yaw: Yaw;
+    correct: boolean;
+  } | null;
+  /** このteamが最後に送った座標と、RA・DECそれぞれの正誤。未送信はnull。正解の値は含めない。 */
+  coordinatesSubmission: {
+    coordinates: Coordinates;
+    raCorrect: boolean;
+    decCorrect: boolean;
+  } | null;
 };
 
 export type StaffStateSyncPayload = {
@@ -160,14 +175,6 @@ export type ObservationSubmittedResultPayload = {
   observationId: Id;
   submittedAt: Timestamp;
   correct: boolean;
-};
-
-export type ObservationRecordedPayload = {
-  observationId: Id;
-  teamId: TeamId;
-  pointId: Id;
-  yaw: Yaw;
-  submittedAt: Timestamp;
 };
 
 // ---------- interference.schema.json ----------
@@ -396,7 +403,6 @@ export const MESSAGE_TYPES = [
   "STATE_SYNC",
   "OBSERVATION_SUBMITTED",
   "OBSERVATION_SUBMITTED_RESULT",
-  "OBSERVATION_RECORDED",
   "INTERFERENCE_START_REQUESTED",
   "INTERFERENCE_START_REQUESTED_RESULT",
   "INTERFERENCE_STARTED",
@@ -442,7 +448,6 @@ export interface PayloadByType {
   STATE_SYNC: StateSyncPayload;
   OBSERVATION_SUBMITTED: ObservationSubmittedPayload;
   OBSERVATION_SUBMITTED_RESULT: ObservationSubmittedResultPayload;
-  OBSERVATION_RECORDED: ObservationRecordedPayload;
   INTERFERENCE_START_REQUESTED: EmptyPayload;
   INTERFERENCE_START_REQUESTED_RESULT: InterferenceStartResultPayload;
   INTERFERENCE_STARTED: InterferenceStartedPayload;

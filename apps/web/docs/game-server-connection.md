@@ -71,9 +71,11 @@ Content-Type: application/json
 
 ### つながらないとき
 
-同じ Cookie で別のタブ・画面から接続すると、Server は古い接続を close code `4000` で閉じる（1チーム1端末。protocol-design 3.2）。閉じられた画面は自動で再接続せず（互いに閉じ合わないため）、その画面が前面に戻ったときに接続し直す（`connection.ts`）。QR を読み直してチームの Cookie が発行し直されたときも、古い端末の接続は同じく `4000` で閉じられ、再接続しても Cookie が失効しているので「つながりません」になる。
+同じ Cookie で別のタブ・画面から接続すると、Server は古い接続を close code `4000` で閉じる（1チーム1端末。protocol-design 3.2）。閉じられた画面は自動で再接続せず（互いに閉じ合わないため）、「別の画面に切り替わりました」と「この画面で続ける」ボタンを出す。QR を読み直してチームの Cookie が発行し直されたときは、古い端末の接続は `4001` で閉じられ、「参加登録が切り替わりました」と QR の読み取り直しを案内する（Cookie が失効しているので再接続しない）。
 
 ブラウザからは WebSocket の接続失敗が「Server が落ちている」のか「Cookie が無い・失効した（401/403）」のか区別できない。一度も開けないまま 3 回続けて切れたとき、または Server に close code 1008（認証切れ）で切られたときは、接続状態を `unreachable` にして「研究室サーバーにつながりません。近くのスタッフに声をかけてください」を出す。再接続は続ける。
+
+`unreachable` になったら `GET /api/auth/participant/session` でこの端末の参加登録を確かめる（`join.ts` の `checkParticipantRegistration`）。401 なら Cookie が無い・失効・期限切れなので、接続状態を `unregistered` にして「参加登録を確認できません」と QR の読み取り直しを案内する。Server に届かないとき（Server 停止など）は `unreachable` の案内のまま。
 
 ## 3. 画面の切り替え
 
@@ -96,10 +98,10 @@ Content-Type: application/json
 
 | 画面 | 送る | 受け取って変わるもの |
 |---|---|---|
-| Mission1 | `OBSERVATION_SUBMITTED`（`pointId`・`yaw`）。Server が小謎の正解の角度と照合する | RESULT の `correct`（違えば角度を探し直すよう案内、正解なら解析待ち）。正解の観測だけが `OBSERVATION_RECORDED` で全チームに共有され、ためておく |
+| Mission1 | `OBSERVATION_SUBMITTED`（`pointId`・`yaw`）。Server が小謎の正解の角度と照合する | RESULT の `correct`（違えば角度を探し直すよう案内、正解なら解析待ち）。観測結果は他チームへ共有されない |
 | Mission2 | `INTERFERENCE_SETTINGS_SUBMITTED`（両方選んだとき・選び直したとき） | RESULT の `interferenceCleared`（不一致ならその場で選び直しを案内、正解なら解除待ち）。`FINAL_PUZZLE_UNLOCKED` で大謎へ |
 | Mission3 | — | `FINAL_PUZZLE_COMPLETION_CONFIRMED` で解析 100%・座標入力へ |
-| 座標入力 | `COORDINATES_SUBMITTED`（RA 0〜23 / DEC 0〜90） | `COORDINATES_SUBMITTED_RESULT` の `correct`、`TEAM_READY` |
+| 座標入力 | `COORDINATES_SUBMITTED`（整数の度数: RA 0〜359 / DEC −90〜90） | `COORDINATES_SUBMITTED_RESULT` の `correct`、`TEAM_READY` |
 | 停止波 | なし（ボタンは Web 内だけの演出。送ったらクリア画面へ） | `FINAL_TRANSMISSION_STARTED`、`STOP_WAVE_EFFECT_STARTED`（全体演出は観測装置で見せ、Web はクリア画面にそろえる）、`GAME_CLEARED` |
 
 送信が `ERROR` で返ったときは、`ERROR.message`（開発者向けの英語）ではなく `code` から参加者向けの文を出す（`client.ts` の `describeRequestError`）。
@@ -124,8 +126,7 @@ protocol 側で決まったら、ここに書いた場所だけを差し替え�
 | 観測地点の `pointId` | 1チーム1地点として `<team>-1` を送る | `content/participant/inputs.ts` の `observationPayload` |
 | Analysis 開始の message（open-decisions 2.2） | モックは STATE_SYNC で代用 | `mock/mock-client.ts` |
 | 大謎の途中経過（35% / 65%） | Server に届かないため「解析中」と表示し、完了時だけ 100% | `mission3/live-analysis.tsx` |
-| 残り時間 | 未知信号の警告を表示した時点から、Web 内で 20 分を数える（Server の時刻は STATE_SYNC にない） | `_components/mission-timer.tsx` |
-| 送った座標の表示 | 手元の記憶だけ（本物の Server では再読み込みで消える） | `state.ts` の `submittedCoordinates` |
+| 残り時間が 0 秒になったときの遷移 | Server が干渉開始時に締切（STATE_SYNC の `interferenceEndsAt`）を確定し、Web はそこから数える。0 秒で停止波送信画面（`FINAL_TRANSMISSION`）へ移す Server の処理は、AR にも `FINAL_TRANSMISSION_STARTED` が届くため未実装（担当と確認中）。それまでは 00:00 のまま止まる | `_components/mission-timer.tsx` |
 | ping 間隔・再接続の上限（open-decisions 5） | 再接続は 1 秒から倍々で最大 15 秒 | `lib/game-server/connection.ts` |
 
 ## 7. モックで確認する

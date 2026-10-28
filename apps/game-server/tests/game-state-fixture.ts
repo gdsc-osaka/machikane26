@@ -57,7 +57,7 @@ export class GameState extends ProductionGameState {
 	/**
 	 * Stands in for the Staff / AR handlers that are not implemented yet: sets the session status,
 	 * phase and team flags directly so Participant requests can be tested in each phase. No event is sent.
-	 * Body: { status?, phase?, teams?: { A?: { coordinatesRevealed?: true, ... } } }
+	 * Body: { status?, phase?, interferenceEndsAt?, teams?: { A?: { coordinatesRevealed?: true, ... } } }
 	 */
 	private async setTestState(request: Request, url: URL): Promise<Response> {
 		const sessionId = url.searchParams.get("sessionId");
@@ -66,11 +66,14 @@ export class GameState extends ProductionGameState {
 			status?: "WAITING" | "ACTIVE" | "FINISHED";
 			phase?: "OBSERVATION" | "ANALYSIS" | "INTERFERENCE" | "FINAL_TRANSMISSION" | "FINISHED";
 			teams?: Record<string, Record<string, unknown>>;
+			/** Stands in for the deadline fixed by a real interference start (applyGameAction). */
+			interferenceEndsAt?: string;
 		};
 		const current = await this.initialize(sessionId);
 		const updatedAt = new Date().toISOString();
 		const state = {
 			...current, status: body.status ?? current.status, phase: body.phase ?? current.phase,
+			...(body.interferenceEndsAt === undefined ? {} : { interferenceEndsAt: body.interferenceEndsAt }),
 			stateVersion: current.stateVersion + 1, updatedAt,
 		};
 		const writes: Record<string, unknown> = { game_session_state: state };

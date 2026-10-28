@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useParticipantState } from "@/features/participant";
 import { ClockIcon } from "./icons";
 
 /**
- * 制限時間（秒）。未知信号の警告（Mission2 の EXTERNAL SIGNAL DETECTED）が出た時点から、20分固定で数える。
+ * 制限時間（秒）。未知信号の警告（Mission2 の EXTERNAL SIGNAL DETECTED）から20分。
+ * 締切は Server が干渉開始時に確定し、STATE_SYNC の interferenceEndsAt で届く。
  * それより前（Mission1）は残り時間を出さない。
  */
 export const MISSION_TOTAL_SECONDS = 20 * 60;
@@ -66,10 +68,10 @@ export function formatMinutes(totalSeconds: number) {
 /**
  * 残り時間カード。
  *
- * 未知信号の警告以降の画面にだけ置く。最初に表示された時点（警告の画面）で締切を決めて
- * sessionStorage に持たせるので、画面を移動してもカウントが続く。時間切れのあとも 00:00 のまま数え直さない
- * （数え直すのは、参加登録し直したとき）。本番で Server から締切を受け取る形にするときは、
- * この初期化部分だけ差し替えればよい。
+ * 未知信号の警告以降の画面にだけ置く。締切は Server の interferenceEndsAt を使うので、遅れて参加しても
+ * 再読み込みしても、どの端末でも同じ残り時間になる。締切がまだ届いていないとき（受信直後の一瞬など）だけ、
+ * この端末で最初に表示した時点から数える。時間切れのあとも 00:00 のまま数え直さない。
+ * 締切は sessionStorage にも写し、停止波を送るまでにかかった時間（クリアタイム）の計算に使う。
  * `stopped` のときは停止波を送信した時点の残り時間を表示したまま動かさない。
  */
 export function MissionTimer({
@@ -83,6 +85,7 @@ export function MissionTimer({
 }) {
   // SSRと初回クライアント描画を一致させるため、満タンから始める
   const [seconds, setSeconds] = useState(total);
+  const serverEndsAt = useParticipantState().snapshot?.interferenceEndsAt ?? null;
 
   useEffect(() => {
     if (stopped) {
@@ -97,11 +100,11 @@ export function MissionTimer({
       return;
     }
 
-    let deadline = Number(sessionStorage.getItem(DEADLINE_KEY));
-    if (!deadline || Number.isNaN(deadline)) {
-      deadline = Date.now() + total * 1000;
+    let deadline = serverEndsAt ? Date.parse(serverEndsAt) : Number(sessionStorage.getItem(DEADLINE_KEY));
+    if (!deadline || Number.isNaN(deadline)) deadline = Date.now() + total * 1000;
+    if (String(deadline) !== sessionStorage.getItem(DEADLINE_KEY)) {
+      // 新しい締切（新しい回、または Server から届いた締切）。前回止めた値は捨てる
       sessionStorage.setItem(DEADLINE_KEY, String(deadline));
-      // 新しい回が始まったので、前回止めた値は捨てる
       sessionStorage.removeItem(STOPPED_KEY);
     }
 
@@ -112,7 +115,7 @@ export function MissionTimer({
     update();
     const id = setInterval(update, 250);
     return () => clearInterval(id);
-  }, [stopped, total]);
+  }, [stopped, total, serverEndsAt]);
 
   const ratio = total > 0 ? Math.min(Math.max(seconds / total, 0), 1) : 0;
   const urgent = !stopped && seconds <= 60;
