@@ -8,9 +8,12 @@
 // - 各関数は Promise を返す（将来 fetch() に置き換えても呼び出し側は無修正でOK）
 // - subscribe() で状態変化を購読できる（将来はWebSocketのイベント受信で
 //   同じ subscribe の仕組みに乗せる想定）
+// - 拒否は ProtocolRejection で返す。本物と形を揃えておかないと、拒否の
+//   出し分け（もう一度試す／このまま押しても通らない）をモックで確かめられない。
+//   ここで投げるのはどれも「いまその状態ではない」なので retryable は false
 // ============================================================
 
-import { GameApi } from "./GameApi";
+import { GameApi, ProtocolRejection } from "./GameApi";
 import {
   canStartAnalysis,
   canRequestFinalTransmission,
@@ -291,7 +294,7 @@ export async function joinTeam(teamId: TeamId): Promise<void> {
  */
 export async function startAnalysis(): Promise<void> {
   if (!canStartAnalysis(snapshot())) {
-    throw new Error("Analysisを実行できる状態ではありません");
+    throw new ProtocolRejection("Analysisを実行できる状態ではありません", false);
   }
   globalState = { ...globalState, phase: "ANALYSIS" };
   events.push(mkEvent("ANALYSIS_STARTED", null, {}));
@@ -301,7 +304,7 @@ export async function startAnalysis(): Promise<void> {
 /** 未知信号を発生させる。フェーズが INTERFERENCE へ進む */
 export async function startInterference(): Promise<void> {
   if (!canStartInterference(snapshot())) {
-    throw new Error("未知信号を発生させられる状態ではありません");
+    throw new ProtocolRejection("未知信号を発生させられる状態ではありません", false);
   }
   // チームごとの状態は動かさない。中謎に入ったかどうかはフェーズが表す
   globalState = { ...globalState, phase: "INTERFERENCE" };
@@ -317,7 +320,7 @@ export async function startInterference(): Promise<void> {
 export async function requestFinalTransmission(): Promise<void> {
   const current = snapshot();
   if (!canRequestFinalTransmission(current)) {
-    throw new Error("停止波ボタンへ切り替えられる状態ではありません");
+    throw new ProtocolRejection("停止波ボタンへ切り替えられる状態ではありません", false);
   }
   globalState = { ...globalState, phase: "FINAL_TRANSMISSION" };
   events.push(mkEvent("FINAL_TRANSMISSION_STARTED", null, { requestedBy: "staff" }));
@@ -334,7 +337,7 @@ export async function requestFinalTransmission(): Promise<void> {
 export async function startStopWaveEffect(): Promise<void> {
   const current = snapshot();
   if (!canStartStopWaveEffect(current)) {
-    throw new Error("停止波演出を始められる状態ではありません");
+    throw new ProtocolRejection("停止波演出を始められる状態ではありません", false);
   }
   const readyTeams = readyTeamIds(current);
   globalState = { ...globalState, phase: "FINISHED" };

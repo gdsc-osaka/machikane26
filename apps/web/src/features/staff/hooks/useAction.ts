@@ -1,6 +1,19 @@
 "use client";
 
 import { useCallback, useState } from "react";
+import { ProtocolRejection } from "@/lib/GameApi";
+
+/**
+ * 失敗したときに画面へ出すもの。
+ *
+ * 理由と「もう一度押せば通るか」は必ず同時に決まるので、1つにまとめる。
+ * 別々の state にすると、片方だけ古い値が残る隙ができる。
+ */
+type Failure = {
+  message: string;
+  /** null は「サーバーが retryable を返さなかったので分からない」 */
+  retryable: boolean | null;
+};
 
 /**
  * サーバーへの要求を実行し、失敗したら画面に出す。
@@ -10,20 +23,31 @@ import { useCallback, useState } from "react";
  * ここを通せば、拒否された理由がそのまま画面に出る。
  */
 export function useAction() {
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<Failure | null>(null);
   const [busy, setBusy] = useState(false);
 
   const run = useCallback(async (fn: () => Promise<void>) => {
     setBusy(true);
-    setError(null);
+    setFailure(null);
     try {
       await fn();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "失敗しました");
+      setFailure({
+        message: e instanceof Error ? e.message : "失敗しました",
+        retryable: e instanceof ProtocolRejection ? e.retryable : null,
+      });
     } finally {
       setBusy(false);
     }
   }, []);
 
-  return { run, error, busy, clearError: () => setError(null) };
+  const clearError = useCallback(() => setFailure(null), []);
+
+  return {
+    run,
+    error: failure?.message ?? null,
+    retryable: failure?.retryable ?? null,
+    busy,
+    clearError,
+  };
 }
