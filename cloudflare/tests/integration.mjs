@@ -100,6 +100,47 @@ try {
   assert.equal(finalSync.payload.interferenceCleared, true);
   assert.equal(finalSync.payload.finalPuzzleUnlocked, true);
   assert.equal(finalSync.payload.coordinatesRevealed, true);
+
+  // Exercise the public operator gateway with real RPC/storage and AR event delivery.
+  for (const route of ["final-transmission/start", "stop-wave/start"]) {
+    assert.equal((await operatorRequest(`${opsBase}/${route}`, { token: "wrong-token" })).status, 401);
+    assert.equal((await operatorRequest(`/api/ops/ar-integration/sessions/out-of-scope/${route}`)).status, 404);
+  }
+  assert.equal((await operatorRequest(`${opsBase}/stop-wave/start`)).status, 409, "Cannot skip final transmission preparation");
+  const final = await operatorRequest(`${opsBase}/final-transmission/start`);
+  assert.equal(final.status, 200);
+  assert.equal((await final.json()).state.session.phase, "FINAL_TRANSMISSION");
+  for (const client of [scopedA, scopedB]) {
+    assert.equal((await client.wait("FINAL_TRANSMISSION_STARTED")).payload.phase, "FINAL_TRANSMISSION");
+  }
+  assert.equal(hardware.queue.some(({ type }) => type === "FINAL_TRANSMISSION_STARTED"), false);
+
+  const stopWaveRequestId = crypto.randomUUID();
+  const stopWave = await operatorRequest(`${opsBase}/stop-wave/start`, { body: { requestId: stopWaveRequestId } });
+  assert.equal(stopWave.status, 200);
+  const reserved = await stopWave.json();
+  const { startedAt, endsAt } = reserved.stopWave;
+  assert.equal(Date.parse(endsAt) - Date.parse(startedAt), 15_000);
+  for (const client of [scopedA, scopedB, hardware]) {
+    assert.deepEqual((await client.wait("STOP_WAVE_EFFECT_STARTED")).payload, { started: true, startedAt, endsAt });
+  }
+  const replay = await operatorRequest(`${opsBase}/stop-wave/start`, { body: { requestId: stopWaveRequestId } });
+  const replayed = await replay.json();
+  assert.equal(replay.status, 200);
+  assert.equal(replayed.replayed, true);
+  assert.deepEqual(replayed.stopWave, reserved.stopWave);
+  const duplicate = await operatorRequest(`${opsBase}/stop-wave/start`);
+  const duplicated = await duplicate.json();
+  assert.equal(duplicated.changed, false);
+  assert.deepEqual(duplicated.stopWave, reserved.stopWave);
+  assert.equal(scopedA.queue.some(({ type }) => type === "STOP_WAVE_EFFECT_STARTED"), false);
+  await new Promise((resolve) => setTimeout(resolve, Math.max(0, Date.parse(endsAt) - Date.now()) + 200));
+  scopedA.socket.send(JSON.stringify(message("STATE_SYNC_REQUESTED", opsSessionId, "A")));
+  const clearedSync = await scopedA.wait("STATE_SYNC");
+  assert.equal(clearedSync.payload.phase, "FINISHED");
+  assert.equal(clearedSync.payload.gameClearedAt, endsAt);
+  assert.equal(clearedSync.payload.stopWaveEffectStartedAt, startedAt);
+  assert.equal(scopedA.queue.some(({ type }) => type === "GAME_CLEARED"), false, "AR completes from endsAt and STATE_SYNC");
   await assert.rejects(connectClient(baseUrl, `sessionId=${sessionId}`, { Origin: "http://localhost:3000" }), /400/);
   await assert.rejects(connectClient(baseUrl, `role=STAFF_WEB&sessionId=${sessionId}`, { Origin: "http://localhost:3000" }), /401/);
   await assert.rejects(connectClient(baseUrl, `role=STAFF_WEB&sessionId=${sessionId}`, {
@@ -163,7 +204,7 @@ try {
     role: "AR", clientId: "unified-invalid", clientVersion: "integration-test", deviceToken: "invalid",
   })));
   assert.equal((await invalid.wait("ERROR")).payload.code, "UNAUTHENTICATED");
-  console.log("PASS: unified pages/assets and bounded operator API; auth/scope/method/team checks; operator prepare/start/clear; AR/Hardware event delivery; AR action flow and STATE_SYNC; Participant QR join + Cookie WebSocket; no test HTTP trigger");
+  console.log("PASS: unified pages/assets and bounded operator API; auth/scope/method/team checks; operator prepare/start/clear/final/stop-wave; AR/Hardware event delivery, reservation retries and completion sync; AR action flow; Participant QR join + Cookie WebSocket; no test HTTP trigger");
 } finally {
   for (const { socket } of clients) socket.terminate();
 }

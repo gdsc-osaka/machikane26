@@ -7,7 +7,7 @@ export interface StopWaveTiming {
 	durationMs: number;
 }
 
-/** Staff authorization and the session identity are checked by planGameAction. */
+/** Staff/operator authorization and the session identity are checked by planGameAction. */
 export function planStopWaveStart(
 	session: GameSessionState,
 	teams: readonly TeamState[],

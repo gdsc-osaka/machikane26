@@ -114,7 +114,7 @@ test("stop-wave retries, concurrent requests and changed timing config retain th
   assert.equal(conflict.response.code, "CONFLICT");
 });
 
-test("only Staff can reserve a stop wave and only after final transmission preparation", async () => {
+test("Staff and the integration operator can reserve a stop wave only after final transmission preparation", async () => {
   for (const status of ["WAITING", "ACTIVE", "FINISHED"]) {
     for (const phase of ["OBSERVATION", "ANALYSIS", "INTERFERENCE", "FINAL_TRANSMISSION", "FINISHED"]) {
       const storage = memoryStorage(seed({ status, phase }));
@@ -123,7 +123,7 @@ test("only Staff can reserve a stop wave and only after final transmission prepa
       if (!result.response.ok) assert.equal(result.response.code, "INVALID_STATE");
     }
   }
-  for (const actor of [operatorActor, arActor(), { ...staffActor, sessionId: "other" }]) {
+  for (const actor of [arActor(), { ...operatorActor, teamId: "A" }, { ...operatorActor, sessionId: "other" }, { ...staffActor, sessionId: "other" }]) {
     const storage = memoryStorage(seed({ phase: "FINAL_TRANSMISSION" }));
     assert.equal((await executeGameAction(storage, action("startStopWaveEffect", { actor }), NOW)).response.code, "FORBIDDEN");
     assert.equal(storage.alarm(), null);
@@ -251,14 +251,30 @@ test("final transmission accepts only active interference or an already prepared
   assert.deepEqual(storage.snapshot().get("game_session_state"), initial.get("game_session_state"));
 });
 
-test("final transmission cannot be invoked by AR, the integration operator, or another session", async () => {
-  for (const actor of [arActor(), operatorActor, { ...staffActor, teamId: "A" }, { ...staffActor, sessionId: "other" }]) {
+test("final transmission cannot be invoked by AR, a team-scoped operator, or another session", async () => {
+  for (const actor of [arActor(), { ...operatorActor, teamId: "A" }, { ...operatorActor, sessionId: "other" }, { ...staffActor, teamId: "A" }, { ...staffActor, sessionId: "other" }]) {
     const storage = memoryStorage(seed({ phase: "INTERFERENCE" }));
     const before = storage.snapshot();
     const result = await executeGameAction(storage, action("startFinalTransmission", { actor }), NOW);
     assert.equal(result.response.code, "FORBIDDEN");
     assert.deepEqual(storage.snapshot(), before);
   }
+});
+
+test("the integration operator uses the same final transmission and stop-wave schedule, including retries", async () => {
+  const storage = memoryStorage(seed({ phase: "INTERFERENCE" }));
+  const final = await executeGameAction(storage, action("startFinalTransmission", { actor: operatorActor }), NOW);
+  assert.equal(final.response.ok, true);
+  assert.equal(final.session.phase, "FINAL_TRANSMISSION");
+  const request = action("startStopWaveEffect", { actor: operatorActor });
+  const reserved = await executeGameAction(storage, request, NOW);
+  assert.equal(reserved.response.ok, true);
+  assert.equal(reserved.events[0].kind, "stopWaveEffectStarted");
+  assert.equal(storage.alarm(), Date.parse(reserved.response.stopWave.endsAt));
+  const replay = await executeGameAction(storage, request, "2026-10-28T00:00:00.000Z");
+  assert.equal(replay.replayed, true);
+  assert.deepEqual(replay.response, reserved.response);
+  assert.deepEqual(replay.events, []);
 });
 
 test("concurrent final transmission requests and retries change the phase and emit events only once", async () => {

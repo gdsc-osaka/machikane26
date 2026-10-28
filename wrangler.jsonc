@@ -17,7 +17,11 @@
   "services": [
     { "binding": "WORKER_SELF_REFERENCE", "service": "machikane26" }
   ],
-  "vars": { "APP_ENV": "production" },
+  "keep_vars": true,
+  "vars": {
+    "APP_ENV": "production",
+    "AR_INTEGRATION_SESSION_ID": "ar-integration-20261028-run-01"
+  },
   "durable_objects": {
     "bindings": [{ "name": "GAME_STATE", "class_name": "GameState" }]
   },

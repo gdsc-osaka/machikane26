@@ -101,7 +101,8 @@ export function planIntegrationSessionPreparation(
 function actionAllowed(action: GameAction): boolean {
 	if (action.actor.sessionId !== action.sessionId) return false;
 	if (action.kind === "startInterference") return (action.actor.kind === "staff" || action.actor.kind === "operator") && action.actor.teamId === null;
-	if (action.kind === "startFinalTransmission" || action.kind === "startStopWaveEffect") return action.actor.kind === "staff" && action.actor.teamId === null;
+	// The operator HTTP gateway limits these actions to the configured integration session.
+	if (action.kind === "startFinalTransmission" || action.kind === "startStopWaveEffect") return (action.actor.kind === "staff" || action.actor.kind === "operator") && action.actor.teamId === null;
 	if (action.kind === "confirmInterferenceCleared") return action.actor.kind === "operator" && action.actor.teamId === null;
 	return action.actor.kind === "ar" && action.actor.teamId === action.teamId;
 }
