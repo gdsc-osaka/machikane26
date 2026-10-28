@@ -65,10 +65,11 @@ export const PHYSICAL_FILTERS: FilterColor[] = ["RED", "BLUE", "GREEN", "YELLOW"
  * 2026-10-24 に確定した。以前は3択（浅い角度・斜め・真上）だったが、観測装置が
  * 表示する実測値をそのまま入れる形になった。
  *
- * 正解の値はここに置かない。D1 の team_puzzle_configs.correct_observation_yaw に
- * だけ置き、Serverが判定する（database-design 4.4）。クライアント定数に書くと
- * 公開JSへ焼き込まれ、参加者が開発者ツールで読めてしまう。画面に出す分は
- * TeamPuzzleConfig.correctObservationYaw としてServerから受け取る。
+ * 正解の値はここに置かない。D1 の正解設定（database-design 4.4）にだけ置き、
+ * Serverが判定する。テーブル名は全チーム共通のテーブルへ移す途中なので書かない。
+ * クライアント定数に書くと公開JSへ焼き込まれ、参加者が開発者ツールで読めて
+ * しまう。画面に出す分は TeamPuzzleConfig.correctObservationYaw として
+ * Serverから受け取る。
  */
 
 /**

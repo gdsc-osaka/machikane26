@@ -102,9 +102,9 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
         {/* ── 小謎 ───────────────────────────── */}
         <div className="rounded border border-base-line bg-base-panel2 p-2">
           {/*
-            小謎で参加者が入れるのは観測角度だけ。フィルターはAR端末が認識する
-            ので、ここには出さない。正誤も判定せず、入力されたかどうかだけ見る
-            （2026-10-17）
+            小謎で参加者が入れるのは水平角だけ。反応色はAR端末が認識する
+            ので、ここには出さない。正誤はServerが判定する（2026-10-25 に
+            判定する方針へ変更）。ここでは入力された角度と正解を並べて出す
           */}
           <div className="mb-1.5 text-xs font-medium text-white">小謎</div>
           {observations.map(({ pointId, observation }) => (

@@ -163,8 +163,8 @@ export const puzzleConfig: PuzzleConfig = {
       teamId: "D",
       correctWavelength: 450,
       correctSensitivity: "Low",
-      // HARD は2組を求める
       correctObservationYaw: MOCK_CORRECT_OBSERVATION_YAW,
+      // HARD は2組を求める
       // 赤経・赤緯の具体値は未確定
       correctRa: null,
       correctDec: null,
