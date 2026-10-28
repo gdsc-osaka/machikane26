@@ -14,6 +14,13 @@ export interface GameSessionState {
 	updatedAt: string;
 	/** Set when the stop-wave ends; distinct from the formal session finish. */
 	gameClearedAt?: string;
+	stopWaveEffectStartedAt?: string;
+	stopWaveEffectEndsAt?: string;
+}
+
+export interface StopWaveSchedule {
+	startedAt: string;
+	endsAt: string;
 }
 
 export interface TeamState {

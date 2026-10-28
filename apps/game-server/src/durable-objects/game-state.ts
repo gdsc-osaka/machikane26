@@ -15,6 +15,7 @@ import { authorizeMessage } from "../protocol/permissions";
 import { parseMessage, requestIdOf, safeClose, sendJson, type ErrorCode, type WebSocketMessage } from "../protocol/transport";
 import type { StaffStateSyncPayload } from "../protocol/generated/messages";
 import { executeGameAction, prepareIntegrationSession, type GameActionExecution, type IntegrationPreparationExecution } from "../storage/processed-requests";
+import { reconcileGameDeadlines } from "../storage/game-deadlines";
 import {
 	getAttachment, helloExpired, INTERNAL_WEB_CONNECTION_HEADER, readWebConnection,
 	receivesSessionEvent, receivesTeamEvent,
@@ -90,6 +91,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 	 * its one-time events to authenticated recipients selected by the application adapter.
 	 */
 	async applyGameAction(action: GameAction): Promise<GameActionExecution> {
+		await this.recoverGameDeadlines();
 		const execution = await executeGameAction(this.ctx.storage, action);
 		this.dispatchGameActionEvents(action.sessionId, execution.events.map(createGameActionEventDelivery));
 		return execution;
@@ -141,7 +143,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 				identity: webConnection?.identity ?? null,
 				...(webConnection === null ? { helloDeadline: Date.now() + TRANSPORT_POLICY.helloTimeoutMs } : {}),
 			} satisfies ConnectionAttachment);
-			if (webConnection === null) await this.scheduleHelloAlarm();
+			if (webConnection === null) await this.recoverGameDeadlines();
 			if (webConnection !== null) await this.sendStateSync(server, getAttachment(server)!);
 
 			return new Response(null, { status: 101, webSocket: client });
@@ -196,7 +198,8 @@ export class GameState extends DurableObject<RuntimeEnv> {
 				sendJson(socket, result);
 				return;
 			}
-			if (message.type === "INTERFERENCE_START_REQUESTED" || message.type === "FINAL_TRANSMISSION_REQUESTED") {
+			if (message.type === "INTERFERENCE_START_REQUESTED" || message.type === "FINAL_TRANSMISSION_REQUESTED"
+				|| message.type === "STOP_WAVE_EFFECT_REQUESTED") {
 				const identity = attachment.identity;
 				if (identity?.role !== "STAFF_WEB") {
 					this.sendError(socket, attachment, message.requestId, "FORBIDDEN", "An authenticated Staff connection is required.", false);
@@ -214,6 +217,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 				return;
 			}
 			// Recognized and authorized, but handlers for other game messages are not implemented yet.
+			await this.recoverGameDeadlines();
 			this.sendError(socket, attachment, requestIdOf(message), "INVALID_STATE", "This operation is not available yet.", false);
 		} catch {
 			this.sendError(socket, attachment, requestIdOf(message), "INTERNAL_ERROR", "Request processing failed.", true);
@@ -224,15 +228,15 @@ export class GameState extends DurableObject<RuntimeEnv> {
 	webSocketClose(socket: WebSocket, code: number): void { safeClose(socket, code, ""); }
 	webSocketError(socket: WebSocket): void { safeClose(socket, 1011, "WebSocket error"); }
 
-	private async scheduleHelloAlarm(): Promise<void> {
+	private async recoverGameDeadlines(): Promise<void> {
 		const deadlines = this.ctx.getWebSockets().flatMap((socket) => {
 			const attachment = getAttachment(socket);
 			return socket.readyState === 1 && attachment?.identity === null ? [attachment.helloDeadline ?? Date.now()] : [];
 		});
-		if (deadlines.length === 0) return;
-		const next = Math.min(...deadlines);
-		const existing = await this.ctx.storage.getAlarm();
-		if (existing === null || next < existing) await this.ctx.storage.setAlarm(next);
+		const events = await reconcileGameDeadlines(this.ctx.storage, deadlines);
+		for (const event of events) {
+			this.dispatchGameActionEvents(event.sessionId, [createGameActionEventDelivery(event)]);
+		}
 	}
 
 	async alarm(): Promise<void> {
@@ -242,7 +246,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 			this.sendError(socket, attachment, undefined, "UNAUTHENTICATED", "CLIENT_HELLO timed out.", false);
 			safeClose(socket, 1008, "HELLO timeout");
 		}
-		await this.scheduleHelloAlarm();
+		await this.recoverGameDeadlines();
 	}
 
 	private async handleClientHello(
@@ -294,11 +298,14 @@ export class GameState extends DurableObject<RuntimeEnv> {
 	private async sendStateSync(socket: WebSocket, attachment: ConnectionAttachment): Promise<void> {
 		const identity = attachment.identity;
 		if (identity === null || isIdentityExpired(identity)) return;
+		await this.recoverGameDeadlines();
 		const state = (await this.getState()) ?? (await this.initialize(attachment.sessionId));
 		let payload: MessageOf<"STATE_SYNC">["payload"];
 		const stopWave = {
-			stopWaveEffectStarted: false as const, stopWaveEffectStartedAt: null,
-			stopWaveEffectEndsAt: null, gameClearedAt: null,
+			stopWaveEffectStarted: state.stopWaveEffectStartedAt !== undefined,
+			stopWaveEffectStartedAt: state.stopWaveEffectStartedAt ?? null,
+			stopWaveEffectEndsAt: state.stopWaveEffectEndsAt ?? null,
+			gameClearedAt: state.gameClearedAt ?? null,
 		};
 		const teamId = identityTeamId(identity);
 		const teamState = teamId === null ? null : await this.getTeamState(teamId);

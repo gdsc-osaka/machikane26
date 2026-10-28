@@ -19,6 +19,8 @@ npm run typecheck
 
 `npm test` はSchema生成物の同期、認証・role／session／team検証、DOのHELLO・状態同期・期限・保存失敗、座標を送らない契約、文書のJSON例を検証します。
 
+停止波については、readyに関係なく全teamがCLEAREDになること、ready自体を変更しないこと、同時要求・再送・設定変更後も同じ時刻を返すこと、保存・Alarm失敗のrollback、HELLO期限との共存、開始前／演出中／終了後のSTATE_SYNC、終了時のphase／status／team結果、GAME_CLEAREDの配信先と二重実行防止を確認します。
+
 Schemaを変更した場合は `npm run protocol:generate` を実行し、`src/protocol/generated/` もcommitします。`npm run protocol:check` は書き込まず同期を検査します。型とvalidatorを手で編集しません。
 
 ## 実WebSocketの回帰試験
@@ -37,7 +39,7 @@ npm run test:websocket
 
 固定のローカル接続先は `http://127.0.0.1:8788`。状態は `.wrangler/integration-tests` に保存し、各実行は別の試験sessionを使います。本番URLを渡す設定はありません。試験終了後はターミナル1をCtrl+Cで停止します。
 
-- `tests/websocket-integration.mjs`: Participant A/B・Staff・AR・Hardware、HELLOのrequestId、初回同期・再同期、同sessionへの配信・別sessionへの非配信。
+- `tests/websocket-integration.mjs`: Participant A/B・Staff・AR・Hardware、HELLOのrequestId、初回同期・再同期、同sessionへの配信・別sessionへの非配信。最終送信→停止波の予約・再送→通信しない状態でのworkerd Alarm終了→保存済み結果のSTATE_SYNCも確認する。初期設定では停止波の開始猶予2秒＋演出15秒を待つ。
 - `tests/websocket-errors.mjs`: 不正JSON・Schema・version・role・対象の拒否、状態非更新、サイズ超過・未認証・HELLO期限による切断。
 - `tests/support/websocket-client.mjs`: 接続・受信待機と全返信のSchema検証を共通化。
 

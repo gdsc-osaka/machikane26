@@ -5,6 +5,7 @@ const { executeGameAction, prepareIntegrationSession } = require("../src/storage
 const { createInitialTeamState } = require("../src/domain/game-state.ts");
 const { createGameActionEventDelivery, createGameActionResultMessage } = require("../src/application/game-action-messages.ts");
 const { isMessage } = require("../src/protocol/transport.ts");
+const { reconcileGameDeadlines } = require("../src/storage/game-deadlines.ts");
 
 const SESSION_ID = "session-01";
 const NOW = "2026-10-24T00:00:00.000Z";
@@ -18,15 +19,24 @@ function seed({ phase = "ANALYSIS", status = "ACTIVE", sessionId = SESSION_ID, t
   return values;
 }
 
-function memoryStorage(seedValues = new Map(), { failPutKey } = {}) {
+function memoryStorage(seedValues = new Map(), { failPutKey, initialAlarm = null } = {}) {
   let values = new Map([...seedValues].map(([key, value]) => [key, structuredClone(value)]));
+  let alarm = initialAlarm;
   let queue = Promise.resolve();
   return {
     snapshot: () => new Map([...values].map(([key, value]) => [key, structuredClone(value)])),
+    alarm: () => alarm,
     transaction(callback) {
       const operation = async () => {
         const working = new Map([...values].map(([key, value]) => [key, structuredClone(value)]));
+        let nextAlarm = alarm;
         const transaction = {
+          async getAlarm() { return nextAlarm; },
+          async setAlarm(value) {
+            if (failPutKey === "alarm") throw new Error("simulated storage failure");
+            nextAlarm = value;
+          },
+          async deleteAlarm() { nextAlarm = null; },
           async get(key) { return working.has(key) ? structuredClone(working.get(key)) : undefined; },
           async put(key, value) {
             if (key === failPutKey) throw new Error("simulated storage failure");
@@ -35,6 +45,7 @@ function memoryStorage(seedValues = new Map(), { failPutKey } = {}) {
         };
         const result = await callback(transaction);
         values = working;
+        alarm = nextAlarm;
         return result;
       };
       const result = queue.then(operation);
@@ -46,7 +57,7 @@ function memoryStorage(seedValues = new Map(), { failPutKey } = {}) {
 
 function action(kind, changes = {}) {
   const teamId = changes.teamId ?? "A";
-  const actor = changes.actor ?? (kind === "startInterference" || kind === "startFinalTransmission" ? staffActor
+  const actor = changes.actor ?? (["startInterference", "startFinalTransmission", "startStopWaveEffect"].includes(kind) ? staffActor
     : kind === "confirmInterferenceCleared" ? operatorActor : arActor(teamId));
   return { kind, requestId: randomUUID(), sessionId: SESSION_ID, actor,
     ...(kind === "confirmInterferenceCleared" || kind === "interferenceRemovalPresented" || kind === "finalPuzzleCompleted" ? { teamId } : {}),
@@ -58,6 +69,137 @@ async function prepareTeamForRemoval(storage, teamId = "A") {
   assert.equal(start.response.ok, true);
   await executeGameAction(storage, action("confirmInterferenceCleared", { teamId }), NOW);
 }
+
+test("stop-wave reservation saves its schedule, request result and Alarm together", async () => {
+  const initial = seed({ phase: "FINAL_TRANSMISSION" });
+  initial.get("team_state:A").ready = true;
+  const storage = memoryStorage(initial);
+  const request = action("startStopWaveEffect");
+  const reservation = await executeGameAction(storage, request, NOW);
+  const schedule = { startedAt: "2026-10-24T00:00:02.000Z", endsAt: "2026-10-24T00:00:17.000Z" };
+  assert.deepEqual(reservation.response, { ok: true, stateVersion: 5, stopWave: schedule });
+  assert.deepEqual(Object.keys(storage.snapshot().get("game_session_state")).sort(), [
+    ...Object.keys(initial.get("game_session_state")), "stopWaveEffectStartedAt", "stopWaveEffectEndsAt",
+  ].sort());
+  assert.equal(storage.snapshot().get("team_state:A").result, null);
+  assert.equal(storage.alarm(), Date.parse(schedule.endsAt));
+  assert.deepEqual(storage.snapshot().get(`processed_request:${request.requestId}`).response, reservation.response);
+  const reply = createGameActionResultMessage(request, reservation.response, NOW);
+  assert.equal(isMessage(reply), true);
+  assert.equal(reply.type, "STOP_WAVE_EFFECT_REQUESTED_RESULT");
+  assert.deepEqual(reply.payload, { ok: true, started: true, ...schedule });
+  const delivery = createGameActionEventDelivery(reservation.events[0]);
+  assert.equal(reservation.events.length, 1);
+  assert.equal(isMessage(delivery.message), true);
+  assert.equal(delivery.message.type, "STOP_WAVE_EFFECT_STARTED");
+  assert.deepEqual(delivery.message.payload, { started: true, ...schedule });
+  assert.deepEqual(delivery.audiences, [{ scope: "session", roles: ["PARTICIPANT_WEB", "STAFF_WEB", "AR", "HARDWARE"] }]);
+});
+
+test("stop-wave retries, concurrent requests and changed timing config retain the original schedule", async () => {
+  const storage = memoryStorage(seed({ phase: "FINAL_TRANSMISSION" }));
+  const request = action("startStopWaveEffect");
+  const [first, replay, second] = await Promise.all([
+    executeGameAction(storage, request, NOW),
+    executeGameAction(storage, request, "2026-10-24T00:00:05.000Z", { startDelayMs: 9_000, durationMs: 99_000 }),
+    executeGameAction(storage, action("startStopWaveEffect"), "2026-10-24T00:00:06.000Z"),
+  ]);
+  assert.deepEqual(replay.response, first.response);
+  assert.deepEqual(second.response, first.response);
+  assert.equal(replay.replayed, true);
+  assert.equal([first, replay, second].flatMap(({ events }) => events).length, 1);
+  assert.equal(storage.alarm(), Date.parse(first.response.stopWave.endsAt));
+  assert.equal(storage.snapshot().get("game_session_state").stateVersion, 5);
+  const conflict = await executeGameAction(storage, { ...request, actor: { ...staffActor, principalId: "other-staff" } }, NOW);
+  assert.equal(conflict.response.code, "CONFLICT");
+});
+
+test("only Staff can reserve a stop wave and only after final transmission preparation", async () => {
+  for (const status of ["WAITING", "ACTIVE", "FINISHED"]) {
+    for (const phase of ["OBSERVATION", "ANALYSIS", "INTERFERENCE", "FINAL_TRANSMISSION", "FINISHED"]) {
+      const storage = memoryStorage(seed({ status, phase }));
+      const result = await executeGameAction(storage, action("startStopWaveEffect"), NOW);
+      assert.equal(result.response.ok, status === "ACTIVE" && phase === "FINAL_TRANSMISSION", `${status}/${phase}`);
+      if (!result.response.ok) assert.equal(result.response.code, "INVALID_STATE");
+    }
+  }
+  for (const actor of [operatorActor, arActor(), { ...staffActor, sessionId: "other" }]) {
+    const storage = memoryStorage(seed({ phase: "FINAL_TRANSMISSION" }));
+    assert.equal((await executeGameAction(storage, action("startStopWaveEffect", { actor }), NOW)).response.code, "FORBIDDEN");
+    assert.equal(storage.alarm(), null);
+  }
+});
+
+test("reservation failure rolls back both state and Alarm, and an earlier HELLO Alarm is preserved", async () => {
+  for (const fail of ["alarm", "request"]) {
+    const request = action("startStopWaveEffect");
+    const storage = memoryStorage(seed({ phase: "FINAL_TRANSMISSION" }), {
+      failPutKey: fail === "alarm" ? "alarm" : `processed_request:${request.requestId}`,
+    });
+    const before = storage.snapshot();
+    await assert.rejects(executeGameAction(storage, request, NOW), /simulated storage failure/);
+    assert.deepEqual(storage.snapshot(), before);
+    assert.equal(storage.alarm(), null);
+  }
+  const early = Date.parse(NOW) + 1_000;
+  const storage = memoryStorage(seed({ phase: "FINAL_TRANSMISSION" }), { initialAlarm: early });
+  await executeGameAction(storage, action("startStopWaveEffect"), NOW);
+  assert.equal(storage.alarm(), early);
+});
+
+test("deadline recovery clears all teams once regardless of readiness and retains the formal session", async () => {
+  const initial = seed({ phase: "FINAL_TRANSMISSION" });
+  initial.get("team_state:A").ready = true;
+  const storage = memoryStorage(initial);
+  const request = action("startStopWaveEffect");
+  const reservation = await executeGameAction(storage, request, NOW);
+  const endsAt = reservation.response.stopWave.endsAt;
+  assert.deepEqual(await reconcileGameDeadlines(storage, [], "2026-10-24T00:00:16.999Z"), []);
+  await storage.transaction(async (tx) => {
+    await tx.put("team_state:A", { ...await tx.get("team_state:A"), ready: false });
+    await tx.put("team_state:B", { ...await tx.get("team_state:B"), ready: true });
+  });
+  const events = await reconcileGameDeadlines(storage, [], "2026-10-24T00:00:22.000Z");
+  const completed = storage.snapshot().get("game_session_state");
+  assert.equal(completed.phase, "FINISHED");
+  assert.equal(completed.status, "ACTIVE");
+  assert.equal(completed.gameClearedAt, endsAt);
+  assert.equal(completed.stateVersion, 6);
+  assert.equal(storage.snapshot().get("team_state:A").result, "CLEARED");
+  for (const teamId of ["B", "C", "D"]) assert.equal(storage.snapshot().get(`team_state:${teamId}`).result, "CLEARED");
+  assert.equal(storage.snapshot().get("team_state:A").ready, false);
+  assert.equal(storage.snapshot().get("team_state:B").ready, true);
+  const delivery = createGameActionEventDelivery(events[0]);
+  assert.equal(isMessage(delivery.message), true);
+  assert.equal(delivery.message.type, "GAME_CLEARED");
+  assert.deepEqual(delivery.message.payload, { clearedAt: endsAt });
+  assert.deepEqual(delivery.audiences, [{ scope: "session", roles: ["PARTICIPANT_WEB", "STAFF_WEB"] }]);
+  assert.equal(storage.alarm(), null);
+  assert.deepEqual(await reconcileGameDeadlines(storage, [], "2026-10-24T00:01:00.000Z"), []);
+  assert.equal(storage.snapshot().get("game_session_state").stateVersion, 6);
+  const replay = await executeGameAction(storage, request, "2026-10-24T00:01:00.000Z");
+  assert.deepEqual(replay.response, reservation.response);
+  const repeated = await executeGameAction(storage, action("startStopWaveEffect"), "2026-10-24T00:01:00.000Z");
+  assert.deepEqual(repeated.response.stopWave, reservation.response.stopWave);
+  assert.deepEqual(repeated.events, []);
+});
+
+test("recovery restores a missing Alarm, chooses the earliest deadline and rolls back a failed completion", async () => {
+  const original = memoryStorage(seed({ phase: "FINAL_TRANSMISSION" }));
+  const reservation = await executeGameAction(original, action("startStopWaveEffect"), NOW);
+  const recovered = memoryStorage(original.snapshot());
+  const hello = Date.parse(NOW) + 3_000;
+  assert.deepEqual(await reconcileGameDeadlines(recovered, [hello], NOW), []);
+  assert.equal(recovered.alarm(), hello);
+  await reconcileGameDeadlines(recovered, [], "2026-10-24T00:00:03.000Z");
+  assert.equal(recovered.alarm(), Date.parse(reservation.response.stopWave.endsAt));
+  const failing = memoryStorage(recovered.snapshot(), { failPutKey: "team_state:B", initialAlarm: recovered.alarm() });
+  const before = failing.snapshot();
+  await assert.rejects(reconcileGameDeadlines(failing, [], "2026-10-24T00:00:17.000Z"), /simulated storage failure/);
+  assert.deepEqual(failing.snapshot(), before);
+  assert.equal(failing.alarm(), recovered.alarm());
+  assert.equal((await reconcileGameDeadlines(recovered, [], "2026-10-24T00:00:17.000Z")).length, 1);
+});
 
 test("final transmission preserves team progress and prepares Web/AR without starting an effect", async () => {
   const initial = seed({ phase: "INTERFERENCE" });

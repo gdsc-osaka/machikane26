@@ -7,11 +7,18 @@ export type ArGameActionMessage = Extract<
 	{ type: "INTERFERENCE_REMOVAL_PRESENTED" | "FINAL_PUZZLE_COMPLETED" }
 >;
 
-export type StaffGameActionMessage = Extract<ClientMessage, { type: "INTERFERENCE_START_REQUESTED" | "FINAL_TRANSMISSION_REQUESTED" }>;
+export type StaffGameActionMessage = Extract<ClientMessage, {
+	type: "INTERFERENCE_START_REQUESTED" | "FINAL_TRANSMISSION_REQUESTED" | "STOP_WAVE_EFFECT_REQUESTED";
+}>;
 
 export function createStaffGameAction(message: StaffGameActionMessage, identity: StaffIdentity, sessionId: string): GameAction {
+	const kind = {
+		INTERFERENCE_START_REQUESTED: "startInterference",
+		FINAL_TRANSMISSION_REQUESTED: "startFinalTransmission",
+		STOP_WAVE_EFFECT_REQUESTED: "startStopWaveEffect",
+	} as const;
 	return {
-		kind: message.type === "FINAL_TRANSMISSION_REQUESTED" ? "startFinalTransmission" : "startInterference",
+		kind: kind[message.type],
 		requestId: message.requestId,
 		sessionId,
 		actor: { kind: "staff", principalId: identity.staffSessionId, sessionId, teamId: null },

@@ -2,6 +2,8 @@ import type { GameAction, GameActionEvent, GameActionFailureCode, GameActionResp
 import { planGameAction, planIntegrationSessionPreparation } from "../domain/game-actions";
 import { TEAM_IDS } from "../domain/ids";
 import type { GameSessionState, TeamState } from "../domain/game-state";
+import { STOP_WAVE_EFFECT_DURATION_MS, STOP_WAVE_EFFECT_START_DELAY_MS } from "../config/game-timing";
+import type { StopWaveTiming } from "../domain/stop-wave";
 
 const SESSION_STATE_KEY = "game_session_state";
 
@@ -67,6 +69,7 @@ export async function executeGameAction(
 	storage: DurableObjectStorage,
 	action: GameAction,
 	timestamp = new Date().toISOString(),
+	stopWaveTiming: StopWaveTiming = { startDelayMs: STOP_WAVE_EFFECT_START_DELAY_MS, durationMs: STOP_WAVE_EFFECT_DURATION_MS },
 ): Promise<GameActionExecution> {
 	const fingerprint = await requestFingerprint(action);
 	const requestKey = `processed_request:${action.requestId}`;
@@ -99,13 +102,18 @@ export async function executeGameAction(
 			const team = await transaction.get<TeamState>(`team_state:${teamId}`);
 			if (team !== undefined) teams.push(team);
 		}
-		const plan = planGameAction(action, session, teams, timestamp);
+		const plan = planGameAction(action, session, teams, timestamp, stopWaveTiming);
 		if (unchangedFailure(plan.response)) {
 			return { response: plan.response, events: [], changed: false, replayed: false, session: plan.session, teams: plan.teams };
 		}
 
 		if (plan.changed) {
 			await transaction.put(SESSION_STATE_KEY, plan.session);
+			if (action.kind === "startStopWaveEffect") {
+				const deadline = Date.parse(plan.session.stopWaveEffectEndsAt!);
+				const alarm = await transaction.getAlarm();
+				if (alarm === null || deadline < alarm) await transaction.setAlarm(deadline);
+			}
 			if ("teamId" in action) {
 				const changedTeam = plan.teams.find((team) => team.teamId === action.teamId);
 				if (changedTeam !== undefined) await transaction.put(`team_state:${action.teamId}`, changedTeam);

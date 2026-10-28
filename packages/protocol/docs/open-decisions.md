@@ -41,10 +41,12 @@ Status: Open
 
 ### 2.4 停止波・ゲーム結果
 
-- 停止波演出を何秒間行うか
-- `GAME_CLEARED` 時に各teamの `result` をどう確定するか
+- 初期演出時間15秒・試験用準備猶予2秒を採用。実際の演出尺、許容開始差と本番の準備猶予は実機測定後に調整する。
+- 演出終了時はreadyに関係なく全teamをCLEAREDにする。クリア画面・後日談も共通とし、readyは座標正解の進捗として維持する。結果の方針は決定済み。
 
 開始時刻・終了時刻をServerが保存し、終了時刻に `GAME_CLEARED` とする流れは確定しています。
+
+演出終了時は`phase=FINISHED`・`gameClearedAt=endsAt`とし、`status=ACTIVE`を維持します。正式session終了はStaffの次枠切替操作へ組み込む後続処理です。詳細は[AR–Server要検討事項のD-2・D-5](../../../docs/ar-server-open-decisions.md)を参照してください。
 
 ### 2.5 session切り替え
 

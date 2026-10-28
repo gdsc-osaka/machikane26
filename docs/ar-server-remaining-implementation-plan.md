@@ -1,7 +1,7 @@
 # AR–Server間通信の残実装計画
 
 更新日: 2026-10-28  
-状態: 第1段階のServer処理を実装。関連PRとの統合・AR実機結合は未完了。コード確認済み／PR内実装済み／実機確認済みを区別する。
+状態: 第1・2段階のServer処理を実装。関連PRとの統合・AR実機結合は未完了。コード確認済み／PR内実装済み／実機確認済みを区別する。
 
 ## 0. 最初に読む: これから作るものと順番
 
@@ -24,10 +24,10 @@
 
 - D-1: Staffが明示的に開始し、Serverが開始状態を保存・ARへ通知する。ARは開始通知を受けてQRを閉じ、snapshotからも開始済みを復元する。開始API・通知形式を定義し、ServerだけでなくARの受信実装・再接続試験まで本計画に含める。#36はこの動作要件を持つが、具体的な開始契約・受信実装は別契約として後続に残している。
 - D-1のAR実装は[Issue #39](https://github.com/gdsc-osaka/machikane26/issues/39)に起票済み。Staff開始操作の既存Issue #30と関連付け、共通契約の確定後に受信・画面切替・復元を実装する。
-- D-2: GAME_CLEAREDとStaffによる正式session終了を分離する。正式終了後は旧ゲーム操作を拒否し、ARは管理接続を維持して次割当を待つ。終了API・状態項目の更新境界を定義する。
+- D-2: GAME_CLEAREDとStaffによる正式session終了を分離し、Staffの「次のセッションへ切り替える」1操作に旧sessionの正式終了を組み込む。通常運用で専用終了ボタンを別途押すことは要求しない。正式終了後は旧ゲーム操作を拒否し、ARは管理接続を維持して次割当を待つ。終了API・状態項目の更新境界・途中失敗からの再開を定義する。
 - D-3: 通常切替は#36どおり、Staff画面の1操作から新session準備とA〜Dの一括割当を順に行う。これに加え、旧端末の割当解除・失効と、代替端末だけを同じsession・teamへ割り当てる交換機能を実装する。Serverの進捗、他team、既存参加者Cookieを維持し、新端末はHELLO・STATE_SYNCで同期する。未完了のローカルStepは必要なら既存Step指定で救済する。
 - D-4: チームリセットの定義は#29を正として採用する。対象teamの進捗・観測を初期化し、sessionのphase・他team・参加者Cookieは維持する。独自のリセットmessageへ置き換えない。
-- D-5: 停止波は初期値15秒とし、[STOP_WAVE_EFFECT_DURATION_MS](../apps/game-server/src/config/game-timing.ts)で変更できるようにする。開始予約処理はこの値からendsAtを算出し、クライアントはServer指定のstartedAt／endsAtを使用する。予約済み演出の終了時刻は設定変更で再計算しない。開始受付・配信・Alarmへの接続は第2段階で行う。
+- D-5: 停止波は初期値15秒、試験用準備猶予2秒とし、[game-timing.ts](../apps/game-server/src/config/game-timing.ts)で変更できる。終了時はreadyに関係なく全teamをCLEAREDとし、クリア画面・後日談は区別しない。クライアントは保存済みstartedAt／endsAtを使用し、再送や設定変更で既存演出の終了時刻を動かさない。Serverの開始受付・配信・Alarm終了・再同期を第2段階で実装した。
 - D-6: ANALYSIS開始でARの特別な動作は不要。AR専用通知は追加せず、ノイズ開始は既存のINTERFERENCE_STARTEDで行う。
 - D-7: 現場目視で演出の不具合を確認するため、演出状況の追加報告・専用監視画面・そのためのheartbeatは実装しない。管理切替のACKとゲーム進行に必要な既存通知は維持する。
 
@@ -62,8 +62,8 @@
 | FINAL_PUZZLE_COMPLETED／RESULT | mainに受理・保存・返信あり | iOS #35、Android mainに送受信あり | 通常完了・受理直後切断・再起動で座標解禁を確認 |
 | FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED → FINAL_PUZZLE_STEP_SET | Schema・権限はmainにあるがhandlerなし。#34にもなし | iOS #35、Android mainに受信あり | 第3段階を実装 |
 | FINAL_TRANSMISSION_REQUESTED → FINAL_TRANSMISSION_STARTED | 本ブランチにStaff受理・状態保存・対象限定配信を実装 | iOS #35、Android mainに受信あり | 関連PR統合後にWeb／ARと実機結合 |
-| STOP_WAVE_EFFECT_REQUESTED → STOP_WAVE_EFFECT_STARTED | 契約のみ。main／#34にhandlerなし | iOS #35に時刻に合わせた演出あり。Androidにも受信あり | 第2段階を実装。Androidの描画・途中復帰は別途検証 |
-| 停止波のSTATE_SYNC、終了確定 | main／#34の停止波項目はfalse／null固定。終了用Alarmなし | iOS #35に開始・終了時刻からの復元あり | 固定値を保存値へ置換、Alarm・終了復旧を実装 |
+| STOP_WAVE_EFFECT_REQUESTED → STOP_WAVE_EFFECT_STARTED | 本ブランチにStaff受理・時刻予約・保存・既存接続への配信を実装 | iOS #35に時刻に合わせた演出あり。Androidにも受信あり | 実機結合・開始差測定。共有Hardwareの本番接続経路は別担当と結合 |
+| 停止波のSTATE_SYNC、終了確定 | 本ブランチに保存値の同期、HELLO期限と統合したAlarm、終了・成績確定、期限復旧を実装 | iOS #35に開始・終了時刻からの復元あり | ARの描画・途中復帰・背景復帰を実機検証 |
 | PARTICIPANT_JOIN_QR_SET | #34に発行・対象AR配信あり | iOS #35に描画あり。Android mainには該当受信なし | Staff画面・4台結合。Android採用時は追加実装 |
 | AR_SESSION_ASSIGNMENT_SET、AR_SESSION_SWITCH_STATUS／RESULT | #34に管理WS・配信・照合・保存あり | iOS #35に切替・CONNECTED／READY／FAILEDあり。Android mainにはなし | 新設せず既存実装を結合。Android採用時は追加実装 |
 | TEAM_RESET_REQUESTED／RESULT／TEAM_RESET | #29に契約あり、Server handlerなし | iOS #35に破棄・再同期あり。Android mainには受信なし | 第4段階とリセット境界の合意 |
@@ -117,17 +117,23 @@ DO Storageは既存の`storage.get/put`によるkey-value保存を継続する�
 
 ### 第2段階: 停止波の開始予約・終了・復元
 
-- [ ] Serverで少し未来の`startedAt`を確定し、`endsAt = startedAt + STOP_WAVE_EFFECT_DURATION_MS`（初期値15秒）を一度だけ算出する。開始状態・終了予定・処理済みrequestをkey-valueで保存する。
-- [ ] RESULTと`STOP_WAVE_EFFECT_STARTED`に同じ時刻を設定する。同じrequestIdの再送で時刻を延長しない。別requestIdの二度目の開始も新しい演出として予約しない。
-- [ ] 対象sessionのWeb・割当済みARへ配信する。共有Hardwareとの接続は担当と合わせ、同じ時刻を渡す。ARだけの模擬試験を全体配信完了とは扱わない。
-- [ ] `STATE_SYNC`のfalse／null固定値を保存値へ置き換える。配信を取り逃したARも、開始前待機・途中合流・終了済みへ復元できるようにする。
-- [ ] 終了時刻のAlarmと、保存済み期限からの復旧処理を実装する。状態・要求・Alarm予約の途中失敗を扱い、期限超過なら次の処理時にも終了確定へ進める。
-- [ ] 既存HELLO期限と終了予定のうち最も早い期限を次のAlarmにする。Alarmを上書きして認証期限処理を失わない。
-- [ ] 終了確定は冪等にし、`gameClearedAt`・team結果を保存してWebへ`GAME_CLEARED`を配信する。ARやWebから演出完了ACKを集めない。
-- [ ] 採用済みD-2に従って`GAME_CLEARED`とStaffによるsession終了を分ける。status／phase／D1側記録の更新境界は契約詳細を合意し、片方を暗黙にもう片方として扱わない。
+- [x] Serverで少し未来の`startedAt`を確定し、`endsAt = startedAt + STOP_WAVE_EFFECT_DURATION_MS`（初期値15秒）を一度だけ算出する。開始状態・終了予定・処理済みrequestをkey-valueで保存する。
+- [x] RESULTと`STOP_WAVE_EFFECT_STARTED`に同じ時刻を設定する。同じrequestIdの再送で時刻を延長しない。別requestIdの二度目の開始も新しい演出として予約しない。
+- [x] 対象sessionのWeb・割当済みAR・現在のGameStateに認証済みで接続するHardwareへ同じ時刻を配信する。別sessionのWeb・ARは除外する。
+- [ ] 共有Hardwareの本番接続経路と結合する。既存の接続経路での模擬クライアント試験を、共有Hardwareの実機配信完了とは扱わない。
+- [x] `STATE_SYNC`のfalse／null固定値を保存値へ置き換える。配信を取り逃したARも、開始前待機・途中合流・終了済みへ復元できるようにする。
+- [x] 終了時刻のAlarmと、保存済み期限からの復旧処理を実装する。状態・要求・Alarm予約の途中失敗を扱い、期限超過なら次の処理時にも終了確定へ進める。
+- [x] 既存HELLO期限と終了予定のうち最も早い期限を次のAlarmにする。Alarmを上書きして認証期限処理を失わない。
+- [x] 終了確定は冪等にし、`gameClearedAt`・team結果を保存してWebへ`GAME_CLEARED`を配信する。ARやWebから演出完了ACKを集めない。
+- [x] GAME_CLEAREDで`phase=FINISHED`・`gameClearedAt=endsAt`にし、`status=ACTIVE`を維持する。D1の正式終了記録は変更しない。
+- [ ] 採用済みD-2に従い、正式session終了を次枠切替へ組み込む。終了APIとD1／管理DOへの反映・復旧は第5段階で実装する。
 - [ ] ARのローカル時計、遅延受信、背景復帰、演出途中の再接続、終了後再接続を試験する。
 
-演出時間は初期値15秒を設定済み。準備猶予・許容差・結果確定ルールは要検討D-5の対象。演出の実測後は設定値を変更し、AR・Web・Hardwareは更新後に新規予約された時刻へ合わせる。
+採用した値・結果ルール: 準備猶予は試験用2秒、演出は15秒。終了時は全teamをCLEAREDにし、readyは座標正解の進捗として維持する。謎が未完了のteamも共通の停止波送信・クリア画面へ進み、後日談も区別しない。本番の準備猶予・許容差は実機測定後に調整し、設定変更は新規予約から適用する。
+
+実装: `domain/stop-wave.ts`で開始・終了を判定し、既存のゲーム操作保存と`storage/game-deadlines.ts`で永続化する。開始時は時刻・処理済みrequest・Alarm予約を同じtransactionに入れる。DOは受信・ユースケース呼出し・接続の期限収集・配信を担う。Alarm失敗は例外を伝播してruntimeの再試行へ渡し、再同期・次のゲーム操作でも保存済み期限を再確認する。通常のゲームWSはまだsession別のため、別接続基盤にいる共有Hardwareへの中継は本実装の完了範囲に含めない。
+
+検証済み: 自動試験65件・型チェック・Schema生成同期、およびローカルworkerdの実WebSocketで最終送信→予約→同一時刻の配信・再送→無通信でのAlarm終了→結果のSTATE_SYNCを確認した。実iPad・スマートフォン・Hardwareでの同期開始差と描画は未検証。公開デプロイは実施していない。
 
 完了条件: 開始・終了時刻が再送や再起動で変わらず、ARが途中復帰できる。Serverが無通信でも終了を確定し、Alarm再実行でも二重クリアにならない。
 
@@ -161,15 +167,21 @@ CloudflareのAlarmはDOごとに1つ、少なくとも1回の実行を保証す�
 ### 第5段階: セッション切替・QRの既存実装を結合する
 
 - [ ] #34の本番session準備、DeviceManager、D1割当、管理WSを採用し、既存の管理契約を作り直さない。
-- [ ] Staff画面から認証→新session準備→一括切替→新sessionのStaffゲームWS接続→検証済みCONNECTED後のQR要求→進捗取得をつなぐ。
+- [ ] Staff画面の「次のセッションへ切り替える」1操作に、認証済みの旧session正式終了と、新session準備→一括切替→新sessionのStaffゲームWS接続→検証済みCONNECTED後のQR要求→進捗取得をまとめる。正式終了と準備・割当の実行順序、途中失敗からの再開はD-2の契約で定義する。
 - [ ] #35の管理接続を維持したままゲームWSを交換し、旧QR・旧入力・旧タスク・旧送信を解除する。
 - [ ] Serverによる実接続確認とARのCONNECTED、最新issueRequestIdのREADYを照合する。途中失敗・期限切れ・再発行でreadyCountが減ることも画面へ反映する。
-- [ ] #34の`allowActivePreviousSession`は暫定策として扱う。採用済みD-2に沿って旧session終了API・通知／snapshotの詳細を定義して実装する。
+- [ ] #34の`allowActivePreviousSession`は暫定策として扱う。採用済みD-2に沿って、切替操作に組み込む旧session終了API・通知／snapshotの詳細を定義して実装する。切替先準備・割当が失敗した場合や、同じ切替を再試行した場合にも旧sessionを再開・二重終了せず、処理を継続できるようにする。
 - [ ] 採用済みD-1に沿ってStaffのゲーム開始操作、Serverの開始保存・通知、AR向けsnapshotを定義する。AR側の受信→QR解除→AR体験への移行と、開始済み状態からの再接続・再起動復元まで実装する。準備時点のphaseがOBSERVATIONであることだけでは開始を判定しない。
 - [ ] 開始通知が重複しても途中Stepを初期化しないこと、開始前の再接続ではQR待機を維持し、開始後にはQR待機へ戻らないことをAR実機で確認する。
 - [ ] D-3の端末交換操作を定義する。#34の登録・失効基盤を再利用し、旧ゲーム接続・旧割当・旧READYを無効化して、代替端末だけを対象session・teamへ割り当てる。他teamと既存の参加者Cookieを維持する。
 
 完了条件: 実4台で今回のQRを表示したときだけ4/4になる。3台成功・1台失敗、旧ACK、切断、QR再発行、次枠への再切替を通して誤表示しない。
+
+#### PR作成後に残すコメント用メモ
+
+> 後続のStaff Web／セッション切替実装では、「次のセッションへ切り替える」操作に、旧sessionの正式終了も組み込んでください。停止波演出の終了・GAME_CLEAREDと正式session終了は別で、通常運用で専用の終了ボタンを別途押す形にはしません。旧session終了・新session準備・端末割当は、再試行と途中失敗からの復旧を含めて実装する必要があります。#34の`allowActivePreviousSession`を通常運用の代わりにせず、正式終了と接続してください。今回の第2段階では停止波演出終了・ゲームクリアまでを扱い、正式終了と切替の統合は後続対応です。
+
+このメモは未投稿。PR作成後にコメントとして残す。
 
 ### 第6段階: Android採用時の不足を埋める
 

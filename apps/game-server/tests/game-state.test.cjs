@@ -39,13 +39,18 @@ function setup(identity = null, deadline = Date.now() + 10_000) {
       getAlarm: async () => alarm, setAlarm: async (deadline) => { alarm = deadline; },
       transaction: async (callback) => {
         const working = new Map([...values].map(([key, value]) => [key, structuredClone(value)]));
+        let nextAlarm = alarm;
         const transaction = {
+          getAlarm: async () => nextAlarm,
+          setAlarm: async (value) => { nextAlarm = value; },
+          deleteAlarm: async () => { nextAlarm = null; },
           get: async (key) => working.has(key) ? structuredClone(working.get(key)) : undefined,
           put: async (key, value) => working.set(key, structuredClone(value)),
         };
         const result = await callback(transaction);
         values.clear();
         for (const [key, value] of working) values.set(key, value);
+        alarm = nextAlarm;
         return result;
       },
     },
@@ -172,6 +177,129 @@ test("final transmission rejects non-Staff, unauthenticated and wrong-session re
     assert.equal(socket.sent[0].requestId, request.requestId);
     assert.equal(values.size, 0);
   }
+});
+
+test("stop-wave transport shares one schedule, combines HELLO deadlines, restores AR state and clears only Web", async (t) => {
+  const clock = Date.parse("2026-10-29T00:00:00.000Z");
+  t.mock.timers.enable({ apis: ["Date"], now: clock });
+  const { state, socket, sockets, values, ctx, alarm } = setup(staff);
+  const current = await state.initialize("session-01");
+  values.set("game_session_state", { ...current, status: "ACTIVE", phase: "FINAL_TRANSMISSION", stateVersion: 4 });
+  for (const teamId of ["A", "B", "C", "D"]) await state.initializeTeam(teamId);
+  values.get("team_state:A").ready = true;
+  const web = makeSocket(participant);
+  const ar = makeSocket(arIdentity);
+  const hard = makeSocket(hardware);
+  const pending = makeSocket(null, clock + 10_000);
+  const other = makeSocket({ ...participant, sessionId: "other" }, undefined, "other");
+  sockets.push(web, ar, hard, pending, other);
+  const request = message("STOP_WAVE_EFFECT_REQUESTED", { sessionId: "session-01", teamId: null, payload: {} });
+  await state.webSocketMessage(socket, JSON.stringify(request));
+  const response = socket.sent.find(({ type }) => type === "STOP_WAVE_EFFECT_REQUESTED_RESULT");
+  const startedAt = new Date(clock + 2_000).toISOString();
+  const endsAt = new Date(clock + 17_000).toISOString();
+  assert.deepEqual(response.payload, { ok: true, started: true, startedAt, endsAt });
+  for (const recipient of [socket, web, ar, hard]) {
+    const event = recipient.sent.find(({ type }) => type === "STOP_WAVE_EFFECT_STARTED");
+    assert.deepEqual(event.payload, { started: true, startedAt, endsAt });
+    assert.equal(event.stateVersion, 5);
+  }
+  assert.deepEqual(pending.sent, []);
+  assert.deepEqual(other.sent, []);
+  assert.equal(alarm(), clock + 10_000);
+  await state.webSocketMessage(socket, JSON.stringify(request));
+  await state.webSocketMessage(socket, JSON.stringify({ ...request, requestId: randomUUID() }));
+  assert.equal(ar.sent.filter(({ type }) => type === "STOP_WAVE_EFFECT_STARTED").length, 1);
+
+  // Reconstruct the DO before start and during playback; the absolute schedule is unchanged.
+  const restored = new GameState(ctx, {});
+  const reconnected = makeSocket(arIdentity);
+  sockets.push(reconnected);
+  const syncRequest = () => JSON.stringify(message("STATE_SYNC_REQUESTED", { sessionId: "session-01", teamId: "A", payload: {} }));
+  for (const elapsed of [1_000, 7_000]) {
+    t.mock.timers.setTime(clock + elapsed);
+    await restored.webSocketMessage(reconnected, syncRequest());
+    const sync = reconnected.sent.at(-1);
+    assert.equal(sync.type, "STATE_SYNC");
+    assert.equal(sync.payload.phase, "FINAL_TRANSMISSION");
+    assert.equal(sync.payload.stopWaveEffectStarted, true);
+    assert.equal(sync.payload.stopWaveEffectStartedAt, startedAt);
+    assert.equal(sync.payload.stopWaveEffectEndsAt, endsAt);
+    assert.equal(sync.payload.gameClearedAt, null);
+  }
+  t.mock.timers.setTime(clock + 10_000);
+  await restored.alarm();
+  assert.equal(pending.closed[0].code, 1008);
+  assert.equal(alarm(), clock + 17_000);
+  assert.equal(values.get("game_session_state").gameClearedAt, undefined);
+  t.mock.timers.setTime(clock + 17_000);
+  await restored.alarm();
+  assert.equal(values.get("game_session_state").phase, "FINISHED");
+  assert.equal(values.get("game_session_state").status, "ACTIVE");
+  assert.equal(values.get("game_session_state").gameClearedAt, endsAt);
+  assert.equal(values.get("team_state:A").result, "CLEARED");
+  assert.equal(values.get("team_state:B").result, "CLEARED");
+  for (const recipient of [socket, web]) {
+    assert.deepEqual(recipient.sent.filter(({ type }) => type === "GAME_CLEARED").map(({ payload }) => payload), [{ clearedAt: endsAt }]);
+  }
+  for (const recipient of [ar, reconnected, hard, other]) {
+    assert.equal(recipient.sent.some(({ type }) => type === "GAME_CLEARED"), false);
+  }
+  assert.equal(alarm(), null);
+  await restored.alarm();
+  assert.equal(web.sent.filter(({ type }) => type === "GAME_CLEARED").length, 1);
+  await restored.webSocketMessage(reconnected, syncRequest());
+  assert.equal(reconnected.sent.at(-1).payload.phase, "FINISHED");
+  assert.equal(reconnected.sent.at(-1).payload.gameClearedAt, endsAt);
+  assert.equal(reconnected.sent.filter(({ type }) => type === "STOP_WAVE_EFFECT_STARTED").length, 0);
+});
+
+test("a new DO recovers an overdue effect from STATE_SYNC without replaying its start", async (t) => {
+  const clock = Date.parse("2026-10-29T00:00:00.000Z");
+  t.mock.timers.enable({ apis: ["Date"], now: clock });
+  const { state, socket, values, ctx, alarm } = setup(staff);
+  const initial = await state.initialize("session-01");
+  values.set("game_session_state", { ...initial, status: "ACTIVE", phase: "FINAL_TRANSMISSION", stateVersion: 5,
+    stopWaveEffectStartedAt: new Date(clock - 20_000).toISOString(),
+    stopWaveEffectEndsAt: new Date(clock - 5_000).toISOString() });
+  const restored = new GameState(ctx, {});
+  await restored.webSocketMessage(socket, JSON.stringify(message("STATE_SYNC_REQUESTED", {
+    sessionId: "session-01", teamId: null, payload: {},
+  })));
+  assert.deepEqual(socket.sent.map(({ type }) => type), ["GAME_CLEARED", "STATE_SYNC"]);
+  assert.equal(socket.sent.at(-1).payload.phase, "FINISHED");
+  assert.equal(socket.sent.at(-1).payload.sessionStatus, "ACTIVE");
+  assert.equal(values.get("team_state:C").result, "CLEARED");
+  assert.equal(values.get("team_state:A").result, "CLEARED");
+  assert.equal(alarm(), null);
+  await restored.alarm();
+  assert.equal(socket.sent.filter(({ type }) => type === "GAME_CLEARED").length, 1);
+});
+
+test("an Alarm storage failure is retried without a partial clear or duplicate event", async (t) => {
+  const clock = Date.parse("2026-10-29T00:00:00.000Z");
+  t.mock.timers.enable({ apis: ["Date"], now: clock });
+  const { state, socket, values, ctx, alarm } = setup(staff);
+  const initial = await state.initialize("session-01");
+  values.set("game_session_state", { ...initial, status: "ACTIVE", phase: "FINAL_TRANSMISSION", stateVersion: 4 });
+  await state.webSocketMessage(socket, JSON.stringify(message("STOP_WAVE_EFFECT_REQUESTED", {
+    sessionId: "session-01", teamId: null, payload: {},
+  })));
+  t.mock.timers.setTime(clock + 17_000);
+  const transaction = ctx.storage.transaction;
+  ctx.storage.transaction = (callback) => transaction((tx) => callback({ ...tx,
+    put: async (key, value) => { if (key === "team_state:B") throw new Error("unavailable"); return tx.put(key, value); },
+  }));
+  await assert.rejects(state.alarm(), /unavailable/);
+  assert.equal(values.get("game_session_state").gameClearedAt, undefined);
+  assert.equal(values.get("game_session_state").stateVersion, 5);
+  assert.equal(socket.sent.some(({ type }) => type === "GAME_CLEARED"), false);
+  assert.equal(alarm(), clock + 17_000);
+  ctx.storage.transaction = transaction;
+  await state.alarm();
+  await state.alarm();
+  assert.equal(values.get("game_session_state").stateVersion, 6);
+  assert.equal(socket.sent.filter(({ type }) => type === "GAME_CLEARED").length, 1);
 });
 
 test("DO HELLO result echoes requestId; STATE_SYNC has stateVersion but no requestId", async () => {

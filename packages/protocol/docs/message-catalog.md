@@ -573,6 +573,10 @@ Server → 対象sessionの全Participant Web / 対象sessionのStaff Web / 対�
 
 Staffが運営上よいタイミングで全体演出を開始するときに送ります。参加者ボタンの押下状態は開始条件にしません。
 
+認証済みStaffからの`ACTIVE / FINAL_TRANSMISSION`に対する最初の要求で予約します。Serverの初期設定は準備猶予2秒・演出15秒で、実機測定後に変更可能です。同じrequestIdは保存済みRESULTを返し、別requestIdでも予約済みなら元のstartedAt／endsAtを返すだけで再配信・再予約しません。演出終了後も予約済み時刻を返せますが、正式終了済みのsessionに対する新規要求は拒否します。
+
+演出終了時はreadyに関係なく全teamをCLEAREDとします。演出・クリア画面・後日談は全team共通です。readyは各teamの座標正解の進捗として保持します。
+
 `STOP_WAVE_EFFECT_STARTED` は、受信した瞬間に演出を即時再生する通知ではなく、少し未来の共通開始時刻 `startedAt` を予約・確定して一斉開始するためのeventです。今回はServer指定の絶対時刻方式を採用します。Serverは配信時点より少し未来の共通絶対開始時刻 `startedAt` と終了時刻 `endsAt` を確定・保存し、`STOP_WAVE_EFFECT_REQUESTED_RESULT` と `STOP_WAVE_EFFECT_STARTED` で同一の `startedAt` / `endsAt` を返します。requestの受信瞬間や各クライアントのイベント受信時刻を開始時刻としません。配信から `startedAt` までの準備猶予時間（ms）や許容誤差の具体値は固定せず、通信遅延、時計差、演出の準備時間を含め、実際の開始時刻差が許容範囲に収まるかをスマートフォン（Web）、iPad（AR）、Hardwareを用いた実機試験で確認して決定します。
 
 各端末ではOS等の自動時刻同期が有効であり、Serverとの時計差が十分に小さいことを運用上の前提とします。この前提が許容できるかは実機試験で確認します。現行protocolにServerとの時計差の測定・補正は定義されておらず、本PRでもclock offset推定や新たな時刻同期messageを追加しません。時計差が許容できない場合は、受信から一定時間後に開始する方式やServerとの時刻補正を別途比較検討し、今回は代替方式を実装・確定しません。
@@ -646,6 +650,8 @@ ARは再接続時に `STATE_SYNC` の既存項目（`phase`、`stopWaveEffectSta
 ```
 
 Participant Webはクリア画面へ遷移します。`GAME_CLEARED`と、参加者入れ替えを表す`SESSION_FINISHED`は別の状態です。
+
+Serverは演出終了時に`gameClearedAt=endsAt`、`phase=FINISHED`を保存し、sessionStatusはACTIVEを維持します。Alarmが遅れて実行されても、clearedAtは元のendsAtから動かしません。全teamのresultをCLEAREDとして同時に保存し、次のSTATE_SYNCから参照できます。正式なsession終了はStaffの次枠切替操作に組み込む後続処理で行います。
 
 ## 7. 未確定のため本カタログへ未収録の信号
 

@@ -130,6 +130,8 @@ ARの再接続時は `STATE_SYNC` の現在の `phase`、停止波の開始状�
 
 Staffは運営上よいタイミングで `STOP_WAVE_EFFECT_REQUESTED` を送ります。参加者ボタンの押下状態とは関係なく開始できます。
 
+初期の準備猶予は試験用2秒、演出時間は15秒とし、Serverの設定値で変更できます。演出終了時はreadyに関係なく全teamをCLEAREDとします。謎が未完了のteamも同じ停止波演出・クリア画面へ進み、後日談も区別しません。readyは座標正解の進捗として維持します。
+
 `STOP_WAVE_EFFECT_STARTED` は即時再生指示ではなく、少し未来の共通開始時刻 `startedAt` を予約・確定して一斉開始するためのeventです。今回はServer指定の絶対時刻方式を採用します。Serverは配信時点より少し未来の共通絶対開始時刻 `startedAt` と終了時刻 `endsAt` を確定・保存し、StaffへのRESULTと全体配信EVENTで同一の `startedAt` / `endsAt` を返します。request受信瞬間や端末のイベント受信時刻を開始時刻にしません。開始までの準備猶予時間（ms）や許容誤差の具体値は未固定であり、通信遅延、端末時計差、演出の事前読み込み時間を含め、実際の開始差が演出上許容範囲に収まるかをスマートフォン（Web）、iPad（AR）、Hardwareを用いた実機試験で確認して決定します。
 
 各端末ではOS等の自動時刻同期が有効であり、Serverとの時計差が十分に小さいことを運用上の前提とします。この前提が許容できるかは実機試験で確認します。現行protocolにServerとの時計差の測定・補正は定義されておらず、本PRでもclock offset推定や新たな時刻同期messageを追加しません。時計差が許容できない場合は、受信から一定時間後に開始する方式やServerとの時刻補正を別途比較検討し、今回は代替方式を実装・確定しません。
@@ -154,6 +156,8 @@ ARの再接続時は、既存の `STATE_SYNC` 項目（`phase`、`stopWaveEffect
 共有Hardwareの再接続復元の詳細（何を復元し、どの出力状態を維持するか）は本PRでは確定せず、別途検討します。Hardware向け `STATE_SYNC` の既存の `activeEffects` 構造を維持し、個別effectのschemaは未決のままとします。継続中の演出だけを同期し、一度限りの演出は再接続だけを理由に自動再実行しない既存方針も維持します。この未決事項はHardwareの通常同期開始には影響せず、Hardwareも同じ `startedAt` を基準に演出を開始、または状態を切り替えます。
 
 終了時刻にServerが `gameClearedAt` を保存し、`GAME_CLEARED` を対象sessionの全Participant WebとStaff Webへ送ります。Participant Webはクリア画面へ進みます。各Webから演出完了通知は集めません。
+
+この時点でphaseはFINISHED、sessionのstatusはACTIVEとします。gameClearedAtは保存済みendsAtを使い、Alarmの遅延で延長しません。正式session終了は後続のStaffによる次枠切替操作に組み込みます。
 
 ## 10. session終了と次の参加者
 

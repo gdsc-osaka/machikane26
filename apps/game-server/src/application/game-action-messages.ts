@@ -21,6 +21,12 @@ export function createGameActionResultMessage(
 	if (!response.ok) return null;
 
 	switch (action.kind) {
+		case "startStopWaveEffect":
+			if (response.stopWave === undefined) return null;
+			return createEnvelope("STOP_WAVE_EFFECT_REQUESTED_RESULT", {
+				requestId: action.requestId, sessionId: action.sessionId, teamId: null,
+				stateVersion: response.stateVersion, payload: { ok: true, started: true, ...response.stopWave },
+			}, timestamp);
 		case "startFinalTransmission":
 			return createEnvelope("FINAL_TRANSMISSION_REQUESTED_RESULT", {
 				requestId: action.requestId, sessionId: action.sessionId, teamId: null,
@@ -48,6 +54,22 @@ export function createGameActionResultMessage(
 
 export function createGameActionEventDelivery(event: GameActionEvent): GameActionEventDelivery {
 	switch (event.kind) {
+		case "stopWaveEffectStarted":
+			return {
+				message: createEnvelope("STOP_WAVE_EFFECT_STARTED", {
+					sessionId: event.sessionId, teamId: null, stateVersion: event.stateVersion,
+					payload: { started: true, startedAt: event.startedAt, endsAt: event.endsAt },
+				}, event.occurredAt),
+				audiences: [{ scope: "session", roles: ["PARTICIPANT_WEB", "STAFF_WEB", "AR", "HARDWARE"] }],
+			};
+		case "gameCleared":
+			return {
+				message: createEnvelope("GAME_CLEARED", {
+					sessionId: event.sessionId, teamId: null, stateVersion: event.stateVersion,
+					payload: { clearedAt: event.clearedAt },
+				}, event.occurredAt),
+				audiences: [{ scope: "session", roles: ["PARTICIPANT_WEB", "STAFF_WEB"] }],
+			};
 		case "finalTransmissionStarted":
 			return {
 				message: createEnvelope("FINAL_TRANSMISSION_STARTED", {
