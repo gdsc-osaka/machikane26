@@ -223,7 +223,9 @@ export class GameState extends DurableObject<RuntimeEnv> {
 				sendJson(socket, result);
 				return;
 			}
-			if (message.type === "INTERFERENCE_START_REQUESTED" || message.type === "INTERFERENCE_CLEAR_OVERRIDE_REQUESTED") {
+			if (message.type === "INTERFERENCE_START_REQUESTED"
+				|| message.type === "INTERFERENCE_CLEAR_OVERRIDE_REQUESTED"
+				|| message.type === "TEAM_READY_OVERRIDE_REQUESTED") {
 				const identity = attachment.identity;
 				if (identity?.role !== "STAFF_WEB") {
 					this.sendError(socket, attachment, message.requestId, "FORBIDDEN", "An authenticated Staff connection is required.", false);

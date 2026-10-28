@@ -9,7 +9,11 @@ export type ArGameActionMessage = Extract<
 
 export type StaffGameActionMessage = Extract<
 	ClientMessage,
-	{ type: "INTERFERENCE_START_REQUESTED" | "INTERFERENCE_CLEAR_OVERRIDE_REQUESTED" }
+	{
+		type: "INTERFERENCE_START_REQUESTED"
+		| "INTERFERENCE_CLEAR_OVERRIDE_REQUESTED"
+		| "TEAM_READY_OVERRIDE_REQUESTED"
+	}
 >;
 
 export function createStaffGameAction(message: StaffGameActionMessage, identity: StaffIdentity, sessionId: string): GameAction {
@@ -22,6 +26,14 @@ export function createStaffGameAction(message: StaffGameActionMessage, identity:
 		case "INTERFERENCE_CLEAR_OVERRIDE_REQUESTED":
 			return {
 				kind: "confirmInterferenceCleared",
+				requestId: message.requestId,
+				sessionId,
+				teamId: message.payload.teamId,
+				actor,
+			};
+		case "TEAM_READY_OVERRIDE_REQUESTED":
+			return {
+				kind: "markTeamReady",
 				requestId: message.requestId,
 				sessionId,
 				teamId: message.payload.teamId,

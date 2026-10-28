@@ -143,6 +143,70 @@ test("Staff can clear a team's interference on its behalf, once, and only during
   assert.equal(values.get("game_session_state").stateVersion, version);
 });
 
+test("Staff can accept a team's coordinates on its behalf, and the TEAM_READY it sends is the normal one", async () => {
+  const { state, socket, sockets, values } = setup(staff);
+  const participantSocket = makeSocket(participant, undefined, "session-01", null);
+  const otherTeamSocket = makeSocket({ ...participant, teamId: "B" }, undefined, "session-01", null);
+  const arSocket = makeSocket(arIdentity, undefined, "session-01", null);
+  sockets.push(participantSocket, otherTeamSocket, arSocket);
+  const team = (changes) => ({
+    teamId: "A", wavelength: null, sync: null, interferenceCleared: true,
+    finalPuzzleUnlocked: true, coordinatesRevealed: false, ready: false, result: null,
+    updatedAt: "2026-10-24T00:00:00.000Z", ...changes,
+  });
+  const session = (changes) => ({
+    sessionId: "session-01", status: "ACTIVE", phase: "INTERFERENCE", stateVersion: 6,
+    updatedAt: "2026-10-24T00:00:00.000Z", ...changes,
+  });
+  const override = () => ({
+    protocolVersion: "0.1", type: "TEAM_READY_OVERRIDE_REQUESTED", requestId: randomUUID(),
+    sessionId: "session-01", teamId: null, timestamp: "2026-10-24T00:00:00.000Z", payload: { teamId: "A" },
+  });
+
+  // 座標がまだARに出ていないteamは受け付けない。通常の COORDINATES_SUBMITTED と同じ条件
+  values.set("game_session_state", session());
+  values.set("team_state:A", team());
+  await state.webSocketMessage(socket, JSON.stringify(override()));
+  assert.equal(socket.sent.at(-1).type, "ERROR");
+  assert.equal(socket.sent.at(-1).payload.code, "INVALID_STATE");
+  assert.equal(values.get("team_state:A").ready, false);
+
+  values.set("team_state:A", team({ coordinatesRevealed: true }));
+  const first = override();
+  await state.webSocketMessage(socket, JSON.stringify(first));
+  assert.equal(values.get("team_state:A").ready, true);
+
+  const result = socket.sent.at(-1);
+  assert.equal(result.type, "TEAM_READY_OVERRIDE_REQUESTED_RESULT");
+  assert.equal(result.requestId, first.requestId);
+  assert.equal(result.teamId, null);
+  assert.deepEqual(result.payload, { ok: true, teamId: "A" });
+
+  // 参加者が自分で入力したときと同じ TEAM_READY が、同じ宛先へ行く
+  const ready = participantSocket.sent.filter(({ type }) => type === "TEAM_READY");
+  assert.equal(ready.length, 1);
+  assert.deepEqual(ready[0].payload, { ready: true });
+  assert.equal(ready[0].teamId, "A");
+  assert.equal(socket.sent.filter(({ type }) => type === "TEAM_READY").length, 1);
+  assert.equal(otherTeamSocket.sent.length, 0);
+  assert.equal(arSocket.sent.length, 0);
+
+  // 2回押しても進めない
+  const version = values.get("game_session_state").stateVersion;
+  await state.webSocketMessage(socket, JSON.stringify(override()));
+  assert.equal(socket.sent.at(-1).type, "TEAM_READY_OVERRIDE_REQUESTED_RESULT");
+  assert.equal(values.get("game_session_state").stateVersion, version);
+  assert.equal(participantSocket.sent.filter(({ type }) => type === "TEAM_READY").length, 1);
+
+  // 最終送信が始まってからでも拾える（遅れたteamを置き去りにしない）。終了後は拒否
+  for (const [phase, ok] of [["FINAL_TRANSMISSION", true], ["FINISHED", false]]) {
+    values.set("game_session_state", session({ phase }));
+    values.set("team_state:A", team({ coordinatesRevealed: true }));
+    await state.webSocketMessage(socket, JSON.stringify(override()));
+    assert.equal(values.get("team_state:A").ready, ok, phase);
+  }
+});
+
 test("DO HELLO result echoes requestId; STATE_SYNC has stateVersion but no requestId", async () => {
   const { state, socket, values } = setup();
   const hello = message();

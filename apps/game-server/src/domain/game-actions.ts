@@ -18,7 +18,8 @@ export type GameAction =
 	| (GameActionBase & { kind: "startInterference" })
 	| (GameActionBase & { kind: "confirmInterferenceCleared"; teamId: TeamId })
 	| (GameActionBase & { kind: "interferenceRemovalPresented"; teamId: TeamId })
-	| (GameActionBase & { kind: "finalPuzzleCompleted"; teamId: TeamId });
+	| (GameActionBase & { kind: "finalPuzzleCompleted"; teamId: TeamId })
+	| (GameActionBase & { kind: "markTeamReady"; teamId: TeamId });
 
 export type GameActionEvent =
 	| { kind: "interferenceStarted"; sessionId: string; stateVersion: number; occurredAt: string }
@@ -26,7 +27,8 @@ export type GameActionEvent =
 	| { kind: "teamInterferenceCompleted"; sessionId: string; teamId: TeamId; stateVersion: number; occurredAt: string }
 	| { kind: "allTeamsInterferenceCompleted"; sessionId: string; stateVersion: number; occurredAt: string }
 	| { kind: "finalPuzzleUnlocked"; sessionId: string; teamId: TeamId; stateVersion: number; occurredAt: string }
-	| { kind: "finalPuzzleCompletionConfirmed"; sessionId: string; teamId: TeamId; stateVersion: number; occurredAt: string };
+	| { kind: "finalPuzzleCompletionConfirmed"; sessionId: string; teamId: TeamId; stateVersion: number; occurredAt: string }
+	| { kind: "teamReady"; sessionId: string; teamId: TeamId; stateVersion: number; occurredAt: string };
 
 export type GameActionFailureCode = "FORBIDDEN" | "SESSION_NOT_FOUND" | "INVALID_STATE";
 
@@ -100,6 +102,8 @@ function actionAllowed(action: GameAction): boolean {
 	if (action.kind === "confirmInterferenceCleared") {
 		return (action.actor.kind === "operator" || action.actor.kind === "staff") && action.actor.teamId === null;
 	}
+	// 座標の正解扱い（TEAM_READY_OVERRIDE_REQUESTED）。Staffだけが送り、対象teamはactionのteamId。
+	if (action.kind === "markTeamReady") return action.actor.kind === "staff" && action.actor.teamId === null;
 	return action.actor.kind === "ar" && action.actor.teamId === action.teamId;
 }
 
@@ -145,6 +149,21 @@ export function planGameAction(
 	}
 
 	const team = mutableTeams.find((entry) => entry.teamId === action.teamId)!;
+
+	// 座標の正解扱いは、通常の COORDINATES_SUBMITTED と同じ条件に揃える。
+	// acceptsCoordinates は phase を INTERFERENCE に限らないので、ここも限らない。
+	// 代理操作のほうが参加者より厳しいと、最終送信が始まってから遅れたteamを拾えない。
+	if (action.kind === "markTeamReady") {
+		if (team.ready) return accepted(session, teams, [], false);
+		if (session.phase === "FINISHED" || !team.coordinatesRevealed) return rejected(session, teams);
+		team.ready = true;
+		team.updatedAt = timestamp;
+		return accepted(versionedSession, mutableTeams, [{
+			kind: "teamReady", sessionId: action.sessionId, teamId: action.teamId,
+			stateVersion: versionedSession.stateVersion, occurredAt: timestamp,
+		}], true);
+	}
+
 	if (session.phase !== "INTERFERENCE") return rejected(session, teams);
 
 	if (action.kind === "confirmInterferenceCleared") {

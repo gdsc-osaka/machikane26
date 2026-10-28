@@ -38,6 +38,11 @@ export function createGameActionResultMessage(
 				requestId: action.requestId, sessionId: action.sessionId, teamId: action.teamId,
 				stateVersion: response.stateVersion, payload: { ok: true, finalPuzzleUnlocked: true },
 			}, timestamp);
+		case "markTeamReady":
+			return createEnvelope("TEAM_READY_OVERRIDE_REQUESTED_RESULT", {
+				requestId: action.requestId, sessionId: action.sessionId, teamId: null,
+				stateVersion: response.stateVersion, payload: { ok: true, teamId: action.teamId },
+			}, timestamp);
 		case "finalPuzzleCompleted":
 			return createEnvelope("FINAL_PUZZLE_COMPLETED_RESULT", {
 				requestId: action.requestId, sessionId: action.sessionId, teamId: action.teamId,
@@ -87,6 +92,19 @@ export function createGameActionEventDelivery(event: GameActionEvent): GameActio
 					payload: { unlocked: true },
 				}, event.occurredAt),
 				audiences: [{ scope: "team", teamId: event.teamId, roles: ["PARTICIPANT_WEB"] }],
+			};
+		case "teamReady":
+			// 参加者が正しく入力したときと同じ宛先・同じmessage（participant-requests の TEAM_READY）。
+			// 代理で立てたことは配信の形に出さない。
+			return {
+				message: createEnvelope("TEAM_READY", {
+					sessionId: event.sessionId, teamId: event.teamId, stateVersion: event.stateVersion,
+					payload: { ready: true },
+				}, event.occurredAt),
+				audiences: [
+					{ scope: "team", teamId: event.teamId, roles: ["PARTICIPANT_WEB"] },
+					{ scope: "session", roles: ["STAFF_WEB"] },
+				],
 			};
 		case "finalPuzzleCompletionConfirmed":
 			return {
