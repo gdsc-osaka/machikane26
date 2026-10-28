@@ -12,7 +12,7 @@ import {
 	type ParticipantCommit, type ParticipantDecision,
 } from "../storage/participant-requests";
 import { findTeamPuzzleConfig, insertObservation, observationPointExists, type TeamPuzzleConfig } from "../storage/puzzle";
-import type { GameActionEventDelivery } from "./game-action-messages";
+import { createTeamReadyDelivery, type GameActionEventDelivery } from "./game-action-messages";
 
 // Participant answer use cases: Mission 1 (Observation), Mission 2 (Interference settings) and the
 // coordinates. They load state and answers, apply the domain rules, save through storage, and
@@ -199,12 +199,7 @@ async function submitCoordinates(request: Request & { message: Extract<Participa
 		}];
 		if (!team.ready) return { deliveries: [], audit };
 		return {
-			deliveries: [{
-				message: createEnvelope("TEAM_READY", {
-					sessionId: context.sessionId, teamId, stateVersion: session.stateVersion, payload: { ready: true },
-				}),
-				audiences: [{ scope: "team", teamId, roles: ["PARTICIPANT_WEB"] }, { scope: "session", roles: ["STAFF_WEB"] }],
-			}],
+			deliveries: [createTeamReadyDelivery(context.sessionId, teamId, session.stateVersion)],
 			audit: [...audit, { kind: "EVENT", type: "TEAM_READY", teamId, stateVersion: session.stateVersion }],
 		};
 	});

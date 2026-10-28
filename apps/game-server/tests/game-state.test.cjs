@@ -292,19 +292,21 @@ test("Staff operations are recorded in game_events, refusals included, with no i
     await send("INTERFERENCE_CLEAR_OVERRIDE_REQUESTED", { teamId: "A" });
     await send("INTERFERENCE_CLEAR_OVERRIDE_REQUESTED", { teamId: "A" });
 
-    assert.deepEqual(rows().map(({ type, team_id, outcome, error_code }) => [type, team_id, outcome, error_code]), [
-      ["FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED", "A", "REJECTED", "INVALID_STATE"],
-      ["INTERFERENCE_START_REQUESTED", null, "APPLIED", null],
-      ["INTERFERENCE_CLEAR_OVERRIDE_REQUESTED", "A", "APPLIED", null],
-      // 2回目は状態が動かないので NOOP。押したこと自体は残る
-      ["INTERFERENCE_CLEAR_OVERRIDE_REQUESTED", "A", "NOOP", null],
+    // 押した操作（REQUEST）と、そのとき配信したevent（EVENT）の両方を残す
+    assert.deepEqual(rows().map(({ kind, type, team_id, outcome, error_code }) => [kind, type, team_id, outcome, error_code]), [
+      ["REQUEST", "FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED", "A", "REJECTED", "INVALID_STATE"],
+      ["REQUEST", "INTERFERENCE_START_REQUESTED", null, "APPLIED", null],
+      ["EVENT", "INTERFERENCE_STARTED", null, null, null],
+      ["REQUEST", "INTERFERENCE_CLEAR_OVERRIDE_REQUESTED", "A", "APPLIED", null],
+      ["EVENT", "INTERFERENCE_CLEARED", "A", null, null],
+      // 2回目は状態が動かないので NOOP。押したこと自体は残るが、eventは配信していない
+      ["REQUEST", "INTERFERENCE_CLEAR_OVERRIDE_REQUESTED", "A", "NOOP", null],
     ]);
-    assert.deepEqual(rows().map(({ kind }) => kind), ["REQUEST", "REQUEST", "REQUEST", "REQUEST"]);
     // 入力値や正解は payload に書かない
-    assert.deepEqual(rows().map(({ payload }) => payload), [null, null, null, null]);
+    assert.deepEqual([...new Set(rows().map(({ payload }) => payload))], [null]);
     // 断ったものは stateVersion を持たない（状態に触っていない）
     assert.equal(rows()[0].state_version, null);
-    assert.equal(rows()[2].state_version, values.get("game_session_state").stateVersion);
+    assert.equal(rows()[3].state_version, values.get("game_session_state").stateVersion);
     assert.equal(sockets.length, 1);
   } finally { db.close(); }
 });

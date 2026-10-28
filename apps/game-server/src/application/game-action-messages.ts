@@ -57,6 +57,25 @@ export function createGameActionResultMessage(
 	}
 }
 
+/**
+ * TEAM_READY。参加者が自分で座標を入れたときと、Staffが代理で立てたときの両方から使う。
+ * 同じmessageを2か所で組むと、片方だけ宛先が変わったときに気づけない。
+ */
+export function createTeamReadyDelivery(
+	sessionId: string,
+	teamId: TeamId,
+	stateVersion: number,
+	timestamp?: string,
+): GameActionEventDelivery {
+	return {
+		message: createEnvelope("TEAM_READY", { sessionId, teamId, stateVersion, payload: { ready: true } }, timestamp),
+		audiences: [
+			{ scope: "team", teamId, roles: ["PARTICIPANT_WEB"] },
+			{ scope: "session", roles: ["STAFF_WEB"] },
+		],
+	};
+}
+
 export function createGameActionEventDelivery(event: GameActionEvent): GameActionEventDelivery {
 	switch (event.kind) {
 		case "interferenceStarted":
@@ -100,18 +119,8 @@ export function createGameActionEventDelivery(event: GameActionEvent): GameActio
 				audiences: [{ scope: "team", teamId: event.teamId, roles: ["PARTICIPANT_WEB"] }],
 			};
 		case "teamReady":
-			// 参加者が正しく入力したときと同じ宛先・同じmessage（participant-requests の TEAM_READY）。
-			// 代理で立てたことは配信の形に出さない。
-			return {
-				message: createEnvelope("TEAM_READY", {
-					sessionId: event.sessionId, teamId: event.teamId, stateVersion: event.stateVersion,
-					payload: { ready: true },
-				}, event.occurredAt),
-				audiences: [
-					{ scope: "team", teamId: event.teamId, roles: ["PARTICIPANT_WEB"] },
-					{ scope: "session", roles: ["STAFF_WEB"] },
-				],
-			};
+			// 代理で立てたことは配信の形に出さない。参加者のときとまったく同じmessage。
+			return createTeamReadyDelivery(event.sessionId, event.teamId, event.stateVersion, event.occurredAt);
 		case "finalPuzzleStepSet":
 			// 宛先は対象teamのARだけ。進捗はAR内にあるので、ほかのclientには関係しない。
 			return {
