@@ -52,7 +52,8 @@ export async function handleStaffLogin(request: Request, env: RuntimeEnv, config
 	if (request.method !== "POST") return json({ error: "METHOD_NOT_ALLOWED" }, 405, { Allow: "POST" });
 	if (!originAllowed(request, config)) return json({ error: "FORBIDDEN" }, 403);
 
-	const expected = env.STAFF_PASSWORD_HASH;
+	// Normalise first: a blank Secret must read as "not configured", not as a wrong password.
+	const expected = env.STAFF_PASSWORD_HASH?.trim().toLowerCase();
 	// Fail closed on a missing Secret rather than letting any password through.
 	if (expected === undefined || expected.length === 0) {
 		console.error("STAFF_PASSWORD_HASH is not configured");
@@ -61,7 +62,7 @@ export async function handleStaffLogin(request: Request, env: RuntimeEnv, config
 
 	const password = await readPassword(request);
 	if (password === null) return json({ error: "INVALID_REQUEST" }, 400);
-	if (!constantTimeEquals(await sha256Hex(password), expected.trim().toLowerCase())) {
+	if (!constantTimeEquals(await sha256Hex(password), expected)) {
 		return json({ error: "UNAUTHENTICATED" }, 401);
 	}
 

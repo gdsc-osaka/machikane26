@@ -96,6 +96,7 @@ test("a wrong password, a missing Secret and a foreign Origin are all refused wi
 		[loginRequest({}), await env(), 400],
 		[loginRequest(), await env({ STAFF_PASSWORD_HASH: undefined }), 503],
 		[loginRequest(), await env({ STAFF_PASSWORD_HASH: "" }), 503],
+		[loginRequest(), await env({ STAFF_PASSWORD_HASH: "   " }), 503],
 		[loginRequest({ password: PASSWORD }, { Origin: "https://evil.example" }), await env(), 403],
 		[loginRequest({ password: PASSWORD }, { Origin: "" }), await env(), 403],
 	];

@@ -10,6 +10,8 @@ import type { WebSessionVerifier } from "./identity";
 export function d1WebSessionVerifier(env: RuntimeEnv): WebSessionVerifier {
 	return async ({ role, token }) => {
 		if (role === "PARTICIPANT_WEB") return verifyParticipantAccess(env.game_server_db, token);
-		return verifyStaffSession(env.game_server_db, token);
+		if (role === "STAFF_WEB") return verifyStaffSession(env.game_server_db, token);
+		// role が増えたときに、黙ってスタッフの検証へ流さない
+		return { ok: false, reason: "UNAVAILABLE" };
 	};
 }

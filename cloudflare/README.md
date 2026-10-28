@@ -70,7 +70,14 @@ Next.js / eslint-config-nextはOpenNextの依存条件に合わせて16.4.1で�
    printf %s 'ここにパスワード' | shasum -a 256 | cut -d" " -f1
    ```
 
-   パスワードを変えるときはこのSecretを更新し、既存のStaffSessionを失効させる（`revokeAllStaffSessions`）。
+   パスワードを変えるときはこのSecretを更新し、発行済みのStaffSessionを失効させる。Secretを変えるだけでは、すでに配られたCookieは期限（10時間）まで有効なままで、旧パスワードを知っている人が入れる。
+
+   ```sh
+   npx wrangler d1 execute game_server_db --remote \
+     --command "UPDATE staff_sessions SET revoked_at = datetime('now') WHERE revoked_at IS NULL AND expires_at > datetime('now')"
+   ```
+
+   コードから同じことをするのは `revokeAllStaffSessions`（`src/storage/staff-session.ts`）で、いまHTTPの入口は無い。
 3. 同Workerのビルド設定を下表へ変更する。Gitリポジトリの再接続やWorker名の変更は不要。
 4. コードが本番ブランチへ入った後にビルド・デプロイを実行し、両方の成功を確認する。
 
