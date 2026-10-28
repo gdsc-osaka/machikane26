@@ -1,0 +1,238 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://machikane26.example/protocol/v0.1/session.schema.json",
+  "title": "machikane26 session recovery messages v0.1",
+  "description": "進行が止まったteamの進捗をStaffが消すmessage定義。sessionのphaseは変えない。session全体の切り替えはopen-decisions 2.5で扱う。",
+  "type": "object",
+  "required": [
+    "protocolVersion",
+    "type",
+    "sessionId",
+    "teamId",
+    "timestamp",
+    "payload"
+  ],
+  "properties": {
+    "protocolVersion": {
+      "const": "0.1"
+    },
+    "type": {
+      "$ref": "#/$defs/messageType"
+    },
+    "requestId": {
+      "$ref": "./common.schema.json#/$defs/requestId"
+    },
+    "sessionId": {
+      "$ref": "./common.schema.json#/$defs/id"
+    },
+    "teamId": {
+      "oneOf": [
+        {
+          "$ref": "./common.schema.json#/$defs/teamId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "timestamp": {
+      "$ref": "./common.schema.json#/$defs/timestamp"
+    },
+    "stateVersion": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "payload": {
+      "type": "object"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "enum": [
+              "TEAM_RESET_REQUESTED"
+            ]
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "required": [
+          "requestId"
+        ],
+        "not": {
+          "required": [
+            "stateVersion"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "enum": [
+              "TEAM_RESET_REQUESTED_RESULT"
+            ]
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "required": [
+          "requestId",
+          "stateVersion"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "enum": [
+              "TEAM_RESET"
+            ]
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "required": [
+          "stateVersion"
+        ],
+        "not": {
+          "required": [
+            "requestId"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "TEAM_RESET_REQUESTED"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "teamId": {
+            "type": "null"
+          },
+          "payload": {
+            "$ref": "#/$defs/teamResetPayload"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "TEAM_RESET_REQUESTED_RESULT"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "teamId": {
+            "type": "null"
+          },
+          "payload": {
+            "$ref": "#/$defs/teamResetResultPayload"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "TEAM_RESET"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "teamId": {
+            "$ref": "./common.schema.json#/$defs/teamId"
+          },
+          "payload": {
+            "$ref": "#/$defs/teamResetEventPayload"
+          }
+        }
+      }
+    }
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "messageType": {
+      "type": "string",
+      "enum": [
+        "TEAM_RESET_REQUESTED",
+        "TEAM_RESET_REQUESTED_RESULT",
+        "TEAM_RESET"
+      ]
+    },
+    "teamResetPayload": {
+      "description": "対象teamの進捗（フラグ・観測）を消す。sessionのphaseは変えない。Envelopeのteam idはnullにする。",
+      "type": "object",
+      "required": [
+        "teamId"
+      ],
+      "properties": {
+        "teamId": {
+          "$ref": "./common.schema.json#/$defs/teamId"
+        }
+      },
+      "additionalProperties": false
+    },
+    "teamResetResultPayload": {
+      "type": "object",
+      "required": [
+        "ok",
+        "teamId"
+      ],
+      "properties": {
+        "ok": {
+          "const": true
+        },
+        "teamId": {
+          "$ref": "./common.schema.json#/$defs/teamId"
+        }
+      },
+      "additionalProperties": false
+    },
+    "teamResetEventPayload": {
+      "description": "Serverが保存を終えた後、対象teamのParticipant Web・割り当て済みAR・Staff Webへ送る。対象teamはEnvelopeのteam idで示す（宛先はいずれもそのteamに関係する接続なので、受け取る側はこれで判別できる）。受け取ったclientはそのteamの観測をローカルから破棄し、続けてSTATE_SYNC_REQUESTEDでフラグを取り直す。",
+      "type": "object",
+      "required": [
+        "reset"
+      ],
+      "properties": {
+        "reset": {
+          "const": true
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

@@ -265,6 +265,44 @@ Server → 送信元Participant Web:
 - 一致は完全一致で判定します（許容幅なし）。
 - 観測結果は送信元にだけ返し、他teamへは共有しません。
 
+### 3.2 OBSERVATION_OVERRIDE_REQUESTED / RESULT
+
+参加者端末が使えないなどで観測を登録できないとき、Staffが代わりに送ります。対象teamはpayloadで指定し、Envelopeの `teamId` は `null` にします。
+
+Serverは通常の `OBSERVATION_SUBMITTED` と同じようにObservationを保存し、同じ基準で判定します。代理入力だからといって判定を飛ばしません。正誤に関わらず保存し、結果は送信元のStaff Webにだけ返します。他teamへは共有しません。ここも通常の入力と同じ扱いです。
+
+Staffは正解の角度を知っている前提の操作です。`correct` が `false` でも保存して `ok: true` を返すので、画面にそのまま出して入れ直せるようにします。
+
+`pointId` が payload の `teamId` の担当する観測孔かどうかは、Serverが `observation_point_configs` の対応で検証します。`pointId` はチームとの対応を持たない自由な文字列なので、Schemaでは別のteamの孔を指定したpayloadを弾けません。対応しない組み合わせは `FORBIDDEN` を返します。
+
+Staff Web → Server:
+
+```json
+{
+  "type": "OBSERVATION_OVERRIDE_REQUESTED",
+  "payload": {
+    "teamId": "A",
+    "pointId": "A-1",
+    "yaw": 210
+  }
+}
+```
+
+Server → 送信元Staff Web:
+
+```json
+{
+  "type": "OBSERVATION_OVERRIDE_REQUESTED_RESULT",
+  "payload": {
+    "ok": true,
+    "teamId": "A",
+    "observationId": "observation-001",
+    "submittedAt": "2026-09-14T07:55:00.000Z",
+    "correct": true
+  }
+}
+```
+
 ## 4. 中謎
 
 ### 4.1 INTERFERENCE_START_REQUESTED / RESULT / STARTED
@@ -421,6 +459,72 @@ session内の全teamの中謎完了をServerが確認したとき、session全�
 }
 ```
 
+### 4.5 INTERFERENCE_SETTINGS_OVERRIDE_REQUESTED / RESULT
+
+中謎の `wavelength`・`sensitivity` をStaffが代わりに入れます。指定した項目だけを更新し、指定しない項目は変更しません。値は参加者の入力と同じ4択で、範囲外は `INVALID_MESSAGE` になります。更新後はServerが通常の入力と同じ判定を行い、両方が正解になった時点で `INTERFERENCE_CLEARED` 以降の通常の流れに入ります。
+
+Staff Web → Server:
+
+```json
+{
+  "type": "INTERFERENCE_SETTINGS_OVERRIDE_REQUESTED",
+  "payload": {
+    "teamId": "A",
+    "wavelength": 590,
+    "sensitivity": "High"
+  }
+}
+```
+
+Server → 送信元Staff Web:
+
+```json
+{
+  "type": "INTERFERENCE_SETTINGS_OVERRIDE_REQUESTED_RESULT",
+  "payload": {
+    "ok": true,
+    "teamId": "A"
+  }
+}
+```
+
+### 4.6 INTERFERENCE_CLEAR_OVERRIDE_REQUESTED / RESULT
+
+代理入力でも中謎を通せないとき、Staffが突破扱いにします。Serverは `interference_cleared` と `final_puzzle_unlocked` を確定します。答えは記録しません。
+
+通常完了はARの `INTERFERENCE_REMOVAL_PRESENTED` を受けてから大謎を解放しますが、この操作はその往復を飛ばして両方を同時に確定します。保存後の配信は次の順です。
+
+1. `INTERFERENCE_CLEAR_OVERRIDE_REQUESTED_RESULT` を送信元Staff Webへ。
+2. `INTERFERENCE_CLEARED` を対象teamのARへ。ARに残ったノイズを消すために送ります。**ARが接続していなければ送りません。** この操作はAR障害のときに使うため、未接続でも受け付けます。ARは次に繋いだとき `STATE_SYNC` の `interferenceCleared: true` で状態を揃えます。
+3. `INTERFERENCE_COMPLETED` をHardwareへ（成功音。teamごとに一度限り）。
+4. `FINAL_PUZZLE_UNLOCKED` を対象teamのParticipant Webへ。
+5. そのteamでsession内の全teamが中謎完了になったときだけ、`INTERFERENCE_ALL_TEAMS_COMPLETED` をHardwareへ（減光。sessionごとに一度限り）。
+
+この操作のあとにARから `INTERFERENCE_REMOVAL_PRESENTED` が届いても、すでに `final_puzzle_unlocked` なので二重に解放しません。ARへは通常どおり `finalPuzzleUnlocked: true` のresultを返します。
+
+Staff Web → Server:
+
+```json
+{
+  "type": "INTERFERENCE_CLEAR_OVERRIDE_REQUESTED",
+  "payload": {
+    "teamId": "A"
+  }
+}
+```
+
+Server → 送信元Staff Web:
+
+```json
+{
+  "type": "INTERFERENCE_CLEAR_OVERRIDE_REQUESTED_RESULT",
+  "payload": {
+    "ok": true,
+    "teamId": "A"
+  }
+}
+```
+
 ## 5. 大謎
 
 ### 5.1 FINAL_PUZZLE_COMPLETED / RESULT
@@ -557,6 +661,65 @@ Server → 送信元Participant Web:
 }
 ```
 
+### 5.7 COORDINATES_OVERRIDE_REQUESTED / RESULT
+
+座標をStaffが代わりに入れます。判定は通常の `COORDINATES_SUBMITTED` と同じで、結果を `correct` で返します。正解なら `TEAM_READY` まで通常の流れに入ります。
+
+Staff Web → Server:
+
+```json
+{
+  "type": "COORDINATES_OVERRIDE_REQUESTED",
+  "payload": {
+    "teamId": "A",
+    "coordinates": {
+      "ra": 12,
+      "dec": 35
+    }
+  }
+}
+```
+
+Server → 送信元Staff Web:
+
+```json
+{
+  "type": "COORDINATES_OVERRIDE_REQUESTED_RESULT",
+  "payload": {
+    "ok": true,
+    "teamId": "A",
+    "correct": true
+  }
+}
+```
+
+### 5.8 TEAM_READY_OVERRIDE_REQUESTED / RESULT
+
+代理入力でも座標を通せないとき、Staffが正解扱いにしてREADYまで進めます。Serverは `ready` を確定し、通常と同じ `TEAM_READY` を配信します。座標値は記録しません。
+
+Staff Web → Server:
+
+```json
+{
+  "type": "TEAM_READY_OVERRIDE_REQUESTED",
+  "payload": {
+    "teamId": "A"
+  }
+}
+```
+
+Server → 送信元Staff Web:
+
+```json
+{
+  "type": "TEAM_READY_OVERRIDE_REQUESTED_RESULT",
+  "payload": {
+    "ok": true,
+    "teamId": "A"
+  }
+}
+```
+
 ## 6. 最終送信・ゲームクリア
 
 ### 6.1 FINAL_TRANSMISSION_REQUESTED / RESULT / STARTED
@@ -677,6 +840,62 @@ ARは再接続時に `STATE_SYNC` の既存項目（`phase`、`stopWaveEffectSta
 
 Participant Webはクリア画面へ遷移します。`GAME_CLEARED`と、参加者入れ替えを表す`SESSION_FINISHED`は別の状態です。
 
-## 7. 未確定のため本カタログへ未収録の信号
+## 7. 進行の復旧
+
+### 7.1 TEAM_RESET_REQUESTED / RESULT / TEAM_RESET
+
+1teamの進捗（TeamStateのフラグとObservation）を消します。**sessionの `phase` は変えません。** そのteamは現在のphaseから再開します。
+
+公演中に1teamだけ時間を巻き戻すことはできないため、「参加前へ戻す」ではなく「進捗を消す」操作として定義します。回ごとのやり直しはsession全体の切り替えで扱います（[open-decisions 2.5](./open-decisions.md)）。
+
+参加者セッション（Cookie）は失効させません。端末ごと配り直す場合は、QRの再発行で別途行います。
+
+ServerはそのteamのTeamStateとObservationを初期化し、保存後に対象teamのParticipant Web・割り当て済みAR・Staff Webへ `TEAM_RESET` を送ります。
+
+`TEAM_RESET` はそれ自体がローカル状態の破棄の指示です。`STATE_SYNC` にObservationは含まれないため、取り直すだけでは各clientが持つ古い観測が消えません。受け取ったclientは次を行います。
+
+- Envelopeの `teamId` の観測を、自分が保持している一覧から破棄する。ほかのteamの共有済み観測は無効になりません。
+- 続いて `STATE_SYNC_REQUESTED` を送り、フラグを取り直す。
+
+対象teamはEnvelopeの `teamId` で示します。宛先はいずれもそのteamに関係する接続（そのteamのParticipant Web、割り当て済みAR、Staff Web）なので、受け取る側はこれで判別できます。Staff Webが送る側のとき（`TEAM_RESET_REQUESTED`）だけEnvelopeの `teamId` を `null` にし、対象をpayloadで指定します。この制約はclientからの送信にかかるもので、Serverからのeventには当てはまりません。
+
+新しく接続したclientが過去の観測を復元する方法は、このmessageとは別の未決事項です（[open-decisions 2.1](./open-decisions.md) の「Observation履歴をHTTPとWebSocketのどちらで再取得するか」）。
+
+Staff Web → Server:
+
+```json
+{
+  "type": "TEAM_RESET_REQUESTED",
+  "payload": {
+    "teamId": "A"
+  }
+}
+```
+
+Server → 送信元Staff Web:
+
+```json
+{
+  "type": "TEAM_RESET_REQUESTED_RESULT",
+  "payload": {
+    "ok": true,
+    "teamId": "A"
+  }
+}
+```
+
+Server → 対象teamのParticipant Web / 割り当て済みAR / Staff Web:
+
+```json
+{
+  "type": "TEAM_RESET",
+  "teamId": "A",
+  "payload": {
+    "reset": true
+  }
+}
+```
+
+## 8. 未確定のため本カタログへ未収録の信号
 
 未収録の信号は [open-decisions.md](./open-decisions.md) で管理します。名前・payload・配信先を確定してから、本カタログとJSON Schemaへ同時に追加します。
