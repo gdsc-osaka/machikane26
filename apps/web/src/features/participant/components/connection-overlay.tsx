@@ -12,7 +12,7 @@ export function ConnectionOverlay() {
   const client = useParticipantClient();
 
   const kind =
-    connection === "unreachable" || connection === "replaced" || connection === "revoked"
+    connection === "unreachable" || connection === "replaced" || connection === "revoked" || connection === "unregistered"
       ? connection
       : connection === "reconnecting" || connection === "closed"
         ? "reconnecting"

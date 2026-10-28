@@ -14,6 +14,8 @@ import type { TeamId } from "@machikane26/ts-contracts";
  * Cookie は HttpOnly なので Web からは読めない。チームは応答の teamId で知る。
  */
 export const PARTICIPANT_JOIN_PATH = "/api/auth/participant/join";
+/** この端末の参加者 Cookie が有効かを確かめる（apps/game-server/src/http/participant-session.ts） */
+export const PARTICIPANT_SESSION_PATH = "/api/auth/participant/session";
 
 export type JoinFailure =
   /** 存在しない・失効させた code */
@@ -125,5 +127,24 @@ export function readJoinedTeam(): TeamId | null {
     return isTeamId(value) ? value : null;
   } catch {
     return null;
+  }
+}
+
+/**
+ * WebSocket が開けないとき、この端末の参加登録（Cookie）が無い・失効しているのかを確かめる。
+ * ブラウザは WebSocket の 401 を読めないので、Server が止まっているのと区別するために HTTP で聞く。
+ *   registered: 登録は有効（つながらないのは Server・回線の問題）
+ *   unregistered: Cookie が無い・失効・期限切れ（QR の読み取り直しが要る）
+ *   unknown: Server に届かない（判断できない）
+ */
+export type RegistrationCheck = "registered" | "unregistered" | "unknown";
+
+export async function checkParticipantRegistration(fetchImpl: typeof fetch = fetch): Promise<RegistrationCheck> {
+  try {
+    const response = await fetchImpl(PARTICIPANT_SESSION_PATH, { credentials: "same-origin", cache: "no-store" });
+    if (response.ok) return "registered";
+    return response.status === 401 ? "unregistered" : "unknown";
+  } catch {
+    return "unknown";
   }
 }

@@ -75,6 +75,8 @@ Content-Type: application/json
 
 ブラウザからは WebSocket の接続失敗が「Server が落ちている」のか「Cookie が無い・失効した（401/403）」のか区別できない。一度も開けないまま 3 回続けて切れたとき、または Server に close code 1008（認証切れ）で切られたときは、接続状態を `unreachable` にして「研究室サーバーにつながりません。近くのスタッフに声をかけてください」を出す。再接続は続ける。
 
+`unreachable` になったら `GET /api/auth/participant/session` でこの端末の参加登録を確かめる（`join.ts` の `checkParticipantRegistration`）。401 なら Cookie が無い・失効・期限切れなので、接続状態を `unregistered` にして「参加登録を確認できません」と QR の読み取り直しを案内する。Server に届かないとき（Server 停止など）は `unreachable` の案内のまま。
+
 ## 3. 画面の切り替え
 
 画面は Server の状態から決まる（`stage.ts`）。参加者 Web から次の段階へ進むボタンは置かない。

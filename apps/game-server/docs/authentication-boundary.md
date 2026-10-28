@@ -69,6 +69,22 @@ Content-Type: application/json
 - 生のjoin code・Cookie tokenは保存せず、ログにも出しません。D1にはSHA-256 hashだけを置きます。
 - join codeの発行（Staff Web）は未実装です。ローカルでは `npm run dev:join-codes` で発行します（[Serverテスト](./testing.md)）。
 
+## 参加登録の確認
+
+`src/http/participant-session.ts`。ブラウザはWebSocketの401を読めないため、Participant Webはつながらないときにこれで「この端末の参加登録が無い・失効した」のかを確かめる。統合Workerでは `cloudflare/router.ts` がGame Serverへ回す。
+
+```http
+GET /api/auth/participant/session   (Participant Cookie)
+```
+
+| 応答 | 意味 |
+|---|---|
+| `200 { sessionId, teamId }` | 登録は有効 |
+| `401 { error: "UNAUTHENTICATED" | "REVOKED" | "EXPIRED" }` | Cookieが無い・失効・期限切れ |
+| `503 { error: "UNAVAILABLE" }` | D1障害 |
+
+Cookieの持ち主が知っている値だけを返す読み取り専用のHTTPで、CORSを付けないため他サイトからは読めない。
+
 ## 重複接続
 
 同じParticipant Cookie（同じ `participantAccessId`）で新しいWebSocketが接続したとき、またはQRの再登録で同じteamのAccessが発行し直されたときは、古い接続を閉じます（protocol-design 3.2）。同じCookieの新しい接続に置き換えたときは `4000`、QRの再登録で旧Accessを失効させたときは `4001` です。Participant Webはどちらでも自動で再接続せず、`4000` では「この画面で続ける」を選んだときだけ、`4001` ではQRの読み取り直しを案内します。

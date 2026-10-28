@@ -53,6 +53,12 @@ try {
 	assert.deepEqual(await joined.json(), { sessionId, teamId: "A" });
 	assert.match(joined.headers.get("set-cookie"), /^machikane26_participant_access=[^;]+; Path=\/; HttpOnly; SameSite=Lax; Expires=/);
 	const firstCookie = joined.headers.get("set-cookie").split(";")[0];
+	// The session check tells Participant Web whether its registration is still valid.
+	const sessionCheck = (cookie) => fetch(`${baseUrl}/api/auth/participant/session`, { headers: cookie ? { Cookie: cookie } : {} });
+	const checked = await sessionCheck(firstCookie);
+	assert.equal(checked.status, 200);
+	assert.deepEqual(await checked.json(), { sessionId, teamId: "A" });
+	assert.equal((await sessionCheck(null)).status, 401);
 	const reused = await join(joinCode);
 	assert.equal(reused.status, 409);
 	assert.deepEqual(await reused.json(), { error: "ALREADY_REDEEMED" });
@@ -134,6 +140,9 @@ try {
 	assert.equal((await join(issueJoinCode())).status, 200);
 	assert.equal(await oldDevice.closed, 4001);
 	await assert.rejects(participant("A", firstCookie), /Upgrade rejected: 401/);
+	const revoked = await sessionCheck(firstCookie);
+	assert.equal(revoked.status, 401);
+	assert.deepEqual(await revoked.json(), { error: "REVOKED" });
 
 	// Missing answers are a Server setup problem: INTERNAL_ERROR (not a registration error), not retryable.
 	const unconfigured = `${sessionId}-unconfigured`;

@@ -17,6 +17,7 @@ import type { StaffStateSyncPayload } from "../protocol/generated/messages";
 import { handleParticipantRequest, type ParticipantRequest } from "../application/participant-requests";
 import { recordAudit } from "../storage/audit-log";
 import { readParticipantProgress } from "../storage/participant-requests";
+import { findAfterStoryAvailableUntil } from "../storage/game-sessions";
 import { INTERFERENCE_DURATION_MS } from "../config/game";
 import { executeGameAction, prepareIntegrationSession, type GameActionExecution, type IntegrationPreparationExecution } from "../storage/processed-requests";
 import {
@@ -26,7 +27,9 @@ import {
 } from "../websocket/connection";
 
 // Current protocol deadline; A-6 will read session metadata through the D1 repository.
-const AFTER_STORY_AVAILABLE_UNTIL = "2026-12-31T15:00:00.000Z";
+/** Used only when D1 has no row for the session (test sessions) or cannot be read (protocol default). */
+const DEFAULT_AFTER_STORY_AVAILABLE_UNTIL = "2026-12-31T15:00:00.000Z";
+const AFTER_STORY_KEY = "after_story_available_until";
 
 function isSessionId(value: string | null): value is string {
 	return isId(value);
@@ -381,7 +384,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 				finalPuzzleUnlocked: teamState?.finalPuzzleUnlocked ?? false,
 				coordinatesRevealed: teamState?.coordinatesRevealed ?? false,
 				ready: teamState?.ready ?? false, result: teamState?.result ?? null,
-				afterStoryAvailableUntil: AFTER_STORY_AVAILABLE_UNTIL,
+				afterStoryAvailableUntil: await this.afterStoryAvailableUntil(attachment.sessionId),
 				stopWaveEffectStarted: state.stopWaveEffectStartedAt !== undefined,
 				stopWaveEffectStartedAt: state.stopWaveEffectStartedAt ?? null,
 				stopWaveEffectEndsAt: state.stopWaveEffectEndsAt ?? null,
@@ -427,6 +430,25 @@ export class GameState extends DurableObject<RuntimeEnv> {
 				payload,
 			}),
 		);
+	}
+
+	/**
+	 * The after-story deadline of this session from D1 `game_sessions` (the same value the Participant
+	 * Cookie expires at). Read once and kept in DO Storage; the session row does not change.
+	 */
+	private async afterStoryAvailableUntil(sessionId: string): Promise<string> {
+		const cached = await this.ctx.storage.get<string>(AFTER_STORY_KEY);
+		if (cached !== undefined) return cached;
+		try {
+			const fromD1 = await findAfterStoryAvailableUntil(this.env.game_server_db, sessionId);
+			if (fromD1 !== null) {
+				await this.ctx.storage.put(AFTER_STORY_KEY, fromD1);
+				return fromD1;
+			}
+		} catch {
+			console.error("Could not read the after-story deadline from D1; using the default");
+		}
+		return DEFAULT_AFTER_STORY_AVAILABLE_UNTIL;
 	}
 
 	private sendError(

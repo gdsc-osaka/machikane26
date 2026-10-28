@@ -128,10 +128,13 @@ test("audit entries summarise outcomes without inputs or answers", async () => {
 		assert.deepEqual(wrong.message.payload, { correct: false, raCorrect: true, decCorrect: false });
 		assert.deepEqual(right.message.payload, { correct: true, raCorrect: true, decCorrect: true });
 		assert.deepEqual(right.deliveries.map((delivery) => delivery.message.type), ["TEAM_READY"]);
-		const audit = JSON.stringify([...wrong.audit, ...right.audit]);
 		assert.deepEqual([...wrong.audit, ...right.audit].map((entry) => [entry.type, entry.outcome ?? null]),
 			[["COORDINATES_SUBMITTED", "INCORRECT"], ["COORDINATES_SUBMITTED", "APPLIED"], ["TEAM_READY", null]]);
-		for (const secret of ["200", "-25", "\"ra\"", "\"dec\""]) assert.equal(audit.includes(secret), false, secret);
+		// Only outcome summaries: no inputs or answers (a random requestId may contain any digits, so check fields).
+		for (const entry of [...wrong.audit, ...right.audit]) {
+			assert.deepEqual(Object.keys(entry.payload ?? {}).filter((key) => !["correct", "interferenceCleared"].includes(key)), []);
+			assert.equal(JSON.stringify(entry.payload ?? {}).match(/200|-25/), null);
+		}
 	} finally { db.close(); }
 });
 

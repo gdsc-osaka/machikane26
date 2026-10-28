@@ -6,7 +6,7 @@ import {
   type ConnectionStatus,
 } from "@/lib/game-server";
 import { NotSyncedError, type InterferenceValues, type ParticipantGameClient } from "./client";
-import { rememberJoinedTeam } from "./join";
+import { checkParticipantRegistration, rememberJoinedTeam } from "./join";
 import { participantSocketUrl } from "./server-url";
 import {
   applyServerMessage,
@@ -44,7 +44,7 @@ export class WebSocketParticipantClient implements ParticipantGameClient {
           this.connection.send(createRequest("STATE_SYNC_REQUESTED", {}, this.target()));
         }
       },
-      onStatusChange: (connection: ConnectionStatus) => this.update({ ...this.state, connection }),
+      onStatusChange: (connection: ConnectionStatus) => this.changeStatus(connection),
       onInvalidMessage: (reason, raw) => {
         // Schema に合わない message は使わない。Server 側の不一致に気づけるよう記録だけ残す
         console.warn("[game-server] Schema に合わない message を無視しました:", reason, raw);
@@ -54,6 +54,30 @@ export class WebSocketParticipantClient implements ParticipantGameClient {
 
   start() {
     this.connection.connect();
+  }
+
+  /** つながらないとき、参加登録が無い・失効しているのかを確かめた結果。開けたら忘れる */
+  private registrationMissing = false;
+  private checkingRegistration = false;
+
+  private changeStatus(connection: ConnectionStatus) {
+    if (connection === "open") this.registrationMissing = false;
+    if (connection === "unreachable") void this.checkRegistration();
+    this.update({ ...this.state, connection: this.registrationMissing && connection !== "open" ? "unregistered" : connection });
+  }
+
+  private async checkRegistration() {
+    if (this.checkingRegistration) return;
+    this.checkingRegistration = true;
+    try {
+      this.registrationMissing = (await checkParticipantRegistration()) === "unregistered";
+      // 再接続は続ける（Server の一時停止なら、そのまま戻れる）。画面の案内だけ切り替える
+      if (this.registrationMissing && this.state.connection !== "open") {
+        this.update({ ...this.state, connection: "unregistered" });
+      }
+    } finally {
+      this.checkingRegistration = false;
+    }
   }
 
   stop() {

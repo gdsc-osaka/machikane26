@@ -12,8 +12,14 @@ import type { ConnectionStatus } from "@/lib/game-server";
  * 画面はこの状態だけを見て表示を決める（AR Android の game-state-design と同じ考え方）。
  * 再接続すると Server が STATE_SYNC を送り直すので、取り逃したイベントを推測して補わない。
  */
+/**
+ * unregistered: WebSocket が開けず、確かめたらこの端末の参加登録（Cookie）が無い・失効していた。
+ * QR を読み取り直してもらう（websocket-client.ts）。
+ */
+export type ParticipantConnectionStatus = ConnectionStatus | "unregistered";
+
 export type ParticipantGameState = {
-  connection: ConnectionStatus;
+  connection: ParticipantConnectionStatus;
   /** STATE_SYNC の Envelope にある sessionId。request の宛先に使う */
   sessionId: string | null;
   /** 最後に受け取った STATE_SYNC にイベントを反映したもの。STATE_SYNC 前は null */

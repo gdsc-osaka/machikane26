@@ -384,3 +384,26 @@ test("Participant STATE_SYNC restores the team's last answers and the saved stop
   assert.deepEqual(payload.observation, { yaw: 210, correct: true });
   assert.deepEqual(payload.coordinatesSubmission, { coordinates: { ra: 200, dec: -25 }, raCorrect: true, decCorrect: false });
 });
+
+test("Participant STATE_SYNC takes the after-story deadline from D1 game_sessions once, and falls back when it cannot be read", async () => {
+  const { state, socket, values } = setup(participant);
+  let reads = 0;
+  state.env.game_server_db = { prepare: () => ({ bind: () => ({ first: async () => {
+    reads += 1;
+    return { after_story_available_until: "2027-01-01T00:00:00+09:00" };
+  } }) }) };
+  const sync = async () => {
+    await state.webSocketMessage(socket, JSON.stringify(message("STATE_SYNC_REQUESTED", { sessionId: "session-01", teamId: "A", payload: {} })));
+    return socket.sent.at(-1).payload.afterStoryAvailableUntil;
+  };
+  assert.equal(await sync(), "2026-12-31T15:00:00.000Z");
+  assert.equal(await sync(), "2026-12-31T15:00:00.000Z");
+  assert.equal(reads, 1, "read once, then kept in DO Storage");
+  assert.equal(values.get("after_story_available_until"), "2026-12-31T15:00:00.000Z");
+
+  const broken = setup(participant);
+  broken.state.env.game_server_db = { prepare: () => { throw new Error("D1 down"); } };
+  await broken.state.webSocketMessage(broken.socket, JSON.stringify(message("STATE_SYNC_REQUESTED", { sessionId: "session-01", teamId: "A", payload: {} })));
+  assert.equal(broken.socket.sent.at(-1).payload.afterStoryAvailableUntil, "2026-12-31T15:00:00.000Z");
+  assert.equal(broken.values.has("after_story_available_until"), false);
+});

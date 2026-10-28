@@ -22,6 +22,7 @@ test("/ws and the Participant QR join stay at the Game Server boundary, includin
   for (const [path, method] of [
     ["/ws?sessionId=test", "GET"], ["/ws?sessionId=test", "POST"], ["/ws?sessionId=test", "OPTIONS"],
     ["/api/auth/participant/join", "POST"], ["/api/auth/participant/join", "GET"],
+    ["/api/auth/participant/session", "GET"],
   ]) {
     const request = new Request(`https://example.test${path}`, { method });
     const expected = new Response("rejected", { status: 403 });
