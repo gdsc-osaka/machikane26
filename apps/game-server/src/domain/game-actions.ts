@@ -95,7 +95,11 @@ export function planIntegrationSessionPreparation(
 function actionAllowed(action: GameAction): boolean {
 	if (action.actor.sessionId !== action.sessionId) return false;
 	if (action.kind === "startInterference") return (action.actor.kind === "staff" || action.actor.kind === "operator") && action.actor.teamId === null;
-	if (action.kind === "confirmInterferenceCleared") return action.actor.kind === "operator" && action.actor.teamId === null;
+	// 運営APIのoperatorと、Staffの中謎クリア扱い（INTERFERENCE_CLEAR_OVERRIDE_REQUESTED）。
+	// どちらも対象teamはactionのteamIdで示し、actor自身はteamに紐づかない。
+	if (action.kind === "confirmInterferenceCleared") {
+		return (action.actor.kind === "operator" || action.actor.kind === "staff") && action.actor.teamId === null;
+	}
 	return action.actor.kind === "ar" && action.actor.teamId === action.teamId;
 }
 

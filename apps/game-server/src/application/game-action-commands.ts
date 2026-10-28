@@ -7,15 +7,27 @@ export type ArGameActionMessage = Extract<
 	{ type: "INTERFERENCE_REMOVAL_PRESENTED" | "FINAL_PUZZLE_COMPLETED" }
 >;
 
-export type StaffGameActionMessage = Extract<ClientMessage, { type: "INTERFERENCE_START_REQUESTED" }>;
+export type StaffGameActionMessage = Extract<
+	ClientMessage,
+	{ type: "INTERFERENCE_START_REQUESTED" | "INTERFERENCE_CLEAR_OVERRIDE_REQUESTED" }
+>;
 
 export function createStaffGameAction(message: StaffGameActionMessage, identity: StaffIdentity, sessionId: string): GameAction {
-	return {
-		kind: "startInterference",
-		requestId: message.requestId,
-		sessionId,
-		actor: { kind: "staff", principalId: identity.staffSessionId, sessionId, teamId: null },
-	};
+	// Staffは特定のteamに属さない。対象teamはEnvelopeではなくpayloadで指定する（#29）。
+	const actor = { kind: "staff" as const, principalId: identity.staffSessionId, sessionId, teamId: null };
+
+	switch (message.type) {
+		case "INTERFERENCE_START_REQUESTED":
+			return { kind: "startInterference", requestId: message.requestId, sessionId, actor };
+		case "INTERFERENCE_CLEAR_OVERRIDE_REQUESTED":
+			return {
+				kind: "confirmInterferenceCleared",
+				requestId: message.requestId,
+				sessionId,
+				teamId: message.payload.teamId,
+				actor,
+			};
+	}
 }
 
 export function createArGameAction(message: ArGameActionMessage, identity: ArIdentity): GameAction | null {

@@ -101,6 +101,48 @@ test("authenticated Staff starts interference through the common action path exa
   assert.equal(values.get("game_session_state").stateVersion, 2);
 });
 
+test("Staff can clear a team's interference on its behalf, once, and only during INTERFERENCE", async () => {
+  const { state, socket, values } = setup(staff);
+  await state.prepareIntegrationSession("session-01", randomUUID());
+  const override = () => ({
+    protocolVersion: "0.1", type: "INTERFERENCE_CLEAR_OVERRIDE_REQUESTED", requestId: randomUUID(),
+    sessionId: "session-01", teamId: null, timestamp: "2026-10-24T00:00:00.000Z", payload: { teamId: "A" },
+  });
+
+  // ANALYSIS のうちは受け付けない。中謎が始まっていないので「クリア扱い」する対象が無い
+  const early = override();
+  await state.webSocketMessage(socket, JSON.stringify(early));
+  assert.equal(socket.sent.at(-1).type, "ERROR");
+  assert.equal(socket.sent.at(-1).payload.code, "INVALID_STATE");
+  // team state は session 準備時に作られているので、消えていないことではなく進んでいないことを見る
+  assert.equal(values.get("team_state:A").interferenceCleared, false);
+
+  await state.webSocketMessage(socket, JSON.stringify({
+    protocolVersion: "0.1", type: "INTERFERENCE_START_REQUESTED", requestId: randomUUID(),
+    sessionId: "session-01", teamId: null, timestamp: "2026-10-24T00:00:00.000Z", payload: {},
+  }));
+
+  const first = override();
+  await state.webSocketMessage(socket, JSON.stringify(first));
+  const result = socket.sent.at(-1);
+  assert.equal(result.type, "INTERFERENCE_CLEAR_OVERRIDE_REQUESTED_RESULT");
+  assert.equal(result.requestId, first.requestId);
+  // 対象teamはEnvelopeではなくpayloadで返す（Staff宛てのEnvelopeのteamIdはnull）
+  assert.equal(result.teamId, null);
+  assert.deepEqual(result.payload, { ok: true, teamId: "A" });
+  assert.equal(values.get("team_state:A").interferenceCleared, true);
+
+  // 通常完了と同じ event なので、Staff自身の接続には INTERFERENCE_CLEARED は来ない（宛先は対象teamのAR）
+  assert.equal(socket.sent.filter(({ type }) => type === "INTERFERENCE_CLEARED").length, 0);
+
+  // 2回押しても状態は進めず、同じ stateVersion で ok を返す
+  const version = values.get("game_session_state").stateVersion;
+  await state.webSocketMessage(socket, JSON.stringify(override()));
+  assert.equal(socket.sent.at(-1).type, "INTERFERENCE_CLEAR_OVERRIDE_REQUESTED_RESULT");
+  assert.equal(socket.sent.at(-1).stateVersion, version);
+  assert.equal(values.get("game_session_state").stateVersion, version);
+});
+
 test("DO HELLO result echoes requestId; STATE_SYNC has stateVersion but no requestId", async () => {
   const { state, socket, values } = setup();
   const hello = message();
