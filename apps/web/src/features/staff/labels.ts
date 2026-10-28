@@ -2,7 +2,6 @@ import {
   TeamProgress,
   GlobalPhase,
   ClientType,
-  ObservationAngle,
   FilterColor,
 } from "@machikane/core";
 
@@ -56,14 +55,6 @@ export const STAFF_SCREEN_LABEL: Record<"progress" | "recovery", string> = {
   progress: "進行",
   recovery: "バグ対応",
 };
-
-export const ANGLE_LABEL: Record<ObservationAngle, string> = {
-  SHALLOW: "浅い角度",
-  DIAGONAL: "斜め",
-  OVERHEAD: "真上",
-};
-
-export const ANGLE_OPTIONS: ObservationAngle[] = ["SHALLOW", "DIAGONAL", "OVERHEAD"];
 
 export const PHASE_LABEL: Record<GlobalPhase, string> = {
   OBSERVATION: "観測",
