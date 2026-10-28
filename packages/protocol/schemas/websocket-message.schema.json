@@ -20,6 +20,9 @@
       "$ref": "./final-transmission.schema.json"
     },
     {
+      "$ref": "./device-control.schema.json"
+    },
+    {
       "$ref": "./session.schema.json"
     }
   ]
