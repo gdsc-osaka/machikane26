@@ -1,7 +1,7 @@
 # AR–Server間通信の残実装計画
 
 更新日: 2026-10-28  
-状態: 実装前の計画。コード確認済み／PR内実装済み／実機確認済みを区別する。
+状態: 第1段階のServer処理を実装。関連PRとの統合・AR実機結合は未完了。コード確認済み／PR内実装済み／実機確認済みを区別する。
 
 ## 0. 最初に読む: これから作るものと順番
 
@@ -61,7 +61,7 @@
 | INTERFERENCE_REMOVAL_PRESENTED／RESULT | mainに受理・保存・返信あり | iOS #35に送受信あり。Androidは返信fieldの整合確認が必要 | 再送・古いRESULT・強制突破後の通知を検証 |
 | FINAL_PUZZLE_COMPLETED／RESULT | mainに受理・保存・返信あり | iOS #35、Android mainに送受信あり | 通常完了・受理直後切断・再起動で座標解禁を確認 |
 | FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED → FINAL_PUZZLE_STEP_SET | Schema・権限はmainにあるがhandlerなし。#34にもなし | iOS #35、Android mainに受信あり | 第3段階を実装 |
-| FINAL_TRANSMISSION_REQUESTED → FINAL_TRANSMISSION_STARTED | 契約のみ。main／#34にhandlerなし | iOS #35、Android mainに受信あり | 第1段階を実装 |
+| FINAL_TRANSMISSION_REQUESTED → FINAL_TRANSMISSION_STARTED | 本ブランチにStaff受理・状態保存・対象限定配信を実装 | iOS #35、Android mainに受信あり | 関連PR統合後にWeb／ARと実機結合 |
 | STOP_WAVE_EFFECT_REQUESTED → STOP_WAVE_EFFECT_STARTED | 契約のみ。main／#34にhandlerなし | iOS #35に時刻に合わせた演出あり。Androidにも受信あり | 第2段階を実装。Androidの描画・途中復帰は別途検証 |
 | 停止波のSTATE_SYNC、終了確定 | main／#34の停止波項目はfalse／null固定。終了用Alarmなし | iOS #35に開始・終了時刻からの復元あり | 固定値を保存値へ置換、Alarm・終了復旧を実装 |
 | PARTICIPANT_JOIN_QR_SET | #34に発行・対象AR配信あり | iOS #35に描画あり。Android mainには該当受信なし | Staff画面・4台結合。Android採用時は追加実装 |
@@ -101,11 +101,17 @@ DO Storageは既存の`storage.get/put`によるkey-value保存を継続する�
 
 ### 第1段階: 最終送信の準備
 
-- [ ] `FINAL_TRANSMISSION_REQUESTED`をStaff認証・対象session・進行条件で検証する。
-- [ ] phase変更・処理済みrequest・stateVersionを整合して保存し、RESULTと`FINAL_TRANSMISSION_STARTED`を返す。
-- [ ] 対象sessionのParticipant／Staff Web・割当済みARへ配信し、他sessionとHardwareには送らない。
-- [ ] 全teamのreadyを必須にしない。参加者の停止波ボタン押下をServerへ報告させない。
+- [x] `FINAL_TRANSMISSION_REQUESTED`をStaff認証・対象session・進行条件で検証する。
+- [x] phase変更・処理済みrequest・stateVersionを整合して保存し、RESULTと`FINAL_TRANSMISSION_STARTED`を返す。
+- [x] 対象sessionのParticipant／Staff Web・割当済みARへ配信し、他sessionとHardwareには送らない。
+- [x] 全teamのreadyを必須にしない。参加者の停止波ボタン押下をServerへ報告させない。
 - [ ] iOSの既存受信処理へ接続し、停止波の開始予約待ちにする。この通知だけでは演出を始めない。
+
+採用した受理条件: `ACTIVE / INTERFERENCE`からだけ進め、`ACTIVE / FINAL_TRANSMISSION`への別requestIdの再操作は成功・無変更とする。`gameClearedAt`がある状態、開始前、観測中・解析中、session終了後は拒否する。teamの進捗は維持する。同じrequestIdでは保存済みRESULTを返し、再配信しない。
+
+実装: `domain/game-actions.ts`の`startFinalTransmission`、既存applicationの要求／返信／配信アダプター、`storage/processed-requests.ts`の共通transaction、DOの認証済みStaff受信経路を使用する。自動試験で状態条件・権限・同時要求・再送・保存失敗・配信先・新しいDOオブジェクトからの再同期を確認する。#26・#34・#35の実コードを通したStaffログイン→Web画面切替→AR待機の結合試験は未実施であり、第0段階も完了扱いにはしない。
+
+タイマー0秒からの自動移行は[Issue #44](https://github.com/gdsc-osaka/machikane26/issues/44)で、同じ遷移ルールを再利用する後続対応とする。この段階では停止波の開始予約・終了確定を実装しない。
 
 完了条件: Staff操作でWebに送信ボタンが現れ、ARは待機する。再送で重複遷移せず、再接続でも同じphaseへ復元する。
 

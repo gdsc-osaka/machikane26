@@ -21,6 +21,11 @@ export function createGameActionResultMessage(
 	if (!response.ok) return null;
 
 	switch (action.kind) {
+		case "startFinalTransmission":
+			return createEnvelope("FINAL_TRANSMISSION_REQUESTED_RESULT", {
+				requestId: action.requestId, sessionId: action.sessionId, teamId: null,
+				stateVersion: response.stateVersion, payload: { ok: true, phase: "FINAL_TRANSMISSION" },
+			}, timestamp);
 		case "startInterference":
 			return createEnvelope("INTERFERENCE_START_REQUESTED_RESULT", {
 				requestId: action.requestId, sessionId: action.sessionId, teamId: null,
@@ -43,6 +48,14 @@ export function createGameActionResultMessage(
 
 export function createGameActionEventDelivery(event: GameActionEvent): GameActionEventDelivery {
 	switch (event.kind) {
+		case "finalTransmissionStarted":
+			return {
+				message: createEnvelope("FINAL_TRANSMISSION_STARTED", {
+					sessionId: event.sessionId, teamId: null, stateVersion: event.stateVersion,
+					payload: { phase: "FINAL_TRANSMISSION" },
+				}, event.occurredAt),
+				audiences: [{ scope: "session", roles: ["PARTICIPANT_WEB", "STAFF_WEB", "AR"] }],
+			};
 		case "interferenceStarted":
 			return {
 				message: createEnvelope("INTERFERENCE_STARTED", {

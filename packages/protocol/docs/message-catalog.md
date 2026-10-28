@@ -525,6 +525,14 @@ Server → 送信元Participant Web:
 
 Staffが対象sessionの全Participant Webを「停止波を送信」ボタンの表示画面へ遷移させるときに送ります。ARはphaseを反映して停止波演出の待機・準備へ移ります。全teamのreadyは画面遷移の必須条件にしません。
 
+受理条件:
+
+- 認証済みStaffが対象sessionの接続から要求し、`sessionStatus=ACTIVE`かつ`phase=INTERFERENCE`であれば受理します。対象teamの進捗・ready・resultは変更しません。
+- `ACTIVE / FINAL_TRANSMISSION`への再要求は成功扱いとし、phase・stateVersionを変更せず、開始eventも再配信しません。
+- 開始前、`OBSERVATION`・`ANALYSIS`、ゲームクリア確定後（`gameClearedAt`あり）、session終了後は`INVALID_STATE`で拒否します。
+- 同じrequestIdの再送は保存済みRESULTを返します。同じrequestIdで異なる操作・呼出元を指定した場合は`CONFLICT`です。
+- 保存後に通知を取り逃した端末は`STATE_SYNC_REQUESTED`で現在のphaseを復元します。参加者ボタンの押下はServerの受理条件に含めません。
+
 Staff Web → Server:
 
 ```json

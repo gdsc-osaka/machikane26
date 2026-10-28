@@ -46,7 +46,7 @@ function memoryStorage(seedValues = new Map(), { failPutKey } = {}) {
 
 function action(kind, changes = {}) {
   const teamId = changes.teamId ?? "A";
-  const actor = changes.actor ?? (kind === "startInterference" ? staffActor
+  const actor = changes.actor ?? (kind === "startInterference" || kind === "startFinalTransmission" ? staffActor
     : kind === "confirmInterferenceCleared" ? operatorActor : arActor(teamId));
   return { kind, requestId: randomUUID(), sessionId: SESSION_ID, actor,
     ...(kind === "confirmInterferenceCleared" || kind === "interferenceRemovalPresented" || kind === "finalPuzzleCompleted" ? { teamId } : {}),
@@ -58,6 +58,90 @@ async function prepareTeamForRemoval(storage, teamId = "A") {
   assert.equal(start.response.ok, true);
   await executeGameAction(storage, action("confirmInterferenceCleared", { teamId }), NOW);
 }
+
+test("final transmission preserves team progress and prepares Web/AR without starting an effect", async () => {
+  const initial = seed({ phase: "INTERFERENCE" });
+  Object.assign(initial.get("team_state:A"), {
+    wavelength: 590, sync: "High", interferenceCleared: true,
+    finalPuzzleUnlocked: true, coordinatesRevealed: true, ready: true,
+  });
+  const storage = memoryStorage(initial);
+  const request = action("startFinalTransmission");
+  const result = await executeGameAction(storage, request, NOW);
+  assert.deepEqual(result.response, { ok: true, stateVersion: 5 });
+  assert.equal(result.changed, true);
+  assert.equal(storage.snapshot().get("game_session_state").phase, "FINAL_TRANSMISSION");
+  for (const teamId of ["A", "B", "C", "D"]) {
+    assert.deepEqual(storage.snapshot().get(`team_state:${teamId}`), initial.get(`team_state:${teamId}`));
+  }
+  const response = createGameActionResultMessage(request, result.response, NOW);
+  assert.equal(isMessage(response), true);
+  assert.equal(response.type, "FINAL_TRANSMISSION_REQUESTED_RESULT");
+  assert.equal(response.requestId, request.requestId);
+  assert.deepEqual(response.payload, { ok: true, phase: "FINAL_TRANSMISSION" });
+  assert.equal(result.events.length, 1);
+  const delivery = createGameActionEventDelivery(result.events[0]);
+  assert.equal(isMessage(delivery.message), true);
+  assert.equal(delivery.message.type, "FINAL_TRANSMISSION_STARTED");
+  assert.equal(delivery.message.teamId, null);
+  assert.equal(Object.hasOwn(delivery.message, "requestId"), false);
+  assert.deepEqual(delivery.audiences, [{ scope: "session", roles: ["PARTICIPANT_WEB", "STAFF_WEB", "AR"] }]);
+  assert.equal(storage.snapshot().get("game_session_state").gameClearedAt, undefined);
+});
+
+test("final transmission accepts only active interference or an already prepared active session", async () => {
+  for (const status of ["WAITING", "ACTIVE", "FINISHED"]) {
+    for (const phase of ["OBSERVATION", "ANALYSIS", "INTERFERENCE", "FINAL_TRANSMISSION", "FINISHED"]) {
+      const storage = memoryStorage(seed({ status, phase }));
+      const result = await executeGameAction(storage, action("startFinalTransmission"), NOW);
+      const allowed = status === "ACTIVE" && ["INTERFERENCE", "FINAL_TRANSMISSION"].includes(phase);
+      assert.equal(result.response.ok, allowed, `${status}/${phase}`);
+      assert.equal(result.changed, allowed && phase === "INTERFERENCE");
+      if (!allowed) assert.equal(result.response.code, "INVALID_STATE");
+      assert.equal(storage.snapshot().get("game_session_state").phase, allowed ? "FINAL_TRANSMISSION" : phase);
+    }
+  }
+  const initial = seed({ phase: "FINAL_TRANSMISSION" });
+  initial.get("game_session_state").gameClearedAt = NOW;
+  const storage = memoryStorage(initial);
+  const result = await executeGameAction(storage, action("startFinalTransmission"), NOW);
+  assert.deepEqual(result.response, { ok: false, stateVersion: 4, code: "INVALID_STATE" });
+  assert.deepEqual(storage.snapshot().get("game_session_state"), initial.get("game_session_state"));
+});
+
+test("final transmission cannot be invoked by AR, the integration operator, or another session", async () => {
+  for (const actor of [arActor(), operatorActor, { ...staffActor, teamId: "A" }, { ...staffActor, sessionId: "other" }]) {
+    const storage = memoryStorage(seed({ phase: "INTERFERENCE" }));
+    const before = storage.snapshot();
+    const result = await executeGameAction(storage, action("startFinalTransmission", { actor }), NOW);
+    assert.equal(result.response.code, "FORBIDDEN");
+    assert.deepEqual(storage.snapshot(), before);
+  }
+});
+
+test("concurrent final transmission requests and retries change the phase and emit events only once", async () => {
+  const storage = memoryStorage(seed({ phase: "INTERFERENCE" }));
+  const request = action("startFinalTransmission");
+  const executions = await Promise.all([
+    executeGameAction(storage, request, NOW),
+    executeGameAction(storage, request, NOW),
+    executeGameAction(storage, action("startFinalTransmission"), NOW),
+  ]);
+  assert.equal(executions.every(({ response }) => response.ok), true);
+  assert.deepEqual(executions[1].response, executions[0].response);
+  assert.equal(executions[1].replayed, true);
+  assert.equal(executions.filter(({ changed }) => changed).length, 1);
+  assert.equal(executions.flatMap(({ events }) => events).length, 1);
+  assert.equal(storage.snapshot().get("game_session_state").stateVersion, 5);
+});
+
+test("final transmission rolls back the phase when recording the request fails", async () => {
+  const request = action("startFinalTransmission");
+  const storage = memoryStorage(seed({ phase: "INTERFERENCE" }), { failPutKey: `processed_request:${request.requestId}` });
+  const before = storage.snapshot();
+  await assert.rejects(executeGameAction(storage, request, NOW), /simulated storage failure/);
+  assert.deepEqual(storage.snapshot(), before);
+});
 
 test("game actions persist the ordered flow and target only the intended roles", async () => {
   const storage = memoryStorage(seed());

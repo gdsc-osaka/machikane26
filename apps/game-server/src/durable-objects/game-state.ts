@@ -196,7 +196,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 				sendJson(socket, result);
 				return;
 			}
-			if (message.type === "INTERFERENCE_START_REQUESTED") {
+			if (message.type === "INTERFERENCE_START_REQUESTED" || message.type === "FINAL_TRANSMISSION_REQUESTED") {
 				const identity = attachment.identity;
 				if (identity?.role !== "STAFF_WEB") {
 					this.sendError(socket, attachment, message.requestId, "FORBIDDEN", "An authenticated Staff connection is required.", false);
@@ -209,7 +209,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 					return;
 				}
 				const result = createGameActionResultMessage(action, execution.response);
-				if (result === null) throw new Error("No RESULT message is defined for INTERFERENCE_START_REQUESTED");
+				if (result === null) throw new Error("No RESULT message is defined for this Staff game action");
 				sendJson(socket, result);
 				return;
 			}
@@ -311,7 +311,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 		} else if (identity.role === "PARTICIPANT_WEB") {
 			payload = {
 				role: identity.role, sessionStatus: state.status, phase: state.phase, teamId: identity.teamId,
-				wavelength: teamState?.wavelength ?? null, sync: teamState?.sync ?? null,
+				wavelength: teamState?.wavelength ?? null, sensitivity: teamState?.sync ?? null,
 				interferenceCleared: teamState?.interferenceCleared ?? false,
 				finalPuzzleUnlocked: teamState?.finalPuzzleUnlocked ?? false,
 				coordinatesRevealed: teamState?.coordinatesRevealed ?? false,
@@ -324,7 +324,8 @@ export class GameState extends DurableObject<RuntimeEnv> {
 				role: identity.role, sessionStatus: state.status, phase: state.phase,
 				// Mapping the four fixed IDs can produce only 0..4 entries; runtime Schema
 				// validation also enforces maxItems before sending the snapshot.
-				teams: teams.filter((team): team is TeamState => team !== null).map(({ updatedAt: _, ...team }) => team) as StaffStateSyncPayload["teams"],
+				teams: teams.filter((team): team is TeamState => team !== null)
+					.map(({ updatedAt: _, sync, ...team }) => ({ ...team, sensitivity: sync })) as StaffStateSyncPayload["teams"],
 				...stopWave,
 			};
 		} else if (identity.assignment === null) {

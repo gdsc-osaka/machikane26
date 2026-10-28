@@ -3,7 +3,8 @@ import type { TeamId } from "./ids";
 export type GameStatus = "WAITING" | "ACTIVE" | "FINISHED";
 export type GamePhase = "OBSERVATION" | "ANALYSIS" | "INTERFERENCE" | "FINAL_TRANSMISSION" | "FINISHED";
 export type TeamResult = "CLEARED" | "NOT_CLEARED" | null;
-export type MeasurementValue = string | number | null;
+export type WavelengthValue = 450 | 420 | 590 | 640 | null;
+export type SensitivityValue = "Low" | "Mid" | "High" | "Max" | null;
 
 export interface GameSessionState {
 	sessionId: string;
@@ -11,12 +12,15 @@ export interface GameSessionState {
 	phase: GamePhase;
 	stateVersion: number;
 	updatedAt: string;
+	/** Set when the stop-wave ends; distinct from the formal session finish. */
+	gameClearedAt?: string;
 }
 
 export interface TeamState {
 	teamId: TeamId;
-	wavelength: MeasurementValue;
-	sync: MeasurementValue;
+	wavelength: WavelengthValue;
+	// Keep the stored field name for existing sessions; the wire field is sensitivity.
+	sync: SensitivityValue;
 	interferenceCleared: boolean;
 	finalPuzzleUnlocked: boolean;
 	coordinatesRevealed: boolean;

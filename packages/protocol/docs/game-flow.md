@@ -118,6 +118,8 @@ Step 3への強制遷移では、ARは保持済みの固定座標を表示しま
 
 Staffは参加状況を見て、対象sessionの全Participant Webを停止波ボタン表示画面へ切り替えるタイミングで `FINAL_TRANSMISSION_REQUESTED` を送ります。全teamのreadyを画面遷移の必須条件にはしません。
 
+この操作は`ACTIVE / INTERFERENCE`から受理します。既に`ACTIVE / FINAL_TRANSMISSION`なら成功を返すだけで、状態・stateVersion・開始通知を重複更新しません。開始前、観測中・解析中、ゲームクリア確定後、session終了後は受理しません。対象teamの進捗は維持します。同じrequestIdの再送は保存済みの結果を返します。
+
 Serverがphaseを `FINAL_TRANSMISSION` にし、`FINAL_TRANSMISSION_STARTED` を対象sessionの全Participant Web、対象sessionのStaff Web、および対象sessionに割り当て済みの全ARへ送ります。この操作はWebボタン表示とARのphase準備のみを目的とし、共有Hardware（session・team割り当てなし）へは送信しません。Participant Webは停止波送信ボタンを表示し、ARはphaseを反映して停止波演出の待機・準備状態へ移ります。この時点では停止波演出を開始しません。
 
 参加者がボタンを押したときの反応はParticipant Web内だけのローカル演出です。Serverへmessageを送らず、ゲーム状態にも保存しません。実際の停止波演出の同時再生は、後続の `STOP_WAVE_EFFECT_STARTED` に含まれる `startedAt` / `endsAt` を対象sessionの全Web・対象sessionに割り当て済みの全AR・共有Hardware共通の基準時刻として行います。

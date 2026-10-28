@@ -98,6 +98,82 @@ test("authenticated Staff starts interference through the common action path exa
   assert.equal(values.get("game_session_state").stateVersion, 2);
 });
 
+test("Staff final transmission is persisted before delivery, scoped to its session, and restored on reconnect", async () => {
+  const { state, socket, sockets, values, ctx } = setup(staff);
+  await state.prepareIntegrationSession("session-01", randomUUID());
+  await state.applyGameAction({
+    kind: "startInterference", requestId: randomUUID(), sessionId: "session-01",
+    actor: { kind: "staff", principalId: "staff-01", sessionId: "session-01", teamId: null },
+  });
+  socket.sent.length = 0;
+  const webSockets = ["A", "B", "C", "D"].map((teamId) => makeSocket({ ...participant, teamId }));
+  const arSockets = ["A", "B", "C", "D"].map((teamId) => makeSocket({ ...arIdentity,
+    clientId: `ar-${teamId}`, assignment: { sessionId: "session-01", teamId } }));
+  const peerStaff = makeSocket({ ...staff, staffSessionId: "staff-02" });
+  const excluded = [
+    makeSocket(hardware), makeSocket(), makeSocket({ ...arIdentity, assignment: null }),
+    makeSocket({ ...participant, sessionId: "other" }, undefined, "other"),
+    makeSocket(staff, undefined, "other"),
+    makeSocket({ ...arIdentity, assignment: { sessionId: "other", teamId: "A" } }, undefined, "other"),
+  ];
+  const recipients = [socket, ...webSockets, ...arSockets, peerStaff];
+  sockets.push(...webSockets, ...arSockets, peerStaff, ...excluded);
+  const request = message("FINAL_TRANSMISSION_REQUESTED", { sessionId: "session-01", teamId: null, payload: {} });
+  for (const recipient of recipients) {
+    const send = recipient.send.bind(recipient);
+    recipient.send = (raw) => {
+      assert.equal(values.get("game_session_state").phase, "FINAL_TRANSMISSION");
+      assert.equal(values.has(`processed_request:${request.requestId}`), true);
+      send(raw);
+    };
+  }
+  const teams = ["A", "B", "C", "D"].map((teamId) => structuredClone(values.get(`team_state:${teamId}`)));
+  await state.webSocketMessage(socket, JSON.stringify(request));
+  assert.equal(values.get("game_session_state").stateVersion, 3);
+  assert.deepEqual(["A", "B", "C", "D"].map((teamId) => values.get(`team_state:${teamId}`)), teams);
+  for (const recipient of recipients) {
+    assert.equal(recipient.sent.filter(({ type }) => type === "FINAL_TRANSMISSION_STARTED").length, 1);
+  }
+  for (const recipient of excluded) assert.deepEqual(recipient.sent, []);
+  assert.deepEqual(socket.sent.at(-1).payload, { ok: true, phase: "FINAL_TRANSMISSION" });
+  assert.equal(socket.sent.at(-1).requestId, request.requestId);
+  assert.equal(webSockets.every((recipient) => recipient.sent.length === 1), true);
+  await state.webSocketMessage(socket, JSON.stringify(request));
+  await state.webSocketMessage(socket, JSON.stringify({ ...request, requestId: randomUUID() }));
+  assert.equal(socket.sent.filter(({ type }) => type === "FINAL_TRANSMISSION_STARTED").length, 1);
+  assert.equal(values.get("game_session_state").stateVersion, 3);
+
+  // A new DO object and a newly connected AR/Web must restore from Storage, without replaying the event.
+  const restored = new GameState(ctx, {});
+  for (const identity of [participant, staff, arIdentity]) {
+    const reconnect = makeSocket(identity);
+    sockets.push(reconnect);
+    await restored.webSocketMessage(reconnect, JSON.stringify(message("STATE_SYNC_REQUESTED", {
+      sessionId: "session-01", teamId: identity.role === "STAFF_WEB" ? null : "A", payload: {},
+    })));
+    assert.equal(reconnect.sent.length, 1);
+    assert.equal(reconnect.sent[0].type, "STATE_SYNC");
+    assert.equal(reconnect.sent[0].stateVersion, 3);
+    assert.equal(reconnect.sent[0].payload.phase, "FINAL_TRANSMISSION");
+    assert.equal(reconnect.sent[0].payload.stopWaveEffectStarted, false);
+    assert.equal(reconnect.sent[0].payload.gameClearedAt, null);
+  }
+});
+
+test("final transmission rejects non-Staff, unauthenticated and wrong-session requests without advancing state", async () => {
+  for (const identity of [null, participant, arIdentity, hardware, staff]) {
+    const { state, socket, values } = setup(identity);
+    const request = message("FINAL_TRANSMISSION_REQUESTED", {
+      sessionId: identity === staff ? "other" : "session-01", teamId: null, payload: {},
+    });
+    await state.webSocketMessage(socket, JSON.stringify(request));
+    assert.equal(socket.sent[0].type, "ERROR");
+    assert.equal(socket.sent[0].payload.code, identity === null ? "UNAUTHENTICATED" : "FORBIDDEN");
+    assert.equal(socket.sent[0].requestId, request.requestId);
+    assert.equal(values.size, 0);
+  }
+});
+
 test("DO HELLO result echoes requestId; STATE_SYNC has stateVersion but no requestId", async () => {
   const { state, socket, values } = setup();
   const hello = message();
