@@ -28,5 +28,11 @@
     "@node-minify/core": {
       "glob": "10.5.0"
     }
+  },
+  "optionalDependencies": {
+    "lightningcss-linux-x64-gnu": "1.32.0",
+    "lightningcss-linux-arm64-gnu": "1.32.0",
+    "@tailwindcss/oxide-linux-x64-gnu": "4.3.3",
+    "@tailwindcss/oxide-linux-arm64-gnu": "4.3.3"
   }
 }
