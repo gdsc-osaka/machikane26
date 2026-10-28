@@ -3,10 +3,11 @@ import Foundation
 /// The visual filter state selected by physical marker detection.
 public enum MarkerFilter: String, CaseIterable, Identifiable {
     case none = "NONE"
-    case blue = "BLUE"
     case red = "RED"
-    case purple = "PURPLE (BLUE + RED)"
+    case blue = "BLUE"
+    case green = "GREEN"
     case yellow = "YELLOW"
+    case purple = "PURPLE (BLUE + RED)"
 
     public var id: String { rawValue }
 }

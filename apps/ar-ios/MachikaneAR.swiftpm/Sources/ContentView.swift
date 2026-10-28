@@ -151,10 +151,12 @@ private struct FilterOverlay: View {
                 Color.blue.opacity(0.22)
             case .red:
                 Color.red.opacity(0.22)
-            case .purple:
-                Color.purple.opacity(0.26)
+            case .green:
+                Color.green.opacity(0.22)
             case .yellow:
                 Color.yellow.opacity(0.22)
+            case .purple:
+                Color.purple.opacity(0.26)
             }
         }
     }
@@ -303,8 +305,8 @@ private struct SignalTraceHUD: View {
 
     private var stepColor: Color {
         switch gameState.finalPuzzleStep {
-        case 0: return .blue
-        case 1: return .red
+        case 0: return .red
+        case 1: return .blue
         case 2: return .purple
         default: return .green
         }

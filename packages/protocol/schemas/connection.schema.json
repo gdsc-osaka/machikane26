@@ -364,7 +364,7 @@
         "phase",
         "teamId",
         "wavelength",
-        "sync",
+        "sensitivity",
         "interferenceCleared",
         "finalPuzzleUnlocked",
         "coordinatesRevealed",
@@ -374,7 +374,10 @@
         "stopWaveEffectEndsAt",
         "gameClearedAt",
         "result",
-        "afterStoryAvailableUntil"
+        "afterStoryAvailableUntil",
+        "interferenceEndsAt",
+        "observation",
+        "coordinatesSubmission"
       ],
       "properties": {
         "role": {
@@ -390,10 +393,10 @@
           "$ref": "./common.schema.json#/$defs/teamId"
         },
         "wavelength": {
-          "$ref": "./common.schema.json#/$defs/measurementValue"
+          "$ref": "./common.schema.json#/$defs/wavelengthValue"
         },
-        "sync": {
-          "$ref": "./common.schema.json#/$defs/measurementValue"
+        "sensitivity": {
+          "$ref": "./common.schema.json#/$defs/sensitivityValue"
         },
         "interferenceCleared": {
           "type": "boolean"
@@ -424,6 +427,62 @@
         },
         "afterStoryAvailableUntil": {
           "$ref": "./common.schema.json#/$defs/timestamp"
+        },
+        "interferenceEndsAt": {
+          "description": "未知信号の警告からの制限時間が切れる時刻（Serverが干渉開始時に確定）。干渉開始前はnull。",
+          "$ref": "./common.schema.json#/$defs/nullableTimestamp"
+        },
+        "observation": {
+          "description": "このteamが最後に送った小謎の観測と、その正誤。未送信はnull。他teamの観測は含めない。",
+          "oneOf": [
+            {
+              "type": "object",
+              "required": [
+                "yaw",
+                "correct"
+              ],
+              "properties": {
+                "yaw": {
+                  "$ref": "./common.schema.json#/$defs/yaw"
+                },
+                "correct": {
+                  "type": "boolean"
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "coordinatesSubmission": {
+          "description": "このteamが最後に送った座標と、RA・DECそれぞれの正誤。未送信はnull。正解の値は含めない。",
+          "oneOf": [
+            {
+              "type": "object",
+              "required": [
+                "coordinates",
+                "raCorrect",
+                "decCorrect"
+              ],
+              "properties": {
+                "coordinates": {
+                  "$ref": "./common.schema.json#/$defs/coordinates"
+                },
+                "raCorrect": {
+                  "type": "boolean"
+                },
+                "decCorrect": {
+                  "type": "boolean"
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false
@@ -594,7 +653,7 @@
       "required": [
         "teamId",
         "wavelength",
-        "sync",
+        "sensitivity",
         "interferenceCleared",
         "finalPuzzleUnlocked",
         "coordinatesRevealed",
@@ -606,10 +665,10 @@
           "$ref": "./common.schema.json#/$defs/teamId"
         },
         "wavelength": {
-          "$ref": "./common.schema.json#/$defs/measurementValue"
+          "$ref": "./common.schema.json#/$defs/wavelengthValue"
         },
-        "sync": {
-          "$ref": "./common.schema.json#/$defs/measurementValue"
+        "sensitivity": {
+          "$ref": "./common.schema.json#/$defs/sensitivityValue"
         },
         "interferenceCleared": {
           "type": "boolean"

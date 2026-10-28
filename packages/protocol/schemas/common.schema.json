@@ -75,14 +75,34 @@
         "HARDWARE"
       ]
     },
-    "measurementValue": {
-      "description": "wavelength・syncの具体型確定までの暫定型。",
+    "wavelengthValue": {
+      "description": "中謎の波長。単位はnm。未選択時はnull。",
       "oneOf": [
         {
-          "type": "string"
+          "type": "integer",
+          "enum": [
+            450,
+            420,
+            590,
+            640
+          ]
         },
         {
-          "type": "number"
+          "type": "null"
+        }
+      ]
+    },
+    "sensitivityValue": {
+      "description": "中謎の感度。未選択時はnull。",
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "Low",
+            "Mid",
+            "High",
+            "Max"
+          ]
         },
         {
           "type": "null"
@@ -103,17 +123,25 @@
       ],
       "properties": {
         "ra": {
+          "description": "赤経。度単位の整数。",
           "type": "integer",
           "minimum": 0,
-          "maximum": 23
+          "maximum": 359
         },
         "dec": {
+          "description": "赤緯。符号付きの度単位の整数。",
           "type": "integer",
-          "minimum": 0,
+          "minimum": -90,
           "maximum": 90
         }
       },
       "additionalProperties": false
+    },
+    "yaw": {
+      "description": "観測装置が表示する水平角。度。",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 360
     },
     "nullableCoordinates": {
       "oneOf": [

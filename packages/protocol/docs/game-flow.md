@@ -22,7 +22,7 @@ Analysis
   ↓
 未知信号を受信してINTERFERENCEへ
   ↓
-wavelength・syncを合わせる
+wavelength・sensitivity（感度）を合わせる
   ↓
 ARでノイズ除去を提示
   ↓
@@ -59,9 +59,9 @@ StaffはStaff Webへログインし、AR端末をsession・teamへ割り当て�
 
 ## 4. 観測
 
-Participant Webから観測地点、色、模様を `OBSERVATION_SUBMITTED` で送ります。
+Participant Webから観測地点と、物質がいちばん強く輝く水平角（`yaw`）を `OBSERVATION_SUBMITTED` で送ります。Serverが小謎の正解の角度と照合し、一致したかを返します。
 
-Serverは観測結果を履歴として保存し、`OBSERVATION_RECORDED` で同じsessionの全Participant Webへ共有します。後続の謎では、全teamが集めたObservationを使用します。
+Serverは観測結果を正誤に関係なく履歴として保存し、送信元へ正誤だけを返します。観測結果はteam間で共有しません。
 
 観測を終えてAnalysisへ進める具体的な条件は未決です。
 
@@ -75,7 +75,7 @@ Analysisを開始する条件と、その開始messageは [open-decisions.md](./
 
 ## 6. 中謎・ノイズ除去
 
-Participant Webでwavelengthとsyncを操作します。どちらかを更新するたびにServerが現在の両方の値を判定します。
+Participant Webでwavelengthとsensitivity（感度）を操作します。両方を選んだ後、どちらかを更新するたびに `INTERFERENCE_SETTINGS_SUBMITTED` で現在の両方の値を送り、Serverが判定します。両方が正解した後は値を変更できません。
 
 両方が初めて正解したとき:
 
@@ -88,11 +88,17 @@ Participant Webでwavelengthとsyncを操作します。どちらかを更新す
 7. Serverが該当teamのParticipant Webへ `FINAL_PUZZLE_UNLOCKED` を送る。
 8. Participant Webが「逆探知を開始しよう」と案内して大謎へ進む。
 
-wavelength・syncの具体的な型と範囲は未決です。
+wavelength は単位を nm とし、4択の候補値を `450`、`420`、`590`、`640` とします。色の目安は `450` = 青、`420` = 紫〜青、`590` = 黄〜橙、`640` = 赤です。sensitivity は「感度」を表す項目で、4択の候補値を `Low`、`Mid`、`High`、`Max` とします。
+
+中謎の正解は全team共通で `wavelength: 590`（590 nm）、`sensitivity: High` です。選択肢は引き続き4択とし、Serverが正解設定と照合します。
 
 ## 7. 大謎
 
-大謎はteamごとに順番固定の3 Stepです。各Stepのfilter・角度の正誤判定、途中Step、妨害線を消す演出はAR内で完結させます。通常進行では各StepをServerへ送りません。
+大謎はteamごとに順番固定の3 Stepです。物理フィルターは赤・青・緑・黄色の4種類を用意します。紫は物理フィルターではなく、赤と青を組み合わせて作る状態です。正解順はStep 1が青、Step 2が赤、Step 3が紫です。各Stepのfilter・角度の正誤判定、途中Step、妨害線を消す演出はAR内で完結させます。通常進行では各StepをServerへ送りません。
+
+大謎の正解角度は、Step 1が`Yaw 90° / Elevation 45°`、Step 2が`Yaw 135° / Elevation 45°`、Step 3が`Yaw 210° / Elevation 45°`です。仰角の目標は全Stepで45°に固定します。全Step共通の許容範囲は従来の`Yaw ±15° / Elevation ±12°`を維持し、境界値を含みます。
+
+水平方向の角度はマーカーローカルの方位角（Yaw）であり、最終座標の赤経（RA）とは別です。Yawの0°はマーカーローカルの+Z方向、正方向は+X側です。計測・HUDは−180°〜180°なので、Step 3の210°は−150°と同じ向きとして判定します。地理的なコンパス方位ではなく、距離もSCANの正誤判定に使いません。角度設定はAR内だけで使うため、Serverへの通信payloadや共通スキーマには含めません。最終入力用の本番RA・DECは引き続き別途確定します。
 
 1. 参加者がAR上でfilterと角度を合わせてスキャンする。
 2. ARが現在Stepの正解と比較し、正解なら妨害線を1段階消す。

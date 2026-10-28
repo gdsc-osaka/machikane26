@@ -1,26 +1,263 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+@theme {
+  --color-bg-top: #0b1128;
+  --color-bg-bottom: #060914;
+  --color-header-from: #0d1433;
+  --color-header-to: #090e26;
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
+  --color-surface: #111a3d;
+  --color-surface-sunken: #0b1433;
+  --color-surface-raised: #0f1838;
+  --color-surface-chip: #18234d;
+  --color-surface-chip-alt: #1b2852;
+  --color-surface-icon: #172552;
+  --color-surface-tag: #0f1a3d;
+
+  --color-line: #2a3f78;
+  --color-line-strong: #2e4a8a;
+  --color-line-soft: #1f2d5a;
+  --color-line-sunken: #1f3163;
+  --color-line-chip: #34569a;
+  --color-line-raised: #263a6e;
+  --color-line-orbit: #2a3b72;
+
+  --color-text-strong: #f2f6ff;
+  --color-text: #c9d6f2;
+  --color-text-on-chip: #cfe0ff;
+  --color-text-on-sub: #d5e3ff;
+  --color-text-muted: #9db2da;
+  --color-text-faint: #5a6e9e;
+
+  --color-accent: #62d3ff;
+  --color-accent-bright: #3fd0ff;
+  --color-accent-blue: #3b5bd9;
+  --color-accent-blue-soft: #2f6fd6;
+  --color-accent-purple: #8a6cff;
+  --color-accent-purple-deep: #6a3fe0;
+  --color-accent-teal: #1e8fd0;
+  --color-success: #4fe3b0;
+  --color-warning: #ffb547;
+  --color-danger: #ff5a72;
+  --color-danger-soft: #ff8a9b;
+  --color-planet-edge: #6fb8ff;
+
+  --text-label: 0.625rem;
+  --text-label--line-height: 1.2;
+  --text-caption: 0.75rem;
+  --text-caption--line-height: 1.35;
+  --text-body: 0.8125rem;
+  --text-body--line-height: 1.45;
+  --text-sub: 0.75rem;
+  --text-sub--line-height: 1.4;
+  --text-button: 0.9375rem;
+  --text-button--line-height: 1.2;
+  --text-header: 1.0625rem;
+  --text-header--line-height: 1.2;
+  --text-h2: 1.125rem;
+  --text-h2--line-height: 1.25;
+  --text-h1: 1.3125rem;
+  --text-h1--line-height: 1.25;
+  --text-h1-lg: 1.25rem;
+  --text-h1-lg--line-height: 1.25;
+  --text-display: 2.25rem;
+  --text-display--line-height: 1;
+
+  --radius-chip: 0.5rem;
+  --radius-card: 0.75rem;
+  --radius-panel: 0.6875rem;
+
+  --font-sans: var(--font-noto-sans-jp);
   --font-mono: var(--font-geist-mono);
+
+  --shadow-card: 0 0 26px rgb(40 90 230 / 0.45);
+  --shadow-raised: 0 0 18px rgb(40 90 230 / 0.35);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+/* スタッフ画面の計器盤カラー（旧 tailwind.config.ts から移設）。
+   bg-base-panel / text-signal-cyan のようなクラス名はそのまま使える。 */
+@theme {
+  --color-base-bg: #0b1013;
+  --color-base-panel: #131a1f;
+  --color-base-panel2: #1a232a;
+  --color-base-line: #26333b;
+  --color-signal-cyan: #4fd1c5;
+  --color-signal-amber: #f0a93b;
+  --color-signal-red: #e5575a;
+  --color-signal-green: #3fce8e;
+  --color-signal-dim: #5b6b74;
+}
+
+html {
+  color-scheme: dark;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-bg-bottom);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+}
+
+/* --- 待機・接続インジケーターのモーション --- */
+
+@keyframes waiting-dot {
+  0%,
+  80%,
+  100% {
+    opacity: 0.25;
+    transform: translateY(0) scale(0.85);
+  }
+  40% {
+    opacity: 1;
+    transform: translateY(-3px) scale(1);
+  }
+}
+
+@keyframes connection-pulse {
+  0% {
+    opacity: 0.55;
+    transform: scale(0.8);
+  }
+  70% {
+    opacity: 0;
+    transform: scale(2.6);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.6);
+  }
+}
+
+@keyframes connection-core {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
+@keyframes sweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(300%);
+  }
+}
+
+.animate-waiting-dot {
+  animation: waiting-dot 1.4s ease-in-out infinite;
+}
+
+.animate-connection-pulse {
+  animation: connection-pulse 2s ease-out infinite;
+}
+
+.animate-connection-core {
+  animation: connection-core 2s ease-in-out infinite;
+}
+
+.animate-sweep {
+  animation: sweep 2.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-waiting-dot,
+  .animate-connection-pulse,
+  .animate-connection-core,
+  .animate-sweep {
+    animation: none;
+  }
+}
+
+/* 選択した瞬間のフラッシュ */
+@keyframes select-pop {
+  0% {
+    transform: scale(0.94);
+  }
+  55% {
+    transform: scale(1.06);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.animate-select-pop {
+  animation: select-pop 0.28s cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-select-pop {
+    animation: none;
+  }
+}
+
+/* 未知信号のノイズ演出 */
+@keyframes noise-scan {
+  0% {
+    transform: translateY(-120%);
+  }
+  100% {
+    transform: translateY(420%);
+  }
+}
+
+@keyframes noise-flicker {
+  /* 薄く消えかけては戻る。段差を付けず、なめらかに明滅させる */
+  0%,
+  100% {
+    opacity: 0.7;
+  }
+  50% {
+    opacity: 0.25;
+  }
+}
+
+
+.animate-noise-scan {
+  animation: noise-scan 2.6s linear infinite;
+}
+
+.animate-noise-flicker {
+  animation: noise-flicker 2.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-noise-scan,
+  .animate-noise-flicker {
+    animation: none;
+  }
+}
+
+/* --- デバイスの縦の広さに合わせて伸縮する余白 --- */
+/* 画面が高いほど広く、低いほど詰まる。端末の縦横比に追従させるため vh 基準。 */
+
+.pad-page {
+  padding-top: clamp(0.75rem, 2.6vh, 2rem);
+  padding-bottom: clamp(0.5rem, 1.8vh, 1.5rem);
+}
+
+.stack-page {
+  gap: clamp(0.5rem, 1.9vh, 1.5rem);
+}
+
+/* 本文が少ない画面（BalancedContent）のブロック間。stack-page より広く取る */
+.stack-section {
+  gap: clamp(1.25rem, 4vh, 2.75rem);
+}
+
+.stack-card {
+  gap: clamp(0.375rem, 1.2vh, 0.875rem);
+}
+
+.pad-card {
+  padding-block: clamp(0.5rem, 1.5vh, 1rem);
+}
+
+.stack-bottom {
+  gap: clamp(0.5rem, 1.4vh, 1rem);
+  padding-top: clamp(0.5rem, 1.8vh, 1.25rem);
 }

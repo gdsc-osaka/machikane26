@@ -27,6 +27,8 @@ npm install
 npm run dev:web
 ```
 
+ブランチを切り替えたりpullしたりしたあとは、もう一度 `npm install` を実行してください。workspace のパッケージ（`packages/*`）が増えたときに入れ直さないと、Webが起動できません（`npm run dev:web` は足りないパッケージを表示して止まります）。
+
 検証コマンド:
 
 ```bash

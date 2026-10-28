@@ -114,7 +114,7 @@ Participant Web向け:
     "phase": "INTERFERENCE",
     "teamId": "A",
     "wavelength": null,
-    "sync": null,
+    "sensitivity": null,
     "interferenceCleared": false,
     "finalPuzzleUnlocked": false,
     "coordinatesRevealed": false,
@@ -124,10 +124,21 @@ Participant Web向け:
     "stopWaveEffectEndsAt": null,
     "gameClearedAt": null,
     "result": null,
-    "afterStoryAvailableUntil": "2027-01-01T00:00:00+09:00"
+    "afterStoryAvailableUntil": "2027-01-01T00:00:00+09:00",
+    "interferenceEndsAt": "2026-10-05T10:20:00.000Z",
+    "observation": {
+      "yaw": 210,
+      "correct": true
+    },
+    "coordinatesSubmission": null
   }
 }
 ```
+
+- `interferenceEndsAt`: 未知信号の警告からの制限時間が切れる時刻です。Serverが干渉開始時に1回だけ確定し、再接続・遅れて参加・再読み込みでも変わりません。干渉開始前は `null`。Participant Webは `INTERFERENCE_STARTED` を受け取ったら `STATE_SYNC_REQUESTED` で取り直します。
+- `observation`: このteamが最後に送った小謎の観測と正誤です。未送信は `null`。
+- `coordinatesSubmission`: このteamが最後に送った座標と、RA・DECそれぞれの正誤です。未送信は `null`。正解の値は含めません。
+- 停止波・クリア（`stopWaveEffect*`・`gameClearedAt`）と `result` は保存済みの状態から組み立てます。
 
 Staff Web向け:
 
@@ -142,7 +153,7 @@ Staff Web向け:
       {
         "teamId": "A",
         "wavelength": null,
-        "sync": null,
+        "sensitivity": null,
         "interferenceCleared": false,
         "finalPuzzleUnlocked": false,
         "coordinatesRevealed": false,
@@ -212,15 +223,15 @@ Hardware向け:
 }
 ```
 
+中謎の `wavelength` は単位を nm とし、候補値を `450`、`420`、`590`、`640` とします。色の目安は `450` = 青、`420` = 紫〜青、`590` = 黄〜橙、`640` = 赤です。また、`sensitivity` は「感度」を表し、候補値を `Low`、`Mid`、`High`、`Max` とします。これはゲーム上の4択候補であり、request / result payload の確定とは別に扱います。
+
+正解設定は全team共通で `wavelength: 590`、`sensitivity: High` です。Serverだけが正解として参照し、Participant向けの状態同期や通常ログへ正解設定を含めません。
+
 ## 3. 観測
 
 ### 3.1 OBSERVATION_SUBMITTED / OBSERVATION_SUBMITTED_RESULT
 
-参加者が観測結果を確定したときに送ります。Serverが `yaw` を小謎の正解の角度と比べ、結果を `correct` で返します。正解の角度そのものは返しません。
-
-正誤に関わらず保存しますが、`OBSERVATION_RECORDED` で全Participant Webへ共有するのは正解だけです。
-
-`yaw` は観測装置が表示する水平角（0〜360度）です。反応色はAR端末が扱うため、Participant Webからは送りません。模様（`pattern`）はこのmessageでは扱いません。
+参加者が観測結果（小謎の答え）を確定したときに送ります。入力するのは、観測装置が表示する物質がいちばん強く輝く水平角（`yaw`、0〜360度）だけです。反応色はAR端末が扱います。
 
 Participant Web → Server:
 
@@ -233,6 +244,8 @@ Participant Web → Server:
   }
 }
 ```
+
+Serverは観測結果を履歴として保存し、小謎の正解の角度（`team_puzzle_configs.correct_observation_yaw`）と一致したかを返します。正解の値そのものは返しません。
 
 Server → 送信元Participant Web:
 
@@ -248,30 +261,17 @@ Server → 送信元Participant Web:
 }
 ```
 
-### 3.2 OBSERVATION_RECORDED
+- `correct: false` でも観測結果は保存し、`ok: true` を返します。Participant Webは角度を探し直すよう案内し、何度でも送り直せます。
+- 一致は完全一致で判定します（許容幅なし）。
+- 観測結果は送信元にだけ返し、他teamへは共有しません。
 
-Observation保存後、送信元を含む同じsessionの全Participant Webへ送ります。
-
-```json
-{
-  "type": "OBSERVATION_RECORDED",
-  "payload": {
-    "observationId": "observation-001",
-    "teamId": "A",
-    "pointId": "A-1",
-    "yaw": 210,
-    "submittedAt": "2026-09-14T07:55:00.000Z"
-  }
-}
-```
-
-### 3.3 OBSERVATION_OVERRIDE_REQUESTED / RESULT
+### 3.2 OBSERVATION_OVERRIDE_REQUESTED / RESULT
 
 参加者端末が使えないなどで観測を登録できないとき、Staffが代わりに送ります。対象teamはpayloadで指定し、Envelopeの `teamId` は `null` にします。
 
-Serverは通常の `OBSERVATION_SUBMITTED` と同じようにObservationを保存し、同じ基準で判定します。代理入力だからといって判定を飛ばしません。正誤に関わらず保存し、正解のときだけ `OBSERVATION_RECORDED` を同じsessionの全Participant Webへ配信します。ここも通常の入力と同じ扱いです。
+Serverは通常の `OBSERVATION_SUBMITTED` と同じようにObservationを保存し、同じ基準で判定します。代理入力だからといって判定を飛ばしません。正誤に関わらず保存し、結果は送信元のStaff Webにだけ返します。他teamへは共有しません。ここも通常の入力と同じ扱いです。
 
-Staffは正解の角度を知っている前提の操作です。`correct` が `false` なら共有されないので、画面にそのまま出して入れ直せるようにします。
+Staffは正解の角度を知っている前提の操作です。`correct` が `false` でも保存して `ok: true` を返すので、画面にそのまま出して入れ直せるようにします。
 
 `pointId` が payload の `teamId` の担当する観測孔かどうかは、Serverが `observation_point_configs` の対応で検証します。`pointId` はチームとの対応を持たない自由な文字列なので、Schemaでは別のteamの孔を指定したpayloadを弾けません。対応しない組み合わせは `FORBIDDEN` を返します。
 
@@ -343,9 +343,46 @@ Server → 同じsessionのParticipant Web / Staff Web / 割り当て済みAR、
 
 Participant Webは警告画面へ遷移し、ARはノイズ表示を開始し、Hardwareは警告音などの固定演出を開始します。現在はHardware専用effect messageへ変換せず、全roleが同じeventを受け取ってroleごとの動作を行います。
 
-### 4.2 INTERFERENCE_CLEARED
+### 4.2 INTERFERENCE_SETTINGS_SUBMITTED / RESULT
 
-Serverがwavelengthとsyncの両方を正解と判定したとき、該当teamのARへ送ります。ARはノイズ除去演出を開始します。
+Participant Webで、wavelengthとsensitivity（感度）の両方を選んだとき、およびどちらかを選び直したときに送ります。片方だけが選ばれている間は送りません。
+
+Participant Web → Server:
+
+```json
+{
+  "type": "INTERFERENCE_SETTINGS_SUBMITTED",
+  "payload": {
+    "wavelength": 590,
+    "sensitivity": "High"
+  }
+}
+```
+
+Serverは対象teamの現在の値として保存し、両方が正解かを判定してから送信元へ返します。
+
+Server → 送信元Participant Web:
+
+```json
+{
+  "type": "INTERFERENCE_SETTINGS_SUBMITTED_RESULT",
+  "payload": {
+    "ok": true,
+    "wavelength": 590,
+    "sensitivity": "High",
+    "interferenceCleared": true
+  }
+}
+```
+
+- `interferenceCleared: true` は両方が正解したことを表します。Participant Webは「信号と一致・干渉を解除中」を表示し、`FINAL_PUZZLE_UNLOCKED` を待ちます。正解の値そのものは返しません。
+- 両方が初めて正解したとき、Serverは続けて該当teamのARへ `INTERFERENCE_CLEARED` を送ります。
+- 正解後は値を変更できません。正解後の送信、および `phase` が `INTERFERENCE` 以外のときの送信は `INVALID_STATE` で拒否します。
+- 保存した値はParticipant Web・Staff Web向け `STATE_SYNC` の `wavelength`・`sensitivity`・`interferenceCleared` に反映されます。
+
+### 4.3 INTERFERENCE_CLEARED
+
+Serverがwavelengthとsensitivity（感度）の両方を正解と判定したとき、該当teamのARへ送ります。ARはノイズ除去演出を開始します。
 
 ```json
 {
@@ -356,7 +393,7 @@ Serverがwavelengthとsyncの両方を正解と判定したとき、該当team�
 }
 ```
 
-### 4.3 INTERFERENCE_REMOVAL_PRESENTED / RESULT
+### 4.4 INTERFERENCE_REMOVAL_PRESENTED / RESULT
 
 ARがノイズ除去後の表示を完了したときに送ります。
 
@@ -409,7 +446,7 @@ session内の全teamの中謎完了をServerが確認したとき、session全�
 }
 ```
 
-### 4.4 FINAL_PUZZLE_UNLOCKED
+### 4.5 FINAL_PUZZLE_UNLOCKED
 
 ノイズ除去表示完了をServerが受理した後、該当teamのParticipant Webへ送ります。Participant Webは大謎画面へ遷移します。
 
@@ -492,7 +529,9 @@ Server → 送信元Staff Web:
 
 ### 5.1 FINAL_PUZZLE_COMPLETED / RESULT
 
-AR内で3 Stepすべてに成功し、妨害線をすべて消したときに1回だけ送ります。各Stepのfilter・角度と途中経過はAR内だけで判定・管理し、Serverへ送りません。
+AR内で3 Stepすべてに成功し、妨害線をすべて消したときに1回だけ送ります。物理フィルターは赤・青・緑・黄色の4種類で、正解順はStep 1が青、Step 2が赤、Step 3が紫（赤＋青）です。各Stepのfilter・角度と途中経過はAR内だけで判定・管理し、Serverへ送りません。
+
+正解角度はStep順に水平（Yaw）90° → 135° → 210°、仰角（Elevation）は全Step45°です。210°はARの計測表示では−150°と同じ向きです。最終入力のRA・DECとは別の角度であり、通信payloadは引き続き空オブジェクトです。角度基準・許容幅は [ゲーム進行](./game-flow.md#7-大謎) を参照してください。
 
 AR → Server:
 
@@ -600,12 +639,14 @@ Server → 送信元Participant Web:
 {
   "type": "COORDINATES_SUBMITTED_RESULT",
   "payload": {
-    "correct": true
+    "correct": false,
+    "raCorrect": true,
+    "decCorrect": false
   }
 }
 ```
 
-不正解の場合は `correct` を `false` にします。
+座標は整数の度数で、RAは0〜359、DECは−90〜90です。`raCorrect`・`decCorrect` はRA・DECそれぞれの正誤、`correct` は両方が正解のとき `true` です。Participant Webは合っている側の入力を確定表示し、違う側だけを入れ直してもらいます。正解の値そのものは返しません。
 
 ### 5.6 TEAM_READY
 

@@ -43,6 +43,7 @@ struct MarkerDefinition: Hashable, Identifiable {
         // --- Filter Cards (Standard physical size: 10cm x 10cm) ---
         MarkerDefinition(id: "FILTER_BLUE", kind: .filter, resourceName: "filter_blue", physicalWidth: 0.10, payloadId: "blue"),
         MarkerDefinition(id: "FILTER_RED", kind: .filter, resourceName: "filter_red", physicalWidth: 0.10, payloadId: "red"),
+        MarkerDefinition(id: "FILTER_GREEN", kind: .filter, resourceName: "filter_green", physicalWidth: 0.10, payloadId: "green"),
         MarkerDefinition(id: "FILTER_YELLOW", kind: .filter, resourceName: "filter_yellow", physicalWidth: 0.10, payloadId: "yellow"),
 
         // --- Window Posters (Standard physical size: ~30cm to 60cm) ---

@@ -8,7 +8,8 @@
 - 大謎はSCAN時だけ判定。Step1/2で模様A/Bを除き、Step3で星座を強調。現在の本体は16個の汎用星と簡易バンドで、Blenderの17星・接続線とは未統合。
 - 中謎は干渉解除の表示をServerが受理して解禁する。指定床への再観測は追加しない。
 - [Draft04](../assets/unknown_substance/draft04/README.md)の外観、[Draft06](../assets/unknown_substance/draft06/README.md)の星座投影、[Draft07](../assets/unknown_substance/draft07/README.md)の比較カードを制作資産として同梱。
-- 45°・1.1mはBlenderの制作基準。ゲームの正解角度・許容誤差・本番RA/DECとは別で未確定。
+- 大謎の正解角度は、Step 1=`Yaw 90° / Elevation 45°`、Step 2=`135° / 45°`、Step 3=`210° / 45°`。`FinalPuzzleConfig`へ反映し、全Step共通の許容幅は従来の`Yaw ±15° / Elevation ±12°`（境界値を含む）を維持する。210°は計測表示の−150°と同じ向き。
+- 45°・1.1mはBlenderの制作基準であり、仰角の値が同じでもゲームのマーカーローカル基準とは分ける。正解角度は決定済み、本番モデル・会場での結像と許容幅の検証、本番RA/DECの確定は未完了。
 
 ## 未完了
 

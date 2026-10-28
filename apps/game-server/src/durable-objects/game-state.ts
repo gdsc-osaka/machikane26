@@ -1,42 +1,35 @@
 import { DurableObject } from "cloudflare:workers";
-import { identityTeamId, isIdentityExpired, type DeviceIdentity } from "../auth/identity";
+import { identityTeamId, isIdentityExpired, type DeviceIdentity, type ParticipantIdentity } from "../auth/identity";
+import { createArGameAction, createStaffGameAction } from "../application/game-action-commands";
+import {
+	createGameActionEventDelivery, createGameActionResultMessage, type GameActionEventDelivery,
+} from "../application/game-action-messages";
 import { WEBSOCKET_PATH } from "../config/connection";
-import { isId, isTeamId, type TeamId } from "../domain/ids";
+import { isId, isTeamId, TEAM_IDS, type TeamId } from "../domain/ids";
+import type { GameAction } from "../domain/game-actions";
+import { createInitialTeamState, type GameSessionState, type TeamState } from "../domain/game-state";
 import type { RuntimeEnv } from "../env";
 import { TRANSPORT_POLICY } from "../config/transport";
+import { createEnvelope } from "../protocol/envelope";
 import { authorizeMessage } from "../protocol/permissions";
-import { parseMessage, requestIdOf, safeClose, sendJson, PROTOCOL_VERSION, type ErrorCode, type WebSocketMessage } from "../protocol/transport";
-import type { ParticipantStateSyncPayload, StaffStateSyncPayload } from "../protocol/generated/messages";
+import { parseMessage, requestIdOf, safeClose, sendJson, type ErrorCode, type WebSocketMessage } from "../protocol/transport";
+import type { StaffStateSyncPayload } from "../protocol/generated/messages";
+import { handleParticipantRequest, type ParticipantRequest } from "../application/participant-requests";
+import { recordAudit } from "../storage/audit-log";
+import { readParticipantProgress } from "../storage/participant-requests";
+import { findAfterStoryAvailableUntil } from "../storage/game-sessions";
+import { INTERFERENCE_DURATION_MS } from "../config/game";
+import { executeGameAction, prepareIntegrationSession, type GameActionExecution, type IntegrationPreparationExecution } from "../storage/processed-requests";
 import {
 	getAttachment, helloExpired, INTERNAL_WEB_CONNECTION_HEADER, readWebConnection,
+	receivesSessionEvent, receivesTeamEvent, REPLACED_CONNECTION_CLOSE_CODE, REVOKED_ACCESS_CLOSE_CODE,
 	type ConnectionAttachment,
 } from "../websocket/connection";
 
 // Current protocol deadline; A-6 will read session metadata through the D1 repository.
-const AFTER_STORY_AVAILABLE_UNTIL = "2026-12-31T15:00:00.000Z";
-
-type GameStatus = ParticipantStateSyncPayload["sessionStatus"];
-type GamePhase = ParticipantStateSyncPayload["phase"];
-
-interface GameSessionState {
-	sessionId: string;
-	status: GameStatus;
-	phase: GamePhase;
-	stateVersion: number;
-	updatedAt: string;
-}
-
-interface TeamState {
-	teamId: TeamId;
-	wavelength: string | null;
-	sync: string | null;
-	interferenceCleared: boolean;
-	finalPuzzleUnlocked: boolean;
-	coordinatesRevealed: boolean;
-	ready: boolean;
-	result: ParticipantStateSyncPayload["result"];
-	updatedAt: string;
-}
+/** Used only when D1 has no row for the session (test sessions) or cannot be read (protocol default). */
+const DEFAULT_AFTER_STORY_AVAILABLE_UNTIL = "2026-12-31T15:00:00.000Z";
+const AFTER_STORY_KEY = "after_story_available_until";
 
 function isSessionId(value: string | null): value is string {
 	return isId(value);
@@ -51,17 +44,8 @@ function now(): string {
 }
 
 type MessageOf<T extends WebSocketMessage["type"]> = Extract<WebSocketMessage, { type: T }>;
-
-function createEnvelope<T extends WebSocketMessage["type"]>(
-	type: T,
-	options: Omit<MessageOf<T>, "protocolVersion" | "type" | "timestamp">,
-): MessageOf<T> {
-	return {
-		protocolVersion: PROTOCOL_VERSION,
-		type,
-		timestamp: now(),
-		...options,
-	} as MessageOf<T>;
+function initialSessionState(sessionId: string): GameSessionState {
+	return { sessionId, status: "WAITING", phase: "OBSERVATION", stateVersion: 0, updatedAt: now() };
 }
 
 export class GameState extends DurableObject<RuntimeEnv> {
@@ -79,14 +63,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 			return existing;
 		}
 
-		const state: GameSessionState = {
-			sessionId,
-			status: "WAITING",
-			phase: "OBSERVATION",
-			stateVersion: 0,
-			updatedAt: now(),
-		};
-
+		const state = initialSessionState(sessionId);
 		await this.ctx.storage.put("game_session_state", state);
 		return state;
 	}
@@ -101,17 +78,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 
 		if (existing !== undefined) return existing;
 
-		const teamState: TeamState = {
-			teamId,
-			wavelength: null,
-			sync: null,
-			interferenceCleared: false,
-			finalPuzzleUnlocked: false,
-			coordinatesRevealed: false,
-			ready: false,
-			result: null,
-			updatedAt: now(),
-		};
+		const teamState = createInitialTeamState(teamId, now());
 
 		await this.ctx.storage.put(key, teamState);
 		return teamState;
@@ -119,6 +86,36 @@ export class GameState extends DurableObject<RuntimeEnv> {
 
 	async getTeamState(teamId: TeamId): Promise<TeamState | null> {
 		return (await this.ctx.storage.get<TeamState>(`team_state:${teamId}`)) ?? null;
+	}
+
+	/**
+	 * Persists one game action and its request result atomically, then dispatches
+	 * its one-time events to authenticated recipients selected by the application adapter.
+	 */
+	async applyGameAction(action: GameAction): Promise<GameActionExecution> {
+		const execution = await executeGameAction(this.ctx.storage, action);
+		const started = execution.events.find((event) => event.kind === "interferenceStarted");
+		if (started !== undefined) await this.fixInterferenceDeadline(started.occurredAt);
+		this.dispatchGameActionEvents(action.sessionId, execution.events.map(createGameActionEventDelivery));
+		return execution;
+	}
+
+	/**
+	 * The Participant time limit counts from the interference start, once per session: a resend or a
+	 * later start never moves it (Participant STATE_SYNC `interferenceEndsAt`).
+	 */
+	private async fixInterferenceDeadline(startedAt: string): Promise<void> {
+		await this.ctx.storage.transaction(async (transaction) => {
+			const session = await transaction.get<GameSessionState>("game_session_state");
+			if (session === undefined || session.interferenceEndsAt !== undefined) return;
+			const interferenceEndsAt = new Date(Date.parse(startedAt) + INTERFERENCE_DURATION_MS).toISOString();
+			await transaction.put("game_session_state", { ...session, interferenceEndsAt });
+		});
+	}
+
+	/** Internal Durable Object RPC for the narrowly scoped operator API. */
+	async prepareIntegrationSession(sessionId: string, requestId: string): Promise<IntegrationPreparationExecution> {
+		return prepareIntegrationSession(this.ctx.storage, sessionId, requestId);
 	}
 
 	async fetch(request: Request): Promise<Response> {
@@ -142,6 +139,11 @@ export class GameState extends DurableObject<RuntimeEnv> {
 			const teamId = teamIdParam === null ? null : isTeamId(teamIdParam) ? teamIdParam : null;
 			if (teamIdParam !== null && teamId === null) {
 				return Response.json({ error: "teamId must be A, B, C, or D." }, { status: 400 });
+			}
+
+			// One Participant Cookie keeps one live socket: the newer connection wins (protocol-design 3.2).
+			if (webConnection?.identity.role === "PARTICIPANT_WEB") {
+				this.closeReplacedParticipantSockets(webConnection.identity.participantAccessId);
 			}
 
 			// Device connections have not authenticated yet; do not create game state before HELLO.
@@ -196,7 +198,49 @@ export class GameState extends DurableObject<RuntimeEnv> {
 		try {
 			if (message.type === "CLIENT_HELLO") return await this.handleClientHello(socket, attachment, message);
 			if (message.type === "STATE_SYNC_REQUESTED") return await this.sendStateSync(socket, attachment);
-			// Recognized and authorized, but game handlers belong to A-7 / Web BE.
+			if (message.type === "OBSERVATION_SUBMITTED" || message.type === "INTERFERENCE_SETTINGS_SUBMITTED"
+				|| message.type === "COORDINATES_SUBMITTED") {
+				return await this.handleParticipantRequest(socket, attachment, message);
+			}
+			if (message.type === "INTERFERENCE_REMOVAL_PRESENTED" || message.type === "FINAL_PUZZLE_COMPLETED") {
+				const identity = attachment.identity;
+				if (identity?.role !== "AR") {
+					this.sendError(socket, attachment, message.requestId, "FORBIDDEN", "An assigned AR connection is required.", false);
+					return;
+				}
+				const action = createArGameAction(message, identity);
+				if (action === null) {
+					this.sendError(socket, attachment, message.requestId, "FORBIDDEN", "An assigned AR connection is required.", false);
+					return;
+				}
+				const execution = await this.applyGameAction(action);
+				if (!execution.response.ok) {
+					this.sendError(socket, attachment, message.requestId, execution.response.code, "The game action was rejected.", false);
+					return;
+				}
+				const result = createGameActionResultMessage(action, execution.response);
+				if (result === null) throw new Error("No RESULT message is defined for this AR game action");
+				sendJson(socket, result);
+				return;
+			}
+			if (message.type === "INTERFERENCE_START_REQUESTED") {
+				const identity = attachment.identity;
+				if (identity?.role !== "STAFF_WEB") {
+					this.sendError(socket, attachment, message.requestId, "FORBIDDEN", "An authenticated Staff connection is required.", false);
+					return;
+				}
+				const action = createStaffGameAction(message, identity, attachment.sessionId);
+				const execution = await this.applyGameAction(action);
+				if (!execution.response.ok) {
+					this.sendError(socket, attachment, message.requestId, execution.response.code, "The game action was rejected.", false);
+					return;
+				}
+				const result = createGameActionResultMessage(action, execution.response);
+				if (result === null) throw new Error("No RESULT message is defined for INTERFERENCE_START_REQUESTED");
+				sendJson(socket, result);
+				return;
+			}
+			// Recognized and authorized, but handlers for other game messages are not implemented yet.
 			this.sendError(socket, attachment, requestIdOf(message), "INVALID_STATE", "This operation is not available yet.", false);
 		} catch {
 			this.sendError(socket, attachment, requestIdOf(message), "INTERNAL_ERROR", "Request processing failed.", true);
@@ -274,6 +318,45 @@ export class GameState extends DurableObject<RuntimeEnv> {
 		await this.sendStateSync(socket, authenticatedAttachment);
 	}
 
+	/**
+	 * Called by the Worker (DO RPC, not reachable from clients) after a QR join issued a new Access.
+	 * The team's previous Access is already revoked in D1; close its live sockets now instead of
+	 * letting them run until they disconnect (protocol-design 3.2: one Access per session and team).
+	 */
+	async closeRevokedParticipantSockets(teamId: TeamId, currentAccessId: string): Promise<void> {
+		for (const socket of this.ctx.getWebSockets()) {
+			const identity = getAttachment(socket)?.identity;
+			if (identity?.role === "PARTICIPANT_WEB" && identity.teamId === teamId && identity.participantAccessId !== currentAccessId) {
+				safeClose(socket, REVOKED_ACCESS_CLOSE_CODE, "Participant access was reissued");
+			}
+		}
+	}
+
+	private closeReplacedParticipantSockets(participantAccessId: string): void {
+		for (const socket of this.ctx.getWebSockets()) {
+			const identity = getAttachment(socket)?.identity;
+			if (identity?.role === "PARTICIPANT_WEB" && identity.participantAccessId === participantAccessId) {
+				safeClose(socket, REPLACED_CONNECTION_CLOSE_CODE, "Replaced by a newer connection");
+			}
+		}
+	}
+
+	private async handleParticipantRequest(socket: WebSocket, attachment: ConnectionAttachment, message: ParticipantRequest): Promise<void> {
+		// authorizeMessage has already matched role, session and team against the Cookie identity.
+		const identity = attachment.identity as ParticipantIdentity;
+		const outcome = await handleParticipantRequest({
+			storage: this.ctx.storage, db: this.env.game_server_db, identity, sessionId: attachment.sessionId, now,
+		}, message);
+		// The use case has saved everything before returning; send the result, then the events.
+		if (outcome.kind === "error") {
+			this.sendError(socket, attachment, message.requestId, outcome.code, outcome.message, outcome.retryable, outcome.details);
+		} else {
+			sendJson(socket, outcome.message);
+			this.dispatchGameActionEvents(attachment.sessionId, outcome.deliveries);
+		}
+		await recordAudit(this.env.game_server_db, attachment.sessionId, outcome.audit, now());
+	}
+
 	private async sendStateSync(socket: WebSocket, attachment: ConnectionAttachment): Promise<void> {
 		const identity = attachment.identity;
 		if (identity === null || isIdentityExpired(identity)) return;
@@ -292,22 +375,33 @@ export class GameState extends DurableObject<RuntimeEnv> {
 				activeEffects: [],
 			};
 		} else if (identity.role === "PARTICIPANT_WEB") {
+			// Everything from the saved state: no fixed false/null for the stop wave, clear or deadline.
+			const progress = await readParticipantProgress(this.ctx.storage, identity.teamId);
 			payload = {
 				role: identity.role, sessionStatus: state.status, phase: state.phase, teamId: identity.teamId,
-				wavelength: teamState?.wavelength ?? null, sync: teamState?.sync ?? null,
+				wavelength: teamState?.wavelength ?? null, sensitivity: teamState?.sync ?? null,
 				interferenceCleared: teamState?.interferenceCleared ?? false,
 				finalPuzzleUnlocked: teamState?.finalPuzzleUnlocked ?? false,
 				coordinatesRevealed: teamState?.coordinatesRevealed ?? false,
 				ready: teamState?.ready ?? false, result: teamState?.result ?? null,
-				afterStoryAvailableUntil: AFTER_STORY_AVAILABLE_UNTIL, ...stopWave,
+				afterStoryAvailableUntil: await this.afterStoryAvailableUntil(attachment.sessionId),
+				stopWaveEffectStarted: state.stopWaveEffectStartedAt !== undefined,
+				stopWaveEffectStartedAt: state.stopWaveEffectStartedAt ?? null,
+				stopWaveEffectEndsAt: state.stopWaveEffectEndsAt ?? null,
+				gameClearedAt: state.gameClearedAt ?? null,
+				interferenceEndsAt: state.interferenceEndsAt ?? null,
+				observation: progress.observation,
+				coordinatesSubmission: progress.coordinatesSubmission,
 			};
 		} else if (identity.role === "STAFF_WEB") {
-			const teams = await Promise.all((["A", "B", "C", "D"] as const).map((id) => this.getTeamState(id)));
+			const teams = await Promise.all(TEAM_IDS.map((id) => this.getTeamState(id)));
 			payload = {
 				role: identity.role, sessionStatus: state.status, phase: state.phase,
 				// Mapping the four fixed IDs can produce only 0..4 entries; runtime Schema
 				// validation also enforces maxItems before sending the snapshot.
-				teams: teams.filter((team): team is TeamState => team !== null).map(({ updatedAt: _, ...team }) => team) as StaffStateSyncPayload["teams"],
+				// The stored field keeps the name `sync` (domain/game-state.ts); the wire field is `sensitivity`.
+				teams: teams.filter((team): team is TeamState => team !== null)
+					.map(({ updatedAt: _, sync, ...team }) => ({ ...team, sensitivity: sync })) as StaffStateSyncPayload["teams"],
 				...stopWave,
 			};
 		} else if (identity.assignment === null) {
@@ -338,6 +432,25 @@ export class GameState extends DurableObject<RuntimeEnv> {
 		);
 	}
 
+	/**
+	 * The after-story deadline of this session from D1 `game_sessions` (the same value the Participant
+	 * Cookie expires at). Read once and kept in DO Storage; the session row does not change.
+	 */
+	private async afterStoryAvailableUntil(sessionId: string): Promise<string> {
+		const cached = await this.ctx.storage.get<string>(AFTER_STORY_KEY);
+		if (cached !== undefined) return cached;
+		try {
+			const fromD1 = await findAfterStoryAvailableUntil(this.env.game_server_db, sessionId);
+			if (fromD1 !== null) {
+				await this.ctx.storage.put(AFTER_STORY_KEY, fromD1);
+				return fromD1;
+			}
+		} catch {
+			console.error("Could not read the after-story deadline from D1; using the default");
+		}
+		return DEFAULT_AFTER_STORY_AVAILABLE_UNTIL;
+	}
+
 	private sendError(
 		socket: WebSocket,
 		attachment: ConnectionAttachment,
@@ -345,6 +458,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 		code: ErrorCode,
 		message: string,
 		retryable: boolean,
+		details?: { field: string },
 	): void {
 		sendJson(
 			socket,
@@ -352,9 +466,24 @@ export class GameState extends DurableObject<RuntimeEnv> {
 				sessionId: attachment.sessionId,
 				teamId: identityTeamId(attachment.identity),
 				requestId,
-				payload: { code, message, retryable },
+				payload: { code, message, retryable, ...(details === undefined ? {} : { details }) },
 			}),
 		);
+	}
+
+	private dispatchGameActionEvents(sessionId: string, events: readonly GameActionEventDelivery[]): void {
+		if (events.length === 0) return;
+		for (const socket of this.ctx.getWebSockets()) {
+			if (socket.readyState !== 1) continue;
+			const attachment = getAttachment(socket);
+			if (attachment === null) continue;
+			for (const event of events) {
+				const shouldReceive = event.audiences.some((audience) => audience.scope === "session"
+					? receivesSessionEvent(attachment, sessionId, audience.roles)
+					: receivesTeamEvent(attachment, sessionId, audience.teamId, audience.roles));
+				if (shouldReceive) sendJson(socket, event.message);
+			}
+		}
 	}
 }
 

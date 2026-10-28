@@ -16,25 +16,44 @@ let GameState;
 try { ({ GameState } = require("../src/durable-objects/game-state.ts")); }
 finally { Module._load = originalLoad; }
 
-function setup(identity = null, deadline = Date.now() + 10_000) {
-  const values = new Map();
-  let alarm = null;
-  const socket = {
+function makeSocket(identity = null, deadline = Date.now() + 10_000, sessionId = "session-01", requestedTeamId = "A") {
+  return {
     readyState: 1, sent: [], closed: [],
-    attachment: { sessionId: "session-01", requestedTeamId: "A", identity, helloDeadline: deadline },
+    attachment: { sessionId, requestedTeamId, identity, helloDeadline: deadline },
     deserializeAttachment() { return this.attachment; },
     serializeAttachment(value) { this.attachment = value; },
     send(raw) { const message = JSON.parse(raw); assert.equal(isMessage(message), true); this.sent.push(message); },
     close(code, reason) { this.closed.push({ code, reason }); this.readyState = 3; },
   };
+}
+
+function setup(identity = null, deadline = Date.now() + 10_000) {
+  const values = new Map();
+  let alarm = null;
+  const socket = makeSocket(identity, deadline);
+  const sockets = [socket];
   const ctx = {
-    getWebSockets: () => [socket],
+    getWebSockets: () => sockets,
     storage: {
-      get: async (key) => values.get(key), put: async (key, value) => values.set(key, value),
+      get: async (key) => values.get(key), put: async (key, value) => {
+        if (typeof key === "object") for (const [name, item] of Object.entries(key)) values.set(name, item);
+        else values.set(key, value);
+      },
       getAlarm: async () => alarm, setAlarm: async (deadline) => { alarm = deadline; },
+      transaction: async (callback) => {
+        const working = new Map([...values].map(([key, value]) => [key, structuredClone(value)]));
+        const transaction = {
+          get: async (key) => working.has(key) ? structuredClone(working.get(key)) : undefined,
+          put: async (key, value) => working.set(key, structuredClone(value)),
+        };
+        const result = await callback(transaction);
+        values.clear();
+        for (const [key, value] of working) values.set(key, value);
+        return result;
+      },
     },
   };
-  return { state: new GameState(ctx, { AR_DEVICE_TOKEN: "ar-token", HARDWARE_DEVICE_TOKEN: "hw-token" }), socket, values, ctx, alarm: () => alarm };
+  return { state: new GameState(ctx, { AR_DEVICE_TOKEN: "ar-token", HARDWARE_DEVICE_TOKEN: "hw-token" }), socket, sockets, values, ctx, alarm: () => alarm };
 }
 const message = (type = "CLIENT_HELLO", changes = {}) => ({
   protocolVersion: "0.1", type, requestId: randomUUID(), sessionId: null, teamId: null,
@@ -42,6 +61,13 @@ const message = (type = "CLIENT_HELLO", changes = {}) => ({
   payload: { role: "AR", clientId: "ar-01", clientVersion: "test", deviceToken: "ar-token" }, ...changes,
 });
 const participant = { role: "PARTICIPANT_WEB", participantAccessId: "access-01", sessionId: "session-01", teamId: "A", expiresAt: "2099-01-01T00:00:00Z" };
+const arIdentity = { role: "AR", clientId: "ar-01", assignment: { sessionId: "session-01", teamId: "A" }, expiresAt: null };
+const staff = { role: "STAFF_WEB", staffSessionId: "staff-01", expiresAt: "2099-01-01T00:00:00Z" };
+const hardware = { role: "HARDWARE", clientId: "hardware-01", expiresAt: null };
+
+function arActionMessage(type) {
+  return message(type, { sessionId: "session-01", teamId: "A", timestamp: "2026-10-24T00:00:00.000Z", payload: {} });
+}
 
 test("DO rejects invalid/unauthenticated messages before creating game state", async () => {
   for (const input of ["{", JSON.stringify(message(undefined, { requestId: "bad" })), JSON.stringify(message("FINAL_PUZZLE_COMPLETED", { sessionId: "session-01", teamId: "A", payload: {} }))]) {
@@ -50,6 +76,29 @@ test("DO rejects invalid/unauthenticated messages before creating game state", a
     assert.equal(socket.sent[0].type, "ERROR");
     assert.equal(values.size, 0);
   }
+});
+
+test("authenticated Staff starts interference through the common action path exactly once", async () => {
+  const { state, socket, values } = setup(staff);
+  await state.prepareIntegrationSession("session-01", randomUUID());
+  const start = () => ({
+    protocolVersion: "0.1", type: "INTERFERENCE_START_REQUESTED", requestId: randomUUID(),
+    sessionId: "session-01", teamId: null, timestamp: "2026-10-24T00:00:00.000Z", payload: {},
+  });
+  const first = start();
+  await state.webSocketMessage(socket, JSON.stringify(first));
+  assert.deepEqual(socket.sent.map(({ type }) => type), ["INTERFERENCE_STARTED", "INTERFERENCE_START_REQUESTED_RESULT"]);
+  assert.equal(socket.sent[1].requestId, first.requestId);
+  assert.equal(socket.sent[1].payload.ok, true);
+  assert.equal(values.get("game_session_state").phase, "INTERFERENCE");
+  assert.equal(values.get("game_session_state").stateVersion, 2);
+
+  const eventCount = socket.sent.filter(({ type }) => type === "INTERFERENCE_STARTED").length;
+  await state.webSocketMessage(socket, JSON.stringify(start()));
+  assert.equal(socket.sent.filter(({ type }) => type === "INTERFERENCE_STARTED").length, eventCount);
+  assert.equal(socket.sent.at(-1).type, "INTERFERENCE_START_REQUESTED_RESULT");
+  assert.equal(socket.sent.at(-1).stateVersion, 2);
+  assert.equal(values.get("game_session_state").stateVersion, 2);
 });
 
 test("DO HELLO result echoes requestId; STATE_SYNC has stateVersion but no requestId", async () => {
@@ -104,6 +153,30 @@ test("assigned and unassigned AR sync contains only the coordinate-unlock state"
   }
 });
 
+test("signed-degree answers are judged correctly and legacy coordinates fail closed", async () => {
+  for (const format of ["degrees", "legacy"]) {
+    const { state, socket, values } = setup(participant);
+    await state.prepareIntegrationSession("session-01", randomUUID());
+    values.set("team_state:A", { ...values.get("team_state:A"), coordinatesRevealed: true });
+    state.env.game_server_db = { prepare: () => ({ bind: () => ({ first: async () => ({
+      correct_observation_yaw: 210, correct_wavelength: 590, correct_sensitivity: "High",
+      correct_ra: 200, correct_dec: -25, coordinate_format: format,
+    }) }) }) };
+    await state.webSocketMessage(socket, JSON.stringify(message("COORDINATES_SUBMITTED", {
+      sessionId: "session-01", teamId: "A", payload: { coordinates: { ra: 200, dec: -25 } },
+    })));
+    const response = socket.sent.find((item) => item.type === "COORDINATES_SUBMITTED_RESULT" || item.type === "ERROR");
+    if (format === "degrees") {
+      assert.deepEqual(response.payload, { correct: true, raCorrect: true, decCorrect: true });
+      assert.equal(values.get("team_state:A").ready, true);
+    } else {
+      assert.equal(response.payload.code, "INVALID_STATE");
+      assert.equal(values.get("team_state:A").ready, false);
+    }
+    assert.equal(Object.hasOwn(response.payload, "coordinates"), false);
+  }
+});
+
 test("production DO exposes no inspection or HTTP test mutation routes", async () => {
   const { state, values } = setup();
   assert.equal((await state.fetch(new Request("https://internal/state"))).status, 404);
@@ -154,6 +227,102 @@ test("DO distinguishes bad JSON, unknown types, versions, roles, targets and una
   }
 });
 
+test("assigned AR game actions persist state, echo request results, and notify scoped recipients once", async () => {
+  const { state, socket: arSocket, sockets, values } = setup(arIdentity);
+  const participantSocket = makeSocket(participant, undefined, "session-01", null);
+  const otherTeamSocket = makeSocket({ ...participant, teamId: "B" }, undefined, "session-01", null);
+  const staffSocket = makeSocket(staff, undefined, "session-01", null);
+  const hardwareSocket = makeSocket(hardware, undefined, "session-01", null);
+  sockets.push(participantSocket, otherTeamSocket, staffSocket, hardwareSocket);
+  values.set("game_session_state", {
+    sessionId: "session-01", status: "ACTIVE", phase: "INTERFERENCE", stateVersion: 4,
+    updatedAt: "2026-10-24T00:00:00.000Z",
+  });
+  values.set("team_state:A", {
+    teamId: "A", wavelength: null, sync: null, interferenceCleared: true,
+    finalPuzzleUnlocked: false, coordinatesRevealed: false, ready: false, result: null,
+    updatedAt: "2026-10-24T00:00:00.000Z",
+  });
+
+  const removal = arActionMessage("INTERFERENCE_REMOVAL_PRESENTED");
+  await state.webSocketMessage(arSocket, JSON.stringify(removal));
+  const removalResult = arSocket.sent.at(-1);
+  assert.equal(removalResult.type, "INTERFERENCE_REMOVAL_PRESENTED_RESULT");
+  assert.equal(removalResult.requestId, removal.requestId);
+  assert.deepEqual(removalResult.payload, { ok: true, finalPuzzleUnlocked: true });
+  assert.equal(values.get("team_state:A").finalPuzzleUnlocked, true);
+  assert.equal(participantSocket.sent.at(-1).type, "FINAL_PUZZLE_UNLOCKED");
+  assert.equal(participantSocket.sent.at(-1).teamId, "A");
+  assert.equal(otherTeamSocket.sent.length, 0);
+  assert.equal(hardwareSocket.sent.at(-1).type, "INTERFERENCE_COMPLETED");
+
+  const completion = arActionMessage("FINAL_PUZZLE_COMPLETED");
+  await state.webSocketMessage(arSocket, JSON.stringify(completion));
+  const completionResult = arSocket.sent.at(-1);
+  assert.equal(completionResult.type, "FINAL_PUZZLE_COMPLETED_RESULT");
+  assert.equal(completionResult.requestId, completion.requestId);
+  assert.deepEqual(completionResult.payload, { accepted: true });
+  assert.equal(values.get("team_state:A").coordinatesRevealed, true);
+  assert.equal(participantSocket.sent.at(-1).type, "FINAL_PUZZLE_COMPLETION_CONFIRMED");
+  assert.equal(staffSocket.sent.at(-1).type, "FINAL_PUZZLE_COMPLETION_CONFIRMED");
+  assert.equal(otherTeamSocket.sent.length, 0);
+  assert.deepEqual(participantSocket.sent.at(-1).payload, { coordinatesRevealed: true });
+
+  const participantCompletionEvents = participantSocket.sent.filter((sent) => sent.type === "FINAL_PUZZLE_COMPLETION_CONFIRMED");
+  const staffCompletionEvents = staffSocket.sent.filter((sent) => sent.type === "FINAL_PUZZLE_COMPLETION_CONFIRMED");
+  const finalVersion = values.get("game_session_state").stateVersion;
+  await state.webSocketMessage(arSocket, JSON.stringify(completion));
+  assert.equal(arSocket.sent.at(-1).type, "FINAL_PUZZLE_COMPLETED_RESULT");
+  assert.equal(values.get("game_session_state").stateVersion, finalVersion);
+  assert.equal(participantSocket.sent.filter((sent) => sent.type === "FINAL_PUZZLE_COMPLETION_CONFIRMED").length, participantCompletionEvents.length);
+  assert.equal(staffSocket.sent.filter((sent) => sent.type === "FINAL_PUZZLE_COMPLETION_CONFIRMED").length, staffCompletionEvents.length);
+});
+
+test("AR notifications reject wrong teams and invalid game order without advancing game state", async () => {
+  const { state, socket, values } = setup(arIdentity);
+  values.set("game_session_state", {
+    sessionId: "session-01", status: "ACTIVE", phase: "INTERFERENCE", stateVersion: 4,
+    updatedAt: "2026-10-24T00:00:00.000Z",
+  });
+  values.set("team_state:A", {
+    teamId: "A", wavelength: null, sync: null, interferenceCleared: false,
+    finalPuzzleUnlocked: false, coordinatesRevealed: false, ready: false, result: null,
+    updatedAt: "2026-10-24T00:00:00.000Z",
+  });
+
+  const wrongTeam = arActionMessage("INTERFERENCE_REMOVAL_PRESENTED");
+  wrongTeam.teamId = "B";
+  await state.webSocketMessage(socket, JSON.stringify(wrongTeam));
+  assert.equal(socket.sent.at(-1).type, "ERROR");
+  assert.equal(socket.sent.at(-1).requestId, wrongTeam.requestId);
+  assert.equal(socket.sent.at(-1).payload.code, "FORBIDDEN");
+  assert.equal(values.get("game_session_state").stateVersion, 4);
+
+  const tooEarly = arActionMessage("INTERFERENCE_REMOVAL_PRESENTED");
+  await state.webSocketMessage(socket, JSON.stringify(tooEarly));
+  assert.equal(socket.sent.at(-1).type, "ERROR");
+  assert.equal(socket.sent.at(-1).requestId, tooEarly.requestId);
+  assert.equal(socket.sent.at(-1).payload.code, "INVALID_STATE");
+  assert.equal(values.get("game_session_state").stateVersion, 4);
+  assert.equal(values.get("team_state:A").finalPuzzleUnlocked, false);
+});
+
+test("only an assigned AR can submit the connected game notifications", async () => {
+  const request = arActionMessage("FINAL_PUZZLE_COMPLETED");
+  for (const [identity, expectedCode] of [
+    [null, "UNAUTHENTICATED"],
+    [{ ...arIdentity, assignment: null }, "FORBIDDEN"],
+    [participant, "FORBIDDEN"],
+  ]) {
+    const { state, socket, values } = setup(identity);
+    await state.webSocketMessage(socket, JSON.stringify(request));
+    assert.equal(socket.sent.at(-1).type, "ERROR");
+    assert.equal(socket.sent.at(-1).requestId, request.requestId);
+    assert.equal(socket.sent.at(-1).payload.code, expectedCode);
+    assert.equal(values.size, 0);
+  }
+});
+
 test("DO size limit and expired Web identity close before state mutation", async () => {
   const large = setup(participant);
   await large.state.webSocketMessage(large.socket, "a".repeat(65537));
@@ -173,4 +342,68 @@ test("DO converts storage failures to retryable INTERNAL_ERROR without leaking e
   assert.equal(socket.sent[0].payload.retryable, true);
   assert.equal(JSON.stringify(socket.sent).includes("database-password-secret"), false);
   assert.equal(socket.closed[0].code, 1011);
+});
+
+test("the Participant time limit is fixed once at the interference start and survives a restart", async () => {
+  const { state, socket, values } = setup(participant);
+  await state.prepareIntegrationSession("session-01", randomUUID());
+  const start = (requestId) => state.applyGameAction({
+    kind: "startInterference", requestId, sessionId: "session-01",
+    actor: { kind: "operator", principalId: "test-operator", sessionId: "session-01", teamId: null },
+  });
+  await start(randomUUID());
+  const endsAt = values.get("game_session_state").interferenceEndsAt;
+  assert.equal(Date.parse(endsAt) - Date.parse(values.get("game_session_state").updatedAt), 20 * 60 * 1000);
+  await start(randomUUID()); // already INTERFERENCE: accepted without an event, the deadline does not move
+  assert.equal(values.get("game_session_state").interferenceEndsAt, endsAt);
+
+  await state.webSocketMessage(socket, JSON.stringify(message("STATE_SYNC_REQUESTED", { sessionId: "session-01", teamId: "A", payload: {} })));
+  const sync = socket.sent.at(-1);
+  assert.equal(sync.type, "STATE_SYNC");
+  assert.equal(sync.payload.interferenceEndsAt, endsAt);
+  assert.deepEqual([sync.payload.observation, sync.payload.coordinatesSubmission], [null, null]);
+});
+
+test("Participant STATE_SYNC restores the team's last answers and the saved stop wave / clear times", async () => {
+  const { state, socket, values } = setup(participant);
+  await state.prepareIntegrationSession("session-01", randomUUID());
+  values.set("game_session_state", {
+    ...values.get("game_session_state"), phase: "FINAL_TRANSMISSION",
+    stopWaveEffectStartedAt: "2026-10-27T10:00:03.000Z", stopWaveEffectEndsAt: "2026-10-27T10:00:18.000Z",
+    gameClearedAt: "2026-10-27T10:00:18.000Z",
+  });
+  values.set("participant_progress:A", {
+    observation: { yaw: 210, correct: true },
+    coordinatesSubmission: { coordinates: { ra: 200, dec: -25 }, raCorrect: true, decCorrect: false },
+  });
+  await state.webSocketMessage(socket, JSON.stringify(message("STATE_SYNC_REQUESTED", { sessionId: "session-01", teamId: "A", payload: {} })));
+  const { payload } = socket.sent.at(-1);
+  assert.equal(payload.stopWaveEffectStarted, true);
+  assert.equal(payload.stopWaveEffectStartedAt, "2026-10-27T10:00:03.000Z");
+  assert.equal(payload.gameClearedAt, "2026-10-27T10:00:18.000Z");
+  assert.deepEqual(payload.observation, { yaw: 210, correct: true });
+  assert.deepEqual(payload.coordinatesSubmission, { coordinates: { ra: 200, dec: -25 }, raCorrect: true, decCorrect: false });
+});
+
+test("Participant STATE_SYNC takes the after-story deadline from D1 game_sessions once, and falls back when it cannot be read", async () => {
+  const { state, socket, values } = setup(participant);
+  let reads = 0;
+  state.env.game_server_db = { prepare: () => ({ bind: () => ({ first: async () => {
+    reads += 1;
+    return { after_story_available_until: "2027-01-01T00:00:00+09:00" };
+  } }) }) };
+  const sync = async () => {
+    await state.webSocketMessage(socket, JSON.stringify(message("STATE_SYNC_REQUESTED", { sessionId: "session-01", teamId: "A", payload: {} })));
+    return socket.sent.at(-1).payload.afterStoryAvailableUntil;
+  };
+  assert.equal(await sync(), "2026-12-31T15:00:00.000Z");
+  assert.equal(await sync(), "2026-12-31T15:00:00.000Z");
+  assert.equal(reads, 1, "read once, then kept in DO Storage");
+  assert.equal(values.get("after_story_available_until"), "2026-12-31T15:00:00.000Z");
+
+  const broken = setup(participant);
+  broken.state.env.game_server_db = { prepare: () => { throw new Error("D1 down"); } };
+  await broken.state.webSocketMessage(broken.socket, JSON.stringify(message("STATE_SYNC_REQUESTED", { sessionId: "session-01", teamId: "A", payload: {} })));
+  assert.equal(broken.socket.sent.at(-1).payload.afterStoryAvailableUntil, "2026-12-31T15:00:00.000Z");
+  assert.equal(broken.values.has("after_story_available_until"), false);
 });
