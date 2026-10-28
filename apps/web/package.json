@@ -3,19 +3,25 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "predev": "node scripts/check-dependencies.mjs",
     "dev": "next dev",
+    "prebuild": "node scripts/check-dependencies.mjs",
     "build": "next build",
     "build:cloudflare": "opennextjs-cloudflare build --config ../../wrangler.jsonc",
     "deploy:cloudflare": "opennextjs-cloudflare deploy --config ../../wrangler.jsonc",
     "start": "next start",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/*.test.ts"
   },
   "dependencies": {
+    "@machikane26/ts-contracts": "^0.1.0",
     "@opennextjs/cloudflare": "1.20.12",
     "next": "16.4.1",
     "react": "19.2.8",
-    "react-dom": "19.2.8"
+    "react-dom": "19.2.8",
+    "@machikane/core": "*",
+    "@machikane/ts-contracts": "*"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",

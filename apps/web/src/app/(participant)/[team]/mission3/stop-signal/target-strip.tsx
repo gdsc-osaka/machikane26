@@ -1,20 +1,17 @@
 "use client";
 
 import { StatusStrip } from "@/app/(participant)/_components/blocks";
-import { useSessionState } from "@/app/(participant)/_components/session-state";
-import { useTeamSegment } from "@/app/(participant)/_components/use-team";
-import { initialTarget, teamStorageKey, type TargetInput } from "@/content/participant/answers";
+import { useParticipantState } from "@/features/participant";
 
-/** このチームが入力して確定した座標 */
+/** このチームが送って確定した座標。正解は Server だけが持つので、送った値を表示する */
 export function TargetStrip() {
-  const team = useTeamSegment();
-  const [target] = useSessionState<TargetInput>(teamStorageKey(team, "target"), initialTarget);
+  const { submittedCoordinates } = useParticipantState();
   return (
     <StatusStrip
       items={[
         { key: "TARGET", value: "PROXIMA b", tone: "success" },
-        { key: "RA", value: target.ra ? `${target.ra}h` : "—" },
-        { key: "DEC", value: target.dec ? `${target.dec}°` : "—" },
+        { key: "RA", value: submittedCoordinates ? `${submittedCoordinates.ra}°` : "—" },
+        { key: "DEC", value: submittedCoordinates ? `${submittedCoordinates.dec}°` : "—" },
       ]}
     />
   );

@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { connectClient } from "../../apps/game-server/tests/support/websocket-client.mjs";
 
 // Deliberately fixed to local-only: never pass production URLs/tokens to this test.
@@ -32,7 +34,7 @@ try {
   const asset = html.match(/(?:src|href)="([^" ]*\/_next\/static\/[^" ]+)"/);
   assert.ok(asset, "Next.js must serve its generated static assets");
   assert.equal((await fetch(new URL(asset[1], baseUrl))).status, 200);
-  assert.equal((await fetch(`${baseUrl}/next.svg`)).status, 200);
+  // apps/web/public is empty since the top page was removed (main c966076); the _next/static asset above covers the assets binding.
   assert.equal((await fetch(`${baseUrl}/ws`)).status, 426);
   assert.equal((await fetch(`${baseUrl}/ws`, { method: "POST" })).status, 404);
   const missing = await fetch(`${baseUrl}/_test/sessions/${sessionId}/interference/start`, { method: "POST" });
@@ -104,6 +106,29 @@ try {
     Origin: "http://localhost:3000", Cookie: "machikane26_staff_session=fixture-staff",
   }), /503/, "A test Cookie must not bypass the unimplemented production verifier");
 
+  // Participant: the unified Worker routes the QR join to the Game Server; the Cookie it sets
+  // (checked against the local D1) admits the Participant WebSocket on the same host.
+  const issued = execFileSync(process.execPath, [
+    fileURLToPath(new URL("../../apps/game-server/scripts/dev-issue-join-codes.mjs", import.meta.url)),
+    "--session", sessionId, "--teams", "B", "--config", "../../wrangler.jsonc", "--persist-to", "../../.wrangler/unified-tests",
+  ], { cwd: fileURLToPath(new URL("../../apps/game-server/", import.meta.url)), stdio: ["ignore", "pipe", "ignore"], encoding: "utf8" });
+  const joinCode = /join\?code=(\S+)/.exec(issued)[1];
+  const joined = await fetch(`${baseUrl}/api/auth/participant/join`, {
+    method: "POST", headers: { "Content-Type": "application/json", Origin: "http://localhost:3000" },
+    body: JSON.stringify({ joinCode }),
+  });
+  assert.equal(joined.status, 200);
+  assert.deepEqual(await joined.json(), { sessionId, teamId: "B" });
+  const participant = await connectClient(baseUrl, "role=PARTICIPANT_WEB", {
+    Origin: "http://localhost:3000", Cookie: joined.headers.get("set-cookie").split(";")[0],
+  });
+  clients.push(participant);
+  const participantSync = await participant.wait("STATE_SYNC");
+  assert.equal(participantSync.sessionId, sessionId);
+  assert.equal(participantSync.teamId, "B");
+  // Other /api/auth paths (e.g. a future Staff login) stay with Next.js, not the Game Server.
+  assert.notEqual((await fetch(`${baseUrl}/api/auth/login`, { method: "POST" })).headers.get("content-type"), "application/json");
+
   for (const role of ["AR", "HARDWARE"]) {
     const client = await connectClient(baseUrl, `sessionId=${sessionId}${role === "AR" ? "&teamId=A" : ""}`);
     clients.push(client);
@@ -138,7 +163,7 @@ try {
     role: "AR", clientId: "unified-invalid", clientVersion: "integration-test", deviceToken: "invalid",
   })));
   assert.equal((await invalid.wait("ERROR")).payload.code, "UNAUTHENTICATED");
-  console.log("PASS: unified pages/assets and bounded operator API; auth/scope/method/team checks; operator prepare/start/clear; AR/Hardware event delivery; AR action flow and STATE_SYNC; no test HTTP trigger");
+  console.log("PASS: unified pages/assets and bounded operator API; auth/scope/method/team checks; operator prepare/start/clear; AR/Hardware event delivery; AR action flow and STATE_SYNC; Participant QR join + Cookie WebSocket; no test HTTP trigger");
 } finally {
   for (const { socket } of clients) socket.terminate();
 }
