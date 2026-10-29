@@ -172,28 +172,23 @@ test("participant and staff snapshots expose stored measurements as wavelength a
   }
 });
 
-test("signed-degree answers are judged correctly and legacy coordinates fail closed", async () => {
-  for (const format of ["degrees", "legacy"]) {
-    const { state, socket, values } = setup(participant);
-    await state.prepareIntegrationSession("session-01", randomUUID());
-    values.set("team_state:A", { ...values.get("team_state:A"), coordinatesRevealed: true });
-    state.env.game_server_db = { prepare: () => ({ bind: () => ({ first: async () => ({
-      correct_observation_yaw: 210, correct_wavelength: 590, correct_sensitivity: "High",
-      correct_ra: 200, correct_dec: -25, coordinate_format: format,
-    }) }) }) };
-    await state.webSocketMessage(socket, JSON.stringify(message("COORDINATES_SUBMITTED", {
-      sessionId: "session-01", teamId: "A", payload: { coordinates: { ra: 200, dec: -25 } },
-    })));
-    const response = socket.sent.find((item) => item.type === "COORDINATES_SUBMITTED_RESULT" || item.type === "ERROR");
-    if (format === "degrees") {
-      assert.deepEqual(response.payload, { correct: true, raCorrect: true, decCorrect: true });
-      assert.equal(values.get("team_state:A").ready, true);
-    } else {
-      assert.equal(response.payload.code, "INVALID_STATE");
-      assert.equal(values.get("team_state:A").ready, false);
-    }
-    assert.equal(Object.hasOwn(response.payload, "coordinates"), false);
-  }
+test("signed-degree answers are judged against the shared answers (game_puzzle_configs id = 1)", async () => {
+  const { state, socket, values } = setup(participant);
+  await state.prepareIntegrationSession("session-01", randomUUID());
+  values.set("team_state:A", { ...values.get("team_state:A"), coordinatesRevealed: true });
+  const queries = [];
+  state.env.game_server_db = { prepare: (sql) => { queries.push(sql); return { first: async () => ({
+    correct_observation_yaw: 210, correct_wavelength: 590, correct_sensitivity: "High", correct_ra: 200, correct_dec: -25,
+  }) }; } };
+  await state.webSocketMessage(socket, JSON.stringify(message("COORDINATES_SUBMITTED", {
+    sessionId: "session-01", teamId: "A", payload: { coordinates: { ra: 200, dec: -25 } },
+  })));
+  const response = socket.sent.find((item) => item.type === "COORDINATES_SUBMITTED_RESULT" || item.type === "ERROR");
+  assert.deepEqual(response.payload, { correct: true, raCorrect: true, decCorrect: true });
+  assert.equal(values.get("team_state:A").ready, true);
+  assert.equal(Object.hasOwn(response.payload, "coordinates"), false);
+  assert.equal(queries.some((sql) => /FROM game_puzzle_configs WHERE id = 1/.test(sql)), true);
+  assert.equal(queries.some((sql) => /team_puzzle_configs/.test(sql)), false, "never falls back to the legacy per-team table");
 });
 
 test("production DO exposes no inspection or HTTP test mutation routes", async () => {

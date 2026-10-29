@@ -229,6 +229,8 @@ Serverだけが参照する全session・全team共通の正解設定。`id = 1` 
 
 この共通tableは初めから度数形式の正解だけを登録するため、旧table用の`coordinate_format`列は持たない。旧座標形式の保護と移行経緯は7.1節で扱う。
 
+旧 `team_puzzle_configs`（migration 0004 で `coordinate_format` を持つ）は判定では読まない。session作成時の書き込みを外したあと、別のmigrationで削除する。
+
 `correct_wavelength` は中謎の4択の正解を表し、値は次の波長（単位: nm）のいずれかです。
 
 | value | 色の目安 |
@@ -496,14 +498,18 @@ Staff向けresultはServerが指示を送る処理を受理した結果であり
 
 今回の追加migrationは [0006_create_shared_game_puzzle_configs.sql](../migrations/0006_create_shared_game_puzzle_configs.sql)。関連PRで使用中の0001〜0005と採番が重ならないようにする。既存の `0000_create_initial_schema.sql` や適用済みmigrationは書き換えない。
 
-旧`team_puzzle_configs`にはmigration `0004`で`coordinate_format`（`degrees` / `legacy`）が追加され、既存座標は`legacy`として自動変換せず保持される。旧tableを読む間は`legacy`の座標を度数として判定しない。旧tableの`correct_observation_yaw`はNULL可であり、観測の正解が未登録なら`INTERNAL_ERROR`とする。一方、新しい共通tableでは全正解項目を必須とする。旧tableの度数形式への移行経緯は[0004時点の座標形式の移行](../../../docs/coordinate-degrees-transition.md)を参照し、共通正解への切替後のsession作成は6.6節に従う。
+旧`team_puzzle_configs`にはmigration `0004`で`coordinate_format`（`degrees` / `legacy`）が追加され、既存座標は`legacy`として自動変換せず保持される。旧tableを読んでいた間は`legacy`の座標を度数として判定しなかった。旧tableの`correct_observation_yaw`はNULL可だが、新しい共通tableでは全正解項目を必須とする。旧tableの度数形式への移行経緯は[0004時点の座標形式の移行](../../../docs/coordinate-degrees-transition.md)を参照し、共通正解への切替後のsession作成は6.6節に従う。
 
 1. migrationで `game_puzzle_configs` を作成する。session・team別に異なる値や旧座標形式が残り得るため、旧 `team_puzzle_configs` から正解を自動選択・コピーしない。本番値が未確定のため、このmigrationに正解seedは含めない。
 2. 初期設定時に本番正解を1行登録し、ARの事前保持座標と一致することを確認する。
-3. mainに入った#26由来の判定repositoryは後続PR #41で共通行の取得へ切り替える。#34由来のsession作成APIのチーム別正解入力・INSERTは、その統合後に別PRで削除する。生成されるsessionやDOに正解を複製しない。座標のvalidatorは度数契約を維持する。
+3. #26由来の判定repositoryを共通行の取得へ切り替える（#41）。#34由来のsession作成APIのチーム別正解入力・INSERTは、その統合後に別PRで削除する。生成されるsessionやDOに正解を複製しない。座標のvalidatorは度数契約を維持する。
 4. 新旧コードの互換性のため、このmigrationでは旧tableと既存データを残す。参照切替後は新tableだけを正本とし、旧tableとの二重書込・判定時のfallbackは実装しない。旧tableの削除は全参照の切替確認後に別の追加migrationで行う。
 
-今回の変更範囲は設計書と共通tableの追加であり、API・repositoryの参照切替や本番D1への適用を完了したものではない。現在の`src/storage/puzzle.ts`は旧`team_puzzle_configs`を参照しており、上記の後続対応で切り替える。
+切替の状況:
+
+- 参加者の判定（小謎・中謎・座標。`src/storage/puzzle.ts` の `findGamePuzzleConfig`）は `game_puzzle_configs WHERE id = 1` だけを読む。旧tableへのfallbackはしない。共通行が未登録なら設定エラー（`INTERNAL_ERROR`、再送しても通らない）。開発用の登録（`npm run dev:join-codes`）も共通行を登録する。
+- session作成API（#34 由来）からのA〜Dの正解入力と、旧tableへのINSERTの削除は、#34 側の作業として残る。
+- 本番D1へのmigration適用と、本番の正解1行の登録は行っていない。
 
 ## 8. DB実装前に残る項目
 
