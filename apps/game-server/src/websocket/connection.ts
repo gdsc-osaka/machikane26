@@ -32,6 +32,7 @@ export const ASSIGNMENT_CHANGED_CLOSE_CODE = 4001;
  * this socket so the DeviceManager can tell a reconnect from the old socket's late close.
  */
 export interface DeviceConnection {
+	readonly credentialHash: string;
 	readonly assignmentVersion: number;
 	readonly switchId: string;
 	readonly connectionId: string;
@@ -83,7 +84,8 @@ export function getAttachment(socket: WebSocket): ConnectionAttachment | null {
 
 function isDeviceConnection(value: unknown): value is DeviceConnection {
 	return isRecord(value) && Number.isInteger(value.assignmentVersion) && (value.assignmentVersion as number) >= 1
-		&& isId(value.switchId) && isId(value.connectionId);
+		&& isId(value.switchId) && isId(value.connectionId)
+		&& typeof value.credentialHash === "string" && /^[0-9a-f]{64}$/.test(value.credentialHash);
 }
 
 export function helloExpired(attachment: ConnectionAttachment, now = Date.now()): boolean {

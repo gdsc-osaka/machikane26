@@ -16,7 +16,8 @@ import { authorizeMessage } from "../protocol/permissions";
 import { parseMessage, PROTOCOL_VERSION, requestIdOf, safeClose, sendJson, type ErrorCode, type WebSocketMessage } from "../protocol/transport";
 import type { StaffStateSyncPayload } from "../protocol/generated/messages";
 import { issueJoinCode } from "../storage/participant-access";
-import { authenticateArDevice } from "../storage/devices";
+import { authenticateArDevice, findArDevice, isArConnectionCurrent } from "../storage/devices";
+import { sha256Hex } from "../auth/tokens";
 import type { GameConnectionNotice } from "./device-manager";
 import { deviceManager } from "./device-manager-stub";
 import { handleParticipantRequest, type ParticipantRequest } from "../application/participant-requests";
@@ -221,7 +222,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 			safeClose(socket, 1008, "HELLO timeout");
 			return;
 		}
-		if (!await this.staffSocketActive(socket, attachment)) return;
+		if (!await this.connectionActive(socket, attachment)) return;
 		const parsed = parseMessage(raw);
 		if (!parsed.ok) {
 			this.sendError(socket, attachment, parsed.requestId, parsed.code, "Invalid protocol message.", false);
@@ -354,7 +355,8 @@ export class GameState extends DurableObject<RuntimeEnv> {
 				|| assigned.assignment.sessionId !== attachment.sessionId || assigned.assignment.teamId !== attachment.requestedTeamId) {
 				return reject("The device is not assigned to this session and team.");
 			}
-			device = { assignmentVersion: assigned.assignmentVersion, switchId: assigned.switchId, connectionId: crypto.randomUUID() };
+			device = { assignmentVersion: assigned.assignmentVersion, switchId: assigned.switchId,
+				credentialHash: await sha256Hex(payload.deviceToken), connectionId: crypto.randomUUID() };
 		} else {
 			const expectedToken = role === "AR" ? this.env.AR_DEVICE_TOKEN : this.env.HARDWARE_DEVICE_TOKEN;
 			if (expectedToken === undefined || payload.deviceToken !== expectedToken) return reject("The device token is not accepted.");
@@ -566,11 +568,14 @@ export class GameState extends DurableObject<RuntimeEnv> {
 			payload: { issueRequestId: message.requestId, joinUrl, expiresAt: issued.expiresAt },
 		});
 		const targets = manager === null ? arSockets.map(({ target }) => target) : [managed[0].target];
-		for (const target of targets) if (target.readyState === 1) sendJson(target, qr);
+		for (const target of targets) {
+			const targetAttachment = getAttachment(target);
+			if (target.readyState === 1 && targetAttachment !== null && await this.connectionActive(target, targetAttachment)) sendJson(target, qr);
+		}
 	}
 
 	private async sendStateSync(socket: WebSocket, attachment: ConnectionAttachment): Promise<void> {
-		if (!await this.staffSocketActive(socket, attachment)) return;
+		if (!await this.connectionActive(socket, attachment)) return;
 		const identity = attachment.identity;
 		if (identity === null || isIdentityExpired(identity)) return;
 		const state = (await this.getState()) ?? (await this.initialize(attachment.sessionId));
@@ -694,8 +699,24 @@ export class GameState extends DurableObject<RuntimeEnv> {
 		});
 	}
 
-	private async staffSocketActive(socket: WebSocket, attachment: ConnectionAttachment): Promise<boolean> {
+	private async connectionActive(socket: WebSocket, attachment: ConnectionAttachment): Promise<boolean> {
 		const identity = attachment.identity;
+		if (identity?.role === "AR") {
+			try {
+				const valid = attachment.device === undefined
+					? await findArDevice(this.env.game_server_db, identity.clientId) === null
+					: identity.assignment !== null && await isArConnectionCurrent(
+						this.env.game_server_db, identity.clientId, attachment.device.credentialHash,
+						identity.assignment.sessionId, identity.assignment.teamId,
+						attachment.device.assignmentVersion, attachment.device.switchId,
+					);
+				if (valid) return true;
+			} catch {
+				console.error("AR connection could not be revalidated");
+			}
+			safeClose(socket, ASSIGNMENT_CHANGED_CLOSE_CODE, "AR credential or assignment changed");
+			return false;
+		}
 		if (identity?.role !== "STAFF_WEB") return true;
 		try {
 			if (await isStaffSessionActive(this.env.game_server_db, identity.staffSessionId)) return true;
@@ -716,7 +737,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 				const shouldReceive = event.audiences.some((audience) => audience.scope === "session"
 					? receivesSessionEvent(attachment, sessionId, audience.roles)
 					: receivesTeamEvent(attachment, sessionId, audience.teamId, audience.roles));
-				if (shouldReceive && await this.staffSocketActive(socket, attachment)) sendJson(socket, event.message);
+				if (shouldReceive && await this.connectionActive(socket, attachment)) sendJson(socket, event.message);
 			}
 		}
 	}

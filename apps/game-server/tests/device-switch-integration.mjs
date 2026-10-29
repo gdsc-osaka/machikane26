@@ -225,8 +225,35 @@ try {
 	}));
 	assert.equal((await reconnect.wait("AR_SESSION_ASSIGNMENT_SET")).payload.sessionId, next.body.sessionId);
 	assert.equal(await devices.D.control.closed, 4000);
+	const newGame = await client(`sessionId=${next.body.sessionId}&teamId=D`);
+	await request(newGame, envelope("CLIENT_HELLO", null, null, {
+		role: "AR", clientId: devices.D.clientId, clientVersion: "integration-test", deviceToken: devices.D.credential,
+	}));
+	await newGame.wait("STATE_SYNC");
+	const rotated = await http("/api/admin/devices", { method: "POST", body: { clientId: devices.D.clientId, teamSlot: "D" }, cookie: staffCookie });
+	assert.equal(rotated.status, 200);
+	assert.equal(await reconnect.closed, 1008);
+	assert.equal(await newGame.closed, 4001);
+	const updatedControl = await client("", {}, "/ws/device-control");
+	await request(updatedControl, envelope("CLIENT_HELLO", null, null, {
+		role: "AR", clientId: devices.D.clientId, clientVersion: "integration-test", deviceToken: rotated.body.credential,
+	}));
+	await updatedControl.wait("AR_SESSION_ASSIGNMENT_SET");
+	const updatedGame = await client(`sessionId=${next.body.sessionId}&teamId=D`);
+	await request(updatedGame, envelope("CLIENT_HELLO", null, null, {
+		role: "AR", clientId: devices.D.clientId, clientVersion: "integration-test", deviceToken: rotated.body.credential,
+	}));
+	await updatedGame.wait("STATE_SYNC");
+	assert.equal((await http(`/_test/sessions/${next.body.sessionId}/close-fail-once`, {
+		method: "POST", headers: { "X-Test-Signal-Token": "local-test-signal" },
+	})).status, 204);
+	assert.equal((await http(`/api/admin/devices/${devices.D.clientId}/revoke`, { method: "POST", cookie: staffCookie })).status, 503);
+	assert.equal(await updatedControl.closed, 1008);
+	updatedGame.socket.send(JSON.stringify(envelope("STATE_SYNC_REQUESTED", next.body.sessionId, "D")));
+	assert.equal(await updatedGame.closed, 4001);
+	assert.equal((await http(`/api/admin/devices/${devices.D.clientId}/revoke`, { method: "POST", cookie: staffCookie })).status, 200);
 
-	console.log("PASS: Staff login, session preparation, device registration, AR switch, verified CONNECTED, #34 QR, READY 4/4, reissue, disconnect and next switch.");
+	console.log("PASS: Staff login, session preparation, AR switch, QR READY 4/4, replay recovery, credential rotation and revocation.");
 } catch (error) {
 	console.error(error instanceof Error ? error.stack : error);
 	process.exitCode = 1;
