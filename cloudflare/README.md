@@ -77,10 +77,10 @@ Next.js / eslint-config-nextはOpenNextの依存条件に合わせて16.4.1で�
 2. 同じ画面で `STAFF_PASSWORD_HASH` をSecretとして登録する。値はスタッフ共通パスワードのPBKDF2ハッシュで、パスワード自体は登録しない（database-design 4.10）。未登録のあいだスタッフのログインは常に503で、開いたままにはならない。ハッシュは次で作る。ログインはWorkerの `STAFF_LOGIN_LIMITER` で接続元IPごとに30回/分に制限する（Cloudflare拠点ごとの概算値）。
 
    ```sh
-   npm run staff:hash-password --workspace machikane26-game-server -- 'ここにパスワード'
+   python3 -c 'import getpass, subprocess; subprocess.run(["npm", "run", "staff:hash-password", "--workspace", "machikane26-game-server", "--", "--stdin"], input=getpass.getpass("Staff password: "), text=True, check=True)'
    ```
 
-   現行スクリプトはパスワードをコマンド引数に取る。この例を本番の新パスワードで実行するとシェル履歴などに残るため、上記計画の非表示入力対応が入ってから生成する。
+   パスワードは非表示入力から標準入力へ渡す。コマンド引数、シェル履歴、Git、ビルド変数に平文を置かない。
 
    パスワードを変えるときはこのSecretを更新し、発行済みのStaffSessionを失効させる。Secretを変えるだけでは、すでに配られたCookieは期限（10時間）まで有効なままで、旧パスワードを知っている人が入れる。
 
