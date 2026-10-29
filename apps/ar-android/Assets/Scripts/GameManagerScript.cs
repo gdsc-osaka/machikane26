@@ -47,7 +47,12 @@ public class GameManagerScript : MonoBehaviour
     {
         if (trackingImagesManager == null) trackingImagesManager = GetComponent<TrackingImagesManager>();
         if (uiManager == null) uiManager = GetComponent<UIManager>();
-        if (arContentsManager == null) arContentsManager = GetComponent<ARContentsManager>();
+#if UNITY_EDITOR
+        if (arContentsManager == null)
+        {
+            arContentsManager = UnityEditor.AssetDatabase.LoadAssetAtPath<ARContentsManager>("Assets/Scripts/ARContentsManager.asset");
+        }
+#endif
         if (buttonGamePhaseManager == null) buttonGamePhaseManager = GetComponent<ButtonGamePhaseManager>();
     }
 

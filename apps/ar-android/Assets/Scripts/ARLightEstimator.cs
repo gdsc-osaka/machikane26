@@ -12,17 +12,34 @@ public class ARLightEstimator : MonoBehaviour
 
     private void OnEnable()
     {
-        cameraManager.frameReceived += OnFrameReceived;
+        if (cameraManager == null)
+        {
+            cameraManager = GetComponent<ARCameraManager>() ?? FindAnyObjectByType<ARCameraManager>();
+        }
+        if (directionalLight == null)
+        {
+            directionalLight = GetComponent<Light>() ?? FindAnyObjectByType<Light>();
+        }
+
+        if (cameraManager != null)
+        {
+            cameraManager.frameReceived += OnFrameReceived;
+        }
     }
 
     private void OnDisable()
     {
-        cameraManager.frameReceived -= OnFrameReceived;
+        if (cameraManager != null)
+        {
+            cameraManager.frameReceived -= OnFrameReceived;
+        }
     }
 
     private void OnFrameReceived(ARCameraFrameEventArgs args)
     {
         ARLightEstimationData lightData = args.lightEstimation;
+
+        if (directionalLight == null) return;
 
         // 1. メインライトの向き
         if (lightData.mainLightDirection.HasValue)

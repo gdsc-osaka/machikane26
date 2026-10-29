@@ -204,7 +204,45 @@ public class ResonanceInjectorPresenter : MonoBehaviour
 
     private void HandleKeyboardDebugInput()
     {
-#if UNITY_EDITOR || UNITY_STANDALONE
+#if (UNITY_EDITOR || UNITY_STANDALONE) && ENABLE_INPUT_SYSTEM
+        var kb = UnityEngine.InputSystem.Keyboard.current;
+        if (kb != null)
+        {
+            // 1:Red, 2:Blue, 3:Purple(同時), 0:None
+            if (kb.digit1Key.wasPressedThisFrame)
+            {
+                heldChannels.Clear();
+                heldChannels.Add(OpticalChannel.Red);
+                UpdateNodeVisuals();
+            }
+            else if (kb.digit2Key.wasPressedThisFrame)
+            {
+                heldChannels.Clear();
+                heldChannels.Add(OpticalChannel.Blue);
+                UpdateNodeVisuals();
+            }
+            else if (kb.digit3Key.wasPressedThisFrame)
+            {
+                heldChannels.Clear();
+                heldChannels.Add(OpticalChannel.Red);
+                heldChannels.Add(OpticalChannel.Blue);
+                UpdateNodeVisuals();
+            }
+            else if (kb.digit0Key.wasPressedThisFrame)
+            {
+                heldChannels.Clear();
+                holdTimer = 0f;
+                UpdateNodeVisuals();
+                ResetFilmFrame();
+                if (gameManager != null) gameManager.SetFilter(MarkerFilter.None);
+            }
+            if (kb.digit1Key.wasReleasedThisFrame || kb.digit2Key.wasReleasedThisFrame || kb.digit3Key.wasReleasedThisFrame)
+            {
+                heldChannels.Clear();
+                UpdateNodeVisuals();
+            }
+        }
+#elif (UNITY_EDITOR || UNITY_STANDALONE) && ENABLE_LEGACY_INPUT_MANAGER
         // 1:Red, 2:Blue, 3:Purple(同時), 0:None
         if (Input.GetKeyDown(KeyCode.Alpha1))
         {
