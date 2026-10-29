@@ -38,3 +38,7 @@ Schema は「Envelope 1つ + type ごとの if/then で payload を切り替え�
 | `src/generated/validate-message.d.ts` | 上の型宣言 |
 
 `format` の `uuid` / `date-time` は standalone に埋め込めるよう正規表現で定義しています。
+
+生成対象は`websocket-message.schema.json`から読み取ります。AR管理の3メッセージも[device-control.schema.json](../protocol/schemas/device-control.schema.json)から生成し、手書き型で複製しません。`x-transport`・`x-client-message-types`は生成・経路識別用のmetadataであり、payloadの検証条件としては扱いません。
+
+Server側の生成型・validatorは[game-serverの生成先](../../apps/game-server/src/protocol/generated/messages.ts)にあり、`npm run protocol:generate --workspace machikane26-game-server`で再生成します。管理RESULTはrequestIdを持ちstateVersionを持たないため、Server側の送信方向の生成ではSchemaの`x-client-message-types`も参照し、stateVersionの不在だけでclient送信と判定しません。

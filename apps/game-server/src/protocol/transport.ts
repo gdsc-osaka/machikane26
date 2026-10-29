@@ -1,18 +1,23 @@
 import { isRecord } from "../auth/identity";
 import { TRANSPORT_POLICY } from "../config/transport";
-import { MESSAGE_TYPES, CLIENT_MESSAGE_TYPES, PROTOCOL_VERSION, type WebSocketMessage, type ErrorPayload } from "./generated/messages";
+import { MESSAGE_TYPES, CLIENT_MESSAGE_TYPES, DEVICE_CONTROL_MESSAGE_TYPES, PROTOCOL_VERSION, type WebSocketMessage, type ErrorPayload } from "./generated/messages";
 import { validateMessage, validateRequestId } from "./generated/validator.cjs";
 
 export { PROTOCOL_VERSION };
 export type { WebSocketMessage };
 export type ErrorCode = ErrorPayload["code"];
 export type ClientMessage = Extract<WebSocketMessage, { type: typeof CLIENT_MESSAGE_TYPES[number] }>;
+export type DeviceControlMessage = Extract<WebSocketMessage, { type: typeof DEVICE_CONTROL_MESSAGE_TYPES[number] }>;
 export type ParseResult = { ok: true; message: WebSocketMessage } | {
 	ok: false; code: ErrorCode; requestId?: string; closeCode?: number;
 };
 
 export function isMessage(value: unknown): value is WebSocketMessage {
 	return validateMessage(value);
+}
+
+export function isDeviceControlMessage(message: WebSocketMessage): message is DeviceControlMessage {
+	return (DEVICE_CONTROL_MESSAGE_TYPES as readonly string[]).includes(message.type);
 }
 
 export function requestIdOf(value: unknown): string | undefined {

@@ -219,14 +219,15 @@ Serverだけが参照する全session・全team共通の正解設定。`id = 1` 
 | column | type | constraint / meaning |
 |---|---|---|
 | `id` | INTEGER | PK / NOT NULL / 常に1。最大1行 |
-| `correct_observation_yaw` | INTEGER | NOT NULL / 0〜360°。小謎の正解水平角 |
+| `correct_observation_yaw` | INTEGER | NOT NULL / 0〜360°。小謎で物質が最も強く輝く正解水平角。完全一致で判定 |
 | `correct_wavelength` | INTEGER | NOT NULL。450 / 420 / 590 / 640 nm |
-
 | `correct_sensitivity` | TEXT | NOT NULL。Low / Mid / High / Max |
 | `correct_ra` | INTEGER | NOT NULL / 0〜359° |
 | `correct_dec` | INTEGER | NOT NULL / −90〜90° |
 
 このtableは `STRICT` とし、角度や波長へ小数・不正な文字列を保存できないようにする。`session_id`・`team_id`・それらへの外部キーは持たない。
+
+この共通tableは初めから度数形式の正解だけを登録するため、旧table用の`coordinate_format`列は持たない。旧座標形式の保護と移行経緯は7.1節で扱う。
 
 旧 `team_puzzle_configs`（migration 0004 で `coordinate_format` を持つ）は判定では読まない。session作成時の書き込みを外したあと、別のmigrationで削除する。
 
@@ -497,9 +498,11 @@ Staff向けresultはServerが指示を送る処理を受理した結果であり
 
 今回の追加migrationは [0006_create_shared_game_puzzle_configs.sql](../migrations/0006_create_shared_game_puzzle_configs.sql)。関連PRで使用中の0001〜0005と採番が重ならないようにする。既存の `0000_create_initial_schema.sql` や適用済みmigrationは書き換えない。
 
+旧`team_puzzle_configs`にはmigration `0004`で`coordinate_format`（`degrees` / `legacy`）が追加され、既存座標は`legacy`として自動変換せず保持される。旧tableを読んでいた間は`legacy`の座標を度数として判定しなかった。旧tableの`correct_observation_yaw`はNULL可だが、新しい共通tableでは全正解項目を必須とする。旧tableの度数形式への移行経緯は[0004時点の座標形式の移行](../../../docs/coordinate-degrees-transition.md)を参照し、共通正解への切替後のsession作成は6.6節に従う。
+
 1. migrationで `game_puzzle_configs` を作成する。session・team別に異なる値や旧座標形式が残り得るため、旧 `team_puzzle_configs` から正解を自動選択・コピーしない。本番値が未確定のため、このmigrationに正解seedは含めない。
 2. 初期設定時に本番正解を1行登録し、ARの事前保持座標と一致することを確認する。
-3. #26・#34・#37の統合時に、正解repositoryを共通行の取得へ切り替え、session作成APIのチーム別正解入力・INSERTを削除する。生成されるsessionやDOに正解を複製しない。座標のvalidatorも度数契約へ揃える。
+3. #26由来の判定repositoryを共通行の取得へ切り替える（#41）。#34由来のsession作成APIのチーム別正解入力・INSERTは、その統合後に別PRで削除する。生成されるsessionやDOに正解を複製しない。座標のvalidatorは度数契約を維持する。
 4. 新旧コードの互換性のため、このmigrationでは旧tableと既存データを残す。参照切替後は新tableだけを正本とし、旧tableとの二重書込・判定時のfallbackは実装しない。旧tableの削除は全参照の切替確認後に別の追加migrationで行う。
 
 切替の状況:

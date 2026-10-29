@@ -59,14 +59,18 @@ export type FilterColor = "BLUE" | "RED" | "GREEN" | "YELLOW" | "PURPLE" | null;
 export const PHYSICAL_FILTERS: FilterColor[] = ["RED", "BLUE", "GREEN", "YELLOW"];
 
 /** 床観測孔ID。命名規則はAR班と共有の固定リスト（config参照） */
-/**
- * 小謎で観測するときの角度。
+/*
+ * 小謎で参加者が入力するのは水平角（Yaw）。0〜360の整数。
  *
- * 2026-10-06 追加。小謎はフィルターと角度の2つを合わせて初めて星の並びが
- * 浮かび上がる。大謎でも同じ「フィルター＋角度」の組み合わせを3段階使うため、
- * ここで覚えたルールが最後まで効く。
+ * 2026-10-24 に確定した。以前は3択（浅い角度・斜め・真上）だったが、観測装置が
+ * 表示する実測値をそのまま入れる形になった。
+ *
+ * 正解の値はここに置かない。D1 の正解設定（database-design 4.4）にだけ置き、
+ * Serverが判定する。テーブル名は全チーム共通のテーブルへ移す途中なので書かない。
+ * クライアント定数に書くと公開JSへ焼き込まれ、参加者が開発者ツールで読めて
+ * しまう。画面に出す分は TeamPuzzleConfig.correctObservationYaw として
+ * Serverから受け取る。
  */
-export type ObservationAngle = "SHALLOW" | "DIAGONAL" | "OVERHEAD";
 
 /**
  * 中謎で選ぶ波長（nm）。2026-10-16 に4択で確定。
@@ -180,8 +184,8 @@ export interface Observation {
   wavelength: Wavelength | null;
   sensitivity: Sensitivity | null;
   filter: FilterColor;
-  /** 観測した角度。未設定は null */
-  angle: ObservationAngle | null;
+  /** 参加者が入力した水平角（0〜360）。未入力は null */
+  yaw: number | null;
   observedAt: string; // ISO timestamp
 }
 
@@ -203,7 +207,9 @@ export interface ObservationPointConfig {
   /** この地点を担当するチーム。protocol の pointId は対応を持たないのでここで持つ */
   teamId: TeamId;
   /**
-   * 星の並びが浮かび上がる条件。AR端末の表示切り替えに使う。
+   * 反応色に対応するフィルター。AR端末の表示切り替えに使う。
+   *
+   * 色の認識はAR端末の中で完結し、サーバーへは送られない。
    *
    * 小謎の正誤はServerが水平角（yaw）で判定する（2026-10-25 に判定する方針へ変更）。
    * なのでこれは「正解」ではなく、ARが何を見せるかの設定。DB設計の
@@ -211,7 +217,6 @@ export interface ObservationPointConfig {
    * と書かれている。判定の正本は team_puzzle_configs.correct_observation_yaw。
    */
   correctFilter: FilterColor;
-  correctAngle: ObservationAngle | null;
 }
 
 /*
@@ -232,6 +237,11 @@ export interface TeamPuzzleConfig {
   /** 中謎の正解。値はServerだけが持つ（database-design 4.4）。クライアントにはダミーを置く */
   correctWavelength: Wavelength;
   correctSensitivity: Sensitivity;
+  /**
+   * 小謎の正解の水平角（0〜360）。全チーム共通だが、値はServerだけが持つ。
+   * STATE_SYNC で届くまでは null。
+   */
+  correctObservationYaw: number | null;
   /** 大謎で入力させる赤経・赤緯の正解。具体値が未確定のため null を許す */
   correctRa: number | null;
   correctDec: number | null;
