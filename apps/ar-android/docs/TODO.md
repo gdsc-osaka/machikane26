@@ -58,6 +58,11 @@ PR #34, #36, #37 で確定した最新プロトコルに対応し、現場運用
 
 ## 完了済みタスク記録
 
+- [x] **新環境移行時のパッケージ依存関係復元・コンパイルエラー解消および .gitignore 修正** (完了日: 2026-10-29)
+  - ルートの `.gitignore` で `**/[Pp]ackages/*` が Unity プロジェクト配下の `Packages/` を誤って除外していた問題を解消し、`manifest.json` および `packages-lock.json` を追跡対象に設定。
+  - `manifest.json` に `Newtonsoft.Json` (`com.unity.nuget.newtonsoft-json`)、Universal RP (`com.unity.render-pipelines.universal`)、ARCore (`com.unity.xr.arcore`)、uGUI (`com.unity.ugui`)、Input System (`com.unity.inputsystem`) などの必須パッケージを登録し、C# コンパイルエラー（CS0246）を完全解消。
+  - `GameLifecycleSimulationTest` によるバッチモードテストを実行し、全12ケースのライフサイクル進行テストが正常に PASS することを確認。
+
 - [x] **Android実機ビルド手順・現場検証チェックリスト・パフォーマンス基準の策定** (完了日: 2026-10-27)
   - [`docs/experiments/2026-10-27-production-ready-field-verification-and-performance.md`](docs/experiments/2026-10-27-production-ready-field-verification-and-performance.md) を作成。
   - Unity 6 (6000.6.3f1) での Android Build Settings（IL2CPP, ARM64, Target API 34, Vulkan/OpenGLES3）およびデプロイ手順を確立。
