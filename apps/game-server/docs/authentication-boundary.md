@@ -8,7 +8,7 @@ Web BE・後続Server実装者向け。通信JSONの正本は [protocol](../../.
 |---|---|---|
 | Web | `https://machi26.gdgoc-osaka.jp` | `http://localhost:3000` |
 | WebSocket | `wss://machi26.gdgoc-osaka.jp/ws` | `ws://localhost:8787/ws` |
-| 認証HTTPの予約prefix | `/api/auth/`。実装済みは参加登録 `POST /api/auth/participant/join` と Staff ログイン `POST /api/auth/staff/login`・`/logout` | 同左（`next dev` は `/api/auth/participant/*`・`/api/auth/staff/*`・`/api/admin/*` を中継） |
+| 認証HTTPの予約prefix | `/api/auth/`。実装済みは参加登録 `POST /api/auth/participant/join` と Staff ログイン `POST /api/auth/staff/login`・`/logout`・状態確認 `GET /api/auth/staff/session` | 同左（`next dev` は `/api/auth/participant/*`・`/api/auth/staff/*`・`/api/admin/*` を中継） |
 | AR 管理接続 | `wss://machi26.gdgoc-osaka.jp/ws/device-control` | `ws://localhost:8787/ws/device-control` |
 
 現在の公開状況は [運用手順](./cloud-deployment.md)、統合先の設定は [統合Workerの手順](../../../cloudflare/README.md) を参照。WebのCookie契約とARのdeviceToken認証は別です。独自ドメインの統合設定はルートのWranglerで定義しますが、公開確認は別途必要です。

@@ -23,10 +23,15 @@
 ```http
 POST /api/auth/staff/login     { "password": "..." }
 → 200 { "expiresAt": "..." } + Set-Cookie: machikane26_staff_session=...（10時間）
-→ 401 UNAUTHENTICATED / 400 INVALID_REQUEST / 403 FORBIDDEN（Origin） / 503 UNAVAILABLE（hash 未設定）
+→ 401 UNAUTHENTICATED / 400 INVALID_REQUEST / 403 FORBIDDEN（Origin） / 429 RATE_LIMITED（Retry-After: 60） / 503 UNAVAILABLE（hash 未設定・D1 障害）
 
-POST /api/auth/staff/logout    → 200 { "ok": true }（session を失効し Cookie を消す）
+POST /api/auth/staff/logout    → 204 + Set-Cookie（Max-Age=0。session を失効し Cookie を消す）
+                               → 503 UNAVAILABLE（D1 で失効できない。Cookie は消さないので再試行できる）
+
+GET  /api/auth/staff/session   → 200 { "expiresAt": "..." } / 401 UNAUTHENTICATED（Cookie なし・失効・期限切れ） / 503 UNAVAILABLE（D1 障害）
 ```
+
+`GET /api/auth/staff/session` は Web のスタッフ画面が表示前と定期的（最大60秒）に呼び、期限切れや別端末での失効を検出する。権限の正本は Server の Cookie 検証で、画面の認証状態ではない。
 
 このログインで Staff 用 WebSocket（`/ws?role=STAFF_WEB&sessionId=...`）にも入れます（`d1WebSessionVerifier` が D1 で照合）。
 
