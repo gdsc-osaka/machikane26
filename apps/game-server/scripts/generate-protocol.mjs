@@ -25,8 +25,17 @@ ajv.getSchema(requestIdSchema);
 // always compiles the original schemas, including all relational/conditional rules.
 const variants = [];
 const types = [];
+const clientTypes = [];
+const deviceControlTypes = [];
 for (const [file, schema] of schemas) {
   if (!schema.$defs.messageType) continue;
+  // Management RESULTs have requestId but no game stateVersion. Their direction
+  // is declared in the source schema instead of inferred from stateVersion.
+  const declaredClientTypes = schema["x-client-message-types"];
+  if (declaredClientTypes !== undefined && (!Array.isArray(declaredClientTypes)
+    || declaredClientTypes.some((type) => !schema.$defs.messageType.enum.includes(type)))) {
+    throw new Error(`Invalid x-client-message-types in ${file}`);
+  }
   for (const type of schema.$defs.messageType.enum) {
     types.push(type);
     const properties = { ...schema.properties, type: { const: type } };
@@ -42,6 +51,9 @@ for (const [file, schema] of schemas) {
       for (const key of rule.then.not?.required ?? []) { delete properties[key]; required.delete(key); }
     }
     const variant = { type: "object", properties, required: [...required], additionalProperties: false };
+    if (declaredClientTypes !== undefined ? declaredClientTypes.includes(type)
+      : required.has("requestId") && !properties.stateVersion) clientTypes.push(type);
+    if (schema["x-transport"] === "device-control") deviceControlTypes.push(type);
     const resolved = JSON.parse(JSON.stringify(variant), (key, value) =>
       key === "$ref" && value.startsWith("#") ? `./${file}${value}` : value);
     variants.push(resolved);
@@ -53,7 +65,8 @@ const declarations = await compile({ oneOf: variants }, "WebSocketMessage", {
 });
 const artifacts = {
   "messages.ts": declarations + `\nexport const MESSAGE_TYPES = ${JSON.stringify(types)} as const;\n`
-    + `export const CLIENT_MESSAGE_TYPES = ${JSON.stringify(variants.filter((v) => v.required.includes("requestId") && !v.properties.stateVersion).map((v) => v.properties.type.const))} as const;\n`
+    + `export const CLIENT_MESSAGE_TYPES = ${JSON.stringify(clientTypes)} as const;\n`
+    + `export const DEVICE_CONTROL_MESSAGE_TYPES = ${JSON.stringify(deviceControlTypes)} as const;\n`
     + `export const PROTOCOL_VERSION = ${JSON.stringify(schemas[1][1].properties.protocolVersion.const)} as const;\n`,
   "validator.cjs": header + standaloneCode(ajv, { validateMessage: entry.$id, validateRequestId: requestIdSchema }) + "\n",
   "validator.d.cts": header + "export function validateMessage(value: unknown): boolean;\nexport function validateRequestId(value: unknown): boolean;\n",

@@ -74,12 +74,22 @@ export type WebSocketMessage =
     }
   | {
       protocolVersion: "0.1";
-      type: "OBSERVATION_RECORDED";
+      type: "OBSERVATION_OVERRIDE_REQUESTED";
+      requestId: string;
       sessionId: string;
-      teamId: ("A" | "B" | "C" | "D") | null;
+      teamId: null;
+      timestamp: string;
+      payload: ObservationOverridePayload;
+    }
+  | {
+      protocolVersion: "0.1";
+      type: "OBSERVATION_OVERRIDE_REQUESTED_RESULT";
+      requestId: string;
+      sessionId: string;
+      teamId: null;
       timestamp: string;
       stateVersion: number;
-      payload: ObservationRecordedPayload;
+      payload: ObservationOverrideResultPayload;
     }
   | {
       protocolVersion: "0.1";
@@ -108,6 +118,25 @@ export type WebSocketMessage =
       timestamp: string;
       stateVersion: number;
       payload: InterferenceStartedPayload;
+    }
+  | {
+      protocolVersion: "0.1";
+      type: "INTERFERENCE_SETTINGS_SUBMITTED";
+      requestId: string;
+      sessionId: string;
+      teamId: "A" | "B" | "C" | "D";
+      timestamp: string;
+      payload: InterferenceSettingsSubmittedPayload;
+    }
+  | {
+      protocolVersion: "0.1";
+      type: "INTERFERENCE_SETTINGS_SUBMITTED_RESULT";
+      requestId: string;
+      sessionId: string;
+      teamId: "A" | "B" | "C" | "D";
+      timestamp: string;
+      stateVersion: number;
+      payload: InterferenceSettingsSubmittedResultPayload;
     }
   | {
       protocolVersion: "0.1";
@@ -163,6 +192,44 @@ export type WebSocketMessage =
       timestamp: string;
       stateVersion: number;
       payload: FinalPuzzleUnlockedPayload;
+    }
+  | {
+      protocolVersion: "0.1";
+      type: "INTERFERENCE_SETTINGS_OVERRIDE_REQUESTED";
+      requestId: string;
+      sessionId: string;
+      teamId: null;
+      timestamp: string;
+      payload: InterferenceSettingsOverridePayload;
+    }
+  | {
+      protocolVersion: "0.1";
+      type: "INTERFERENCE_SETTINGS_OVERRIDE_REQUESTED_RESULT";
+      requestId: string;
+      sessionId: string;
+      teamId: null;
+      timestamp: string;
+      stateVersion: number;
+      payload: StaffOverrideResultPayload;
+    }
+  | {
+      protocolVersion: "0.1";
+      type: "INTERFERENCE_CLEAR_OVERRIDE_REQUESTED";
+      requestId: string;
+      sessionId: string;
+      teamId: null;
+      timestamp: string;
+      payload: TeamOverridePayload;
+    }
+  | {
+      protocolVersion: "0.1";
+      type: "INTERFERENCE_CLEAR_OVERRIDE_REQUESTED_RESULT";
+      requestId: string;
+      sessionId: string;
+      teamId: null;
+      timestamp: string;
+      stateVersion: number;
+      payload: StaffOverrideResultPayload;
     }
   | {
       protocolVersion: "0.1";
@@ -248,7 +315,7 @@ export type WebSocketMessage =
       teamId: "A" | "B" | "C" | "D";
       timestamp: string;
       stateVersion: number;
-      payload: CorrectResultPayload;
+      payload: CoordinatesResultPayload;
     }
   | {
       protocolVersion: "0.1";
@@ -258,6 +325,44 @@ export type WebSocketMessage =
       timestamp: string;
       stateVersion: number;
       payload: TeamReadyPayload;
+    }
+  | {
+      protocolVersion: "0.1";
+      type: "COORDINATES_OVERRIDE_REQUESTED";
+      requestId: string;
+      sessionId: string;
+      teamId: null;
+      timestamp: string;
+      payload: CoordinatesOverridePayload;
+    }
+  | {
+      protocolVersion: "0.1";
+      type: "COORDINATES_OVERRIDE_REQUESTED_RESULT";
+      requestId: string;
+      sessionId: string;
+      teamId: null;
+      timestamp: string;
+      stateVersion: number;
+      payload: CoordinatesOverrideResultPayload;
+    }
+  | {
+      protocolVersion: "0.1";
+      type: "TEAM_READY_OVERRIDE_REQUESTED";
+      requestId: string;
+      sessionId: string;
+      teamId: null;
+      timestamp: string;
+      payload: TeamOverridePayload1;
+    }
+  | {
+      protocolVersion: "0.1";
+      type: "TEAM_READY_OVERRIDE_REQUESTED_RESULT";
+      requestId: string;
+      sessionId: string;
+      teamId: null;
+      timestamp: string;
+      stateVersion: number;
+      payload: StaffOverrideResultPayload1;
     }
   | {
       protocolVersion: "0.1";
@@ -323,7 +428,106 @@ export type WebSocketMessage =
       timestamp: string;
       stateVersion: number;
       payload: GameClearedPayload;
+    }
+  | {
+      protocolVersion: "0.1";
+      type: "PARTICIPANT_JOIN_QR_REQUESTED";
+      requestId: string;
+      sessionId: string;
+      teamId: null;
+      timestamp: string;
+      payload: ParticipantJoinQrRequestedPayload;
+    }
+  | {
+      protocolVersion: "0.1";
+      type: "PARTICIPANT_JOIN_QR_REQUESTED_RESULT";
+      requestId: string;
+      sessionId: string;
+      teamId: null;
+      timestamp: string;
+      stateVersion: number;
+      payload: ParticipantJoinQrRequestedResultPayload;
+    }
+  | {
+      protocolVersion: "0.1";
+      type: "PARTICIPANT_JOIN_QR_SET";
+      sessionId: string;
+      teamId: "A" | "B" | "C" | "D";
+      timestamp: string;
+      stateVersion: number;
+      payload: ParticipantJoinQrSetPayload;
+    }
+  | {
+      protocolVersion: "0.1";
+      type: "AR_SESSION_ASSIGNMENT_SET";
+      sessionId: null;
+      teamId: null;
+      timestamp: string;
+      payload: ArSessionAssignmentSetPayload;
+    }
+  | {
+      protocolVersion: "0.1";
+      type: "AR_SESSION_SWITCH_STATUS";
+      requestId: string;
+      sessionId: null;
+      teamId: null;
+      timestamp: string;
+      payload:
+        | ArSessionSwitchConnectedPayload
+        | ArSessionSwitchReadyPayload
+        | (
+            | ArSessionSwitchConnectionFailedPayload
+            | ArSessionSwitchQrFailedPayload
+            | ArSessionSwitchQrUnavailablePayload
+          );
+    }
+  | {
+      protocolVersion: "0.1";
+      type: "AR_SESSION_SWITCH_STATUS_RESULT";
+      requestId: string;
+      sessionId: null;
+      teamId: null;
+      timestamp: string;
+      payload: ArSessionSwitchStatusResultPayload;
+    }
+  | {
+      protocolVersion: "0.1";
+      type: "TEAM_RESET_REQUESTED";
+      requestId: string;
+      sessionId: string;
+      teamId: null;
+      timestamp: string;
+      payload: TeamResetPayload;
+    }
+  | {
+      protocolVersion: "0.1";
+      type: "TEAM_RESET_REQUESTED_RESULT";
+      requestId: string;
+      sessionId: string;
+      teamId: null;
+      timestamp: string;
+      stateVersion: number;
+      payload: TeamResetResultPayload;
+    }
+  | {
+      protocolVersion: "0.1";
+      type: "TEAM_RESET";
+      sessionId: string;
+      teamId: "A" | "B" | "C" | "D";
+      timestamp: string;
+      stateVersion: number;
+      payload: TeamResetEventPayload;
     };
+/**
+ * Staffが参加者の代わりにwavelength・sensitivityを入れる。指定した側だけ更新し、通常の入力と同じ判定を通す。値は通常の入力と同じ4択。
+ */
+export type InterferenceSettingsOverridePayload = {
+  [k: string]: unknown;
+} & {
+  teamId: "A" | "B" | "C" | "D";
+  wavelength?: 450 | 420 | 590 | 640;
+  sensitivity?: "Low" | "Mid" | "High" | "Max";
+};
 
 export interface ClientHelloPayload {
   role: "AR" | "HARDWARE";
@@ -365,13 +569,13 @@ export interface ParticipantStateSyncPayload {
   phase: "OBSERVATION" | "ANALYSIS" | "INTERFERENCE" | "FINAL_TRANSMISSION" | "FINISHED";
   teamId: "A" | "B" | "C" | "D";
   /**
-   * wavelength・syncの具体型確定までの暫定型。
+   * 中謎の波長。単位はnm。未選択時はnull。
    */
-  wavelength: string | number | null;
+  wavelength: (450 | 420 | 590 | 640) | null;
   /**
-   * wavelength・syncの具体型確定までの暫定型。
+   * 中謎の感度。未選択時はnull。
    */
-  sync: string | number | null;
+  sensitivity: ("Low" | "Mid" | "High" | "Max") | null;
   interferenceCleared: boolean;
   finalPuzzleUnlocked: boolean;
   coordinatesRevealed: boolean;
@@ -382,6 +586,38 @@ export interface ParticipantStateSyncPayload {
   gameClearedAt: string | null;
   result: ("CLEARED" | "NOT_CLEARED") | null;
   afterStoryAvailableUntil: string;
+  /**
+   * 未知信号の警告からの制限時間が切れる時刻（Serverが干渉開始時に確定）。干渉開始前はnull。
+   */
+  interferenceEndsAt: string | null;
+  /**
+   * このteamが最後に送った小謎の観測と、その正誤。未送信はnull。他teamの観測は含めない。
+   */
+  observation: {
+    /**
+     * 観測装置が表示する水平角。度。
+     */
+    yaw: number;
+    correct: boolean;
+  } | null;
+  /**
+   * このteamが最後に送った座標と、RA・DECそれぞれの正誤。未送信はnull。正解の値は含めない。
+   */
+  coordinatesSubmission: {
+    coordinates: Coordinates;
+    raCorrect: boolean;
+    decCorrect: boolean;
+  } | null;
+}
+export interface Coordinates {
+  /**
+   * 赤経。度単位の整数。
+   */
+  ra: number;
+  /**
+   * 赤緯。符号付きの度単位の整数。
+   */
+  dec: number;
 }
 export interface StaffStateSyncPayload {
   role: "STAFF_WEB";
@@ -405,13 +641,13 @@ export interface StaffStateSyncPayload {
 export interface StaffTeamState {
   teamId: "A" | "B" | "C" | "D";
   /**
-   * wavelength・syncの具体型確定までの暫定型。
+   * 中謎の波長。単位はnm。未選択時はnull。
    */
-  wavelength: string | number | null;
+  wavelength: (450 | 420 | 590 | 640) | null;
   /**
-   * wavelength・syncの具体型確定までの暫定型。
+   * 中謎の感度。未選択時はnull。
    */
-  sync: string | number | null;
+  sensitivity: ("Low" | "Mid" | "High" | "Max") | null;
   interferenceCleared: boolean;
   finalPuzzleUnlocked: boolean;
   coordinatesRevealed: boolean;
@@ -449,23 +685,45 @@ export interface HardwareStateSyncPayload {
    */
   activeEffects: {}[];
 }
+/**
+ * 参加者が観測結果を確定したときに送る。入力するのは水平角だけで、反応色はAR端末が扱う。
+ */
 export interface ObservationSubmittedPayload {
   pointId: string;
-  color: string;
-  pattern: string;
+  /**
+   * 観測装置が表示する水平角。度。
+   */
+  yaw: number;
 }
+/**
+ * correct は小謎の正解の角度と一致したか。正解の値そのものは返さない。
+ */
 export interface ObservationSubmittedResultPayload {
   ok: true;
   observationId: string;
   submittedAt: string;
+  correct: boolean;
 }
-export interface ObservationRecordedPayload {
-  observationId: string;
+/**
+ * Staffが参加者の代わりに観測を登録する。対象teamはpayloadで指定し、Envelopeのteam idはnullにする。
+ */
+export interface ObservationOverridePayload {
   teamId: "A" | "B" | "C" | "D";
   pointId: string;
-  color: string;
-  pattern: string;
+  /**
+   * 観測装置が表示する水平角。度。
+   */
+  yaw: number;
+}
+/**
+ * 代理入力も参加者の入力と同じ基準で判定する。小謎の結果は他teamへ配信しない。
+ */
+export interface ObservationOverrideResultPayload {
+  ok: true;
+  teamId: "A" | "B" | "C" | "D";
+  observationId: string;
   submittedAt: string;
+  correct: boolean;
 }
 export interface InterferenceStartResultPayload {
   ok: true;
@@ -473,6 +731,22 @@ export interface InterferenceStartResultPayload {
 }
 export interface InterferenceStartedPayload {
   phase: "INTERFERENCE";
+}
+/**
+ * Participant Webで選んだ中謎のwavelength・sensitivity（感度）。両方そろったときだけ送る。
+ */
+export interface InterferenceSettingsSubmittedPayload {
+  wavelength: 450 | 420 | 590 | 640;
+  sensitivity: "Low" | "Mid" | "High" | "Max";
+}
+/**
+ * 保存した値と、両方正解して干渉を解除したか。正解の値そのものは返さない。
+ */
+export interface InterferenceSettingsSubmittedResultPayload {
+  ok: true;
+  wavelength: 450 | 420 | 590 | 640;
+  sensitivity: "Low" | "Mid" | "High" | "Max";
+  interferenceCleared: boolean;
 }
 export interface InterferenceClearedPayload {
   cleared: true;
@@ -498,6 +772,16 @@ export interface InterferenceAllTeamsCompletedPayload {
 export interface FinalPuzzleUnlockedPayload {
   unlocked: true;
 }
+export interface StaffOverrideResultPayload {
+  ok: true;
+  teamId: "A" | "B" | "C" | "D";
+}
+/**
+ * 対象teamだけを指定するStaff操作。Envelopeのteam idはnullにする。
+ */
+export interface TeamOverridePayload {
+  teamId: "A" | "B" | "C" | "D";
+}
 export interface EmptyPayload1 {}
 export interface FinalPuzzleCompletedResultPayload {
   accepted: true;
@@ -520,15 +804,44 @@ export interface FinalPuzzleStepOverrideResultPayload {
 export interface CoordinatesSubmittedPayload {
   coordinates: Coordinates;
 }
-export interface Coordinates {
-  ra: number;
-  dec: number;
-}
-export interface CorrectResultPayload {
+export interface CoordinatesResultPayload {
+  /**
+   * RA・DECの両方が正解のときtrue。
+   */
   correct: boolean;
+  /**
+   * 送られたRAが正解か。合っている側をParticipant Webで確定表示するために返す。
+   */
+  raCorrect: boolean;
+  /**
+   * 送られたDECが正解か。合っている側をParticipant Webで確定表示するために返す。
+   */
+  decCorrect: boolean;
 }
 export interface TeamReadyPayload {
   ready: true;
+}
+/**
+ * Staffが参加者の代わりに座標を入れる。対象teamはpayloadで指定し、Envelopeのteam idはnullにする。
+ */
+export interface CoordinatesOverridePayload {
+  teamId: "A" | "B" | "C" | "D";
+  coordinates: Coordinates;
+}
+export interface CoordinatesOverrideResultPayload {
+  ok: true;
+  teamId: "A" | "B" | "C" | "D";
+  correct: boolean;
+}
+/**
+ * 対象teamだけを指定するStaff操作。Envelopeのteam idはnullにする。
+ */
+export interface TeamOverridePayload1 {
+  teamId: "A" | "B" | "C" | "D";
+}
+export interface StaffOverrideResultPayload1 {
+  ok: true;
+  teamId: "A" | "B" | "C" | "D";
 }
 export interface FinalTransmissionResultPayload {
   ok: true;
@@ -554,7 +867,117 @@ export interface StopWaveEffectPayload {
 export interface GameClearedPayload {
   clearedAt: string;
 }
+/**
+ * QRを発行するteam。Envelopeの teamId はStaff発のためnull。
+ */
+export interface ParticipantJoinQrRequestedPayload {
+  teamId: "A" | "B" | "C" | "D";
+}
+/**
+ * Serverがjoin codeを発行し、対象ARへ配信したこと。ARの表示完了は保証しない。join code・参加URLはStaffへ返さない。
+ */
+export interface ParticipantJoinQrRequestedResultPayload {
+  ok: true;
+  teamId: "A" | "B" | "C" | "D";
+  expiresAt: string;
+}
+/**
+ * ARがQRコードにして表示する参加URL。joinUrlは1回だけ使え、expiresAtで失効する。issueRequestIdは元Staff requestのIDで、ARは新しい指示を受けたら前のQRを置き換える。
+ */
+export interface ParticipantJoinQrSetPayload {
+  issueRequestId: string;
+  /**
+   * Participant Webの参加登録URL（例: https://machi26.gdgoc-osaka.jp/join?code=...）。中身を解釈せず、そのままQRコードにする。
+   */
+  joinUrl: string;
+  expiresAt: string;
+}
+export interface ArSessionAssignmentSetPayload {
+  switchId: string;
+  /**
+   * 端末ごとの割当世代。新しい割当だけで増加し、同じ操作の再送では変えない。
+   */
+  assignmentVersion: number;
+  sessionId: string;
+  teamId: "A" | "B" | "C" | "D";
+}
+export interface ArSessionSwitchConnectedPayload {
+  switchId: string;
+  /**
+   * 端末ごとの割当世代。新しい割当だけで増加し、同じ操作の再送では変えない。
+   */
+  assignmentVersion: number;
+  status: "CONNECTED";
+  issueRequestId: null;
+}
+export interface ArSessionSwitchReadyPayload {
+  switchId: string;
+  /**
+   * 端末ごとの割当世代。新しい割当だけで増加し、同じ操作の再送では変えない。
+   */
+  assignmentVersion: number;
+  status: "READY";
+  issueRequestId: string;
+}
+export interface ArSessionSwitchConnectionFailedPayload {
+  switchId: string;
+  /**
+   * 端末ごとの割当世代。新しい割当だけで増加し、同じ操作の再送では変えない。
+   */
+  assignmentVersion: number;
+  status: "FAILED";
+  issueRequestId: null;
+  errorCode: "GAME_CONNECTION_FAILED" | "GAME_AUTHENTICATION_FAILED" | "ASSIGNMENT_MISMATCH" | "STATE_SYNC_TIMEOUT";
+  retryable: boolean;
+}
+export interface ArSessionSwitchQrFailedPayload {
+  switchId: string;
+  /**
+   * 端末ごとの割当世代。新しい割当だけで増加し、同じ操作の再送では変えない。
+   */
+  assignmentVersion: number;
+  status: "FAILED";
+  issueRequestId: string;
+  errorCode: "QR_RENDER_FAILED" | "QR_EXPIRED";
+  retryable: boolean;
+}
+export interface ArSessionSwitchQrUnavailablePayload {
+  switchId: string;
+  /**
+   * 端末ごとの割当世代。新しい割当だけで増加し、同じ操作の再送では変えない。
+   */
+  assignmentVersion: number;
+  status: "FAILED";
+  issueRequestId: string | null;
+  errorCode: "QR_UNAVAILABLE";
+  retryable: boolean;
+}
+export interface ArSessionSwitchStatusResultPayload {
+  ok: true;
+  switchId: string;
+  /**
+   * 端末ごとの割当世代。新しい割当だけで増加し、同じ操作の再送では変えない。
+   */
+  assignmentVersion: number;
+}
+/**
+ * 対象teamの進捗（フラグ・観測）を消す。sessionのphaseは変えない。Envelopeのteam idはnullにする。
+ */
+export interface TeamResetPayload {
+  teamId: "A" | "B" | "C" | "D";
+}
+export interface TeamResetResultPayload {
+  ok: true;
+  teamId: "A" | "B" | "C" | "D";
+}
+/**
+ * Serverが保存を終えた後、対象teamのParticipant Web・割り当て済みAR・Staff Webへ送る。対象teamはEnvelopeのteam idで示す（宛先はいずれもそのteamに関係する接続なので、受け取る側はこれで判別できる）。受け取ったclientはそのteamの観測をローカルから破棄し、続けてSTATE_SYNC_REQUESTEDでフラグを取り直す。
+ */
+export interface TeamResetEventPayload {
+  reset: true;
+}
 
-export const MESSAGE_TYPES = ["CLIENT_HELLO","CLIENT_HELLO_RESULT","ERROR","STATE_SYNC_REQUESTED","STATE_SYNC","OBSERVATION_SUBMITTED","OBSERVATION_SUBMITTED_RESULT","OBSERVATION_RECORDED","INTERFERENCE_START_REQUESTED","INTERFERENCE_START_REQUESTED_RESULT","INTERFERENCE_STARTED","INTERFERENCE_CLEARED","INTERFERENCE_REMOVAL_PRESENTED","INTERFERENCE_REMOVAL_PRESENTED_RESULT","INTERFERENCE_COMPLETED","INTERFERENCE_ALL_TEAMS_COMPLETED","FINAL_PUZZLE_UNLOCKED","FINAL_PUZZLE_COMPLETED","FINAL_PUZZLE_COMPLETED_RESULT","FINAL_PUZZLE_COMPLETION_CONFIRMED","FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED","FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED_RESULT","FINAL_PUZZLE_STEP_SET","COORDINATES_SUBMITTED","COORDINATES_SUBMITTED_RESULT","TEAM_READY","FINAL_TRANSMISSION_REQUESTED","FINAL_TRANSMISSION_REQUESTED_RESULT","FINAL_TRANSMISSION_STARTED","STOP_WAVE_EFFECT_REQUESTED","STOP_WAVE_EFFECT_REQUESTED_RESULT","STOP_WAVE_EFFECT_STARTED","GAME_CLEARED"] as const;
-export const CLIENT_MESSAGE_TYPES = ["CLIENT_HELLO","STATE_SYNC_REQUESTED","OBSERVATION_SUBMITTED","INTERFERENCE_START_REQUESTED","INTERFERENCE_REMOVAL_PRESENTED","FINAL_PUZZLE_COMPLETED","FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED","COORDINATES_SUBMITTED","FINAL_TRANSMISSION_REQUESTED","STOP_WAVE_EFFECT_REQUESTED"] as const;
+export const MESSAGE_TYPES = ["CLIENT_HELLO","CLIENT_HELLO_RESULT","ERROR","STATE_SYNC_REQUESTED","STATE_SYNC","OBSERVATION_SUBMITTED","OBSERVATION_SUBMITTED_RESULT","OBSERVATION_OVERRIDE_REQUESTED","OBSERVATION_OVERRIDE_REQUESTED_RESULT","INTERFERENCE_START_REQUESTED","INTERFERENCE_START_REQUESTED_RESULT","INTERFERENCE_STARTED","INTERFERENCE_SETTINGS_SUBMITTED","INTERFERENCE_SETTINGS_SUBMITTED_RESULT","INTERFERENCE_CLEARED","INTERFERENCE_REMOVAL_PRESENTED","INTERFERENCE_REMOVAL_PRESENTED_RESULT","INTERFERENCE_COMPLETED","INTERFERENCE_ALL_TEAMS_COMPLETED","FINAL_PUZZLE_UNLOCKED","INTERFERENCE_SETTINGS_OVERRIDE_REQUESTED","INTERFERENCE_SETTINGS_OVERRIDE_REQUESTED_RESULT","INTERFERENCE_CLEAR_OVERRIDE_REQUESTED","INTERFERENCE_CLEAR_OVERRIDE_REQUESTED_RESULT","FINAL_PUZZLE_COMPLETED","FINAL_PUZZLE_COMPLETED_RESULT","FINAL_PUZZLE_COMPLETION_CONFIRMED","FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED","FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED_RESULT","FINAL_PUZZLE_STEP_SET","COORDINATES_SUBMITTED","COORDINATES_SUBMITTED_RESULT","TEAM_READY","COORDINATES_OVERRIDE_REQUESTED","COORDINATES_OVERRIDE_REQUESTED_RESULT","TEAM_READY_OVERRIDE_REQUESTED","TEAM_READY_OVERRIDE_REQUESTED_RESULT","FINAL_TRANSMISSION_REQUESTED","FINAL_TRANSMISSION_REQUESTED_RESULT","FINAL_TRANSMISSION_STARTED","STOP_WAVE_EFFECT_REQUESTED","STOP_WAVE_EFFECT_REQUESTED_RESULT","STOP_WAVE_EFFECT_STARTED","GAME_CLEARED","PARTICIPANT_JOIN_QR_REQUESTED","PARTICIPANT_JOIN_QR_REQUESTED_RESULT","PARTICIPANT_JOIN_QR_SET","AR_SESSION_ASSIGNMENT_SET","AR_SESSION_SWITCH_STATUS","AR_SESSION_SWITCH_STATUS_RESULT","TEAM_RESET_REQUESTED","TEAM_RESET_REQUESTED_RESULT","TEAM_RESET"] as const;
+export const CLIENT_MESSAGE_TYPES = ["CLIENT_HELLO","STATE_SYNC_REQUESTED","OBSERVATION_SUBMITTED","OBSERVATION_OVERRIDE_REQUESTED","INTERFERENCE_START_REQUESTED","INTERFERENCE_SETTINGS_SUBMITTED","INTERFERENCE_REMOVAL_PRESENTED","INTERFERENCE_SETTINGS_OVERRIDE_REQUESTED","INTERFERENCE_CLEAR_OVERRIDE_REQUESTED","FINAL_PUZZLE_COMPLETED","FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED","COORDINATES_SUBMITTED","COORDINATES_OVERRIDE_REQUESTED","TEAM_READY_OVERRIDE_REQUESTED","FINAL_TRANSMISSION_REQUESTED","STOP_WAVE_EFFECT_REQUESTED","PARTICIPANT_JOIN_QR_REQUESTED","AR_SESSION_SWITCH_STATUS","TEAM_RESET_REQUESTED"] as const;
+export const DEVICE_CONTROL_MESSAGE_TYPES = ["AR_SESSION_ASSIGNMENT_SET","AR_SESSION_SWITCH_STATUS","AR_SESSION_SWITCH_STATUS_RESULT"] as const;
 export const PROTOCOL_VERSION = "0.1" as const;

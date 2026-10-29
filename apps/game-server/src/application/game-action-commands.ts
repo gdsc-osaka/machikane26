@@ -1,0 +1,84 @@
+import type { ArIdentity, StaffIdentity } from "../auth/identity";
+import type { GameAction } from "../domain/game-actions";
+import type { ClientMessage } from "../protocol/transport";
+
+export type ArGameActionMessage = Extract<
+	ClientMessage,
+	{ type: "INTERFERENCE_REMOVAL_PRESENTED" | "FINAL_PUZZLE_COMPLETED" }
+>;
+
+export type StaffGameActionMessage = Extract<
+	ClientMessage,
+	{
+		type: "INTERFERENCE_START_REQUESTED"
+		| "INTERFERENCE_CLEAR_OVERRIDE_REQUESTED"
+		| "TEAM_READY_OVERRIDE_REQUESTED"
+		| "FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED"
+	}
+>;
+
+export function createStaffGameAction(message: StaffGameActionMessage, identity: StaffIdentity, sessionId: string): GameAction {
+	// Staffは特定のteamに属さない。対象teamはEnvelopeではなくpayloadで指定する（#29）。
+	const actor = { kind: "staff" as const, principalId: identity.staffSessionId, sessionId, teamId: null };
+
+	switch (message.type) {
+		case "INTERFERENCE_START_REQUESTED":
+			return { kind: "startInterference", requestId: message.requestId, sessionId, actor };
+		case "INTERFERENCE_CLEAR_OVERRIDE_REQUESTED":
+			return {
+				kind: "forceClearInterference",
+				requestId: message.requestId,
+				sessionId,
+				teamId: message.payload.teamId,
+				actor,
+			};
+		case "TEAM_READY_OVERRIDE_REQUESTED":
+			return {
+				kind: "markTeamReady",
+				requestId: message.requestId,
+				sessionId,
+				teamId: message.payload.teamId,
+				actor,
+			};
+		case "FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED":
+			return {
+				kind: "setFinalPuzzleStep",
+				requestId: message.requestId,
+				sessionId,
+				teamId: message.payload.teamId,
+				targetStep: message.payload.targetStep,
+				actor,
+			};
+	}
+}
+
+export function createArGameAction(message: ArGameActionMessage, identity: ArIdentity): GameAction | null {
+	const assignment = identity.assignment;
+	if (assignment === null) return null;
+
+	const actor = {
+		kind: "ar" as const,
+		principalId: identity.clientId,
+		sessionId: assignment.sessionId,
+		teamId: assignment.teamId,
+	};
+
+	switch (message.type) {
+		case "INTERFERENCE_REMOVAL_PRESENTED":
+			return {
+				kind: "interferenceRemovalPresented",
+				requestId: message.requestId,
+				sessionId: assignment.sessionId,
+				teamId: assignment.teamId,
+				actor,
+			};
+		case "FINAL_PUZZLE_COMPLETED":
+			return {
+				kind: "finalPuzzleCompleted",
+				requestId: message.requestId,
+				sessionId: assignment.sessionId,
+				teamId: assignment.teamId,
+				actor,
+			};
+	}
+}

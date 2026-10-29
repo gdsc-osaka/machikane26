@@ -34,12 +34,38 @@ export const DEVELOPMENT_CONNECTION: ConnectionConfig = {
 	cookie: { path: "/", httpOnly: true, secure: false, sameSite: "Lax" },
 };
 
-// Only an explicit local-development setting enables localhost Origins.
-export function connectionConfig(environment: string | undefined): ConnectionConfig {
-	return environment === "development" ? DEVELOPMENT_CONNECTION : PRODUCTION_CONNECTION;
+/**
+ * Only an explicit local-development setting enables localhost Origins.
+ * `devAllowedOrigins` (comma-separated, e.g. a phone's LAN URL `http://192.168.0.10:3000`)
+ * is added in development only and ignored in production. The first one also becomes `webOrigin`,
+ * so the join URL on the AR's QR opens on the phone instead of the PC's localhost.
+ */
+export function connectionConfig(environment: string | undefined, devAllowedOrigins?: string): ConnectionConfig {
+	if (environment !== "development") return PRODUCTION_CONNECTION;
+	const extra = (devAllowedOrigins ?? "").split(",").map((origin) => origin.trim())
+		.filter((origin) => /^https?:\/\/[^/\s]+$/.test(origin));
+	if (extra.length === 0) return DEVELOPMENT_CONNECTION;
+	return {
+		...DEVELOPMENT_CONNECTION,
+		webOrigin: extra[0],
+		allowedWebOrigins: [...new Set([...DEVELOPMENT_CONNECTION.allowedWebOrigins, ...extra])],
+	};
 }
 
-/** Shared Cookie attributes for the future login/join handlers. Domain is intentionally omitted. */
+/**
+ * Reads one Cookie value. Returns null when it is missing, empty or sent more than once;
+ * a duplicated name is ambiguous, so it is not treated as a credential.
+ */
+export function cookieValue(header: string | null, name: string): string | null {
+	const values = (header ?? "").split(";").flatMap((part) => {
+		const separator = part.indexOf("=");
+		return separator >= 0 && part.slice(0, separator).trim() === name
+			? [part.slice(separator + 1).trim()] : [];
+	});
+	return values.length === 1 && values[0].length > 0 ? values[0] : null;
+}
+
+/** Shared Cookie attributes for the login/join handlers. Domain is intentionally omitted. */
 export function sessionCookieAttributes(config: ConnectionConfig): string {
 	return `Path=${config.cookie.path}; HttpOnly; SameSite=${config.cookie.sameSite}${config.cookie.secure ? "; Secure" : ""}`;
 }

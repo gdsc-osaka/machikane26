@@ -17,8 +17,11 @@ test("standalone local config preserves bindings; deployment delegates to the un
   assert.equal(Object.hasOwn(config.vars, "TEST_SIGNAL_ENABLED"), false);
   assert.equal(config.vars.APP_ENV, "production");
   assert.equal(Object.hasOwn(config.vars, "AR_DEVICE_TOKEN"), false);
-  assert.deepEqual(config.durable_objects.bindings, [{ name: "GAME_STATE", class_name: "GameState" }]);
-  assert.deepEqual(config.migrations, [{ new_sqlite_classes: ["GameState"], tag: "v1" }]);
+  assert.deepEqual(config.durable_objects.bindings, [
+    { name: "GAME_STATE", class_name: "GameState" },
+    { name: "DEVICE_MANAGER", class_name: "DeviceManager" },
+  ]);
+  assert.deepEqual(config.migrations, [{ new_sqlite_classes: ["GameState"], tag: "v1" }, { new_sqlite_classes: ["DeviceManager"], tag: "v2" }]);
   const scripts = JSON.parse(readFileSync(resolve(__dirname, "../package.json"), "utf8")).scripts;
   assert.equal(scripts.deploy, "npm --prefix ../.. run deploy:cloudflare");
   assert.equal(Object.hasOwn(scripts, "prepare:cloud"), false);

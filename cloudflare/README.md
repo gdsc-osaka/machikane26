@@ -4,12 +4,12 @@
 
 本番設定はルートの `wrangler.jsonc`、公開先は既存の `machikane26` です。
 
-- `/ws`: `router.ts` → `apps/game-server/src/worker.ts` → session単位の `GameState`。
-- その他: OpenNextが生成するNext.js handler。画面・HTTP API・静的ファイルを扱う。
+- `/ws` と `/api/ops/ar-integration/*`: `router.ts` → `apps/game-server/src/worker.ts` → session単位の `GameState`。
+- その他: OpenNextが生成するNext.js handler。画面・既存HTTP API・静的ファイルを扱う。
 - D1: 既存 `game-server-db` を再利用。SQL migrationの適用・保存層の実装は今回に含めない。
 - DO: 統合先に `GameState` を作成する設定。旧WorkerのDO状態を自動移行する設定ではない。
 
-ゲーム操作、WebのCookie発行・検証、AR実機との結合は追加実装・確認が必要です。統合してもWeb認証は有効にならず、既存の拒否処理を維持します。OpenNextのキャッシュは未構成です。ISR・revalidationを導入する際は共有キャッシュを設計してください。
+干渉開始から座標表示解禁までの状態遷移と、対象sessionに限定した運営APIを実装しました。Staff WebSocket認証とAR実機での確認は未完了です。統合してもWeb認証は有効にならず、既存の拒否処理を維持します。OpenNextのキャッシュは未構成です。ISR・revalidationを導入する際は共有キャッシュを設計してください。
 
 ## ローカル実行
 
@@ -39,7 +39,30 @@ npm run typecheck
 npm run lint
 ```
 
-ビルド後、ターミナル1で `npm run dev:cloudflare:test`、ターミナル2で `npm run test:cloudflare:integration` を実行します。8790番のローカルWorkerに対して、HTML・静的ファイル・認証拒否・AR/HardwareのHELLO・初回同期・再同期を検証します。試験用tokenは起動時のCLI引数でのみ指定し、本番configには入れません。状態は `.wrangler/unified-tests` にローカル保存します。終了時はCtrl+Cで停止します。実ARの合格判定とは別です。
+ビルド後、ターミナル1で `npm run dev:cloudflare:test`、ターミナル2で `npm run test:cloudflare:integration` を実行します。8790番の統合WorkerでHTML・静的ファイル・運営APIの認証／対象制限・prepare/start/clear・AR/Hardwareへの配信・AR完了通知と再同期、Participantの参加登録（ローカルD1に `dev-issue-join-codes.mjs` で回とjoin codeを登録し、Cookieで `/ws` に接続）を検証します。起動時に新しいローカルsessionを発行し、IDを `.wrangler/unified-tests/ar-integration-session-id` に保存します。試験tokenは起動スクリプトのローカル引数にだけ含め、本番configには入りません。状態は `.wrangler/unified-tests` に保存します。終了時はCtrl+Cで停止します。これは模擬クライアントの結合試験であり、実ARの合格判定とは別です。
+
+ローカル手動操作にはServer担当用CLIを使えます。別ターミナルでWorkerを起動した後、PowerShellでsession IDと試験tokenを環境変数へ設定します。
+
+```powershell
+$env:AR_INTEGRATION_SESSION_ID = (Get-Content .wrangler/unified-tests/ar-integration-session-id -Raw).Trim()
+$env:AR_INTEGRATION_OPERATOR_TOKEN = "local-unified-ops-token"
+npm run ops:ar-integration -- prepare
+npm run ops:ar-integration -- start
+npm run ops:ar-integration -- clear A
+```
+
+`prepare` は新規の専用sessionだけを `ACTIVE / ANALYSIS` に進め、進行済みsessionを巻き戻しません。各結合試験の起動で新しいsession IDを作るため、手動試験では現在のファイルに記録されたIDを使ってください。
+
+C1の救済操作も同じoperator tokenで実行します。
+
+```powershell
+npm.cmd run ops:ar-integration --workspace machikane26-game-server -- step A 2
+npm.cmd run ops:ar-integration --workspace machikane26-game-server -- force-clear A
+```
+
+`step A 2`は接続中ARの完了済みStep数を2に指定し、Step 3から再開させます。指定値は1〜3で、3では座標表示を解禁します。`force-clear A`はARの応答を待たずに中謎解除と大謎解放を確定します。既存の`clear A`はARの表示完了通知を待つ通常の通信試験用です。通信契約は[メッセージカタログ](../packages/protocol/docs/message-catalog.md)を参照してください。公開版で使うには、この実装を含むcommitのデプロイが必要です。
+
+自動結合試験を実行するとそのsessionは最後まで進行します。続けてCLIを試す場合は、ローカルWorkerをCtrl+Cで止めて `npm run dev:cloudflare:test` を再起動し、新しいsession IDを読み直してください。
 
 bindingを変更したら、ルートで `npm run cf-typegen` を実行します。統合Workerの型とNext.jsのDOM型は別のtsconfigで検証します。
 
@@ -49,9 +72,23 @@ Next.js / eslint-config-nextはOpenNextの依存条件に合わせて16.4.1で�
 
 このコード変更だけでは公開環境は更新されません。以下を担当者が設定します。
 
-1. `machikane26` の「設定 → 変数とシークレット」で `AR_DEVICE_TOKEN` をSecretとして登録する。Hardwareを接続する場合は `HARDWARE_DEVICE_TOKEN` も登録する。既存tokenを使うなら安全な経路で引き継ぎ、Git・PR・ビルド変数・ログに書かない。旧WorkerのSecretは自動では引き継がれない。
-2. 同Workerのビルド設定を下表へ変更する。Gitリポジトリの再接続やWorker名の変更は不要。
-3. コードが本番ブランチへ入った後にビルド・デプロイを実行し、両方の成功を確認する。
+1. `machikane26` の「設定 → 変数とシークレット」で `AR_DEVICE_TOKEN` と `AR_INTEGRATION_OPERATOR_TOKEN` をSecretとして登録する。Hardwareを接続する場合は `HARDWARE_DEVICE_TOKEN` も登録する。`AR_INTEGRATION_SESSION_ID` は今回専用のsession IDを通常のWorker変数として登録する。確認完了後はoperator Secretとsession変数を削除する。既存tokenを使うなら安全な経路で引き継ぎ、Git・PR・ビルド変数・ログに書かない。旧WorkerのSecretは自動では引き継がれない。
+2. 同じ画面で `STAFF_PASSWORD_HASH` をSecretとして登録する。値はスタッフ共通パスワードのPBKDF2ハッシュで、パスワード自体は登録しない（database-design 4.10）。未登録のあいだスタッフのログインは常に503で、開いたままにはならない。ハッシュは次で作る。ログインはWorkerの `STAFF_LOGIN_LIMITER` で接続元IPごとに30回/分に制限する（Cloudflare拠点ごとの概算値）。
+
+   ```sh
+   npm run staff:hash-password --workspace machikane26-game-server -- 'ここにパスワード'
+   ```
+
+   パスワードを変えるときはこのSecretを更新し、発行済みのStaffSessionを失効させる。Secretを変えるだけでは、すでに配られたCookieは期限（10時間）まで有効なままで、旧パスワードを知っている人が入れる。
+
+   ```sh
+   npx wrangler d1 execute game_server_db --remote \
+     --command "UPDATE staff_sessions SET revoked_at = datetime('now') WHERE revoked_at IS NULL AND expires_at > datetime('now')"
+   ```
+
+   コードから同じことをするのは `revokeAllStaffSessions`（`src/storage/staff-session.ts`）で、いまHTTPの入口は無い。
+3. 同Workerのビルド設定を下表へ変更する。Gitリポジトリの再接続やWorker名の変更は不要。
+4. コードが本番ブランチへ入った後にビルド・デプロイを実行し、両方の成功を確認する。
 
 | 項目 | 値 |
 |---|---|

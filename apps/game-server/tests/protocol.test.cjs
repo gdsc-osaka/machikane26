@@ -1,7 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
-const { parseMessage, isMessage, requestIdOf, sendJson } = require("../src/protocol/transport.ts");
+const { parseMessage, isMessage, isDeviceControlMessage, requestIdOf, sendJson } = require("../src/protocol/transport.ts");
 const { CLIENT_ROLES, authorizeMessage } = require("../src/protocol/permissions.ts");
 const { MESSAGE_TYPES, CLIENT_MESSAGE_TYPES } = require("../src/protocol/generated/messages.ts");
 const { TRANSPORT_POLICY, reconnectDelay } = require("../src/config/transport.ts");
@@ -74,7 +74,9 @@ test("HELLO and conditional payloads are strict", () => {
     assert.equal(isMessage({ ...hello(), payload: { ...hello().payload, ...changes } }), false);
   }
   assert.equal(isMessage(request("FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED", { teamId: null, payload: { teamId: "A", targetStep: 4 } })), false);
-  assert.equal(isMessage(request("COORDINATES_SUBMITTED", { payload: { coordinates: { ra: 24, dec: 45 } } })), false);
+  assert.equal(isMessage(request("COORDINATES_SUBMITTED", { payload: { coordinates: { ra: 360, dec: 45 } } })), false);
+  assert.equal(isMessage(request("COORDINATES_SUBMITTED", { payload: { coordinates: { ra: 200, dec: -25 } } })), true);
+  assert.equal(isMessage(request("COORDINATES_SUBMITTED", { payload: { coordinates: { ra: 200, dec: -91 } } })), false);
 });
 
 test("AR completion and override payloads unlock preloaded coordinates without sending values", () => {
@@ -123,6 +125,7 @@ test("role policy covers every schema client message, and never accepts server e
         sessionId: role === "HARDWARE" ? null : "session-01" });
       const result = authorizeMessage(msg, attachment(role));
       if (type === "CLIENT_HELLO") assert.equal(result, role === "AR" || role === "HARDWARE" ? "INVALID_STATE" : "FORBIDDEN");
+      else if (isDeviceControlMessage(msg)) assert.equal(result, "FORBIDDEN", `Game channel: ${role}: ${type}`);
       else if (CLIENT_ROLES[type].includes(role)) assert.equal(result, null, `${role}: ${type}`);
       else assert.equal(result, "FORBIDDEN", `${role}: ${type}`);
     }

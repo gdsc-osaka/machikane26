@@ -7,7 +7,7 @@ Status: Open
 
 ここには、実装または運用の前に追加判断が必要な項目だけを置きます。決定した項目はこの文書から削除し、必要に応じて次へ反映します。
 
-- ゲーム進行が変わる: [game-flow.md](./game-flow.md)
+- ゲーム進行が変わる: [共通仕様](../../../docs/game-flow.md)
 - messageが確定する: [message-catalog.md](./message-catalog.md) とJSON Schema
 - 認証・接続方針が変わる: [protocol-design.md](./protocol-design.md)
 - 保存方法が変わる: [game-server DB設計](../../../apps/game-server/docs/database-design.md)
@@ -18,11 +18,9 @@ Status: Open
 
 ### 2.1 Observation
 
-- `color` と `pattern` の具体的な選択肢
-- Observation履歴をHTTPとWebSocketのどちらで再取得するか
-- `OBSERVATION_RECORDED` をStaff Webにも配信するか
+- 小謎の角度に許容幅を設けるか（現在は完全一致）
 
-現在は `color` と `pattern` を暫定的にstringとしてSchema化しています。
+観測の入力は水平角（`yaw`）だけになり、`color`・`pattern` はなくなりました。
 
 ### 2.2 Analysis開始
 
@@ -31,32 +29,24 @@ Status: Open
 - Analysis開始eventをどのroleへ送るか
 - request / result / eventの正式なtype名
 
-### 2.3 wavelength・sensitivity（感度）
-
-- 両方正解後に操作をロックするか
-- Participant Webへ「正解・AR確認待ち」をどう表示するか
-- request / resultの最終payload
-
-現在の推奨は、両方正解後に更新をロックし、追加更新を `INVALID_STATE` とすることです。
-
-### 2.4 停止波・ゲーム結果
+### 2.3 停止波・ゲーム結果
 
 - 停止波演出を何秒間行うか
 - `GAME_CLEARED` 時に各teamの `result` をどう確定するか
 
 開始時刻・終了時刻をServerが保存し、終了時刻に `GAME_CLEARED` とする流れは確定しています。
 
-### 2.5 session切り替え
+### 2.4 session切り替え
 
-- 次sessionをStaffが明示するか、Serverが自動選択するか
-- AR割り当てを切り替えrequestに含めるか、Staff画面で事前設定するか
-- `SESSION_SWITCH_REQUESTED`、result、`SESSION_FINISHED`、`SESSION_ASSIGNED` の最終payload
+- 新規session作成・一括切替HTTP APIの詳細入力、操作進捗APIの最終形式
+- 管理用DO・管理入口・D1割当更新の実装と、timeout・再試行間隔の具体値
+- 切替準備後のゲーム開始・終了通知、例外開始の条件
 
-現在の推奨は、次sessionをStaffが明示し、AR割り当てをStaff画面で事前設定することです。
+Staffが次sessionを準備し、固定AR4台へ指示するフローは採用済み。割当指示・CONNECTED／READY／FAILED・受理RESULTは[メッセージカタログ](./message-catalog.md)と[Schema](../schemas/device-control.schema.json)へ確定済みとして移した。代替message名で再設計しない。
 
-### 2.6 最終入力座標・AR実機調整
+### 2.5 最終入力座標・AR実機調整
 
-- ARへ表示しParticipant Webへ入力する、本番RA・DECの値（現在の12h／+35°はMock）
+- ARへ表示しParticipant Webへ入力する本番RA・DECの値は、スタッフが安全な設定経路で登録する（Mock値は本番に使用しない）。
 - 確定した大謎の正解角度に対する、会場・本番モデルでの結像と許容幅の検証
 
 大謎の目標角度（Yaw 90° → 135° → 210°、Elevation全Step45°）と中謎の正解（590 nm／High）は決定済みです。角度の許容幅は従来のYaw ±15°／Elevation ±12°を維持し、実機検証の完了とは分けて扱います。
@@ -76,7 +66,9 @@ Status: Open
 
 - Staffセッション失効前の警告と再ログインUI
 - Participant Access期限切れ後の画面
-- QR join codeとParticipant Accessを再発行するStaff UI
+- 参加用QRを発行するStaff Webのボタン（通信は message-catalog 7 で確定。Staff Web 側の画面が未実装）
+- 参加者がQRで参加登録した後に、ARのQR表示を消す通知が必要か（いまは `expiresAt` か次のQRで消える）
+- ARが再接続したときにQRを自動で出し直すか（いまはServerが生のjoin codeを持たないため、Staffが発行し直す）
 - AR / Hardware用device credentialを発行・失効するStaff UI
 - production / developmentの実際のドメイン、Cookie、許可Origin
 

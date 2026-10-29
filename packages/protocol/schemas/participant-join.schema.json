@@ -1,0 +1,137 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://machikane26.example/protocol/v0.1/participant-join.schema.json",
+  "title": "machikane26 participant-join messages v0.1",
+  "description": "participant-join機能のWebSocket message定義。Staffの操作でteamの参加用QR join codeを発行し、そのteamに割り当てられたARへ参加URLを表示させる。join codeのParticipant Cookieへの交換はHTTP（POST /api/auth/participant/join）で行い、このSchemaでは扱わない。",
+  "type": "object",
+  "required": ["protocolVersion", "type", "sessionId", "teamId", "timestamp", "payload"],
+  "properties": {
+    "protocolVersion": { "const": "0.1" },
+    "type": { "$ref": "#/$defs/messageType" },
+    "requestId": { "$ref": "./common.schema.json#/$defs/requestId" },
+    "sessionId": { "$ref": "./common.schema.json#/$defs/id" },
+    "teamId": {
+      "oneOf": [
+        { "$ref": "./common.schema.json#/$defs/teamId" },
+        { "type": "null" }
+      ]
+    },
+    "timestamp": { "$ref": "./common.schema.json#/$defs/timestamp" },
+    "stateVersion": { "type": "integer", "minimum": 0 },
+    "payload": { "type": "object" }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": { "type": { "const": "PARTICIPANT_JOIN_QR_REQUESTED" } },
+        "required": ["type"]
+      },
+      "then": {
+        "required": ["requestId"],
+        "not": { "required": ["stateVersion"] }
+      }
+    },
+    {
+      "if": {
+        "properties": { "type": { "const": "PARTICIPANT_JOIN_QR_REQUESTED_RESULT" } },
+        "required": ["type"]
+      },
+      "then": {
+        "required": ["requestId", "stateVersion"]
+      }
+    },
+    {
+      "if": {
+        "properties": { "type": { "const": "PARTICIPANT_JOIN_QR_SET" } },
+        "required": ["type"]
+      },
+      "then": {
+        "required": ["stateVersion"],
+        "not": { "required": ["requestId"] }
+      }
+    },
+    {
+      "if": {
+        "properties": { "type": { "const": "PARTICIPANT_JOIN_QR_REQUESTED" } },
+        "required": ["type"]
+      },
+      "then": {
+        "properties": {
+          "teamId": { "type": "null" },
+          "payload": { "$ref": "#/$defs/participantJoinQrRequestedPayload" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "type": { "const": "PARTICIPANT_JOIN_QR_REQUESTED_RESULT" } },
+        "required": ["type"]
+      },
+      "then": {
+        "properties": {
+          "teamId": { "type": "null" },
+          "payload": { "$ref": "#/$defs/participantJoinQrRequestedResultPayload" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "type": { "const": "PARTICIPANT_JOIN_QR_SET" } },
+        "required": ["type"]
+      },
+      "then": {
+        "properties": {
+          "teamId": { "$ref": "./common.schema.json#/$defs/teamId" },
+          "payload": { "$ref": "#/$defs/participantJoinQrSetPayload" }
+        }
+      }
+    }
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "messageType": {
+      "type": "string",
+      "enum": [
+        "PARTICIPANT_JOIN_QR_REQUESTED",
+        "PARTICIPANT_JOIN_QR_REQUESTED_RESULT",
+        "PARTICIPANT_JOIN_QR_SET"
+      ]
+    },
+    "participantJoinQrRequestedPayload": {
+      "description": "QRを発行するteam。Envelopeの teamId はStaff発のためnull。",
+      "type": "object",
+      "required": ["teamId"],
+      "properties": {
+        "teamId": { "$ref": "./common.schema.json#/$defs/teamId" }
+      },
+      "additionalProperties": false
+    },
+    "participantJoinQrRequestedResultPayload": {
+      "description": "Serverがjoin codeを発行し、対象ARへ配信したこと。ARの表示完了は保証しない。join code・参加URLはStaffへ返さない。",
+      "type": "object",
+      "required": ["ok", "teamId", "expiresAt"],
+      "properties": {
+        "ok": { "const": true },
+        "teamId": { "$ref": "./common.schema.json#/$defs/teamId" },
+        "expiresAt": { "$ref": "./common.schema.json#/$defs/timestamp" }
+      },
+      "additionalProperties": false
+    },
+    "participantJoinQrSetPayload": {
+      "description": "ARがQRコードにして表示する参加URL。joinUrlは1回だけ使え、expiresAtで失効する。issueRequestIdは元Staff requestのIDで、ARは新しい指示を受けたら前のQRを置き換える。",
+      "type": "object",
+      "required": ["issueRequestId", "joinUrl", "expiresAt"],
+      "properties": {
+        "issueRequestId": { "$ref": "./common.schema.json#/$defs/requestId" },
+        "joinUrl": {
+          "description": "Participant Webの参加登録URL（例: https://machi26.gdgoc-osaka.jp/join?code=...）。中身を解釈せず、そのままQRコードにする。",
+          "type": "string",
+          "pattern": "^https?://[^\\s]+$",
+          "maxLength": 512
+        },
+        "expiresAt": { "$ref": "./common.schema.json#/$defs/timestamp" }
+      },
+      "additionalProperties": false
+    }
+  }
+}

@@ -6,14 +6,17 @@
     "deploy": "npm --prefix ../.. run deploy:cloudflare",
     "tail": "wrangler tail --config ../../wrangler.jsonc",
     "dev": "wrangler dev",
+    "dev:join-codes": "node scripts/dev-issue-join-codes.mjs",
     "start": "wrangler dev",
+    "ops:ar-integration": "node scripts/ar-integration.mjs",
     "cf-typegen": "wrangler types",
     "typecheck": "tsc --noEmit",
     "test": "npm run protocol:check && node --require ./tests/register-typescript.cjs --test tests/*.test.cjs",
+    "staff:hash-password": "node scripts/hash-staff-password.mjs",
     "protocol:generate": "node scripts/generate-protocol.mjs",
     "protocol:check": "node scripts/generate-protocol.mjs --check",
     "dev:test": "wrangler dev --config tests/wrangler.jsonc --port 8788 --persist-to .wrangler/integration-tests",
-    "test:websocket": "node tests/websocket-integration.mjs && node tests/websocket-errors.mjs"
+    "test:websocket": "node tests/websocket-integration.mjs && node tests/websocket-errors.mjs && node tests/participant-integration.mjs && node tests/step-override-integration.mjs && node tests/staff-rescue-integration.mjs && node tests/staff-login-integration.mjs && node tests/device-switch-integration.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.3",

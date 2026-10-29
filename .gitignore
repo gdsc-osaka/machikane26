@@ -2,7 +2,7 @@
 
 # dependencies
 node_modules/
-/.pnp
+.pnp
 .pnp.*
 .yarn/*
 !.yarn/patches
@@ -12,6 +12,8 @@ node_modules/
 
 # testing
 coverage/
+/apps/web/test-results/
+/apps/web/playwright-report/
 
 # next.js
 .next/
