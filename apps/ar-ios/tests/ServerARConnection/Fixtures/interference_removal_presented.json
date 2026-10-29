@@ -1,0 +1,9 @@
+{
+  "protocolVersion": "0.1",
+  "type": "INTERFERENCE_REMOVAL_PRESENTED",
+  "requestId": "123e4567-e89b-42d3-a456-426614174000",
+  "sessionId": "session-001",
+  "teamId": "A",
+  "timestamp": "2026-10-17T03:01:05.000Z",
+  "payload": {}
+}

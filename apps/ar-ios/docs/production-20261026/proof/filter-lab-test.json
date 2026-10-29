@@ -1,0 +1,20 @@
+{
+  "checks": [
+    "closed initially",
+    "early release never applies",
+    "application waits for plane passing",
+    "constant plane aspect ratio",
+    "new BLUE replaces previous RED",
+    "two touch points form PURPLE",
+    "auto close",
+    "OFF restores view"
+  ],
+  "errors": [],
+  "video": {
+    "frames": 220,
+    "duration": 7.333333333333333,
+    "audioTracks": 0,
+    "bytes": 787676
+  },
+  "scope": "Browser interaction reference only. UIKit touch routing and ARKit are separate device checks."
+}

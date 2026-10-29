@@ -1,0 +1,470 @@
+{
+  "scope": "browser fixed-projection math and reference captures, not ARKit proof",
+  "checks": [
+    {
+      "distance": 0.8,
+      "targets": {
+        "A": {
+          "filter": "BLUE",
+          "yawDeg": 90,
+          "elevationDeg": 45
+        },
+        "B": {
+          "filter": "RED",
+          "yawDeg": 135,
+          "elevationDeg": 45
+        },
+        "C": {
+          "filter": "PURPLE",
+          "yawDeg": 210,
+          "elevationDeg": 45
+        }
+      },
+      "frames": {
+        "A": {
+          "right": [
+            6.123233995736766e-17,
+            1,
+            0
+          ],
+          "up": [
+            -0.7071067811865475,
+            4.329780281177466e-17,
+            0.7071067811865476
+          ],
+          "forward": [
+            0.7071067811865476,
+            -4.329780281177467e-17,
+            0.7071067811865475
+          ]
+        },
+        "B": {
+          "right": [
+            -0.7071067811865475,
+            0.7071067811865476,
+            0
+          ],
+          "up": [
+            -0.5,
+            -0.4999999999999999,
+            0.7071067811865476
+          ],
+          "forward": [
+            0.5000000000000001,
+            0.5,
+            0.7071067811865475
+          ]
+        },
+        "C": {
+          "right": [
+            -0.8660254037844386,
+            -0.5000000000000001,
+            0
+          ],
+          "up": [
+            0.3535533905932738,
+            -0.6123724356957945,
+            0.7071067811865476
+          ],
+          "forward": [
+            -0.35355339059327384,
+            0.6123724356957946,
+            0.7071067811865475
+          ]
+        }
+      },
+      "matrix": [
+        [
+          {
+            "layer": "A",
+            "view": "A",
+            "samples": 39,
+            "rmsMeters": 5.13805427812748e-17,
+            "maxMeters": 1.1123893155135927e-16
+          },
+          {
+            "layer": "A",
+            "view": "B",
+            "samples": 39,
+            "rmsMeters": 0.08016887170236732,
+            "maxMeters": 0.15651515649768055
+          },
+          {
+            "layer": "A",
+            "view": "C",
+            "samples": 39,
+            "rmsMeters": 0.15373656128988178,
+            "maxMeters": 0.25434425566607144
+          }
+        ],
+        [
+          {
+            "layer": "B",
+            "view": "A",
+            "samples": 24,
+            "rmsMeters": 0.07065940163131526,
+            "maxMeters": 0.14066997835299183
+          },
+          {
+            "layer": "B",
+            "view": "B",
+            "samples": 24,
+            "rmsMeters": 4.61887993684257e-17,
+            "maxMeters": 1.0148132334464322e-16
+          },
+          {
+            "layer": "B",
+            "view": "C",
+            "samples": 24,
+            "rmsMeters": 0.09884771295211557,
+            "maxMeters": 0.16806506436063393
+          }
+        ],
+        [
+          {
+            "layer": "C",
+            "view": "A",
+            "samples": 65,
+            "rmsMeters": 0.1256027898221015,
+            "maxMeters": 0.2295848001555288
+          },
+          {
+            "layer": "C",
+            "view": "B",
+            "samples": 65,
+            "rmsMeters": 0.08986397061960988,
+            "maxMeters": 0.17323032609571404
+          },
+          {
+            "layer": "C",
+            "view": "C",
+            "samples": 65,
+            "rmsMeters": 4.707942610045137e-17,
+            "maxMeters": 1.0569008315563939e-16
+          }
+        ]
+      ],
+      "diagonalExact": true,
+      "offDiagonalDistinct": true,
+      "sampleCounts": {
+        "A": 39,
+        "B": 24,
+        "C": 65
+      },
+      "projectorFollowsObserverYaw": false,
+      "compensation": "fixed yaw/elevation; distance scalar only"
+    },
+    {
+      "distance": 1.1,
+      "targets": {
+        "A": {
+          "filter": "BLUE",
+          "yawDeg": 90,
+          "elevationDeg": 45
+        },
+        "B": {
+          "filter": "RED",
+          "yawDeg": 135,
+          "elevationDeg": 45
+        },
+        "C": {
+          "filter": "PURPLE",
+          "yawDeg": 210,
+          "elevationDeg": 45
+        }
+      },
+      "frames": {
+        "A": {
+          "right": [
+            6.123233995736766e-17,
+            1,
+            0
+          ],
+          "up": [
+            -0.7071067811865475,
+            4.329780281177466e-17,
+            0.7071067811865476
+          ],
+          "forward": [
+            0.7071067811865476,
+            -4.329780281177467e-17,
+            0.7071067811865475
+          ]
+        },
+        "B": {
+          "right": [
+            -0.7071067811865475,
+            0.7071067811865476,
+            0
+          ],
+          "up": [
+            -0.5,
+            -0.4999999999999999,
+            0.7071067811865476
+          ],
+          "forward": [
+            0.5000000000000001,
+            0.5,
+            0.7071067811865475
+          ]
+        },
+        "C": {
+          "right": [
+            -0.8660254037844386,
+            -0.5000000000000001,
+            0
+          ],
+          "up": [
+            0.3535533905932738,
+            -0.6123724356957945,
+            0.7071067811865476
+          ],
+          "forward": [
+            -0.35355339059327384,
+            0.6123724356957946,
+            0.7071067811865475
+          ]
+        }
+      },
+      "matrix": [
+        [
+          {
+            "layer": "A",
+            "view": "A",
+            "samples": 39,
+            "rmsMeters": 5.408582222107745e-17,
+            "maxMeters": 1.4637612725888055e-16
+          },
+          {
+            "layer": "A",
+            "view": "B",
+            "samples": 39,
+            "rmsMeters": 0.07745894087107942,
+            "maxMeters": 0.148955072663914
+          },
+          {
+            "layer": "A",
+            "view": "C",
+            "samples": 39,
+            "rmsMeters": 0.1530226996227266,
+            "maxMeters": 0.25204114872729494
+          }
+        ],
+        [
+          {
+            "layer": "B",
+            "view": "A",
+            "samples": 24,
+            "rmsMeters": 0.0695955695608822,
+            "maxMeters": 0.13880647750844902
+          },
+          {
+            "layer": "B",
+            "view": "B",
+            "samples": 24,
+            "rmsMeters": 5.3605223068852265e-17,
+            "maxMeters": 1.1380632177521668e-16
+          },
+          {
+            "layer": "B",
+            "view": "C",
+            "samples": 24,
+            "rmsMeters": 0.09860690923920194,
+            "maxMeters": 0.1660568686278142
+          }
+        ],
+        [
+          {
+            "layer": "C",
+            "view": "A",
+            "samples": 65,
+            "rmsMeters": 0.12562459312183874,
+            "maxMeters": 0.22885133580878644
+          },
+          {
+            "layer": "C",
+            "view": "B",
+            "samples": 65,
+            "rmsMeters": 0.08912857769432744,
+            "maxMeters": 0.17010728570005892
+          },
+          {
+            "layer": "C",
+            "view": "C",
+            "samples": 65,
+            "rmsMeters": 6.117233237980134e-17,
+            "maxMeters": 1.2182650628633384e-16
+          }
+        ]
+      ],
+      "diagonalExact": true,
+      "offDiagonalDistinct": true,
+      "sampleCounts": {
+        "A": 39,
+        "B": 24,
+        "C": 65
+      },
+      "projectorFollowsObserverYaw": false,
+      "compensation": "fixed yaw/elevation; distance scalar only"
+    },
+    {
+      "distance": 1.5,
+      "targets": {
+        "A": {
+          "filter": "BLUE",
+          "yawDeg": 90,
+          "elevationDeg": 45
+        },
+        "B": {
+          "filter": "RED",
+          "yawDeg": 135,
+          "elevationDeg": 45
+        },
+        "C": {
+          "filter": "PURPLE",
+          "yawDeg": 210,
+          "elevationDeg": 45
+        }
+      },
+      "frames": {
+        "A": {
+          "right": [
+            6.123233995736766e-17,
+            1,
+            0
+          ],
+          "up": [
+            -0.7071067811865475,
+            4.329780281177466e-17,
+            0.7071067811865476
+          ],
+          "forward": [
+            0.7071067811865476,
+            -4.329780281177467e-17,
+            0.7071067811865475
+          ]
+        },
+        "B": {
+          "right": [
+            -0.7071067811865475,
+            0.7071067811865476,
+            0
+          ],
+          "up": [
+            -0.5,
+            -0.4999999999999999,
+            0.7071067811865476
+          ],
+          "forward": [
+            0.5000000000000001,
+            0.5,
+            0.7071067811865475
+          ]
+        },
+        "C": {
+          "right": [
+            -0.8660254037844386,
+            -0.5000000000000001,
+            0
+          ],
+          "up": [
+            0.3535533905932738,
+            -0.6123724356957945,
+            0.7071067811865476
+          ],
+          "forward": [
+            -0.35355339059327384,
+            0.6123724356957946,
+            0.7071067811865475
+          ]
+        }
+      },
+      "matrix": [
+        [
+          {
+            "layer": "A",
+            "view": "A",
+            "samples": 39,
+            "rmsMeters": 8.139575798399828e-17,
+            "maxMeters": 2.0816681711721685e-16
+          },
+          {
+            "layer": "A",
+            "view": "B",
+            "samples": 39,
+            "rmsMeters": 0.0760060956607932,
+            "maxMeters": 0.14418015754606325
+          },
+          {
+            "layer": "A",
+            "view": "C",
+            "samples": 39,
+            "rmsMeters": 0.15274713641980223,
+            "maxMeters": 0.25070291952763885
+          }
+        ],
+        [
+          {
+            "layer": "B",
+            "view": "A",
+            "samples": 24,
+            "rmsMeters": 0.0688124585328156,
+            "maxMeters": 0.13574385801658215
+          },
+          {
+            "layer": "B",
+            "view": "B",
+            "samples": 24,
+            "rmsMeters": 7.414970937256212e-17,
+            "maxMeters": 1.3694705235913345e-16
+          },
+          {
+            "layer": "B",
+            "view": "C",
+            "samples": 24,
+            "rmsMeters": 0.09848873216620377,
+            "maxMeters": 0.164582322568662
+          }
+        ],
+        [
+          {
+            "layer": "C",
+            "view": "A",
+            "samples": 65,
+            "rmsMeters": 0.12602496574488622,
+            "maxMeters": 0.22839453769518306
+          },
+          {
+            "layer": "C",
+            "view": "B",
+            "samples": 65,
+            "rmsMeters": 0.0889860627186932,
+            "maxMeters": 0.16804709968558232
+          },
+          {
+            "layer": "C",
+            "view": "C",
+            "samples": 65,
+            "rmsMeters": 7.967780697067608e-17,
+            "maxMeters": 1.2757001226805674e-16
+          }
+        ]
+      ],
+      "diagonalExact": true,
+      "offDiagonalDistinct": true,
+      "sampleCounts": {
+        "A": 39,
+        "B": 24,
+        "C": 65
+      },
+      "projectorFollowsObserverYaw": false,
+      "compensation": "fixed yaw/elevation; distance scalar only"
+    }
+  ],
+  "wrapError": 1.6653345369377348e-16,
+  "starCount": 17,
+  "edges": 16,
+  "originalMaskSHA256": "6afb8dec7a4719cc3dad7651ec203de1d6290a54de9d9a4e621aeeade9e653a1",
+  "adoptedMeshSHA256": "a7b4fabb75d037f6aa7ca265f7ae9f599522dbaa0821a68ceffaa3a7dbcd05d4",
+  "errors": []
+}

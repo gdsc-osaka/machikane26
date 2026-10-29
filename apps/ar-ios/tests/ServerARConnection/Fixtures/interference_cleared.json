@@ -1,0 +1,11 @@
+{
+  "protocolVersion": "0.1",
+  "type": "INTERFERENCE_CLEARED",
+  "sessionId": "session-001",
+  "teamId": "A",
+  "timestamp": "2026-10-17T03:01:00.000Z",
+  "stateVersion": 2,
+  "payload": {
+    "cleared": true
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "protocolVersion": "0.1",
+  "type": "STOP_WAVE_EFFECT_STARTED",
+  "sessionId": "session-001",
+  "teamId": null,
+  "timestamp": "2026-10-17T03:12:00.000Z",
+  "stateVersion": 7,
+  "payload": {
+    "started": true,
+    "startedAt": "2026-10-17T03:12:05.000Z",
+    "endsAt": "2026-10-17T03:12:20.000Z"
+  }
+}

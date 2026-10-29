@@ -1,0 +1,43 @@
+import Foundation
+
+struct DeviceAssignment: Equatable {
+    let switchId: String
+    let version: Int
+    let sessionId: String
+    let teamId: String
+}
+
+enum DeviceAssignmentDecision: Equatable { case apply, duplicate, stale, conflict, wrongSlot }
+
+/// Pure rules shared by the live controller and its transport tests.
+enum DeviceControlPolicy {
+    static func assignment(current: DeviceAssignment?, incoming: DeviceAssignment, slot: String) -> DeviceAssignmentDecision {
+        if let current {
+            if incoming.version < current.version { return .stale }
+            if incoming.version == current.version { return incoming == current ? .duplicate : .conflict }
+        }
+        return incoming.teamId == slot ? .apply : .wrongSlot
+    }
+    static func canReportReady(issue: String, currentIssue: String?, expires: Date?, now: Date,
+                               managementOnline: Bool, gameSynced: Bool, connectedReported: Bool) -> Bool {
+        guard managementOnline, gameSynced, connectedReported, issue == currentIssue,
+              let expires, expires > now else { return false }
+        return true
+    }
+    static func shouldInvalidateQR(visibleIssue: String?, incomingIssue: String?,
+                                   currentGeneration: Int?, incomingGeneration: Int) -> Bool {
+        guard visibleIssue != nil else { return false }
+        if let currentGeneration, currentGeneration != incomingGeneration { return true }
+        return visibleIssue != incomingIssue
+    }
+    static func reportData(assignment: DeviceAssignment, status: String, issue: String?,
+                           error: String? = nil, retryable: Bool? = nil,
+                           requestId: String, timestamp: String) throws -> Data {
+        var payload: [String: Any] = ["switchId": assignment.switchId, "assignmentVersion": assignment.version,
+            "status": status, "issueRequestId": issue as Any? ?? NSNull()]
+        if let error, let retryable { payload["errorCode"] = error; payload["retryable"] = retryable }
+        let envelope: [String: Any] = ["protocolVersion": "0.1", "type": "AR_SESSION_SWITCH_STATUS", "requestId": requestId,
+            "sessionId": NSNull(), "teamId": NSNull(), "timestamp": timestamp, "payload": payload]
+        return try JSONSerialization.data(withJSONObject: envelope, options: [.sortedKeys])
+    }
+}

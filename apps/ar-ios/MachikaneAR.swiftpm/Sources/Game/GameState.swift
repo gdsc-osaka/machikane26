@@ -14,6 +14,64 @@ public enum InterferencePresentationState: String, Codable, CaseIterable {
 /// Strictly decoupled: ARCoordinator only publishes raw tracking facts and camera transforms.
 /// Game Server client (or Mock) drives server-level transitions.
 public final class GameState: ObservableObject {
+    public var offlineSmallPuzzleEnabled=false
+    private var offlineGlow:Float=0
+    private var offlineGlowDate:Date?
+    public func updateOfflineGlow(target:Float,at date:Date)->Float {
+        let dt=date.timeIntervalSince(offlineGlowDate ?? date.addingTimeInterval(-1.0/30));offlineGlowDate=date
+        offlineGlow=OfflineVisualTimeline.smoothedGlow(current:offlineGlow,target:target,delta:dt)
+        return offlineGlow
+    }
+    @Published public private(set) var offlineObservationHeightCM=OfflineObservationReference.defaultHeightCM
+    public var offlineRenderDistanceMeters:Float=1.1
+    public func setOfflineObservationHeightCM(_ value:Double) {
+        let height=OfflineObservationReference.normalizedHeightCM(value)
+        guard height != offlineObservationHeightCM else { return }
+        offlineObservationHeightCM=height
+        invalidateObservationPose();offlineLastMaterialDate=nil
+        OfflineObservationReference.saveHeightCM(height)
+    }
+    public var offlineLastMaterialDate: Date?
+    @Published public var offlineVisual = OfflineVisualSample()
+    @Published public var offlineProjectionJSON = "{}"
+    @Published public var offlinePeelColor = 0
+    @Published public var productionOpeningSeconds: Double = 0
+    @Published public private(set) var productionModeEnabled = false
+    @Published public private(set) var productionFloorConfiguration: ProductionFloorConfiguration?
+    @Published public private(set) var productionPeelingStep: Int?
+    @Published public private(set) var productionPeel: Float = 0
+    @Published public private(set) var productionScreenCentre: SIMD2<Float>?
+    @Published public private(set) var productionOpeningComplete = false
+    @Published public private(set) var productionFilterPass: OpticalFilterPass?
+    public func setProductionFilterPass(_ value: OpticalFilterPass?) {
+        if productionFilterPass != value { productionFilterPass = value }
+    }
+    public func setProductionScreenCentre(_ value: SIMD2<Float>?) { productionScreenCentre = value }
+    public func setProductionOpeningComplete(_ value: Bool) { if productionOpeningComplete != value { productionOpeningComplete = value } }
+
+    public func enableProductionMode() { productionModeEnabled = true }
+    /// Rescan only the AR placement. Transport, filter and puzzle progression are preserved.
+    public func rescanProductionFloor() {
+        guard productionModeEnabled else { return }
+        productionOpeningComplete = false
+        productionOpeningSeconds = 0
+        productionScreenCentre = nil
+        activeFloorPortalId = nil
+        setTrackingNormal(false)
+        resetGeneration += 1
+    }
+    public func configureProductionFloor(_ config: ProductionFloorConfiguration) {
+        guard config.isReady else { return }
+        productionFloorConfiguration = config
+        productionOpeningComplete = false
+        productionOpeningSeconds = 0
+        resetGeneration += 1
+        invalidateObservationPose()
+    }
+    public func setProductionVisuals(step: Int, peelingStep: Int?, peel: Float) {
+        finalPuzzleStep = step; productionPeelingStep = peelingStep; productionPeel = peel
+    }
+
     // --- Session & Team Context ---
     @Published public private(set) var teamId: String = "A"
     @Published public private(set) var sessionId: String = UUID().uuidString
@@ -67,6 +125,12 @@ public final class GameState: ObservableObject {
     @Published public private(set) var debugStatus: String = "TRACKING STARTING"
     @Published public private(set) var isTrackingNormal: Bool = false
     @Published public private(set) var errorMessage: String?
+    @Published public var floorReferenceVisible = false
+    @Published public var floorCorrectionEnabled = true
+    @Published public private(set) var floorDiagnostics = FloorTrackingDiagnostics()
+    public func setFloorDiagnostics(_ value: FloorTrackingDiagnostics) {
+        if floorDiagnostics != value { floorDiagnostics = value }
+    }
 
     // --- UI Controls ---
     @Published public var isDebugMenuPresented: Bool = false
@@ -308,6 +372,7 @@ public final class GameState: ObservableObject {
 
     public func invalidateObservationPose() {
         self.isObservationPoseValid = false
+        offlineProjectionJSON = "{}"
         self.lastPoseTimestamp = 0
         self.lastObservationReceivedAt = nil
     }
@@ -445,6 +510,7 @@ public final class GameState: ObservableObject {
     // MARK: - Filter Detection Dialog Flow
 
     public func detectFilter(_ filter: MarkerFilter) {
+        guard !productionModeEnabled else { return }
         // Lock filter actions while interference is active or recovering
         guard interferencePresentation == .none || interferencePresentation == .cleared else { return }
         guard filter == .red || filter == .blue || filter == .green || filter == .yellow else { return }
@@ -469,6 +535,7 @@ public final class GameState: ObservableObject {
     }
 
     public func acceptPendingFilter() {
+        guard !productionModeEnabled else { return }
         guard let pendingFilter, filterPromptKind != nil else { return }
         currentFilter = pendingFilter
         clearPendingFilterPrompt()

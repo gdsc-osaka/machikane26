@@ -1,0 +1,77 @@
+{
+  "date": "2026-10-26",
+  "refs": {
+    "HEAD": "6e096d3df9f0665ead4ec84ce447f6145dbc762b",
+    "origin/pr29": "dbc4a898bdb35cd83f1dbb2e815ca31695805cdc",
+    "origin/pr33": "24bb67228c7a1dfb55242d61dfc3a415c37336a5",
+    "origin/pr34": "186cdcf2ba587b467b500ddde48ea4e9b75d2cb6",
+    "origin/pr26": "ce9292136856efade08e3c3f30b9d3e2d49f590b"
+  },
+  "pocReportedCISHA": "ce6538daba115a9f151eed4648e5969f5bebb7cd",
+  "pocDeviceSHA": "NOT_RECORDED",
+  "pocSources": [
+    {
+      "path": "POCs/ServerARConnection.swiftpm/ConnectionStateMachine.swift",
+      "bytes": 22711,
+      "sha256": "6f1adc0016afcb051d7ae3bcccdbd2b29f99d1f3547d17dd05153d4d6be52789"
+    },
+    {
+      "path": "POCs/ServerARConnection.swiftpm/ConnectionWireValidation.swift",
+      "bytes": 3174,
+      "sha256": "ba09dd4b7a7499352ee70b259e95c1ab4c4e0fb8197aa54cd5c1b41af7784661"
+    },
+    {
+      "path": "POCs/ServerARConnection.swiftpm/GameplayProtocol.swift",
+      "bytes": 11929,
+      "sha256": "34fe49bd9c3eb77f438f3cbd3a2e0fe60b4e85cda96a3a59cefc75e0ce07afab"
+    },
+    {
+      "path": "POCs/ServerARConnection.swiftpm/GameplayState.swift",
+      "bytes": 18302,
+      "sha256": "234550f37fd53e85e5ef0059309f689b4aef369877cf0715847d7aca0f8f47fa"
+    },
+    {
+      "path": "POCs/ServerARConnection.swiftpm/Models.swift",
+      "bytes": 6328,
+      "sha256": "357164a92610af0aab6a38c1f2decb3592cb5a4352b3623c59d5ec502adc9fb1"
+    },
+    {
+      "path": "POCs/ServerARConnection.swiftpm/ProtocolMessages.swift",
+      "bytes": 8018,
+      "sha256": "2f7e5f0fd27f919de7c01bea017cb373c354e6799a691742b30cf15484d3d329"
+    },
+    {
+      "path": "POCs/ServerARConnection.swiftpm/ReconnectPolicy.swift",
+      "bytes": 2941,
+      "sha256": "0805a244fd8f82ff6fe6f0e733cc2fd6fcb6fe027db753630c37da8607ebf09d"
+    },
+    {
+      "path": "POCs/ServerARConnection.swiftpm/SafeLogger.swift",
+      "bytes": 1319,
+      "sha256": "288b053d3ee46df8dd0f194784a041e39d0334043094f871282bd5199ecf1379"
+    },
+    {
+      "path": "POCs/ServerARConnection.swiftpm/ServerConnectionService.swift",
+      "bytes": 26885,
+      "sha256": "1c735a2a4ca3791d8f3cff3dd1a8d83262263c6cf4c0e3a9ce83b9f772fe8a05"
+    },
+    {
+      "path": "POCs/ServerARConnection.swiftpm/URLValidator.swift",
+      "bytes": 5233,
+      "sha256": "15938bb043ed57aef8900bddfb60b1e4eb062dc4eda16be9334024351d2dbeed"
+    }
+  ],
+  "marker": {
+    "file": "floor_production.png",
+    "sha256": "d3c67104b3cf36a1fc504ccac48f9cdb39f0f291d2865a708fd4415f92ecadd9",
+    "physicalWidthMeters": null,
+    "orientation": "up; registration corners symmetric; physical mounting yaw requires calibration",
+    "releaseBlockedUntilPhysicalWidthConfirmed": true
+  },
+  "notes": [
+    "PR32 updates Android; no blind iOS transplant",
+    "PR29 head advanced since handoff; compare individual contract changes",
+    "No server, shared contract, or whole-repository CI changes authorized",
+    "No live server mutation without explicit test scope and credentials"
+  ]
+}

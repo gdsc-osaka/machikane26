@@ -256,6 +256,22 @@ print("========================================")
 print(" MACHIKANE AR LOGIC STANDALONE TEST SUITE ")
 print("========================================")
 
+func testCoordinateDegreeContract() {
+    print("\n--- Coordinate degree contract ---")
+    assertTest(CelestialCoordinates(ra: 217, dec: -62) != nil, "Adopted RA 217° / DEC -62° is valid")
+    assertTest(CelestialCoordinates(ra: 0, dec: -90) != nil, "Lower degree boundaries are valid")
+    assertTest(CelestialCoordinates(ra: 359, dec: 90) != nil, "Upper degree boundaries are valid")
+    assertTest(CelestialCoordinates(ra: -1, dec: 0) == nil, "RA below 0 is rejected")
+    assertTest(CelestialCoordinates(ra: 360, dec: 0) == nil, "RA 360 is rejected")
+    assertTest(CelestialCoordinates(ra: 0, dec: -91) == nil, "DEC below -90 is rejected")
+    assertTest(CelestialCoordinates(ra: 0, dec: 91) == nil, "DEC above 90 is rejected")
+    let valid = Data("{\"ra\":217,\"dec\":-62}".utf8)
+    let invalid = Data("{\"ra\":360,\"dec\":-62}".utf8)
+    assertTest((try? JSONDecoder().decode(CelestialCoordinates.self, from: valid)) == CelestialCoordinates(ra: 217, dec: -62), "Decode signed coordinates")
+    assertTest((try? JSONDecoder().decode(CelestialCoordinates.self, from: invalid)) == nil, "Decoder rejects out-of-range coordinates")
+}
+
+testCoordinateDegreeContract()
 testAngleCalculations()
 testScanEvaluationAndStepProgression()
 testStaffOverrideValidationAndDeduplication()

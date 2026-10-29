@@ -1,0 +1,46 @@
+{
+  "version": "production-marker-local-20261026",
+  "provisional": false,
+  "provisionalScope": [
+    "printed physical width and mounting yaw still require operator calibration"
+  ],
+  "elevationFixed": true,
+  "elevationFixedDeg": 45,
+  "purpleProjectorPreserved": false,
+  "purpleShapePreserved": true,
+  "productionGameplaySHA": "6e096d3df9f0665ead4ec84ce447f6145dbc762b",
+  "source": "main FinalPuzzleConfig / protocol game-flow: marker +Z=0, positive toward +X; all elevations45. Shape and 17-star topology preserved, projector axes rotated to production angles.",
+  "originMainSHA": "7de6404ae752623856ef38177ed03e12d62f1831",
+  "sourceURL": "https://github.com/gdsc-osaka/machikane26/blob/7de6404ae752623856ef38177ed03e12d62f1831/apps/ar-ios/MachikaneAR.swiftpm/Sources/Game/FinalPuzzleConfig.swift",
+  "coordinateConvention": "Renderer Z-up. Marker +X -> renderer +X; marker +Z -> renderer -Y; marker +Y -> renderer +Z. yaw0 eye lies renderer -Y; positive yaw turns toward renderer +X.",
+  "target": [
+    0,
+    0,
+    -0.25
+  ],
+  "projectorDistanceM": 1.1,
+  "placementYawDeg": 0,
+  "placementStatus": "adjustable initial reference, not a newly fixed game answer",
+  "targets": {
+    "A": {
+      "filter": "BLUE",
+      "yawDeg": 90,
+      "elevationDeg": 45
+    },
+    "B": {
+      "filter": "RED",
+      "yawDeg": 135,
+      "elevationDeg": 45
+    },
+    "C": {
+      "filter": "PURPLE",
+      "yawDeg": 210,
+      "elevationDeg": 45
+    }
+  },
+  "patternScaleA": 0.9,
+  "patternOffsetA": [
+    0.008,
+    0
+  ]
+}
