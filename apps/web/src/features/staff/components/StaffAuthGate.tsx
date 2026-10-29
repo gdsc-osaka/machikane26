@@ -54,8 +54,12 @@ export function StaffAuthGate({ children }: { children: ReactNode }) {
     const generationRef = generation;
     const initial = window.setTimeout(() => { void checkSession(); }, 0);
     const interval = window.setInterval(() => { void checkSession(); }, 60_000);
+    // 裏にある間はタイマーが間引かれる。スリープ明けのタブレットは focus が来ないこともあるので、
+    // 表示に戻ったときにも確かめる
     const onFocus = () => { void checkSession(); };
+    const onVisible = () => { if (document.visibilityState === "visible") void checkSession(); };
     window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisible);
     const channel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(LOGOUT_CHANNEL);
     if (channel) channel.onmessage = (event) => { if (event.data === "logout") requireLogin(); };
     return () => {
@@ -63,6 +67,7 @@ export function StaffAuthGate({ children }: { children: ReactNode }) {
       window.clearInterval(interval);
       window.clearTimeout(initial);
       window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisible);
       channel?.close();
       disposeStaffApi();
     };
