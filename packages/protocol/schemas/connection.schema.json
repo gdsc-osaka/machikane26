@@ -433,56 +433,10 @@
           "$ref": "./common.schema.json#/$defs/nullableTimestamp"
         },
         "observation": {
-          "description": "このteamが最後に送った小謎の観測と、その正誤。未送信はnull。他teamの観測は含めない。",
-          "oneOf": [
-            {
-              "type": "object",
-              "required": [
-                "yaw",
-                "correct"
-              ],
-              "properties": {
-                "yaw": {
-                  "$ref": "./common.schema.json#/$defs/yaw"
-                },
-                "correct": {
-                  "type": "boolean"
-                }
-              },
-              "additionalProperties": false
-            },
-            {
-              "type": "null"
-            }
-          ]
+          "$ref": "#/$defs/lastObservation"
         },
         "coordinatesSubmission": {
-          "description": "このteamが最後に送った座標と、RA・DECそれぞれの正誤。未送信はnull。正解の値は含めない。",
-          "oneOf": [
-            {
-              "type": "object",
-              "required": [
-                "coordinates",
-                "raCorrect",
-                "decCorrect"
-              ],
-              "properties": {
-                "coordinates": {
-                  "$ref": "./common.schema.json#/$defs/coordinates"
-                },
-                "raCorrect": {
-                  "type": "boolean"
-                },
-                "decCorrect": {
-                  "type": "boolean"
-                }
-              },
-              "additionalProperties": false
-            },
-            {
-              "type": "null"
-            }
-          ]
+          "$ref": "#/$defs/lastCoordinatesSubmission"
         }
       },
       "additionalProperties": false
@@ -665,7 +619,9 @@
         "finalPuzzleUnlocked",
         "coordinatesRevealed",
         "ready",
-        "result"
+        "result",
+        "observation",
+        "coordinatesSubmission"
       ],
       "properties": {
         "teamId": {
@@ -691,9 +647,68 @@
         },
         "result": {
           "$ref": "./common.schema.json#/$defs/teamResult"
+        },
+        "observation": {
+          "$ref": "#/$defs/lastObservation"
+        },
+        "coordinatesSubmission": {
+          "$ref": "#/$defs/lastCoordinatesSubmission"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": false,
+      "description": "参加者が最後に入れた観測・座標も持つ。代理入力の前に何が入っているかを見るため。正解の値は含めない。"
+    },
+    "lastObservation": {
+      "description": "このteamが最後に送った小謎の観測と、その正誤。未送信はnull。他teamの観測は含めない。",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "yaw",
+            "correct"
+          ],
+          "properties": {
+            "yaw": {
+              "$ref": "./common.schema.json#/$defs/yaw"
+            },
+            "correct": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "lastCoordinatesSubmission": {
+      "description": "このteamが最後に送った座標と、RA・DECそれぞれの正誤。未送信はnull。正解の値は含めない。",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "coordinates",
+            "raCorrect",
+            "decCorrect"
+          ],
+          "properties": {
+            "coordinates": {
+              "$ref": "./common.schema.json#/$defs/coordinates"
+            },
+            "raCorrect": {
+              "type": "boolean"
+            },
+            "decCorrect": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
     }
   }
 }

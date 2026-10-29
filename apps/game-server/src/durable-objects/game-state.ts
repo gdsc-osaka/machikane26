@@ -689,14 +689,23 @@ export class GameState extends DurableObject<RuntimeEnv> {
 				coordinatesSubmission: progress.coordinatesSubmission,
 			};
 		} else if (identity.role === "STAFF_WEB") {
-			const teams = await Promise.all(TEAM_IDS.map((id) => this.getTeamState(id)));
+			// 参加者が最後に入れた値も一緒に返す。代理入力の前に何が入っているかを見るため
+			// （正解は返さない。Staff画面も公開JSから配られる）。
+			const teams = await Promise.all(TEAM_IDS.map(async (id) => ({
+				state: await this.getTeamState(id),
+				progress: await readParticipantProgress(this.ctx.storage, id),
+			})));
 			payload = {
 				role: identity.role, sessionStatus: state.status, phase: state.phase,
 				// Mapping the four fixed IDs can produce only 0..4 entries; runtime Schema
 				// validation also enforces maxItems before sending the snapshot.
 				// The stored field keeps the name `sync` (domain/game-state.ts); the wire field is `sensitivity`.
-				teams: teams.filter((team): team is TeamState => team !== null)
-					.map(({ updatedAt: _, sync, ...team }) => ({ ...team, sensitivity: sync })) as StaffStateSyncPayload["teams"],
+				teams: teams.filter((team): team is typeof team & { state: TeamState } => team.state !== null)
+					.map(({ state: { updatedAt: _, sync, ...team }, progress }) => ({
+						...team, sensitivity: sync,
+						observation: progress.observation,
+						coordinatesSubmission: progress.coordinatesSubmission,
+					})) as StaffStateSyncPayload["teams"],
 				...stopWave,
 			};
 		} else if (identity.assignment === null) {

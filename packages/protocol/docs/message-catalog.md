@@ -158,7 +158,13 @@ Staff Web向け:
         "finalPuzzleUnlocked": false,
         "coordinatesRevealed": false,
         "ready": false,
-        "result": null
+        "result": null,
+        "observation": { "yaw": 210, "correct": true },
+        "coordinatesSubmission": {
+          "coordinates": { "ra": 200, "dec": -25 },
+          "raCorrect": true,
+          "decCorrect": false
+        }
       }
     ],
     "stopWaveEffectStarted": false,
