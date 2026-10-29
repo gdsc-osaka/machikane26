@@ -5,7 +5,8 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { disposeStaffApi } from "@/lib/api";
 import { checkStaffSession, logoutStaff, staffLoginPath } from "../auth";
 
-type Status = "checking" | "ready" | "unavailable";
+/** logoutFailed: Server で失効できず、この端末はまだログイン中。操作は止めたまま、ログアウトの再試行を促す */
+type Status = "checking" | "ready" | "unavailable" | "logoutFailed";
 const LOGOUT_CHANNEL = "machikane26-staff-auth";
 
 export function StaffAuthGate({ children }: { children: ReactNode }) {
@@ -96,20 +97,29 @@ export function StaffAuthGate({ children }: { children: ReactNode }) {
       requireLogin();
     } else {
       manualRetryOnly.current = true;
-      setStatus("unavailable");
+      setStatus("logoutFailed");
     }
     signingOutRef.current = false;
     setSigningOut(false);
   }
 
   if (isLoginPage) return children;
+  const retryCheck = () => { manualRetryOnly.current = false; setStatus("checking"); void checkSession(); };
   if (status !== "ready") {
+    const heading = signingOut ? "ログアウト中" : status === "checking" ? "ログイン状態を確認中"
+      : status === "logoutFailed" ? "ログアウトできませんでした" : "ログイン状態を確認できません";
     return <main className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center gap-4 px-6 text-center">
-      <h1 className="text-xl font-semibold">{status === "checking" ? "ログイン状態を確認中" : "ログイン状態を確認できません"}</h1>
+      <h1 className="text-xl font-semibold">{heading}</h1>
       {status === "unavailable" && <>
         <p className="text-sm text-signal-dim">通信状態を確認してから、もう一度お試しください。</p>
-        <button type="button" onClick={() => { manualRetryOnly.current = false; setStatus("checking"); void checkSession(); }}
-          className="min-h-11 rounded bg-white px-5 text-base-bg">再試行</button>
+        <button type="button" onClick={retryCheck} className="min-h-11 rounded bg-white px-5 text-base-bg">再試行</button>
+      </>}
+      {status === "logoutFailed" && <>
+        <p className="text-sm text-signal-dim">この端末はまだログイン中です。通信状態を確認してから、もう一度ログアウトしてください。</p>
+        <button type="button" onClick={() => { void logout(); }} disabled={signingOut}
+          className="min-h-11 rounded bg-white px-5 text-base-bg disabled:opacity-50">ログアウトを再試行</button>
+        <button type="button" onClick={retryCheck} disabled={signingOut}
+          className="min-h-11 rounded border border-white/30 px-5 text-sm disabled:opacity-50">スタッフ画面に戻る</button>
       </>}
     </main>;
   }
