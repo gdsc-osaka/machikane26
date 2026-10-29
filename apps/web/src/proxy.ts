@@ -35,6 +35,8 @@ const UNAUTHORIZED = {
 };
 
 export function proxy(req: NextRequest) {
+  // The shared-password exchange must be reachable before a Staff Cookie exists.
+  if (req.nextUrl.pathname === "/staff/login") return NextResponse.next();
   // 手元の開発中は認証を飛ばす。通信テストのたびに入力するのが邪魔なため。
   // next dev のときだけ true になるので、Vercel のビルドには効かない。
   if (process.env.NODE_ENV === "development") {
