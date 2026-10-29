@@ -144,17 +144,16 @@ try {
 	assert.equal(revoked.status, 401);
 	assert.deepEqual(await revoked.json(), { error: "REVOKED" });
 
-	// Missing answers are a Server setup problem: INTERNAL_ERROR (not a registration error), not retryable.
-	const unconfigured = `${sessionId}-unconfigured`;
-	await setState({ status: "ACTIVE", phase: "INTERFERENCE" }, unconfigured);
-	const lonely = await participant("A", `machikane26_participant_access=fixture-participant:${unconfigured}:A`);
-	const missing = await send(lonely, {
-		...message("INTERFERENCE_SETTINGS_SUBMITTED", "A", { wavelength: 590, sensitivity: "High" }), sessionId: unconfigured,
+	// The answers are shared by every session and team: a session with no D1 rows of its own is judged too.
+	const otherSession = `${sessionId}-other`;
+	await setState({ status: "ACTIVE", phase: "INTERFERENCE" }, otherSession);
+	const elsewhere = await participant("A", `machikane26_participant_access=fixture-participant:${otherSession}:A`);
+	const shared = await send(elsewhere, {
+		...message("INTERFERENCE_SETTINGS_SUBMITTED", "A", { wavelength: 590, sensitivity: "High" }), sessionId: otherSession,
 	}, "INTERFERENCE_SETTINGS_SUBMITTED_RESULT");
-	assert.equal(missing.payload.code, "INTERNAL_ERROR");
-	assert.equal(missing.payload.retryable, false);
+	assert.equal(shared.payload.interferenceCleared, true);
 
-	console.log("PASS: QR join, Observation, Interference settings, coordinates, resend/CONFLICT, connection replacement, Access reissue and missing answers.");
+	console.log("PASS: QR join, Observation, Interference settings, coordinates, resend/CONFLICT, connection replacement, Access reissue and shared answers.");
 } catch (error) {
 	console.error(error instanceof Error ? error.stack : error);
 	process.exitCode = 1;

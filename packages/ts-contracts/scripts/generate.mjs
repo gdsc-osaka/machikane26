@@ -23,18 +23,17 @@ const schemaDir = resolve(here, "../../protocol/schemas");
 const outDir = resolve(here, "../src/generated");
 const checkOnly = process.argv.includes("--check");
 
-const FEATURE_FILES = [
-  "connection",
-  "observation",
-  "interference",
-  "final-puzzle",
-  "final-transmission",
-];
 const ENTRY_FILE = "websocket-message";
 
 const load = (name) =>
   JSON.parse(readFileSync(join(schemaDir, `${name}.schema.json`), "utf8"));
 
+const entry = load(ENTRY_FILE);
+const FEATURE_FILES = entry.oneOf.map(({ $ref }) => {
+  const match = /^\.\/([a-z-]+)\.schema\.json$/.exec($ref);
+  if (!match) throw new Error(`未対応のSchema入口: ${$ref}`);
+  return match[1];
+});
 const schemas = Object.fromEntries(
   ["common", ...FEATURE_FILES, ENTRY_FILE].map((name) => [name, load(name)]),
 );
@@ -82,18 +81,24 @@ const literal = (value) => JSON.stringify(value);
 
 function toTs(node, file, indent = "") {
   if (node === true || node === undefined) return "unknown";
+  if (node === false) return "never";
   if (node.$ref) return resolveRef(node.$ref, file);
   if ("const" in node) return literal(node.const);
   if (node.enum) return node.enum.map(literal).join(" | ");
-  if (node.oneOf || node.anyOf) {
-    const parts = (node.oneOf ?? node.anyOf).map((child) => toTs(child, file, indent));
-    return [...new Set(parts)].join(" | ");
-  }
-  if (node.allOf) {
-    return node.allOf.map((child) => `(${toTs(child, file, indent)})`).join(" & ");
+  if (node.oneOf || node.anyOf || node.allOf) {
+    const { oneOf, anyOf, allOf, ...base } = node;
+    const parts = [];
+    // Composition also constrains sibling properties, e.g. an object with at least one setting.
+    if (base.type || base.properties || base.required) parts.push(toTs(base, file, indent));
+    if (oneOf || anyOf) {
+      const alternatives = (oneOf ?? anyOf).map((child) => toTs(child, file, indent));
+      parts.push([...new Set(alternatives)].join(" | "));
+    }
+    if (allOf) parts.push(...allOf.map((child) => toTs(child, file, indent)));
+    return parts.length === 1 ? parts[0] : parts.map((part) => `(${part})`).join(" & ");
   }
 
-  const types = Array.isArray(node.type) ? node.type : [node.type];
+  const types = Array.isArray(node.type) ? node.type : [node.type ?? (node.properties || node.required ? "object" : undefined)];
   return types
     .map((type) => {
       switch (type) {
@@ -118,7 +123,10 @@ function toTs(node, file, indent = "") {
 }
 
 function objectToTs(node, file, indent) {
-  const properties = Object.entries(node.properties ?? {});
+  const properties = Object.entries({
+    ...Object.fromEntries((node.required ?? []).map((key) => [key, true])),
+    ...node.properties,
+  });
   if (properties.length === 0) {
     return node.additionalProperties === false || node.maxProperties === 0
       ? "Record<string, never>"
@@ -207,6 +215,9 @@ function buildValidator() {
     allErrors: false,
     code: { source: true, esm: true },
   });
+  // Generator/routing metadata annotates schemas without changing wire validation.
+  ajv.addKeyword({ keyword: "x-transport", schemaType: "string", valid: true });
+  ajv.addKeyword({ keyword: "x-client-message-types", schemaType: "array", valid: true });
   // standalone 出力に埋め込めるよう、format は正規表現で定義する（ajv-formats は実行時 require が残る）
   ajv.addFormat("uuid", /^(?:urn:uuid:)?[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i);
   ajv.addFormat(

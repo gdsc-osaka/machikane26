@@ -28,7 +28,7 @@ apps/web/src/
 ```
 
 - 画面は `@/features/participant` の hooks だけを使い、WebSocket やモックを直接触らない。
-- 参加者 Web は正解を持たない。正誤は Server（D1 の `team_puzzle_configs`）だけが判定する。
+- 参加者 Web は正解を持たない。正誤は Server（D1 の `game_puzzle_configs`。全回・全チーム共通の1行）だけが判定する。
 - 環境変数 `NEXT_PUBLIC_GAME_SERVER_WS_URL` があれば本物の Server、なければモックにつなぐ。値は `/ws` までを書く。
   - `next dev` から別ポートの Server へ: `ws://localhost:8787/ws`
   - Web と Server が同じ Worker（本番の `machi26.gdgoc-osaka.jp`）: `/ws`（開いているページと同じホストの `ws:` / `wss:` になる）

@@ -29,7 +29,7 @@ JSON例では共通Envelopeを省略しています。実際の送信時は通�
 }
 ```
 
-field名、型、必須条件、enum、数値範囲の機械的な正本は [`../schemas/websocket-message.schema.json`](../schemas/websocket-message.schema.json) です。カタログとSchemaに差異がある場合は推測で実装せず、両方を同じ変更で修正します。ゲーム全体は [game-flow.md](./game-flow.md)、通信の横断ルールは [protocol-design.md](./protocol-design.md)、追加判断が必要な項目は [open-decisions.md](./open-decisions.md) を参照してください。
+field名、型、必須条件、enum、数値範囲の機械的な正本は [`../schemas/websocket-message.schema.json`](../schemas/websocket-message.schema.json) です。カタログとSchemaに差異がある場合は推測で実装せず、両方を同じ変更で修正します。ゲーム全体は [共通仕様](../../../docs/game-flow.md)、通信の横断ルールは [protocol-design.md](./protocol-design.md)、追加判断が必要な項目は [open-decisions.md](./open-decisions.md) を参照してください。
 
 ## 2. 接続・共通処理
 
@@ -227,6 +227,165 @@ Hardware向け:
 
 正解設定は全team共通で `wavelength: 590`、`sensitivity: High` です。Serverだけが正解として参照し、Participant向けの状態同期や通常ログへ正解設定を含めません。
 
+### 2.4 AR_SESSION_ASSIGNMENT_SET
+
+Server → 対象ARの管理接続へdirect。保存済みの新session割当を通知する。
+
+```json
+{
+  "type": "AR_SESSION_ASSIGNMENT_SET",
+  "payload": {
+    "switchId": "sw_002",
+    "assignmentVersion": 12,
+    "sessionId": "session-02",
+    "teamId": "A"
+  }
+}
+```
+
+管理messageのEnvelopeはsessionId・teamIdがnull、stateVersionなし。この指示はrequestIdなし。ARは管理接続を維持して旧QR・旧ゲーム処理を解除し、新ゲーム接続でHELLO・STATE_SYNCを行う。再送で割当世代を増やさない。
+
+| field | 制約・意味 |
+|---|---|
+| `switchId` | 一括切替の操作ID。既存IDの制約（1〜64文字、英数字・underscore・hyphen） |
+| `assignmentVersion` | 端末ごとの割当世代。1〜9007199254740991の整数。新しい割当でだけ増加 |
+| `sessionId` | 接続先session。既存IDの制約 |
+| `teamId` | 固定担当のA〜D |
+
+Serverは操作・希望割当と認可割当を保存してから、認証したclientIdの管理接続へ送る。payloadへ別のdeviceIdやcredentialを追加しない。同じ指示の再送ではARは不足する処理だけを行い、完了済みなら現在の報告を返す。旧versionは適用せず、同じversionで異なるswitchId・割当は矛盾として扱う。
+
+契約のSchema・生成物は実装済みだが、管理DO・公開管理入口・実接続やQR発行IDの業務照合は後続実装。[全体仕様](../../../docs/qr-session-ar-spec.md)と班別手順書に従う。
+
+### 2.5 AR_SESSION_SWITCH_STATUS
+
+AR → Serverの管理接続。requestId必須。同じ報告の再送は同じID、状態が変わる報告は新IDを使う。
+
+EnvelopeのsessionId・teamIdはnull、stateVersionは禁止。payloadのswitchId・assignmentVersion・status・issueRequestIdはすべて必須。requestIdは既存のUUID形式で、UUID v7を推奨する。
+
+```json
+{
+  "type": "AR_SESSION_SWITCH_STATUS",
+  "payload": {
+    "switchId": "sw_002",
+    "assignmentVersion": 12,
+    "status": "CONNECTED",
+    "issueRequestId": null
+  }
+}
+```
+
+CONNECTEDは新ゲーム接続のHELLO認証・初回STATE_SYNC完了。Serverも実接続を確認する。
+
+```json
+{
+  "type": "AR_SESSION_SWITCH_STATUS",
+  "payload": {
+    "switchId": "sw_002",
+    "assignmentVersion": 12,
+    "status": "READY",
+    "issueRequestId": "019a2f00-0000-7000-8000-000000000010"
+  }
+}
+```
+
+READYは#34の今回のQRを期限内に画面へ表示した後。Serverは最新発行IDと割当・実接続・期限を照合する。ゲームのTEAM_READYや参加者ログインの完了ではない。
+
+```json
+{
+  "type": "AR_SESSION_SWITCH_STATUS",
+  "payload": {
+    "switchId": "sw_002",
+    "assignmentVersion": 12,
+    "status": "FAILED",
+    "issueRequestId": "019a2f00-0000-7000-8000-000000000010",
+    "errorCode": "QR_RENDER_FAILED",
+    "retryable": true
+  }
+}
+```
+
+FAILEDだけはerrorCodeとretryableも必須。retryableはbooleanで復旧・再試行の可否を示すが、ARがcodeを発行したり旧sessionへ戻ったりする権限は与えない。単なるQR配信待ちではFAILEDを送らない。
+
+| status | issueRequestId | 追加field |
+|---|---|---|
+| `CONNECTED` | 必ずnull。項目は省略しない | なし |
+| `READY` | #34から受け取った今回の発行UUID | なし |
+| `FAILED` | 下記errorCodeに応じたUUIDまたはnull | `errorCode`・`retryable` |
+
+| errorCode | 意味 | issueRequestId |
+|---|---|---|
+| `GAME_CONNECTION_FAILED` | ゲーム接続失敗 | null |
+| `GAME_AUTHENTICATION_FAILED` | ゲーム接続の認証失敗 | null |
+| `ASSIGNMENT_MISMATCH` | 指示と認証・同期結果の割当が不一致 | null |
+| `STATE_SYNC_TIMEOUT` | 初期同期timeout | null |
+| `QR_RENDER_FAILED` | 受信したQRの描画失敗 | 発行UUID必須 |
+| `QR_UNAVAILABLE` | 再起動等で表示するURLを失った | 発行UUIDが分かれば指定、不明ならnull |
+| `QR_EXPIRED` | 表示対象QRの期限切れ | 発行UUID必須 |
+
+発行前の接続失敗例:
+
+```json
+{
+  "type": "AR_SESSION_SWITCH_STATUS",
+  "payload": {
+    "switchId": "sw_002",
+    "assignmentVersion": 12,
+    "status": "FAILED",
+    "issueRequestId": null,
+    "errorCode": "STATE_SYNC_TIMEOUT",
+    "retryable": true
+  }
+}
+```
+
+URLと発行IDを失った場合の例:
+
+```json
+{
+  "type": "AR_SESSION_SWITCH_STATUS",
+  "payload": {
+    "switchId": "sw_002",
+    "assignmentVersion": 12,
+    "status": "FAILED",
+    "issueRequestId": null,
+    "errorCode": "QR_UNAVAILABLE",
+    "retryable": true
+  }
+}
+```
+
+QR関連の失敗は発行IDで相関し、旧QRの遅い描画失敗で新QRのREADYを壊さない。QR_UNAVAILABLEはURLと発行IDの両方を失う場合があるためnullを許可する。画像生成・message受信・socketのopenだけをCONNECTED／READYとしない。
+
+### 2.6 AR_SESSION_SWITCH_STATUS_RESULT
+
+Server → 報告元ARへdirect。検証・保存後、元報告と同じrequestIdで受理を返す。管理用のためstateVersionは付けない。
+
+```json
+{
+  "type": "AR_SESSION_SWITCH_STATUS_RESULT",
+  "payload": {
+    "ok": true,
+    "switchId": "sw_002",
+    "assignmentVersion": 12
+  }
+}
+```
+
+CONNECTEDは実際のゲーム接続・認証・初回同期と割当も検証する。READYでは次の全条件を確認する。
+
+- 認証されたclientIdが対象端末で、現在のswitchId・version・session/teamと一致する。
+- 新GameStateの実接続・認証・初回同期が確認できる。
+- issueRequestIdが今回の割当で最新の成功発行IDと一致する。
+- expiresAtがServer時刻で有効で、失効・置換された旧発行ではない。
+
+Serverの接続確認とAR報告の到着順は固定しない。実接続情報の確認待ちは保留・再照合し、即座に確定的な不一致と扱わない。ARはRESULT待ちで受信loopを止めず、後続のQR配信を処理する。
+
+拒否は既存ERRORを使う。未認証はUNAUTHENTICATED、role・経路違いはFORBIDDEN、現在の割当・発行ID・期限と矛盾する報告はINVALID_STATE、同requestIdで異なる内容はCONFLICT、Server処理失敗はINTERNAL_ERROR。管理経路のERRORもsessionId・teamIdはnull、stateVersionなしとし、schema-validな元requestIdだけを反映する。
+
+READYの受理・FAILEDの受理・4端末の準備完了・ゲーム開始を区別する。4/4は現在の条件を満たす端末数であり、ACK受信数ではない。Schema・identityチェックだけで業務上の受理条件を満たしたとは扱わない。
+
+JSON形式は[device-control.schema.json](../schemas/device-control.schema.json)、認証・再接続・再送は[protocol-design.md](./protocol-design.md)を参照。通信例は他の信号と同じく本カタログへ置き、テストも本カタログのJSONを検証する。
+
 ## 3. 観測
 
 ### 3.1 OBSERVATION_SUBMITTED / OBSERVATION_SUBMITTED_RESULT
@@ -245,7 +404,7 @@ Participant Web → Server:
 }
 ```
 
-Serverは観測結果を履歴として保存し、小謎の正解の角度（`team_puzzle_configs.correct_observation_yaw`）と一致したかを返します。正解の値そのものは返しません。
+Serverは観測結果を履歴として保存し、小謎の正解の角度（`game_puzzle_configs.correct_observation_yaw`。全session・全team共通）と一致したかを返します。正解の値そのものは返しません。
 
 Server → 送信元Participant Web:
 
@@ -531,7 +690,7 @@ Server → 送信元Staff Web:
 
 AR内で3 Stepすべてに成功し、妨害線をすべて消したときに1回だけ送ります。物理フィルターは赤・青・緑・黄色の4種類で、正解順はStep 1が青、Step 2が赤、Step 3が紫（赤＋青）です。各Stepのfilter・角度と途中経過はAR内だけで判定・管理し、Serverへ送りません。
 
-正解角度はStep順に水平（Yaw）90° → 135° → 210°、仰角（Elevation）は全Step45°です。210°はARの計測表示では−150°と同じ向きです。最終入力のRA・DECとは別の角度であり、通信payloadは引き続き空オブジェクトです。角度基準・許容幅は [ゲーム進行](./game-flow.md#7-大謎) を参照してください。
+正解角度はStep順に水平（Yaw）90° → 135° → 210°、仰角（Elevation）は全Step45°です。210°はARの計測表示では−150°と同じ向きです。最終入力のRA・DECとは別の角度であり、通信payloadは引き続き空オブジェクトです。角度基準・許容幅は [ゲーム進行](../../../docs/game-flow.md#7-大謎) を参照してください。
 
 AR → Server:
 

@@ -7,9 +7,9 @@ Status: Draft
 
 全班がゲーム開始からクリアまでの流れを共有するための資料です。JSONのfieldや型は記載しません。
 
-- messageのJSON例: [message-catalog.md](./message-catalog.md)
-- fieldの型と必須条件: [JSON Schema](../schemas/README.md)
-- 未確定部分: [open-decisions.md](./open-decisions.md)
+- messageのJSON例: [message-catalog.md](../packages/protocol/docs/message-catalog.md)
+- fieldの型と必須条件: [JSON Schema](../packages/protocol/schemas/README.md)
+- 未確定部分: [open-decisions.md](../packages/protocol/docs/open-decisions.md)
 
 ## 2. 全体の流れ
 
@@ -71,7 +71,7 @@ Staff操作でAnalysisを開始する想定です。Analysis終了後、Staffが
 
 Participant Webは警告画面へ遷移し、ARはノイズ表示を開始し、Hardwareは警告音などを開始します。警告音専用のphaseは作りません。
 
-Analysisを開始する条件と、その開始messageは [open-decisions.md](./open-decisions.md) で決定します。Analysis終了後から `INTERFERENCE` 開始までのmessageは確定済みです。
+Analysisを開始する条件と、その開始messageは [open-decisions.md](../packages/protocol/docs/open-decisions.md) で決定します。Analysis終了後から `INTERFERENCE` 開始までのmessageは確定済みです。
 
 ## 6. 中謎・ノイズ除去
 

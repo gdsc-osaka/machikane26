@@ -53,6 +53,15 @@ npm run ops:ar-integration -- clear A
 
 `prepare` は新規の専用sessionだけを `ACTIVE / ANALYSIS` に進め、進行済みsessionを巻き戻しません。各結合試験の起動で新しいsession IDを作るため、手動試験では現在のファイルに記録されたIDを使ってください。
 
+C1の救済操作も同じoperator tokenで実行します。
+
+```powershell
+npm.cmd run ops:ar-integration --workspace machikane26-game-server -- step A 2
+npm.cmd run ops:ar-integration --workspace machikane26-game-server -- force-clear A
+```
+
+`step A 2`は接続中ARの完了済みStep数を2に指定し、Step 3から再開させます。指定値は1〜3で、3では座標表示を解禁します。`force-clear A`はARの応答を待たずに中謎解除と大謎解放を確定します。既存の`clear A`はARの表示完了通知を待つ通常の通信試験用です。通信契約は[メッセージカタログ](../packages/protocol/docs/message-catalog.md)を参照してください。公開版で使うには、この実装を含むcommitのデプロイが必要です。
+
 自動結合試験を実行するとそのsessionは最後まで進行します。続けてCLIを試す場合は、ローカルWorkerをCtrl+Cで止めて `npm run dev:cloudflare:test` を再起動し、新しいsession IDを読み直してください。
 
 bindingを変更したら、ルートで `npm run cf-typegen` を実行します。統合Workerの型とNext.jsのDOM型は別のtsconfigで検証します。
