@@ -71,6 +71,7 @@ Next.js / eslint-config-nextはOpenNextの依存条件に合わせて16.4.1で�
 ## 手動で行うCloudflare設定
 
 このコード変更だけでは公開環境は更新されません。以下を担当者が設定します。
+スタッフの新しいログイン画面への切り替えと Secret 登録の順序は、[スタッフログイン導入計画](../docs/staff-login-rollout-plan.md)を参照してください。
 
 1. `machikane26` の「設定 → 変数とシークレット」で `AR_DEVICE_TOKEN` と `AR_INTEGRATION_OPERATOR_TOKEN` をSecretとして登録する。Hardwareを接続する場合は `HARDWARE_DEVICE_TOKEN` も登録する。`AR_INTEGRATION_SESSION_ID` は今回専用のsession IDを通常のWorker変数として登録する。確認完了後はoperator Secretとsession変数を削除する。既存tokenを使うなら安全な経路で引き継ぎ、Git・PR・ビルド変数・ログに書かない。旧WorkerのSecretは自動では引き継がれない。
 2. 同じ画面で `STAFF_PASSWORD_HASH` をSecretとして登録する。値はスタッフ共通パスワードのPBKDF2ハッシュで、パスワード自体は登録しない（database-design 4.10）。未登録のあいだスタッフのログインは常に503で、開いたままにはならない。ハッシュは次で作る。ログインはWorkerの `STAFF_LOGIN_LIMITER` で接続元IPごとに30回/分に制限する（Cloudflare拠点ごとの概算値）。
@@ -78,6 +79,8 @@ Next.js / eslint-config-nextはOpenNextの依存条件に合わせて16.4.1で�
    ```sh
    npm run staff:hash-password --workspace machikane26-game-server -- 'ここにパスワード'
    ```
+
+   現行スクリプトはパスワードをコマンド引数に取る。この例を本番の新パスワードで実行するとシェル履歴などに残るため、上記計画の非表示入力対応が入ってから生成する。
 
    パスワードを変えるときはこのSecretを更新し、発行済みのStaffSessionを失効させる。Secretを変えるだけでは、すでに配られたCookieは期限（10時間）まで有効なままで、旧パスワードを知っている人が入れる。
 
