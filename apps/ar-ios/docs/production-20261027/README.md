@@ -11,8 +11,8 @@
 
 ## 依存と現状
 
-1. **[Server PR #34](https://github.com/gdsc-osaka/machikane26/pull/34)**（確認したhead `f1fb7c208ec499d2bb51d3c22d2968547e0acf2d`）の管理接続・端末割当・参加QR契約を前提とする。#34は#36の設計を含み、#26を基底とする未マージ候補。スタッフ画面・本番への反映も別途必要。古いサーバーに対して管理接続・QRが使えるとは限らない。
-2. RA/DECの度単位・符号付き座標の共通Schema、参加者Web、Server判定／D1値を揃える後続変更が必要。#34の確認headの旧座標Schemaは217／−62を受け付けない。新旧単位を自動推測して変換しない。
+1. **[Server PR #34](https://github.com/gdsc-osaka/machikane26/pull/34)** の管理接続・端末割当・参加 QR と **[座標 PR #37](https://github.com/gdsc-osaka/machikane26/pull/37)** の度単位契約は main に取り込まれた。本番 Worker への反映と実機での接続確認は別途必要。
+2. 共有の Server 正解設定と AR の固定表示値は運用前に一致を確認する。Staff のセッション準備 API はチーム別の正解値を受け付けず、共有設定がない場合は準備を拒否する。旧単位から値を自動変換しない。
 3. この候補のSwift/iOSビルド結果は個人リポジトリの既存macOS検証を参照する。未実行または失敗中なら合格と扱わない。全体リポジトリにCIを追加・変更していない。
 4. Swift Playgroundsへのインポート、iPadでの210°発光・星の閃きと性能、セッション切替、4台のQR表示・スマートフォン読取、Staff Web・実Server・Hardwareを含む通しは未確認。成功済みと判断せず、[実機チェック](../device-control-20261027/README.md)を実施する。
 
