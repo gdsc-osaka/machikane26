@@ -22,6 +22,20 @@ test("有効な Cookie は期限までの残り時間になる", async () => {
   assert.deepEqual(await checkStaffSession(fetchImpl, () => NOW), { status: "active", expiresInMs: 60_000 });
 });
 
+test("残り時間は端末の時計ではなく、応答の Date から測る", async () => {
+  const body = JSON.stringify({ expiresAt: "2026-10-30T10:01:00.000Z" });
+  const dated = (date: string): typeof fetch => async () => new Response(body, { status: 200, headers: { Date: date } });
+  // 端末の時計が1時間進んでいても、Server では残り1分
+  const deviceAhead = () => NOW + 3_600_000;
+  assert.deepEqual(await checkStaffSession(dated("Fri, 30 Oct 2026 10:00:00 GMT"), deviceAhead),
+    { status: "active", expiresInMs: 60_000 });
+  // 端末の時計が遅れていても、Server で切れていればログインし直し
+  assert.deepEqual(await checkStaffSession(dated("Fri, 30 Oct 2026 10:02:00 GMT"), () => NOW - 3_600_000),
+    { status: "unauthenticated" });
+  // 読めない Date は無いものとして端末の時計を使う
+  assert.deepEqual(await checkStaffSession(dated("garbage"), () => NOW), { status: "active", expiresInMs: 60_000 });
+});
+
 test("401 と、期限を過ぎた expiresAt はログインし直しにする", async () => {
   assert.deepEqual(await checkStaffSession(respond(401, { error: "UNAUTHENTICATED" }), () => NOW),
     { status: "unauthenticated" });

@@ -23,6 +23,10 @@ export type StaffSessionCheck =
 /**
  * ログイン画面とスタッフ画面は、必ずこの1つで判定する。
  * 片方だけが「切れている」と読むと、2つの画面の間で転送が往復して止まらなくなる。
+ *
+ * 残り時間は応答の Date（Server の時計）から測る。端末の時計がずれていても、
+ * 期限より早く追い出したり、切れたあとも操作できるように見せたりしない。
+ * Date が無いとき（ローカルの wrangler dev）だけ端末の時計を使う。
  */
 export async function checkStaffSession(
   fetchImpl: typeof fetch = fetch,
@@ -36,7 +40,8 @@ export async function checkStaffSession(
     const expiresAt = typeof body === "object" && body !== null && "expiresAt" in body
       ? Date.parse(String(body.expiresAt)) : NaN;
     if (!Number.isFinite(expiresAt)) return { status: "unavailable" };
-    const expiresInMs = expiresAt - now();
+    const serverNow = Date.parse(response.headers.get("Date") ?? "");
+    const expiresInMs = expiresAt - (Number.isFinite(serverNow) ? serverNow : now());
     return expiresInMs > 0 ? { status: "active", expiresInMs } : { status: "unauthenticated" };
   } catch {
     return { status: "unavailable" };
