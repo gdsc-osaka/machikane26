@@ -35,6 +35,11 @@ async function send(client, request, type) {
 }
 
 try {
+	// This suite must be independent of other local tests that set the shared answer row.
+	execFileSync("npx", ["wrangler", "d1", "execute", "game-server-db", "--local", "--config", "tests/wrangler.jsonc",
+		"--persist-to", ".wrangler/integration-tests", "--command",
+		"INSERT INTO game_puzzle_configs (id, correct_observation_yaw, correct_wavelength, correct_sensitivity, correct_ra, correct_dec) VALUES (1, 210, 590, 'High', 12, 35) ON CONFLICT(id) DO UPDATE SET correct_observation_yaw=210, correct_wavelength=590, correct_sensitivity='High', correct_ra=12, correct_dec=35"],
+		{ cwd: fileURLToPath(new URL("..", import.meta.url)), stdio: "ignore" });
 	// Session, teams, answers (590 / High / RA 12 / DEC 35) and point configs in the local D1.
 	const issueJoinCode = () => /join\?code=(\S+)/.exec(execFileSync(process.execPath, [
 		fileURLToPath(new URL("../scripts/dev-issue-join-codes.mjs", import.meta.url)),
@@ -166,17 +171,16 @@ try {
 	// Team B has no AR connected: nothing is issued.
 	assert.equal((await send(staff, message("PARTICIPANT_JOIN_QR_REQUESTED", null, { teamId: "B" }), "PARTICIPANT_JOIN_QR_REQUESTED_RESULT")).payload.code, "INVALID_STATE");
 
-	// Missing answers are a Server setup problem: INTERNAL_ERROR (not a registration error), not retryable.
+	// The shared answer row is used even for a different session; no per-session answer is needed.
 	const unconfigured = `${sessionId}-unconfigured`;
 	await setState({ status: "ACTIVE", phase: "INTERFERENCE" }, unconfigured);
 	const lonely = await participant("A", `machikane26_participant_access=fixture-participant:${unconfigured}:A`);
-	const missing = await send(lonely, {
+	const shared = await send(lonely, {
 		...message("INTERFERENCE_SETTINGS_SUBMITTED", "A", { wavelength: 590, sensitivity: "High" }), sessionId: unconfigured,
 	}, "INTERFERENCE_SETTINGS_SUBMITTED_RESULT");
-	assert.equal(missing.payload.code, "INTERNAL_ERROR");
-	assert.equal(missing.payload.retryable, false);
+	assert.equal(shared.payload.interferenceCleared, true);
 
-	console.log("PASS: QR join, Staff-issued AR QR, Observation, Interference settings, coordinates, resend/CONFLICT, connection replacement, Access reissue and missing answers.");
+	console.log("PASS: QR join, Staff-issued AR QR, Observation, Interference settings, coordinates, resend/CONFLICT, connection replacement, Access reissue and shared answers.");
 } catch (error) {
 	console.error(error instanceof Error ? error.stack : error);
 	process.exitCode = 1;

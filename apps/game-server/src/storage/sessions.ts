@@ -5,14 +5,6 @@ import { TEAM_IDS, type TeamId } from "../domain/ids";
 /** Participant Access stays readable for the after-story until then (database-design 4.8). */
 export const AFTER_STORY_AVAILABLE_UNTIL = "2027-01-01T00:00:00+09:00";
 
-export interface TeamPuzzleSettings {
-	readonly observationYaw: number;
-	readonly wavelength: 450 | 420 | 590 | 640;
-	readonly sensitivity: "Low" | "Mid" | "High" | "Max";
-	readonly ra: number;
-	readonly dec: number;
-}
-
 export type SessionPreparationStatus = "CREATING" | "PREPARED";
 
 export type SessionRecordsResult =
@@ -42,7 +34,7 @@ export function newSessionId(now = Date.now()): string {
 }
 
 /**
- * Registers the session, its teams A-D and their answers in one D1 batch, recorded as CREATING
+ * Registers the session and its teams A-D in one D1 batch, recorded as CREATING
  * under the Staff requestId. A resend with the same requestId returns the same session; a
  * different body under the same requestId is a CONFLICT.
  */
@@ -50,7 +42,6 @@ export async function createSessionRecords(
 	db: D1Database,
 	requestId: string,
 	requestHash: string,
-	teams: Readonly<Record<TeamId, TeamPuzzleSettings>>,
 	now = Date.now(),
 ): Promise<SessionRecordsResult> {
 	const existing = await findPreparation(db, requestId);
@@ -65,14 +56,8 @@ export async function createSessionRecords(
 				VALUES (?, NULL, NULL, ?, ?, ?)`,
 			).bind(sessionId, AFTER_STORY_AVAILABLE_UNTIL, at, at),
 			...TEAM_IDS.flatMap((teamId) => {
-				const team = teams[teamId];
 				return [
 					db.prepare("INSERT INTO session_teams (session_id, team_id, created_at) VALUES (?, ?, ?)").bind(sessionId, teamId, at),
-					db.prepare(
-						`INSERT INTO team_puzzle_configs
-						(session_id, team_id, correct_observation_yaw, correct_wavelength, correct_sensitivity, correct_ra, correct_dec)
-						VALUES (?, ?, ?, ?, ?, ?, ?)`,
-					).bind(sessionId, teamId, team.observationYaw, String(team.wavelength), team.sensitivity, team.ra, team.dec),
 					// Participant Web sends pointId "<team>-1" until the Observation points are decided
 					// (open-decisions 2.1). The point table is shared by every session.
 					db.prepare(

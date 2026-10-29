@@ -34,13 +34,13 @@ POST /api/auth/staff/logout    → 200 { "ok": true }（session を失効し Coo
 
 ```http
 POST /api/admin/sessions
-{ "requestId": "<uuid>", "teams": { "A": { "observationYaw": 210, "wavelength": 590, "sensitivity": "High", "ra": 200, "dec": -25 }, "B": {...}, "C": {...}, "D": {...} } }
+{ "requestId": "<uuid>" }
 → 200 { "requestId", "sessionId", "status": "PREPARED", "created": true|false }
-→ 409 CONFLICT（同じ requestId で中身が違う） / 400 INVALID_REQUEST
+→ 409 PUZZLE_CONFIG_MISSING（共通正解未登録） / 400 INVALID_REQUEST
 ```
 
-- 座標の正解は符号付きの度数（RA 0〜359、DEC −90〜90。migration 0004）。
-- Server が sessionId を発行し、D1 に session・A〜D・各チームの正解を登録 → その sessionId の GameState DO を `WAITING / OBSERVATION` で初期化 → `PREPARED`。
+- 共通正解は `game_puzzle_configs` の1行を事前登録する。作成APIは正解を受け取らず、この行が無ければ準備を拒否する。
+- Server が sessionId を発行し、D1 に session・A〜Dを登録 → その sessionId の GameState DO を `WAITING / OBSERVATION` で初期化 → `PREPARED`。
 - 同じ requestId の再送は同じ session を返す（途中で失敗していても同じ session で続きから）。二重押しでも session は増えない。
 - 観測地点は open-decisions 2.1 が決まるまで `<team>-1` を仮に登録する（値は `UNSET`）。
 

@@ -1,6 +1,8 @@
 // Session preparation → AR switch → CONNECTED → #34 QR → READY → 4/4, against the real workerd +
 // local D1 (run `npm run dev:test` first). docs/session-preparation-and-ar-switch-guide.md 5.
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import { connectClient } from "./support/websocket-client.mjs";
 
@@ -40,7 +42,11 @@ async function request(connection, message) {
 	return connection.wait((value) => value.requestId === message.requestId);
 }
 
-const puzzle = { observationYaw: 210, wavelength: 590, sensitivity: "High", ra: 200, dec: -25 };
+function d1(command) {
+	execFileSync("npx", ["wrangler", "d1", "execute", "game-server-db", "--local", "--config", "tests/wrangler.jsonc",
+		"--persist-to", ".wrangler/integration-tests", "--command", command],
+		{ cwd: fileURLToPath(new URL("..", import.meta.url)), stdio: "ignore" });
+}
 
 try {
 	// 1. Staff login (shared credential → D1 staff session Cookie).
@@ -53,7 +59,10 @@ try {
 	assert.equal((await http("/api/admin/device-switches/current")).status, 401);
 
 	// 2. Prepare a session: D1 + GameState DO, idempotent by requestId.
-	const sessionRequest = { requestId: crypto.randomUUID(), teams: Object.fromEntries(teams.map((team) => [team, puzzle])) };
+	const sessionRequest = { requestId: crypto.randomUUID() };
+	d1("DELETE FROM game_puzzle_configs WHERE id = 1");
+	assert.equal((await http("/api/admin/sessions", { method: "POST", body: sessionRequest, cookie: staffCookie })).body.error, "PUZZLE_CONFIG_MISSING");
+	d1("INSERT INTO game_puzzle_configs (id, correct_observation_yaw, correct_wavelength, correct_sensitivity, correct_ra, correct_dec) VALUES (1, 210, 590, 'High', 200, -25) ON CONFLICT(id) DO UPDATE SET correct_observation_yaw=210, correct_wavelength=590, correct_sensitivity='High', correct_ra=200, correct_dec=-25");
 	const prepared = await http("/api/admin/sessions", { method: "POST", body: sessionRequest, cookie: staffCookie });
 	assert.equal(prepared.status, 200);
 	assert.equal(prepared.body.status, "PREPARED");
@@ -61,11 +70,7 @@ try {
 	const sessionId = prepared.body.sessionId;
 	const again = await http("/api/admin/sessions", { method: "POST", body: sessionRequest, cookie: staffCookie });
 	assert.deepEqual([again.body.sessionId, again.body.created], [sessionId, false]);
-	const changed = { ...sessionRequest, teams: { ...sessionRequest.teams, A: { ...puzzle, ra: 201 } } };
-	assert.equal((await http("/api/admin/sessions", { method: "POST", body: changed, cookie: staffCookie })).status, 409);
-	assert.equal((await http("/api/admin/sessions", { method: "POST", body: { requestId: crypto.randomUUID(), teams: {} }, cookie: staffCookie })).status, 400);
-	const outOfRange = { requestId: crypto.randomUUID(), teams: { ...sessionRequest.teams, D: { ...puzzle, dec: 91 } } };
-	assert.equal((await http("/api/admin/sessions", { method: "POST", body: outOfRange, cookie: staffCookie })).status, 400);
+	assert.equal((await http("/api/admin/sessions", { method: "POST", body: { ...sessionRequest, teams: {} }, cookie: staffCookie })).status, 400);
 
 	// 3. Register the four AR devices (fixed slots A-D); each credential is shown once.
 	const devices = {};

@@ -4,17 +4,18 @@ import { cookieValue, WEB_COOKIE_NAMES, type ConnectionConfig } from "../config/
 import type { StartSwitchResult } from "../durable-objects/device-manager";
 import { deviceManager } from "../durable-objects/device-manager-stub";
 import type { GameState } from "../durable-objects/game-state";
-import { isId, isTeamId, TEAM_IDS, type TeamId } from "../domain/ids";
+import { isId, isTeamId } from "../domain/ids";
 import type { RuntimeEnv } from "../env";
 import { validateRequestId } from "../protocol/generated/validator.cjs";
 import { listActiveArDevices, registerArDevice, revokeArDevice } from "../storage/devices";
-import { createSessionRecords, markSessionPrepared, type TeamPuzzleSettings } from "../storage/sessions";
+import { findGamePuzzleConfig } from "../storage/puzzle";
+import { createSessionRecords, markSessionPrepared } from "../storage/sessions";
 import { hasAllowedOrigin, json, readJsonObject } from "./common";
 
 // Staff HTTP API for preparing sessions and switching the AR devices
 // (docs/qr-session-ar-spec.md 5.1, docs/session-preparation-web-be-guide.md 4-8).
 //
-//   POST /api/admin/sessions                       { requestId, teams: { A: {...}, ..., D: {...} } }
+//   POST /api/admin/sessions                       { requestId }
 //   GET  /api/admin/devices
 //   POST /api/admin/devices                        { clientId, teamSlot }   → credential (shown once)
 //   POST /api/admin/devices/{clientId}/revoke
@@ -26,33 +27,12 @@ import { hasAllowedOrigin, json, readJsonObject } from "./common";
 
 export const ADMIN_PREFIX = "/api/admin/";
 const MAX_BODY_BYTES = 4096;
-const WAVELENGTHS = [450, 420, 590, 640] as const;
-const SENSITIVITIES = ["Low", "Mid", "High", "Max"] as const;
 
 export function isAdminPath(pathname: string): boolean {
 	return pathname.startsWith(ADMIN_PREFIX);
 }
 
-function integerIn(value: unknown, min: number, max: number): value is number {
-	return Number.isInteger(value) && (value as number) >= min && (value as number) <= max;
-}
-
-function parseTeams(value: unknown): Record<TeamId, TeamPuzzleSettings> | null {
-	if (!isRecord(value) || Object.keys(value).length !== TEAM_IDS.length) return null;
-	const teams = {} as Record<TeamId, TeamPuzzleSettings>;
-	for (const teamId of TEAM_IDS) {
-		const team = value[teamId];
-		if (!isRecord(team) || Object.keys(team).length !== 5) return null;
-		const { observationYaw, wavelength, sensitivity, ra, dec } = team;
-		// Coordinates are signed degrees (migration 0004): RA 0-359, DEC -90-90.
-		if (!integerIn(observationYaw, 0, 360) || !integerIn(ra, 0, 359) || !integerIn(dec, -90, 90)) return null;
-		if (!(WAVELENGTHS as readonly unknown[]).includes(wavelength) || !(SENSITIVITIES as readonly unknown[]).includes(sensitivity)) return null;
-		teams[teamId] = { observationYaw, ra, dec, wavelength: wavelength as TeamPuzzleSettings["wavelength"], sensitivity: sensitivity as TeamPuzzleSettings["sensitivity"] };
-	}
-	return teams;
-}
-
-/** Key order must not change the hash. The requestId itself is not part of it. */
+/** Key order must not change the switch request hash. */
 function canonicalJson(value: unknown): string {
 	if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
 	if (isRecord(value)) {
@@ -102,18 +82,18 @@ export async function handleAdminRequest(
 }
 
 /**
- * D1 (session, teams, answers) → GameState DO (WAITING, teams A-D) → PREPARED. D1 and the DO are not
+ * D1 (session, teams) → GameState DO (WAITING, teams A-D) → PREPARED. D1 and the DO are not
  * one transaction; a resend with the same requestId resumes the same session (web-be-guide 4).
  */
 async function prepareSession(request: Request, env: RuntimeEnv): Promise<Response> {
 	const body = await readJsonObject(request, MAX_BODY_BYTES);
-	const teams = body === null ? null : parseTeams(body.teams);
-	if (body === null || typeof body.requestId !== "string" || !validateRequestId(body.requestId) || teams === null
-		|| Object.keys(body).length !== 2) {
+	if (body === null || typeof body.requestId !== "string" || !validateRequestId(body.requestId)
+		|| Object.keys(body).length !== 1) {
 		return json({ error: "INVALID_REQUEST" }, 400);
 	}
-	const requestHash = await sha256Hex(canonicalJson({ teams }));
-	const records = await createSessionRecords(env.game_server_db, body.requestId, requestHash, teams);
+	if (await findGamePuzzleConfig(env.game_server_db) === null) return json({ error: "PUZZLE_CONFIG_MISSING" }, 409);
+	const requestHash = await sha256Hex("session-preparation-v2");
+	const records = await createSessionRecords(env.game_server_db, body.requestId, requestHash);
 	if (!records.ok) return json({ error: "CONFLICT" }, 409);
 	if (records.status !== "PREPARED") {
 		await (env.GAME_STATE.getByName(records.sessionId) as unknown as DurableObjectStub<GameState>).prepareSession(records.sessionId);

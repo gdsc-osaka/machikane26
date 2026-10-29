@@ -52,7 +52,7 @@ npm run test:websocket
 
 - `tests/websocket-integration.mjs`: Participant A/B・Staff・AR・Hardware、HELLOのrequestId、初回同期・再同期、同sessionへの配信・別sessionへの非配信。
 - `tests/websocket-errors.mjs`: 不正JSON・Schema・version・role・対象の拒否、状態非更新、サイズ超過・未認証・HELLO期限による切断。
-- `tests/participant-integration.mjs`: ローカルD1を使うParticipant Webの通信。QR参加登録（Origin・未知・使用済み）、観測の保存と全チームへの共有、中謎の不正解・正解・正解後の拒否とARへの `INTERFERENCE_CLEARED`、座標の未公開時の拒否・片側だけ正解・正解で `TEAM_READY`、同じrequestIdの再送・`CONFLICT`、同じCookieの重複接続（4000）、QRの再登録で旧Accessの接続が閉じて再接続が401になること、Staffの `PARTICIPANT_JOIN_QR_REQUESTED` でteamのARだけに参加URLが届き、そのcodeで参加登録できること（新しいQRで古いQRが失効、AR未接続のteamは `INVALID_STATE`）、正解設定が未登録のときの `INTERNAL_ERROR`（retryable: false）。
+- `tests/participant-integration.mjs`: ローカルD1を使うParticipant Webの通信。QR参加登録（Origin・未知・使用済み）、観測の保存と全チームへの共有、中謎の不正解・正解・正解後の拒否とARへの `INTERFERENCE_CLEARED`、座標の未公開時の拒否・片側だけ正解・正解で `TEAM_READY`、同じrequestIdの再送・`CONFLICT`、同じCookieの重複接続（4000）、QRの再登録で旧Accessの接続が閉じて再接続が401になること、Staffの `PARTICIPANT_JOIN_QR_REQUESTED` でteamのARだけに参加URLが届き、そのcodeで参加登録できること（新しいQRで古いQRが失効、AR未接続のteamは `INVALID_STATE`）、別sessionでも共通正解が使われること。
 - `tests/device-switch-integration.mjs`: セッション準備・AR切替（[session-switch.md](./session-switch.md)）。Staffログイン、session準備の冪等・CONFLICT、AR 4台の登録と管理接続、切替指示、登録端末のゲーム接続（別teamは拒否）、CONNECTED前のQR拒否、CONNECTED → #34のQR → READY で 4/4、QRの出し直しで古いREADYが戻らないこと、切断で数から外れること、次の切替で旧ゲーム接続が4001で閉じ旧報告を拒否すること、管理接続の再接続で最新割当が届くこと。Staffのパスワードは `local-staff-password`（`tests/wrangler.jsonc`）。
 - `tests/step-override-integration.mjs`: Staff WSと実CLIによるStep指定、保存済み拒否・成功の再送、payload変更CONFLICT、完了後の巻き戻し拒否、対象限定配信・再接続。
 - `tests/staff-rescue-integration.mjs`: AR未接続の中謎強制突破、Web解放、接続ARの同期、実CLI、遅いAR表示完了の重複排除、最後のteamのHardware減光。
