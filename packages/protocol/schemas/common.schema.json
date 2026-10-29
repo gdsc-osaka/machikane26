@@ -109,6 +109,12 @@
         }
       ]
     },
+    "yaw": {
+      "description": "観測装置が表示する水平角。度。",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 360
+    },
     "coordinates": {
       "type": "object",
       "required": [
@@ -117,17 +123,25 @@
       ],
       "properties": {
         "ra": {
+          "description": "赤経。度単位の整数。",
           "type": "integer",
           "minimum": 0,
-          "maximum": 23
+          "maximum": 359
         },
         "dec": {
+          "description": "赤緯。符号付きの度単位の整数。",
           "type": "integer",
-          "minimum": 0,
+          "minimum": -90,
           "maximum": 90
         }
       },
       "additionalProperties": false
+    },
+    "yaw": {
+      "description": "観測装置が表示する水平角。度。",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 360
     },
     "nullableCoordinates": {
       "oneOf": [

@@ -48,3 +48,5 @@
 | 2026-10-23 | [TextMesh Pro 日本語フォント文字化け（□ / グリフ欠損）の修正](2026-10-23-japanese-font-asset-fix.md) | 静的 TrueType フォント（Zen Kaku Gothic New）の導入と Dynamic SDF Font Asset 生成、Fallback 設定により日本語表示を完全修復 |
 | 2026-10-26 | [PR31採用版演出のUnity移植およびサーバー不在時ライフサイクル進行検証](2026-10-26-adopted-presentation-and-offline-lifecycle.md) | Black Bismuthシェーダー、3層投影、SF計器HUD、大謎判定、停止波照射演出を統合し、サーバー不在での通し進行テストPASSを確認 |
 | 2026-10-27 | [本番演出・通信統合版の実機ビルド手順・現場検証・パフォーマンス基準](2026-10-27-production-ready-field-verification-and-performance.md) | PR34/35/36/37新演出（4ノードレールUI、同心円着色、小謎赤発光、スリップゲージ、干渉ノイズ、管理接続、参加QR、度数統一）の実機ビルド手順・検証チェックリスト・性能基準を確立 |
+| 2026-10-29 | [端末移行に伴うパッケージ依存関係復元・コンパイルエラー解消および .gitignore 修正](2026-10-29-environment-migration-package-recovery.md) | ルート .gitignore の除外設定を見直し Packages/ を管理対象化。Newtonsoft.Json、URP、ARCore を復元し全テストPASS |
+| 2026-10-29 | [SampleScene への最新UI・管理クライアント統合とライフサイクル検証](2026-10-29-scene-ui-and-management-integration.md) | AdoptedUISetup で SampleScene.unity に4ノードレールUI・QRモーダル・管理クライアントを生成配置し通しテストPASS確認 |

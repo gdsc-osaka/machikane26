@@ -1,0 +1,360 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://machikane26.example/protocol/v0.1/device-control.schema.json",
+  "title": "machikane26 AR device-control messages v0.1",
+  "description": "session非依存のAR管理接続で使用する割当指示・切替状況・受理RESULT。ゲーム用/wsには流さない。",
+  "x-transport": "device-control",
+  "x-client-message-types": [
+    "AR_SESSION_SWITCH_STATUS"
+  ],
+  "type": "object",
+  "required": [
+    "protocolVersion",
+    "type",
+    "sessionId",
+    "teamId",
+    "timestamp",
+    "payload"
+  ],
+  "properties": {
+    "protocolVersion": {
+      "const": "0.1"
+    },
+    "type": {
+      "$ref": "#/$defs/messageType"
+    },
+    "requestId": {
+      "$ref": "./common.schema.json#/$defs/requestId"
+    },
+    "sessionId": {
+      "type": "null"
+    },
+    "teamId": {
+      "type": "null"
+    },
+    "timestamp": {
+      "$ref": "./common.schema.json#/$defs/timestamp"
+    },
+    "payload": {
+      "type": "object"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "AR_SESSION_ASSIGNMENT_SET"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/arSessionAssignmentSetPayload"
+          }
+        },
+        "not": {
+          "required": [
+            "requestId"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "AR_SESSION_SWITCH_STATUS"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "required": [
+          "requestId"
+        ],
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/arSessionSwitchStatusPayload"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "AR_SESSION_SWITCH_STATUS_RESULT"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "required": [
+          "requestId"
+        ],
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/arSessionSwitchStatusResultPayload"
+          }
+        }
+      }
+    }
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "messageType": {
+      "type": "string",
+      "enum": [
+        "AR_SESSION_ASSIGNMENT_SET",
+        "AR_SESSION_SWITCH_STATUS",
+        "AR_SESSION_SWITCH_STATUS_RESULT"
+      ]
+    },
+    "assignmentVersion": {
+      "description": "端末ごとの割当世代。新しい割当だけで増加し、同じ操作の再送では変えない。",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "arSessionAssignmentSetPayload": {
+      "type": "object",
+      "required": [
+        "switchId",
+        "assignmentVersion",
+        "sessionId",
+        "teamId"
+      ],
+      "properties": {
+        "switchId": {
+          "$ref": "./common.schema.json#/$defs/id"
+        },
+        "assignmentVersion": {
+          "$ref": "#/$defs/assignmentVersion"
+        },
+        "sessionId": {
+          "$ref": "./common.schema.json#/$defs/id"
+        },
+        "teamId": {
+          "$ref": "./common.schema.json#/$defs/teamId"
+        }
+      },
+      "additionalProperties": false
+    },
+    "arSessionSwitchStatusPayload": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/arSessionSwitchConnectedPayload"
+        },
+        {
+          "$ref": "#/$defs/arSessionSwitchReadyPayload"
+        },
+        {
+          "$ref": "#/$defs/arSessionSwitchFailedPayload"
+        }
+      ]
+    },
+    "arSessionSwitchConnectedPayload": {
+      "type": "object",
+      "required": [
+        "switchId",
+        "assignmentVersion",
+        "status",
+        "issueRequestId"
+      ],
+      "properties": {
+        "switchId": {
+          "$ref": "./common.schema.json#/$defs/id"
+        },
+        "assignmentVersion": {
+          "$ref": "#/$defs/assignmentVersion"
+        },
+        "status": {
+          "const": "CONNECTED"
+        },
+        "issueRequestId": {
+          "type": "null"
+        }
+      },
+      "additionalProperties": false
+    },
+    "arSessionSwitchReadyPayload": {
+      "type": "object",
+      "required": [
+        "switchId",
+        "assignmentVersion",
+        "status",
+        "issueRequestId"
+      ],
+      "properties": {
+        "switchId": {
+          "$ref": "./common.schema.json#/$defs/id"
+        },
+        "assignmentVersion": {
+          "$ref": "#/$defs/assignmentVersion"
+        },
+        "status": {
+          "const": "READY"
+        },
+        "issueRequestId": {
+          "$ref": "./common.schema.json#/$defs/requestId"
+        }
+      },
+      "additionalProperties": false
+    },
+    "arSessionSwitchFailedPayload": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/arSessionSwitchConnectionFailedPayload"
+        },
+        {
+          "$ref": "#/$defs/arSessionSwitchQrFailedPayload"
+        },
+        {
+          "$ref": "#/$defs/arSessionSwitchQrUnavailablePayload"
+        }
+      ]
+    },
+    "arSessionSwitchConnectionFailedPayload": {
+      "type": "object",
+      "required": [
+        "switchId",
+        "assignmentVersion",
+        "status",
+        "issueRequestId",
+        "errorCode",
+        "retryable"
+      ],
+      "properties": {
+        "switchId": {
+          "$ref": "./common.schema.json#/$defs/id"
+        },
+        "assignmentVersion": {
+          "$ref": "#/$defs/assignmentVersion"
+        },
+        "status": {
+          "const": "FAILED"
+        },
+        "issueRequestId": {
+          "type": "null"
+        },
+        "errorCode": {
+          "type": "string",
+          "enum": [
+            "GAME_CONNECTION_FAILED",
+            "GAME_AUTHENTICATION_FAILED",
+            "ASSIGNMENT_MISMATCH",
+            "STATE_SYNC_TIMEOUT"
+          ]
+        },
+        "retryable": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "arSessionSwitchQrFailedPayload": {
+      "type": "object",
+      "required": [
+        "switchId",
+        "assignmentVersion",
+        "status",
+        "issueRequestId",
+        "errorCode",
+        "retryable"
+      ],
+      "properties": {
+        "switchId": {
+          "$ref": "./common.schema.json#/$defs/id"
+        },
+        "assignmentVersion": {
+          "$ref": "#/$defs/assignmentVersion"
+        },
+        "status": {
+          "const": "FAILED"
+        },
+        "issueRequestId": {
+          "$ref": "./common.schema.json#/$defs/requestId"
+        },
+        "errorCode": {
+          "type": "string",
+          "enum": [
+            "QR_RENDER_FAILED",
+            "QR_EXPIRED"
+          ]
+        },
+        "retryable": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "arSessionSwitchQrUnavailablePayload": {
+      "type": "object",
+      "required": [
+        "switchId",
+        "assignmentVersion",
+        "status",
+        "issueRequestId",
+        "errorCode",
+        "retryable"
+      ],
+      "properties": {
+        "switchId": {
+          "$ref": "./common.schema.json#/$defs/id"
+        },
+        "assignmentVersion": {
+          "$ref": "#/$defs/assignmentVersion"
+        },
+        "status": {
+          "const": "FAILED"
+        },
+        "issueRequestId": {
+          "oneOf": [
+            {
+              "$ref": "./common.schema.json#/$defs/requestId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "errorCode": {
+          "const": "QR_UNAVAILABLE"
+        },
+        "retryable": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "arSessionSwitchStatusResultPayload": {
+      "type": "object",
+      "required": [
+        "ok",
+        "switchId",
+        "assignmentVersion"
+      ],
+      "properties": {
+        "ok": {
+          "const": true
+        },
+        "switchId": {
+          "$ref": "./common.schema.json#/$defs/id"
+        },
+        "assignmentVersion": {
+          "$ref": "#/$defs/assignmentVersion"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

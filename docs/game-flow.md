@@ -7,9 +7,9 @@ Status: Draft
 
 全班がゲーム開始からクリアまでの流れを共有するための資料です。JSONのfieldや型は記載しません。
 
-- messageのJSON例: [message-catalog.md](./message-catalog.md)
-- fieldの型と必須条件: [JSON Schema](../schemas/README.md)
-- 未確定部分: [open-decisions.md](./open-decisions.md)
+- messageのJSON例: [message-catalog.md](../packages/protocol/docs/message-catalog.md)
+- fieldの型と必須条件: [JSON Schema](../packages/protocol/schemas/README.md)
+- 未確定部分: [open-decisions.md](../packages/protocol/docs/open-decisions.md)
 
 ## 2. 全体の流れ
 
@@ -59,9 +59,9 @@ StaffはStaff Webへログインし、AR端末をsession・teamへ割り当て�
 
 ## 4. 観測
 
-Participant Webから観測地点、色、模様を `OBSERVATION_SUBMITTED` で送ります。
+Participant Webから観測地点と、物質がいちばん強く輝く水平角（`yaw`）を `OBSERVATION_SUBMITTED` で送ります。Serverが小謎の正解の角度と照合し、一致したかを返します。
 
-Serverは観測結果を履歴として保存し、`OBSERVATION_RECORDED` で同じsessionの全Participant Webへ共有します。後続の謎では、全teamが集めたObservationを使用します。
+Serverは観測結果を正誤に関係なく履歴として保存し、送信元へ正誤だけを返します。観測結果はteam間で共有しません。
 
 観測を終えてAnalysisへ進める具体的な条件は未決です。
 
@@ -71,11 +71,11 @@ Staff操作でAnalysisを開始する想定です。Analysis終了後、Staffが
 
 Participant Webは警告画面へ遷移し、ARはノイズ表示を開始し、Hardwareは警告音などを開始します。警告音専用のphaseは作りません。
 
-Analysisを開始する条件と、その開始messageは [open-decisions.md](./open-decisions.md) で決定します。Analysis終了後から `INTERFERENCE` 開始までのmessageは確定済みです。
+Analysisを開始する条件と、その開始messageは [open-decisions.md](../packages/protocol/docs/open-decisions.md) で決定します。Analysis終了後から `INTERFERENCE` 開始までのmessageは確定済みです。
 
 ## 6. 中謎・ノイズ除去
 
-Participant Webでwavelengthとsensitivity（感度）を操作します。どちらかを更新するたびにServerが現在の両方の値を判定します。
+Participant Webでwavelengthとsensitivity（感度）を操作します。両方を選んだ後、どちらかを更新するたびに `INTERFERENCE_SETTINGS_SUBMITTED` で現在の両方の値を送り、Serverが判定します。両方が正解した後は値を変更できません。
 
 両方が初めて正解したとき:
 

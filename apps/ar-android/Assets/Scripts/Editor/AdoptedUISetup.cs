@@ -8,6 +8,13 @@ public static class AdoptedUISetup
     [MenuItem("Assets/MachikaneAR/Setup SF HUD & Control Buttons")]
     public static void SetupUI()
     {
+        string scenePath = "Assets/Scenes/SampleScene.unity";
+        var activeScene = UnityEditor.SceneManagement.EditorSceneManager.GetActiveScene();
+        if (activeScene.path != scenePath)
+        {
+            activeScene = UnityEditor.SceneManagement.EditorSceneManager.OpenScene(scenePath);
+        }
+
         // 1. シーン内の Canvas を検索または生成
         var canvas = Object.FindAnyObjectByType<Canvas>();
         if (canvas == null)

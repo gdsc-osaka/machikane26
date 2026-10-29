@@ -1,6 +1,6 @@
 "use client";
 
-import { emptySetup, storageKeys, type SetupInput } from "@/content/participant/answers";
+import { emptySetup, storageKeys, type SetupInput } from "@/content/participant/inputs";
 import { parseTeamSegment } from "@/content/participant/routes";
 import { TeamIcon } from "./icons";
 import { useSessionState } from "./session-state";

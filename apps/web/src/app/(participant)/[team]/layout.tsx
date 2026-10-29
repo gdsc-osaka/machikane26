@@ -1,6 +1,12 @@
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import {
+  ConnectionOverlay,
+  DevPanel,
+  ParticipantGameProvider,
+  StageGuard,
+} from "@/features/participant";
+import {
   TEAM_SEGMENTS,
   parseTeamSegment,
 } from "@/content/participant/routes";
@@ -10,6 +16,10 @@ export function generateStaticParams() {
   return TEAM_SEGMENTS.map((team) => ({ team }));
 }
 
+/**
+ * チーム配下の画面の共通部分。Game Server との接続をここで1本だけ保ち、
+ * Server の状態に合わない画面を開いていたら正しい画面へ移す。
+ */
 export default async function TeamLayout({
   children,
   params,
@@ -18,7 +28,15 @@ export default async function TeamLayout({
   params: Promise<{ team: string }>;
 }) {
   const { team } = await params;
-  if (!parseTeamSegment(team)) notFound();
+  const teamId = parseTeamSegment(team);
+  if (!teamId) notFound();
 
-  return <>{children}</>;
+  return (
+    <ParticipantGameProvider teamId={teamId}>
+      <StageGuard segment={team} />
+      {children}
+      <ConnectionOverlay />
+      <DevPanel />
+    </ParticipantGameProvider>
+  );
 }

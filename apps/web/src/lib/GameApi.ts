@@ -11,9 +11,30 @@ import {
   EventType,
   Team,
   ObservationPointId,
-  FilterColor,
-  ObservationAngle,
 } from "@machikane/core";
+
+/**
+ * 操作がサーバーに拒否されたことを表す例外。
+ *
+ * ポートの一部としてここに置く。画面は GameApi しか知らないので、拒否の種類も
+ * 裏側（WebSocket かモックか）に紐づけない。
+ */
+export class ProtocolRejection extends Error {
+  /**
+   * もう一度送れば通る見込みがあるか。
+   *
+   * null は「サーバーが返さなかったので分からない」。protocol では必須だが、
+   * 欠けていても false には倒さない。分からないのに「このまま押しても
+   * 通りません」と断言しないため。
+   */
+  readonly retryable: boolean | null;
+
+  constructor(message: string, retryable: boolean | null) {
+    super(message);
+    this.name = "ProtocolRejection";
+    this.retryable = retryable;
+  }
+}
 
 export interface GameApi {
   /** セッション状態を丸ごと取得する。差分は扱わない（設計 02） */
@@ -82,10 +103,15 @@ export interface GameApi {
   resetSession(): Promise<void>;
 
   // ---- 小謎（Phase 1-2）の復旧 ----
-  /** 観測結果をスタッフが代理登録・訂正する。同じ観測孔は上書きになる */
-  submitObservation(input: {
-    pointId: ObservationPointId;
-    filter: FilterColor;
-    angle: ObservationAngle | null;
-  }): Promise<void>;
+  /**
+   * 観測結果をスタッフが代理登録・訂正する。同じ観測孔は上書きになる。
+   *
+   * 送るのは水平角だけ。反応色はAR端末が持っていて、こちらは値を知らない。
+   *
+   * TODO: 判定結果を返す。小謎はServerが正誤を判定し、不正解だと共有されない
+   * （#29 で OBSERVATION_OVERRIDE_REQUESTED_RESULT に correct を足した）。いまは
+   * void なので、スタッフには入ったように見えてしまう。#29 がマージされたら
+   * 戻り値を判定結果に変え、TeamCard に「不正解でした」を出す。
+   */
+  submitObservation(input: { pointId: ObservationPointId; yaw: number }): Promise<void>;
 }
