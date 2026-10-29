@@ -39,7 +39,8 @@ export default {
 		const startMatch = /^\/_test\/sessions\/([^/]+)\/interference\/start$/.exec(url.pathname);
 		const clearMatch = /^\/_test\/sessions\/([^/]+)\/teams\/A\/interference\/clear$/.exec(url.pathname);
 		const stateMatch = /^\/_test\/sessions\/([^/]+)\/state$/.exec(url.pathname);
-		const match = startMatch ?? clearMatch ?? stateMatch;
+		const closeFailMatch = /^\/_test\/sessions\/([^/]+)\/close-fail-once$/.exec(url.pathname);
+		const match = startMatch ?? clearMatch ?? stateMatch ?? closeFailMatch;
 		if (request.method !== "POST" || match === null) return createWorker(verifyFixtureOrD1(env)).fetch(request, env);
 		if (!env.TEST_SIGNAL_TOKEN || request.headers.get("X-Test-Signal-Token") !== env.TEST_SIGNAL_TOKEN) {
 			return new Response("Invalid test token", { status: 401 });
@@ -47,7 +48,8 @@ export default {
 		const sessionId = match[1];
 		if (!isId(sessionId)) return new Response("Invalid sessionId", { status: 400 });
 		const internalPath = startMatch !== null ? "/internal/test/interference/start"
-			: clearMatch !== null ? "/internal/test/interference/clear" : "/internal/test/state";
+			: clearMatch !== null ? "/internal/test/interference/clear"
+			: closeFailMatch !== null ? "/internal/test/close-fail-once" : "/internal/test/state";
 		const internal = new URL(`${internalPath}?sessionId=${encodeURIComponent(sessionId)}`, url);
 		return env.GAME_STATE.getByName(sessionId).fetch(new Request(internal, { method: "POST", body: await request.text() }));
 	},

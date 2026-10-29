@@ -188,10 +188,16 @@ try {
 	// 8. The next switch moves the devices on; the old game sockets close and old reports are refused.
 	const next = await http("/api/admin/sessions", { method: "POST", body: { ...sessionRequest, requestId: crypto.randomUUID() }, cookie: staffCookie });
 	// The first switch reached 4/4 once, so the next one needs no replaceIncomplete.
-	const replaced = await http("/api/admin/device-switches", {
-		method: "POST", body: { requestId: crypto.randomUUID(), targetSessionId: next.body.sessionId }, cookie: staffCookie,
-	});
+	assert.equal((await http(`/_test/sessions/${sessionId}/close-fail-once`, {
+		method: "POST", headers: { "X-Test-Signal-Token": "local-test-signal" },
+	})).status, 204);
+	const replacementRequest = { requestId: crypto.randomUUID(), targetSessionId: next.body.sessionId };
+	const interrupted = await http("/api/admin/device-switches", { method: "POST", body: replacementRequest, cookie: staffCookie });
+	assert.equal(interrupted.status, 503);
+	assert.equal(devices.A.game.socket.readyState, 1);
+	const replaced = await http("/api/admin/device-switches", { method: "POST", body: replacementRequest, cookie: staffCookie });
 	assert.equal(replaced.status, 202);
+	assert.equal(replaced.body.replayed, true);
 	// (The resend of the first switch request re-sent version 1; the device ignores a repeat.)
 	const second = await devices.A.control.wait((value) => value.type === "AR_SESSION_ASSIGNMENT_SET" && value.payload.assignmentVersion === 2);
 	assert.equal(second.payload.sessionId, next.body.sessionId);
@@ -199,6 +205,12 @@ try {
 	assert.equal((await status("A", { status: "CONNECTED", issueRequestId: null })).payload.code, "INVALID_STATE");
 	assert.equal((await http("/api/admin/device-switches/current", { cookie: staffCookie })).body.deviceSwitch.switchId, replaced.body.deviceSwitch.switchId);
 	assert.equal((await progress()).current, false);
+	const oldInstructions = devices.A.control.queue.filter((value) => value.type === "AR_SESSION_ASSIGNMENT_SET" && value.payload.sessionId === sessionId).length;
+	const oldReplay = await http("/api/admin/device-switches", { method: "POST", body: switchRequest, cookie: staffCookie });
+	assert.deepEqual([oldReplay.status, oldReplay.body.replayed, oldReplay.body.deviceSwitch.current], [202, true, false]);
+	await delay(100);
+	assert.equal(devices.A.control.queue.filter((value) => value.type === "AR_SESSION_ASSIGNMENT_SET" && value.payload.sessionId === sessionId).length, oldInstructions);
+	assert.equal((await http("/api/admin/device-switches/current", { cookie: staffCookie })).body.deviceSwitch.switchId, replaced.body.deviceSwitch.switchId);
 	// The second switch has not completed: a third one must say so explicitly.
 	const third = await http("/api/admin/sessions", { method: "POST", body: { ...sessionRequest, requestId: crypto.randomUUID() }, cookie: staffCookie });
 	const blocked = await http("/api/admin/device-switches", {

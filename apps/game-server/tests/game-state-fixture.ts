@@ -8,6 +8,10 @@ export class GameState extends ProductionGameState {
 	async fetch(request: Request): Promise<Response> {
 		const url = new URL(request.url);
 		if (request.method !== "POST") return super.fetch(request);
+		if (url.pathname === "/internal/test/close-fail-once") {
+			await this.ctx.storage.put("test_close_fail_once", true);
+			return new Response(null, { status: 204 });
+		}
 		if (url.pathname === "/internal/test/state") return this.setTestState(request, url);
 
 		if (url.pathname === "/internal/test/interference/clear") {
@@ -52,6 +56,14 @@ export class GameState extends ProductionGameState {
 				["PARTICIPANT_WEB", "STAFF_WEB", "AR", "HARDWARE"])) sendJson(socket, event);
 		}
 		return Response.json({ type: event.type, sessionId, stateVersion: state.stateVersion });
+	}
+
+	async closeDeviceSockets(clientIds: readonly string[]): Promise<void> {
+		if (await this.ctx.storage.get<boolean>("test_close_fail_once")) {
+			await this.ctx.storage.put("test_close_fail_once", false);
+			throw new Error("Simulated close failure");
+		}
+		await super.closeDeviceSockets(clientIds);
 	}
 
 	/**

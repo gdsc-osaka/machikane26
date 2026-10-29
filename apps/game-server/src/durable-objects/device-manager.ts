@@ -312,8 +312,12 @@ export class DeviceManager extends DurableObject<RuntimeEnv> {
 			if (previous.requestHash !== input.requestHash) return { ok: false, code: "CONFLICT" };
 			const existing = await this.ctx.storage.get<DeviceSwitch>(switchKey(previous.switchId));
 			if (existing === undefined) throw new Error("A saved switch request has no switch");
+			const currentId = await this.ctx.storage.get<string>(CURRENT_SWITCH_KEY);
+			if (currentId !== existing.switchId || existing.replacedAt !== null) {
+				return { ok: true, replayed: true, deviceSwitch: this.view(existing, currentId) };
+			}
 			// Resume: finish the D1 writes and instructions an interrupted attempt may have skipped.
-			return { ok: true, replayed: true, deviceSwitch: await this.applyAndInstruct(existing, []) };
+			return { ok: true, replayed: true, deviceSwitch: await this.applyAndInstruct(existing, existing.previousSessionIds ?? []) };
 		}
 
 		if ((await findPreparedSession(db, input.targetSessionId)) === null) return { ok: false, code: "SESSION_NOT_PREPARED" };
@@ -342,7 +346,7 @@ export class DeviceManager extends DurableObject<RuntimeEnv> {
 		const at = now();
 		const deviceSwitch: DeviceSwitch = {
 			switchId: newSwitchId(), requestId: input.requestId, requestHash: input.requestHash,
-			targetSessionId: input.targetSessionId, createdAt: at, devices: plan.devices, completedAt: null, replacedAt: null,
+			targetSessionId: input.targetSessionId, previousSessionIds, createdAt: at, devices: plan.devices, completedAt: null, replacedAt: null,
 		};
 		await this.ctx.storage.put({
 			[switchKey(deviceSwitch.switchId)]: deviceSwitch,
@@ -367,8 +371,7 @@ export class DeviceManager extends DurableObject<RuntimeEnv> {
 		// The D1 change already stops old sockets from reconnecting; close the live ones now too.
 		const clientIds = updated.devices.map((device) => device.clientId);
 		for (const sessionId of previousSessionIds) {
-			try { await gameState(this.env, sessionId).closeDeviceSockets(clientIds); }
-			catch { console.error("Could not close the AR sockets of the previous session"); }
+			await gameState(this.env, sessionId).closeDeviceSockets(clientIds);
 		}
 		for (const device of updated.devices) {
 			if (device.assigned) this.sendAssignment(updated, device);
