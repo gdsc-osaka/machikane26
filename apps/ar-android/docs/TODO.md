@@ -54,9 +54,25 @@ PR #34, #36, #37 で確定した最新プロトコルに対応し、現場運用
 
 実機環境での動作・追跡・描画負荷を測定し、本番品質へ仕上げます。（検証手順・チェックリスト・性能基準を確立済み。詳細は [`docs/experiments/2026-10-27-production-ready-field-verification-and-performance.md`](docs/experiments/2026-10-27-production-ready-field-verification-and-performance.md) を参照）
 
+- [ ] **4.1 Android実機向けビルド (APK出力) とタブレット端末デプロイ**
+  - Unity Build Settings (IL2CPP, ARM64, Target API 34) での APK ビルド成功と端末インストール確認。
+- [ ] **4.2 現場床面マーカー（15〜20cm）でのトラッキング・オクルージョン検証**
+  - 初回認識速度（1秒以内）、カメラ移動時の安定性、DepthMaskによる床下穴（開口径80cm, 深さ25cm）の立体沈み込み知覚の確認。
+- [ ] **4.3 球座標判定（Yaw/Elevation）とマルチタッチ操作性の現場調整**
+  - 人間が立位・手持ちで構えた際のスキャン判定トレランス（Yaw ±15° / Elevation ±12°）および4ノード長押し混色タッチの操作感確認。
+- [ ] **4.4 実サーバー（Cloudflare Workers）との通信結合テスト**
+  - 管理接続（`/ws/device-control`）常時接続、セッション切替、参加QR描画と `READY` 報告、および干渉〜大謎〜停止波のゲーム進行イベント実機疎通。
+- [ ] **4.5 30分連続稼働測定（パフォーマンス・サーマル・メモリ監視）**
+  - 体験セッション（約30分）連続稼働での 60fps（最低 30fps）維持、メモリ（450MB以下）、サーマルスロットリング発生有無の測定。
+
 ---
 
 ## 完了済みタスク記録
+
+- [x] **SampleScene への最新UI・管理クライアントの反映・保存** (完了日: 2026-10-29)
+  - `AdoptedUISetup.cs` にアクティブシーンの自動確認・読み込み処理を追加。
+  - Unity Editor 内で `AdoptedUISetup.SetupUI()` を実行し、`SampleScene.unity` 上に PR #35 の4ノードオープンレールUI（`ResonanceInjectorPresenter`）、中央膜フレーム、全画面ティント（`ScreenTintOverlay`）、参加者用QRモーダル（`DeviceJoinQRModal`）、および管理WebSocketクライアント（`DeviceControlClient`）を配置・バインドして保存。
+  - `GameLifecycleSimulationTest` の実行により、全12ケースのライフサイクル進行テストが引き続き PASS することを確認。
 
 - [x] **新環境移行時のパッケージ依存関係復元・コンパイルエラー解消および .gitignore 修正** (完了日: 2026-10-29)
   - ルートの `.gitignore` で `**/[Pp]ackages/*` が Unity プロジェクト配下の `Packages/` を誤って除外していた問題を解消し、`manifest.json` および `packages-lock.json` を追跡対象に設定。

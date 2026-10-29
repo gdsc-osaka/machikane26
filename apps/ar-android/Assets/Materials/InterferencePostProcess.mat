@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: InterferencePostProcess
-  m_Shader: {fileID: 4800000, guid: 808eff3d2dd2d1d478533cc892a8b5ea, type: 3}
+  m_Shader: {fileID: 4800000, guid: ae4300587d5e4454f93d43e3b66289a0, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
