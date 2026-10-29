@@ -19,6 +19,8 @@ const child = spawn(process.execPath, [wrangler, "dev", "--local", "--config", "
 	"--var", "AR_DEVICE_TOKEN:local-unified-ar",
 	"--var", "HARDWARE_DEVICE_TOKEN:local-unified-hardware",
 	"--var", "AR_INTEGRATION_OPERATOR_TOKEN:local-unified-ops-token",
+	// Staff password "local-unified-staff-password" (apps/game-server/scripts/hash-staff-password.mjs). Local tests only.
+	"--var", "STAFF_PASSWORD_HASH:pbkdf2-sha256$100000$XpZqM_SLFRgDFpOmNwLP5w$7RBHFdwqNZbrgnr0yj8r8SVbnRJtagTc16yRh3-zw5o",
 	"--var", `AR_INTEGRATION_SESSION_ID:${sessionId}`,
 ], { stdio: "inherit" });
 
