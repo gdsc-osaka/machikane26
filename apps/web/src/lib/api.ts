@@ -13,28 +13,11 @@ import { createWsGameApi } from "./wsGameApi";
 
 const url = process.env.NEXT_PUBLIC_GAME_SERVER_URL;
 
-/**
- * 手元のサーバーへ繋ぐときだけ、テスト用の Cookie を自動で入れる。
- *
- * サーバーは Cookie でスタッフだと確認するが、ログインがまだ実装されていない。
- * テスト用の入口が `fixture-staff` という固定文字列だけを受け付けるので、
- * 開発中はそれを入れておく。入れないと毎回コンソールから手で書く羽目になる。
- *
- * next dev のときだけ、かつ接続先が手元のときだけ動く。本番のビルドには
- * 入らない。ログインが実装されたら消す。
- */
-function setFixtureCookieForLocalDev(serverUrl: string) {
-  if (process.env.NODE_ENV !== "development") return;
-  if (typeof document === "undefined") return;
-  if (!/^wss?:\/\/(localhost|127\.0\.0\.1)[:/]/.test(serverUrl)) return;
-  if (document.cookie.includes("machikane26_staff_session=")) return;
-  document.cookie = "machikane26_staff_session=fixture-staff; path=/";
-}
+let ws: ReturnType<typeof createWsGameApi> | null = null;
 
-if (url) setFixtureCookieForLocalDev(url);
-
-const ws = url
-  ? createWsGameApi({
+function currentApi(): GameApi {
+  if (!url) return mockGameApi;
+  ws ??= createWsGameApi({
       url,
       // 本来はサーバーが決める。繋いだあと STATE_SYNC から拾えるようになったら直す
       sessionId: process.env.NEXT_PUBLIC_SESSION_ID ?? "test-session",
@@ -46,13 +29,24 @@ const ws = url
       */
       puzzle: { points: puzzleConfig.points, teams: [] },
       connections: [],
-    })
-  : null;
+    });
+  return ws;
+}
 
-export const api: GameApi = ws ?? mockGameApi;
+// Defer WebSocket creation until the authenticated Staff screen subscribes.
+export const api: GameApi = new Proxy({} as GameApi, {
+  get(_target, property) {
+    return Reflect.get(currentApi(), property);
+  },
+});
+
+export function disposeStaffApi(): void {
+  ws?.dispose();
+  ws = null;
+}
 
 /** いまモックで動いているか。画面に出して取り違えを防ぐ */
-export const isMock = !ws;
+export const isMock = !url;
 
 /**
  * 通信がいま生きているか。
@@ -62,5 +56,5 @@ export const isMock = !ws;
  * 繋がっている扱い。
  */
 export function isConnected(): boolean {
-  return ws ? ws.status() === "open" : true;
+  return url ? ws?.status() === "open" : true;
 }
