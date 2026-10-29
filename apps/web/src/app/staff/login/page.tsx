@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { checkStaffSession, LOGIN_FAILURE_MESSAGES, loginStaff } from "@/features/staff/auth";
+import { checkStaffSession, LOGIN_FAILURE_MESSAGES, loginStaff, staffReturnPath } from "@/features/staff/auth";
 
 type LoginState = "idle" | "submitting";
 
@@ -14,7 +14,9 @@ export default function StaffLoginPage() {
 
   // すでにログイン中なら入力させない。判定はスタッフ画面と同じ checkStaffSession に揃える
   useEffect(() => {
-    void checkStaffSession().then((check) => { if (check.status === "active") router.replace("/staff"); });
+    void checkStaffSession().then((check) => {
+      if (check.status === "active") router.replace(staffReturnPath(window.location.search));
+    });
   }, [router]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -36,7 +38,7 @@ export default function StaffLoginPage() {
         setError("ログイン状態を確認できません。もう一度お試しください。");
         return;
       }
-      router.push("/staff");
+      router.push(staffReturnPath(window.location.search));
     } finally {
       setState("idle");
     }

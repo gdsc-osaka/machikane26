@@ -3,7 +3,7 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { disposeStaffApi } from "@/lib/api";
-import { checkStaffSession, logoutStaff } from "../auth";
+import { checkStaffSession, logoutStaff, staffLoginPath } from "../auth";
 
 type Status = "checking" | "ready" | "unavailable";
 const LOGOUT_CHANNEL = "machikane26-staff-auth";
@@ -18,13 +18,16 @@ export function StaffAuthGate({ children }: { children: ReactNode }) {
   const signingOutRef = useRef(false);
   const manualRetryOnly = useRef(false);
   const isLoginPage = pathname === "/staff/login";
+  // 戻り先のためだけに読む。依存に入れると画面の移動ごとに確認と接続が作り直される
+  const pathnameRef = useRef(pathname);
+  useEffect(() => { pathnameRef.current = pathname; }, [pathname]);
 
   const requireLogin = useCallback(() => {
     generation.current++;
     disposeStaffApi();
     setStatus("checking");
     setExpiresAt(null);
-    router.replace("/staff/login");
+    router.replace(staffLoginPath(pathnameRef.current));
   }, [router]);
 
   const checkSession = useCallback(async () => {

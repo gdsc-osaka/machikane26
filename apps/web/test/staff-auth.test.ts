@@ -9,6 +9,8 @@ import {
   STAFF_LOGIN_PATH,
   STAFF_LOGOUT_PATH,
   STAFF_SESSION_PATH,
+  staffLoginPath,
+  staffReturnPath,
 } from "../src/features/staff/auth.ts";
 
 const NOW = Date.parse("2026-10-30T10:00:00.000Z");
@@ -98,4 +100,18 @@ test("ログアウトは失効できたときだけ成功にする", async () =>
   assert.equal(path, STAFF_LOGOUT_PATH);
   assert.equal(await logoutStaff(respond(503, { error: "UNAVAILABLE" })), false);
   assert.equal(await logoutStaff(async () => { throw new TypeError("offline"); }), false);
+});
+
+test("ログインし直したら、開いていたスタッフ画面に戻す", () => {
+  assert.equal(staffLoginPath("/staff"), "/staff/login");
+  assert.equal(staffLoginPath("/staff/cue"), "/staff/login?next=%2Fstaff%2Fcue");
+  assert.equal(staffReturnPath(new URL(staffLoginPath("/staff/cue"), "https://example.test").search), "/staff/cue");
+  assert.equal(staffReturnPath(""), "/staff");
+});
+
+test("決まったスタッフ画面以外へは戻さない", () => {
+  for (const next of ["https://evil.example", "//evil.example", "/staff/login", "/staff/../join", "/join", "/staff/cue/"]) {
+    assert.equal(staffReturnPath(`?next=${encodeURIComponent(next)}`), "/staff");
+    assert.equal(staffLoginPath(next), "/staff/login");
+  }
 });

@@ -101,3 +101,20 @@ export async function logoutStaff(fetchImpl: typeof fetch = fetch): Promise<bool
     return false;
   }
 }
+
+/**
+ * ログインし直したあとに戻す画面。決まったスタッフ画面だけを受け付け、
+ * `?next=` に入れた外部の URL や任意のパスへは飛ばさない（open redirect を作らない）。
+ */
+const STAFF_RETURN_PATHS: readonly string[] = ["/staff", "/staff/cue"];
+
+export function staffLoginPath(returnTo: string): string {
+  return STAFF_RETURN_PATHS.includes(returnTo) && returnTo !== "/staff"
+    ? `/staff/login?next=${encodeURIComponent(returnTo)}`
+    : "/staff/login";
+}
+
+export function staffReturnPath(search: string): string {
+  const next = new URLSearchParams(search).get("next");
+  return next !== null && STAFF_RETURN_PATHS.includes(next) ? next : "/staff";
+}
