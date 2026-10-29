@@ -3,7 +3,7 @@ import { DEVICE_CONTROL_PATH } from "../apps/game-server/src/durable-objects/dev
 import { isAdminPath } from "../apps/game-server/src/http/admin";
 import { PARTICIPANT_JOIN_PATH } from "../apps/game-server/src/http/participant-join";
 import { PARTICIPANT_SESSION_PATH } from "../apps/game-server/src/http/participant-session";
-import { STAFF_LOGIN_PATH, STAFF_LOGOUT_PATH } from "../apps/game-server/src/http/staff-auth";
+import { STAFF_LOGIN_PATH, STAFF_LOGOUT_PATH } from "../apps/game-server/src/http/staff-login";
 import type { RuntimeEnv } from "../apps/game-server/src/env";
 import { isArIntegrationOpsPath } from "../apps/game-server/src/ops/ar-integration";
 

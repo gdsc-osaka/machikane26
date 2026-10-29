@@ -3,37 +3,39 @@ import type { TeamId } from "../domain/ids";
 // Server-only answers and Observation history in D1 (database-design 4.3 - 4.5).
 // Answers never go into client messages, STATE_SYNC or logs.
 
-export interface TeamPuzzleConfig {
-	/** Small puzzle (Mission 1): the yaw where the matter glows brightest. null = not registered. */
-	readonly observationYaw: number | null;
+/** The answers shared by every session and team (D1 `game_puzzle_configs`, database-design 4.4). */
+export interface GamePuzzleConfig {
+	/** Small puzzle (Mission 1): the yaw where the matter glows brightest. */
+	readonly observationYaw: number;
 	readonly wavelength: number;
 	readonly sensitivity: string;
+	/** Integer degrees, RA 0-359 and signed DEC -90-90 (#37); the table stores nothing else. */
 	readonly ra: number;
 	readonly dec: number;
-	/** Pre-migration hours/unsigned coordinates cannot be interpreted as signed degrees. */
-	readonly coordinateFormat: "legacy" | "degrees";
 }
 
-export async function findTeamPuzzleConfig(db: D1Database, sessionId: string, teamId: TeamId): Promise<TeamPuzzleConfig | null> {
+/**
+ * The one shared answer row (`id = 1`). null when it has not been registered yet: that is a setup
+ * error, and the Server never judges with the legacy per-team table or a client value instead.
+ */
+export async function findGamePuzzleConfig(db: D1Database): Promise<GamePuzzleConfig | null> {
 	const row = await db.prepare(
-		`SELECT correct_observation_yaw, correct_wavelength, correct_sensitivity, correct_ra, correct_dec, coordinate_format
-		FROM team_puzzle_configs WHERE session_id = ? AND team_id = ?`,
-	).bind(sessionId, teamId).first<{
-		correct_observation_yaw: number | null;
-		correct_wavelength: number | string;
+		`SELECT correct_observation_yaw, correct_wavelength, correct_sensitivity, correct_ra, correct_dec
+		FROM game_puzzle_configs WHERE id = 1`,
+	).first<{
+		correct_observation_yaw: number;
+		correct_wavelength: number;
 		correct_sensitivity: string;
 		correct_ra: number;
 		correct_dec: number;
-		coordinate_format: "legacy" | "degrees";
 	}>();
 	if (row === null) return null;
 	return {
-		observationYaw: row.correct_observation_yaw === null ? null : Number(row.correct_observation_yaw),
+		observationYaw: Number(row.correct_observation_yaw),
 		wavelength: Number(row.correct_wavelength),
 		sensitivity: row.correct_sensitivity,
 		ra: Number(row.correct_ra),
 		dec: Number(row.correct_dec),
-		coordinateFormat: row.coordinate_format,
 	};
 }
 

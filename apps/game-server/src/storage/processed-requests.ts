@@ -1,4 +1,4 @@
-import type { GameAction, GameActionEvent, GameActionFailureCode, GameActionResponse } from "../domain/game-actions";
+import type { GameAction, GameActionEvent, GameActionFacts, GameActionResponse } from "../domain/game-actions";
 import { planGameAction, planIntegrationSessionPreparation } from "../domain/game-actions";
 import { TEAM_IDS } from "../domain/ids";
 import type { GameSessionState, TeamState } from "../domain/game-state";
@@ -63,7 +63,7 @@ async function requestFingerprint(action: GameAction): Promise<string> {
 		action.kind,
 		action.sessionId,
 		"teamId" in action ? action.teamId : null,
-		{}, // The current action messages have empty payloads; keep the hash shape explicit.
+		action.kind === "setFinalPuzzleStep" ? { targetStep: action.targetStep } : {},
 		actorFingerprint(action),
 	]);
 	return sha256Fingerprint(canonicalRequest);
@@ -85,6 +85,8 @@ export async function executeGameAction(
 	storage: DurableObjectStorage,
 	action: GameAction,
 	timestamp = new Date().toISOString(),
+	// Evaluate only new requests, after replay lookup and stored-state reads.
+	evaluateFacts: () => GameActionFacts = () => ({ targetArConnected: false }),
 ): Promise<GameActionExecution> {
 	const fingerprint = await requestFingerprint(action);
 	const requestKey = processedRequestKey(action.requestId);
@@ -117,7 +119,7 @@ export async function executeGameAction(
 			const team = await transaction.get<TeamState>(`team_state:${teamId}`);
 			if (team !== undefined) teams.push(team);
 		}
-		const plan = planGameAction(action, session, teams, timestamp);
+		const plan = planGameAction(action, session, teams, timestamp, evaluateFacts());
 		if (unchangedFailure(plan.response)) {
 			return { response: plan.response, events: [], changed: false, replayed: false, session: plan.session, teams: plan.teams };
 		}

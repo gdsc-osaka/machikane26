@@ -6,7 +6,7 @@
 
 | 置き場所 | 役割 |
 |---|---|
-| `src/http/staff-auth.ts` | Staff ログイン・ログアウト（共通パスワード → D1 `staff_sessions`） |
+| `src/http/staff-login.ts` | Staff ログイン・ログアウト（共通パスワード → D1 `staff_sessions`） |
 | `src/http/admin.ts` | Staff 用 HTTP（session 準備・端末登録・切替・進捗） |
 | `src/storage/sessions.ts` | session 準備の D1 記録（`session_preparations` で requestId ごとに冪等） |
 | `src/storage/devices.ts` | AR 端末の登録・credential 照合・D1 割当（接続許可の正本） |

@@ -53,6 +53,15 @@ npm run ops:ar-integration -- clear A
 
 `prepare` は新規の専用sessionだけを `ACTIVE / ANALYSIS` に進め、進行済みsessionを巻き戻しません。各結合試験の起動で新しいsession IDを作るため、手動試験では現在のファイルに記録されたIDを使ってください。
 
+C1の救済操作も同じoperator tokenで実行します。
+
+```powershell
+npm.cmd run ops:ar-integration --workspace machikane26-game-server -- step A 2
+npm.cmd run ops:ar-integration --workspace machikane26-game-server -- force-clear A
+```
+
+`step A 2`は接続中ARの完了済みStep数を2に指定し、Step 3から再開させます。指定値は1〜3で、3では座標表示を解禁します。`force-clear A`はARの応答を待たずに中謎解除と大謎解放を確定します。既存の`clear A`はARの表示完了通知を待つ通常の通信試験用です。通信契約は[メッセージカタログ](../packages/protocol/docs/message-catalog.md)を参照してください。公開版で使うには、この実装を含むcommitのデプロイが必要です。
+
 自動結合試験を実行するとそのsessionは最後まで進行します。続けてCLIを試す場合は、ローカルWorkerをCtrl+Cで止めて `npm run dev:cloudflare:test` を再起動し、新しいsession IDを読み直してください。
 
 bindingを変更したら、ルートで `npm run cf-typegen` を実行します。統合Workerの型とNext.jsのDOM型は別のtsconfigで検証します。
@@ -64,8 +73,22 @@ Next.js / eslint-config-nextはOpenNextの依存条件に合わせて16.4.1で�
 このコード変更だけでは公開環境は更新されません。以下を担当者が設定します。
 
 1. `machikane26` の「設定 → 変数とシークレット」で `AR_DEVICE_TOKEN` と `AR_INTEGRATION_OPERATOR_TOKEN` をSecretとして登録する。Hardwareを接続する場合は `HARDWARE_DEVICE_TOKEN` も登録する。`AR_INTEGRATION_SESSION_ID` は今回専用のsession IDを通常のWorker変数として登録する。確認完了後はoperator Secretとsession変数を削除する。既存tokenを使うなら安全な経路で引き継ぎ、Git・PR・ビルド変数・ログに書かない。旧WorkerのSecretは自動では引き継がれない。
-2. 同Workerのビルド設定を下表へ変更する。Gitリポジトリの再接続やWorker名の変更は不要。
-3. コードが本番ブランチへ入った後にビルド・デプロイを実行し、両方の成功を確認する。
+2. 同じ画面で `STAFF_PASSWORD_HASH` をSecretとして登録する。値はスタッフ共通パスワードのPBKDF2ハッシュで、パスワード自体は登録しない（database-design 4.10）。未登録のあいだスタッフのログインは常に503で、開いたままにはならない。ハッシュは次で作る。ログインはWorkerの `STAFF_LOGIN_LIMITER` で接続元IPごとに30回/分に制限する（Cloudflare拠点ごとの概算値）。
+
+   ```sh
+   npm run staff:hash-password --workspace machikane26-game-server -- 'ここにパスワード'
+   ```
+
+   パスワードを変えるときはこのSecretを更新し、発行済みのStaffSessionを失効させる。Secretを変えるだけでは、すでに配られたCookieは期限（10時間）まで有効なままで、旧パスワードを知っている人が入れる。
+
+   ```sh
+   npx wrangler d1 execute game_server_db --remote \
+     --command "UPDATE staff_sessions SET revoked_at = datetime('now') WHERE revoked_at IS NULL AND expires_at > datetime('now')"
+   ```
+
+   コードから同じことをするのは `revokeAllStaffSessions`（`src/storage/staff-session.ts`）で、いまHTTPの入口は無い。
+3. 同Workerのビルド設定を下表へ変更する。Gitリポジトリの再接続やWorker名の変更は不要。
+4. コードが本番ブランチへ入った後にビルド・デプロイを実行し、両方の成功を確認する。
 
 | 項目 | 値 |
 |---|---|

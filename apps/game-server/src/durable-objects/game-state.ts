@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { identityTeamId, isIdentityExpired, type DeviceIdentity, type ParticipantIdentity } from "../auth/identity";
 import { createArGameAction, createStaffGameAction } from "../application/game-action-commands";
+import { createGameActionAuditEntries } from "../application/game-action-audit";
 import {
 	createGameActionEventDelivery, createGameActionResultMessage, type GameActionEventDelivery,
 } from "../application/game-action-messages";
@@ -22,6 +23,7 @@ import { handleParticipantRequest, type ParticipantRequest } from "../applicatio
 import { recordAudit } from "../storage/audit-log";
 import { readParticipantProgress } from "../storage/participant-requests";
 import { findAfterStoryAvailableUntil } from "../storage/game-sessions";
+import { isStaffSessionActive } from "../storage/staff-session";
 import { INTERFERENCE_DURATION_MS } from "../config/game";
 import {
 	executeGameAction, prepareIntegrationSession, processedRequestKey, sha256Fingerprint,
@@ -108,11 +110,33 @@ export class GameState extends DurableObject<RuntimeEnv> {
 	 * its one-time events to authenticated recipients selected by the application adapter.
 	 */
 	async applyGameAction(action: GameAction): Promise<GameActionExecution> {
-		const execution = await executeGameAction(this.ctx.storage, action);
+		const execution = await this.executeAction(action);
+		await this.publishAction(action, execution);
+		return execution;
+	}
+
+	private async executeAction(action: GameAction): Promise<GameActionExecution> {
+		const execution = await executeGameAction(this.ctx.storage, action, now(), () => ({
+			targetArConnected: action.kind === "setFinalPuzzleStep" && this.hasConnectedAr(action.sessionId, action.teamId),
+		}));
 		const started = execution.events.find((event) => event.kind === "interferenceStarted");
 		if (started !== undefined) await this.fixInterferenceDeadline(started.occurredAt);
-		this.dispatchGameActionEvents(action.sessionId, execution.events.map(createGameActionEventDelivery));
 		return execution;
+	}
+
+	private async publishAction(action: GameAction, execution: GameActionExecution): Promise<void> {
+		await this.dispatchGameActionEvents(action.sessionId, execution.events.map(createGameActionEventDelivery));
+		if (execution.changed && action.kind === "forceClearInterference") {
+			for (const socket of this.ctx.getWebSockets()) {
+				const attachment = getAttachment(socket);
+				if (socket.readyState !== 1 || attachment === null) continue;
+				if (receivesTeamEvent(attachment, action.sessionId, action.teamId, ["PARTICIPANT_WEB", "AR"])
+					|| receivesSessionEvent(attachment, action.sessionId, ["STAFF_WEB"])) {
+					await this.sendStateSync(socket, attachment);
+				}
+			}
+		}
+		await recordAudit(this.env.game_server_db, action.sessionId, createGameActionAuditEntries(action, execution), now());
 	}
 
 	/**
@@ -197,6 +221,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 			safeClose(socket, 1008, "HELLO timeout");
 			return;
 		}
+		if (!await this.staffSocketActive(socket, attachment)) return;
 		const parsed = parseMessage(raw);
 		if (!parsed.ok) {
 			this.sendError(socket, attachment, parsed.requestId, parsed.code, "Invalid protocol message.", false);
@@ -239,21 +264,26 @@ export class GameState extends DurableObject<RuntimeEnv> {
 				sendJson(socket, result);
 				return;
 			}
-			if (message.type === "INTERFERENCE_START_REQUESTED") {
+			if (message.type === "INTERFERENCE_START_REQUESTED"
+				|| message.type === "INTERFERENCE_CLEAR_OVERRIDE_REQUESTED"
+				|| message.type === "TEAM_READY_OVERRIDE_REQUESTED"
+				|| message.type === "FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED") {
 				const identity = attachment.identity;
 				if (identity?.role !== "STAFF_WEB") {
 					this.sendError(socket, attachment, message.requestId, "FORBIDDEN", "An authenticated Staff connection is required.", false);
 					return;
 				}
 				const action = createStaffGameAction(message, identity, attachment.sessionId);
-				const execution = await this.applyGameAction(action);
+				// Replay lookup precedes the live AR check. A saved success still succeeds offline.
+				const execution = await this.executeAction(action);
 				if (!execution.response.ok) {
 					this.sendError(socket, attachment, message.requestId, execution.response.code, "The game action was rejected.", false);
-					return;
+				} else {
+					const result = createGameActionResultMessage(action, execution.response);
+					if (result === null) throw new Error(`No RESULT message is defined for ${message.type}`);
+					sendJson(socket, result);
 				}
-				const result = createGameActionResultMessage(action, execution.response);
-				if (result === null) throw new Error("No RESULT message is defined for INTERFERENCE_START_REQUESTED");
-				sendJson(socket, result);
+				await this.publishAction(action, execution);
 				return;
 			}
 			// Recognized and authorized, but handlers for other game messages are not implemented yet.
@@ -454,7 +484,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 			this.sendError(socket, attachment, message.requestId, outcome.code, outcome.message, outcome.retryable, outcome.details);
 		} else {
 			sendJson(socket, outcome.message);
-			this.dispatchGameActionEvents(attachment.sessionId, outcome.deliveries);
+			await this.dispatchGameActionEvents(attachment.sessionId, outcome.deliveries);
 		}
 		await recordAudit(this.env.game_server_db, attachment.sessionId, outcome.audit, now());
 	}
@@ -541,6 +571,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 	}
 
 	private async sendStateSync(socket: WebSocket, attachment: ConnectionAttachment): Promise<void> {
+		if (!await this.staffSocketActive(socket, attachment)) return;
 		const identity = attachment.identity;
 		if (identity === null || isIdentityExpired(identity)) return;
 		const state = (await this.getState()) ?? (await this.initialize(attachment.sessionId));
@@ -654,17 +685,39 @@ export class GameState extends DurableObject<RuntimeEnv> {
 		);
 	}
 
-	private dispatchGameActionEvents(sessionId: string, events: readonly GameActionEventDelivery[]): void {
-		if (events.length === 0) return;
-		for (const socket of this.ctx.getWebSockets()) {
-			if (socket.readyState !== 1) continue;
+	/** 対象teamのARが認証済みで接続中か。Step指定の送り先が実在することの確認。 */
+	private hasConnectedAr(sessionId: string, teamId: TeamId | null): boolean {
+		if (teamId === null) return false;
+		return this.ctx.getWebSockets().some((socket) => {
+			if (socket.readyState !== 1) return false;
 			const attachment = getAttachment(socket);
-			if (attachment === null) continue;
-			for (const event of events) {
+			return attachment !== null && receivesTeamEvent(attachment, sessionId, teamId, ["AR"]);
+		});
+	}
+
+	private async staffSocketActive(socket: WebSocket, attachment: ConnectionAttachment): Promise<boolean> {
+		const identity = attachment.identity;
+		if (identity?.role !== "STAFF_WEB") return true;
+		try {
+			if (await isStaffSessionActive(this.env.game_server_db, identity.staffSessionId)) return true;
+		} catch {
+			console.error("Staff session could not be revalidated");
+		}
+		safeClose(socket, 1008, "Staff session is no longer active");
+		return false;
+	}
+
+	private async dispatchGameActionEvents(sessionId: string, events: readonly GameActionEventDelivery[]): Promise<void> {
+		if (events.length === 0) return;
+		for (const event of events) {
+			for (const socket of this.ctx.getWebSockets()) {
+				if (socket.readyState !== 1) continue;
+				const attachment = getAttachment(socket);
+				if (attachment === null) continue;
 				const shouldReceive = event.audiences.some((audience) => audience.scope === "session"
 					? receivesSessionEvent(attachment, sessionId, audience.roles)
 					: receivesTeamEvent(attachment, sessionId, audience.teamId, audience.roles));
-				if (shouldReceive) sendJson(socket, event.message);
+				if (shouldReceive && await this.staffSocketActive(socket, attachment)) sendJson(socket, event.message);
 			}
 		}
 	}

@@ -1,7 +1,7 @@
 /**
  * モック Server だけが使う正解。
  *
- * 本物の正解は Game Server の D1（team_puzzle_configs）にだけあり、参加者 Web には届かない。
+ * 本物の正解は Game Server の D1（game_puzzle_configs。全回・全チーム共通）にだけあり、参加者 Web には届かない。
  * ここは画面の通し確認のための仮の値。座標は AR（iOS）のモックと同じ RA 12 / DEC 35 にしている。
  */
 export const mockPuzzle = {

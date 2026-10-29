@@ -1,7 +1,6 @@
 import { isRecord, type WebSessionVerifier } from "../auth/identity";
 import { sha256Hex } from "../auth/tokens";
-import { cookieValue } from "../auth/web-session";
-import { WEB_COOKIE_NAMES, type ConnectionConfig } from "../config/connection";
+import { cookieValue, WEB_COOKIE_NAMES, type ConnectionConfig } from "../config/connection";
 import type { StartSwitchResult } from "../durable-objects/device-manager";
 import { deviceManager } from "../durable-objects/device-manager-stub";
 import type { GameState } from "../durable-objects/game-state";

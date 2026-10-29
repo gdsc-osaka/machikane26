@@ -5,3 +5,5 @@ HARDWARE_DEVICE_TOKEN=local-hardware-token
 STAFF_PASSWORD_HASH=pbkdf2-sha256$100000$fsAfBUxYtW6j_2MxsCr2DQ$UkqGKe8SwtTXJg-HOmSZXVV1GmkXNk_ftNveRuoCbzo
 # スマホ実機で試すときの Web の Origin（カンマ区切り。development のときだけ有効）
 # DEV_ALLOWED_ORIGINS=http://192.168.0.10:3000
+# スタッフ共通パスワードのPBKDF2ハッシュ。npm run staff:hash-password -- "<password>" で生成
+# STAFF_PASSWORD_HASH=
