@@ -26,7 +26,7 @@ export function createStaffGameAction(message: StaffGameActionMessage, identity:
 			return { kind: "startInterference", requestId: message.requestId, sessionId, actor };
 		case "INTERFERENCE_CLEAR_OVERRIDE_REQUESTED":
 			return {
-				kind: "confirmInterferenceCleared",
+				kind: "forceClearInterference",
 				requestId: message.requestId,
 				sessionId,
 				teamId: message.payload.teamId,

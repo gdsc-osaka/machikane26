@@ -1,5 +1,6 @@
 import { isRecord } from "../auth/identity";
 import type { GameState } from "../durable-objects/game-state";
+import { isFinalPuzzleStep, type FinalPuzzleStep, type GameAction } from "../domain/game-actions";
 import { isId, isTeamId, type TeamId } from "../domain/ids";
 import type { RuntimeEnv } from "../env";
 import { validateRequestId } from "../protocol/generated/validator.cjs";
@@ -26,7 +27,7 @@ function constantTimeEqual(left: string, right: string): boolean {
 	return difference === 0;
 }
 
-async function readRequestId(request: Request): Promise<string | null> {
+async function readOperationRequest(request: Request, stepOverride: boolean): Promise<{ requestId: string; targetStep?: FinalPuzzleStep } | null> {
 	const contentType = request.headers.get("Content-Type")?.split(";", 1)[0].trim().toLowerCase();
 	if (contentType !== "application/json") return null;
 	const declaredLength = Number(request.headers.get("Content-Length"));
@@ -35,8 +36,12 @@ async function readRequestId(request: Request): Promise<string | null> {
 	if (new TextEncoder().encode(raw).byteLength > MAX_BODY_BYTES) return null;
 	let body: unknown;
 	try { body = JSON.parse(raw); } catch { return null; }
-	if (!isRecord(body) || Object.keys(body).length !== 1 || typeof body.requestId !== "string" || !validateRequestId(body.requestId)) return null;
-	return body.requestId;
+	if (!isRecord(body) || typeof body.requestId !== "string" || !validateRequestId(body.requestId)) return null;
+	if (stepOverride) {
+		if (Object.keys(body).length !== 2 || !isFinalPuzzleStep(body.targetStep)) return null;
+		return { requestId: body.requestId, targetStep: body.targetStep };
+	}
+	return Object.keys(body).length === 1 ? { requestId: body.requestId } : null;
 }
 
 function rpc(env: RuntimeEnv, sessionId: string): GameStateRpc {
@@ -48,7 +53,7 @@ function rpc(env: RuntimeEnv, sessionId: string): GameStateRpc {
 export async function handleArIntegrationOpsRequest(request: Request, env: RuntimeEnv): Promise<Response> {
 	const url = new URL(request.url);
 	if (!isArIntegrationOpsPath(url.pathname)) return json({ error: "Not found" }, 404);
-	const match = /^\/api\/ops\/ar-integration\/sessions\/([^/]+)\/(prepare|interference\/start|teams\/([^/]+)\/interference\/clear)$/.exec(url.pathname);
+	const match = /^\/api\/ops\/ar-integration\/sessions\/([^/]+)\/(prepare|interference\/start|teams\/([^/]+)\/(interference\/clear|interference\/force-clear|final-puzzle\/step))$/.exec(url.pathname);
 	if (match === null) return json({ error: "Not found" }, 404);
 	if (request.method !== "POST") return json({ error: "Method not allowed" }, 405, { Allow: "POST" });
 
@@ -68,9 +73,13 @@ export async function handleArIntegrationOpsRequest(request: Request, env: Runti
 	const teamValue = match[3];
 	if (teamValue !== undefined && !isTeamId(teamValue)) return json({ error: "Invalid teamId" }, 400);
 	const teamId = teamValue as TeamId | undefined;
-	let requestId: string | null;
-	try { requestId = await readRequestId(request); } catch { requestId = null; }
-	if (requestId === null) return json({ error: "Expected JSON body containing only a valid UUID requestId" }, 400);
+	const stepOverride = match[4] === "final-puzzle/step";
+	let body: Awaited<ReturnType<typeof readOperationRequest>>;
+	try { body = await readOperationRequest(request, stepOverride); } catch { body = null; }
+	if (body === null) return json({ error: stepOverride
+		? "Expected JSON body containing only a valid UUID requestId and targetStep (1, 2 or 3)"
+		: "Expected JSON body containing only a valid UUID requestId" }, 400);
+	const { requestId } = body;
 
 	try {
 		const gameState = rpc(env, sessionId);
@@ -85,15 +94,15 @@ export async function handleArIntegrationOpsRequest(request: Request, env: Runti
 			});
 		}
 
-		const action = operation === "interference/start"
-			? {
-				kind: "startInterference" as const, requestId, sessionId,
-				actor: { kind: "operator" as const, principalId: "ar-integration-operator", sessionId, teamId: null },
-			}
-			: {
-				kind: "confirmInterferenceCleared" as const, requestId, sessionId, teamId: teamId!,
-				actor: { kind: "operator" as const, principalId: "ar-integration-operator", sessionId, teamId: null },
-			};
+		const base = {
+			requestId, sessionId,
+			actor: { kind: "operator" as const, principalId: "ar-integration-operator", sessionId, teamId: null },
+		};
+		const action: GameAction = operation === "interference/start"
+			? { ...base, kind: "startInterference" }
+			: stepOverride
+				? { ...base, kind: "setFinalPuzzleStep", teamId: teamId!, targetStep: body.targetStep! }
+				: { ...base, kind: match[4] === "interference/force-clear" ? "forceClearInterference" : "confirmInterferenceCleared", teamId: teamId! };
 		const execution = await gameState.applyGameAction(action);
 		if (!execution.response.ok) return json({ error: execution.response.code, requestId, sessionId, teamId: teamId ?? null }, 409);
 		const team = teamId === undefined ? null : execution.teams.find((entry) => entry.teamId === teamId) ?? null;
@@ -101,6 +110,7 @@ export async function handleArIntegrationOpsRequest(request: Request, env: Runti
 			ok: true, requestId, sessionId, teamId: teamId ?? null,
 			stateVersion: execution.response.stateVersion,
 			changed: execution.changed, replayed: execution.replayed,
+			...(stepOverride ? { targetStep: body.targetStep } : {}),
 			state: { session: execution.session, ...(team === null ? {} : { team }) },
 		});
 	} catch {

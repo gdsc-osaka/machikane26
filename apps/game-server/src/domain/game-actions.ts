@@ -14,9 +14,21 @@ interface GameActionBase {
 	actor: GameActionActor;
 }
 
+export type FinalPuzzleStep = 1 | 2 | 3;
+
+export function isFinalPuzzleStep(value: unknown): value is FinalPuzzleStep {
+	return value === 1 || value === 2 || value === 3;
+}
+
+/** Live connection facts supplied by the application, never read from sockets here. */
+export interface GameActionFacts {
+	targetArConnected: boolean;
+}
+
 export type GameAction =
 	| (GameActionBase & { kind: "startInterference" })
 	| (GameActionBase & { kind: "confirmInterferenceCleared"; teamId: TeamId })
+	| (GameActionBase & { kind: "forceClearInterference"; teamId: TeamId })
 	| (GameActionBase & { kind: "interferenceRemovalPresented"; teamId: TeamId })
 	| (GameActionBase & { kind: "finalPuzzleCompleted"; teamId: TeamId })
 	| (GameActionBase & { kind: "markTeamReady"; teamId: TeamId })
@@ -104,15 +116,15 @@ export function planIntegrationSessionPreparation(
 function actionAllowed(action: GameAction): boolean {
 	if (action.actor.sessionId !== action.sessionId) return false;
 	if (action.kind === "startInterference") return (action.actor.kind === "staff" || action.actor.kind === "operator") && action.actor.teamId === null;
-	// 運営APIのoperatorと、Staffの中謎クリア扱い（INTERFERENCE_CLEAR_OVERRIDE_REQUESTED）。
-	// どちらも対象teamはactionのteamIdで示し、actor自身はteamに紐づかない。
+	// The original operator clear tests the AR removal round trip; Staff force-clear bypasses it.
 	if (action.kind === "confirmInterferenceCleared") {
-		return (action.actor.kind === "operator" || action.actor.kind === "staff") && action.actor.teamId === null;
+		return action.actor.kind === "operator" && action.actor.teamId === null;
+	}
+	if (action.kind === "forceClearInterference" || action.kind === "setFinalPuzzleStep") {
+		return (action.actor.kind === "staff" || action.actor.kind === "operator") && action.actor.teamId === null;
 	}
 	// 座標の正解扱い（TEAM_READY_OVERRIDE_REQUESTED）。Staffだけが送り、対象teamはactionのteamId。
 	if (action.kind === "markTeamReady") return action.actor.kind === "staff" && action.actor.teamId === null;
-	// 大謎のStep指定（FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED）。Staffだけが送る。
-	if (action.kind === "setFinalPuzzleStep") return action.actor.kind === "staff" && action.actor.teamId === null;
 	return action.actor.kind === "ar" && action.actor.teamId === action.teamId;
 }
 
@@ -138,11 +150,12 @@ export function planGameAction(
 	session: GameSessionState,
 	storedTeams: readonly TeamState[],
 	timestamp: string,
+	facts: GameActionFacts = { targetArConnected: false },
 ): GameActionPlan {
 	const teams = TEAM_IDS.map((teamId) => storedTeams.find((team) => team.teamId === teamId) ?? createInitialTeamState(teamId, session.updatedAt));
 	if (!actionAllowed(action)) return rejected(session, teams, "FORBIDDEN");
 	if (session.sessionId !== action.sessionId) return rejected(session, teams, "SESSION_NOT_FOUND");
-	if (session.status !== "ACTIVE") return rejected(session, teams);
+	if (session.status !== "ACTIVE" || session.gameClearedAt !== undefined) return rejected(session, teams);
 
 	const mutableTeams = teams.map((team) => ({ ...team }));
 	const versionedSession = { ...session, stateVersion: session.stateVersion + 1, updatedAt: timestamp };
@@ -163,8 +176,9 @@ export function planGameAction(
 	// acceptsCoordinates は phase を INTERFERENCE に限らないので、ここも限らない。
 	// 代理操作のほうが参加者より厳しいと、最終送信が始まってから遅れたteamを拾えない。
 	if (action.kind === "markTeamReady") {
+		if (session.phase === "FINISHED") return rejected(session, teams);
 		if (team.ready) return accepted(session, teams, [], false);
-		if (session.phase === "FINISHED" || !team.coordinatesRevealed) return rejected(session, teams);
+		if (!team.coordinatesRevealed) return rejected(session, teams);
 		team.ready = true;
 		team.updatedAt = timestamp;
 		return accepted(versionedSession, mutableTeams, [{
@@ -174,6 +188,20 @@ export function planGameAction(
 	}
 
 	if (session.phase !== "INTERFERENCE") return rejected(session, teams);
+
+	if (action.kind === "forceClearInterference") {
+		if (session.stopWaveEffectStartedAt !== undefined) return rejected(session, teams);
+		if (team.interferenceCleared && team.finalPuzzleUnlocked) return accepted(session, teams, [], false);
+		const needsCompletion = !team.finalPuzzleUnlocked;
+		team.interferenceCleared = true;
+		team.finalPuzzleUnlocked = true;
+		team.updatedAt = timestamp;
+		return accepted(versionedSession, mutableTeams, [
+			{ kind: "interferenceCleared", sessionId: action.sessionId, teamId: action.teamId,
+				stateVersion: versionedSession.stateVersion, occurredAt: timestamp },
+			...(needsCompletion ? interferenceCompletionEvents(action.sessionId, action.teamId, versionedSession.stateVersion, mutableTeams, timestamp) : []),
+		], true);
+	}
 
 	if (action.kind === "confirmInterferenceCleared") {
 		if (team.interferenceCleared) return accepted(session, teams, [], false);
@@ -185,21 +213,19 @@ export function planGameAction(
 		}], true);
 	}
 
-	// Step指定はARへの指示。途中Stepはサーバーに持たない（ARのメモリにある）ので、
-	// 1・2では状態を変えずeventだけ送る。3のときだけ大謎完了として座標を解禁する。
-	// 指定した値はどこにも保存しない（再接続で過去の指示を自動適用しないため）。
+	// Save command ordering, not the AR's current Step. Only Step 3 reveals coordinates.
 	if (action.kind === "setFinalPuzzleStep") {
-		if (!Number.isInteger(action.targetStep) || action.targetStep < 1 || action.targetStep > 3) {
+		if (!isFinalPuzzleStep(action.targetStep) || !facts.targetArConnected || !team.finalPuzzleUnlocked
+			|| session.stopWaveEffectStartedAt !== undefined || (team.coordinatesRevealed && action.targetStep !== 3)) {
 			return rejected(session, teams);
 		}
-		if (!team.finalPuzzleUnlocked) return rejected(session, teams);
 		const stepSet = {
 			kind: "finalPuzzleStepSet" as const, sessionId: action.sessionId, teamId: action.teamId,
 			targetStep: action.targetStep, overrideRequestId: action.requestId,
-			stateVersion: session.stateVersion, occurredAt: timestamp,
+			stateVersion: versionedSession.stateVersion, occurredAt: timestamp,
 		};
 		if (action.targetStep !== 3 || team.coordinatesRevealed) {
-			return accepted(session, teams, [stepSet], false);
+			return accepted(versionedSession, teams, [stepSet], true);
 		}
 		team.coordinatesRevealed = true;
 		team.updatedAt = timestamp;
@@ -217,22 +243,7 @@ export function planGameAction(
 		if (!team.interferenceCleared) return rejected(session, teams);
 		team.finalPuzzleUnlocked = true;
 		team.updatedAt = timestamp;
-		const events: GameActionEvent[] = [
-			{
-				kind: "teamInterferenceCompleted", sessionId: action.sessionId, teamId: action.teamId,
-				stateVersion: versionedSession.stateVersion, occurredAt: timestamp,
-			},
-			{
-				kind: "finalPuzzleUnlocked", sessionId: action.sessionId, teamId: action.teamId,
-				stateVersion: versionedSession.stateVersion, occurredAt: timestamp,
-			},
-		];
-		if (mutableTeams.every((entry) => entry.finalPuzzleUnlocked)) {
-			events.push({
-				kind: "allTeamsInterferenceCompleted", sessionId: action.sessionId,
-				stateVersion: versionedSession.stateVersion, occurredAt: timestamp,
-			});
-		}
+		const events = interferenceCompletionEvents(action.sessionId, action.teamId, versionedSession.stateVersion, mutableTeams, timestamp);
 		return accepted(versionedSession, mutableTeams, events, true);
 	}
 
@@ -244,4 +255,18 @@ export function planGameAction(
 		kind: "finalPuzzleCompletionConfirmed", sessionId: action.sessionId, teamId: action.teamId,
 		stateVersion: versionedSession.stateVersion, occurredAt: timestamp,
 	}], true);
+}
+
+/** Shared by the normal AR acknowledgement and Staff force-clear. */
+function interferenceCompletionEvents(
+	sessionId: string, teamId: TeamId, stateVersion: number, teams: readonly TeamState[], occurredAt: string,
+): GameActionEvent[] {
+	const events: GameActionEvent[] = [
+		{ kind: "teamInterferenceCompleted", sessionId, teamId, stateVersion, occurredAt },
+		{ kind: "finalPuzzleUnlocked", sessionId, teamId, stateVersion, occurredAt },
+	];
+	if (teams.every((team) => team.finalPuzzleUnlocked)) {
+		events.push({ kind: "allTeamsInterferenceCompleted", sessionId, stateVersion, occurredAt });
+	}
+	return events;
 }

@@ -320,7 +320,7 @@ ON observations(session_id, team_id, point_id, submitted_at DESC);
 
 GameEventへの書き込み失敗で、Durable Object Storageへ確定済みのゲーム進行を巻き戻さない。失敗はWorkersの構造化ログへ記録する。
 
-現在の書き込み（`src/storage/audit-log.ts`）: Participantの回答（観測・中謎・座標）の結果を `REQUEST`（`APPLIED` / `INCORRECT` / `REJECTED`）として、`TEAM_READY`・`INTERFERENCE_CLEARED` を `EVENT` として記録する。payloadは `{ correct }` などの要約だけで、入力値（正解と同じ値になりうる）や正解は書かない。ARのゲーム操作・Staff操作の記録は、それぞれの処理を実装するときに同じ関数で足す。
+現在の書き込み（`src/storage/audit-log.ts`）: Participantの回答（観測・中謎・座標）の結果を `REQUEST`（`APPLIED` / `INCORRECT` / `REJECTED`）として、`TEAM_READY`・`INTERFERENCE_CLEARED` を `EVENT` として記録する。payloadは `{ correct }` などの要約だけで、入力値（正解と同じ値になりうる）や正解は書かない。Staffの干渉開始・Step指定・中謎強制突破・READY強制指定と、operatorの同等の救済操作は`application/game-action-audit.ts`でREQUEST / EVENTを組み立て、同じ保存関数を使う。Staffの再送もREQUESTのNOOPとして記録し、eventは再配信しない。ARのゲーム操作の監査追加は後続範囲。
 
 推奨index:
 

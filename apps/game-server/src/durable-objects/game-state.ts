@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { identityTeamId, isIdentityExpired, type DeviceIdentity, type ParticipantIdentity } from "../auth/identity";
 import { createArGameAction, createStaffGameAction } from "../application/game-action-commands";
+import { createGameActionAuditEntries } from "../application/game-action-audit";
 import {
 	createGameActionEventDelivery, createGameActionResultMessage, type GameActionEventDelivery,
 } from "../application/game-action-messages";
@@ -15,7 +16,7 @@ import { authorizeMessage } from "../protocol/permissions";
 import { parseMessage, requestIdOf, safeClose, sendJson, type ErrorCode, type WebSocketMessage } from "../protocol/transport";
 import type { StaffStateSyncPayload } from "../protocol/generated/messages";
 import { handleParticipantRequest, type ParticipantRequest } from "../application/participant-requests";
-import { recordAudit, type AuditEntry } from "../storage/audit-log";
+import { recordAudit } from "../storage/audit-log";
 import { readParticipantProgress } from "../storage/participant-requests";
 import { findAfterStoryAvailableUntil } from "../storage/game-sessions";
 import { INTERFERENCE_DURATION_MS } from "../config/game";
@@ -93,11 +94,33 @@ export class GameState extends DurableObject<RuntimeEnv> {
 	 * its one-time events to authenticated recipients selected by the application adapter.
 	 */
 	async applyGameAction(action: GameAction): Promise<GameActionExecution> {
-		const execution = await executeGameAction(this.ctx.storage, action);
+		const execution = await this.executeAction(action);
+		await this.publishAction(action, execution);
+		return execution;
+	}
+
+	private async executeAction(action: GameAction): Promise<GameActionExecution> {
+		const execution = await executeGameAction(this.ctx.storage, action, now(), () => ({
+			targetArConnected: action.kind === "setFinalPuzzleStep" && this.hasConnectedAr(action.sessionId, action.teamId),
+		}));
 		const started = execution.events.find((event) => event.kind === "interferenceStarted");
 		if (started !== undefined) await this.fixInterferenceDeadline(started.occurredAt);
-		this.dispatchGameActionEvents(action.sessionId, execution.events.map(createGameActionEventDelivery));
 		return execution;
+	}
+
+	private async publishAction(action: GameAction, execution: GameActionExecution): Promise<void> {
+		this.dispatchGameActionEvents(action.sessionId, execution.events.map(createGameActionEventDelivery));
+		if (execution.changed && action.kind === "forceClearInterference") {
+			for (const socket of this.ctx.getWebSockets()) {
+				const attachment = getAttachment(socket);
+				if (socket.readyState !== 1 || attachment === null) continue;
+				if (receivesTeamEvent(attachment, action.sessionId, action.teamId, ["PARTICIPANT_WEB", "AR"])
+					|| receivesSessionEvent(attachment, action.sessionId, ["STAFF_WEB"])) {
+					await this.sendStateSync(socket, attachment);
+				}
+			}
+		}
+		await recordAudit(this.env.game_server_db, action.sessionId, createGameActionAuditEntries(action, execution), now());
 	}
 
 	/**
@@ -232,23 +255,9 @@ export class GameState extends DurableObject<RuntimeEnv> {
 					this.sendError(socket, attachment, message.requestId, "FORBIDDEN", "An authenticated Staff connection is required.", false);
 					return;
 				}
-				// 対象teamはEnvelopeではなくpayloadにある（#29）。開始だけはteamを取らない。
-				const targetTeamId: TeamId | null = message.type === "INTERFERENCE_START_REQUESTED"
-					? null
-					: message.payload.teamId;
-				// Step指定はARへの指示なので、受け取る相手がいないうちは状態を変えずに断る
-				// (database-design 4.9)。繋いでから押せば通るので retryable。
-				if (message.type === "FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED"
-					&& !this.hasConnectedAr(attachment.sessionId, targetTeamId)) {
-					this.sendError(socket, attachment, message.requestId, "INVALID_STATE", "The team's AR device is not connected.", true);
-					await recordAudit(this.env.game_server_db, attachment.sessionId, [{
-						kind: "REQUEST", type: message.type, teamId: targetTeamId, requestId: message.requestId,
-						outcome: "REJECTED", errorCode: "INVALID_STATE",
-					}], now());
-					return;
-				}
 				const action = createStaffGameAction(message, identity, attachment.sessionId);
-				const execution = await this.applyGameAction(action);
+				// Replay lookup precedes the live AR check. A saved success still succeeds offline.
+				const execution = await this.executeAction(action);
 				if (!execution.response.ok) {
 					this.sendError(socket, attachment, message.requestId, execution.response.code, "The game action was rejected.", false);
 				} else {
@@ -256,8 +265,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 					if (result === null) throw new Error(`No RESULT message is defined for ${message.type}`);
 					sendJson(socket, result);
 				}
-				// 送ってから残す。参加者の回答と同じ順番で、D1の往復のあいだStaffの画面を待たせない
-				await this.recordStaffAction(attachment.sessionId, message, targetTeamId, execution);
+				await this.publishAction(action, execution);
 				return;
 			}
 			// Recognized and authorized, but handlers for other game messages are not implemented yet.
@@ -491,37 +499,6 @@ export class GameState extends DurableObject<RuntimeEnv> {
 		);
 	}
 
-	/**
-	 * Staff操作をD1の game_events へ残す（database-design 4.6）。当日トラブルを追うための記録で、
-	 * 状態の復元には使わない。書き込みに失敗しても保存済みの進行は巻き戻さない（recordAudit が best effort）。
-	 *
-	 * 断った操作も残す。「押したのに進まなかった」を後から追えるのは、結果を記録してあるときだけ。
-	 * 再送（同じrequestIdの再適用）も残す。参加者の回答は再送を残さないが、Staffの再送は
-	 * 「押し直した／繋ぎ直した」という当日の動きそのものなので、NOOPとして見えるようにする。
-	 */
-	private async recordStaffAction(
-		sessionId: string,
-		message: { type: string; requestId: string },
-		teamId: TeamId | null,
-		execution: GameActionExecution,
-	): Promise<void> {
-		const request: AuditEntry = {
-			kind: "REQUEST", type: message.type, teamId, requestId: message.requestId,
-			stateVersion: execution.response.stateVersion,
-			outcome: !execution.response.ok ? "REJECTED" : execution.changed ? "APPLIED" : "NOOP",
-			...(execution.response.ok ? {} : { errorCode: execution.response.code }),
-		};
-		// 配信したeventも残す。参加者の回答と同じ粒度で、「ARへ本当に送ったか」を後から追える。
-		// 種類はdeliveryから取る。domainのevent名ではなくprotocolのmessage typeで記録したい。
-		const events: AuditEntry[] = execution.events.map((event) => ({
-			kind: "EVENT",
-			type: createGameActionEventDelivery(event).message.type,
-			teamId: "teamId" in event ? event.teamId : null,
-			stateVersion: event.stateVersion,
-		}));
-		await recordAudit(this.env.game_server_db, sessionId, [request, ...events], now());
-	}
-
 	/** 対象teamのARが認証済みで接続中か。Step指定の送り先が実在することの確認。 */
 	private hasConnectedAr(sessionId: string, teamId: TeamId | null): boolean {
 		if (teamId === null) return false;
@@ -534,11 +511,11 @@ export class GameState extends DurableObject<RuntimeEnv> {
 
 	private dispatchGameActionEvents(sessionId: string, events: readonly GameActionEventDelivery[]): void {
 		if (events.length === 0) return;
-		for (const socket of this.ctx.getWebSockets()) {
-			if (socket.readyState !== 1) continue;
-			const attachment = getAttachment(socket);
-			if (attachment === null) continue;
-			for (const event of events) {
+		for (const event of events) {
+			for (const socket of this.ctx.getWebSockets()) {
+				if (socket.readyState !== 1) continue;
+				const attachment = getAttachment(socket);
+				if (attachment === null) continue;
 				const shouldReceive = event.audiences.some((audience) => audience.scope === "session"
 					? receivesSessionEvent(attachment, sessionId, audience.roles)
 					: receivesTeamEvent(attachment, sessionId, audience.teamId, audience.roles));

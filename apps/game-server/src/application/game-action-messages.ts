@@ -26,13 +26,15 @@ export function createGameActionResultMessage(
 				requestId: action.requestId, sessionId: action.sessionId, teamId: null,
 				stateVersion: response.stateVersion, payload: { ok: true, phase: "INTERFERENCE" },
 			}, timestamp);
-		case "confirmInterferenceCleared":
+		case "forceClearInterference":
 			// 運営APIのoperatorはHTTPで答えるのでprotocolのRESULTを持たない。Staffにだけ返す。
 			if (action.actor.kind !== "staff") return null;
 			return createEnvelope("INTERFERENCE_CLEAR_OVERRIDE_REQUESTED_RESULT", {
 				requestId: action.requestId, sessionId: action.sessionId, teamId: null,
 				stateVersion: response.stateVersion, payload: { ok: true, teamId: action.teamId },
 			}, timestamp);
+		case "confirmInterferenceCleared":
+			return null;
 		case "interferenceRemovalPresented":
 			return createEnvelope("INTERFERENCE_REMOVAL_PRESENTED_RESULT", {
 				requestId: action.requestId, sessionId: action.sessionId, teamId: action.teamId,

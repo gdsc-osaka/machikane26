@@ -89,9 +89,9 @@ test("authenticated Staff starts interference through the common action path exa
   });
   const first = start();
   await state.webSocketMessage(socket, JSON.stringify(first));
-  assert.deepEqual(socket.sent.map(({ type }) => type), ["INTERFERENCE_STARTED", "INTERFERENCE_START_REQUESTED_RESULT"]);
-  assert.equal(socket.sent[1].requestId, first.requestId);
-  assert.equal(socket.sent[1].payload.ok, true);
+  assert.deepEqual(socket.sent.map(({ type }) => type), ["INTERFERENCE_START_REQUESTED_RESULT", "INTERFERENCE_STARTED"]);
+  assert.equal(socket.sent[0].requestId, first.requestId);
+  assert.equal(socket.sent[0].payload.ok, true);
   assert.equal(values.get("game_session_state").phase, "INTERFERENCE");
   assert.equal(values.get("game_session_state").stateVersion, 2);
 
@@ -101,6 +101,21 @@ test("authenticated Staff starts interference through the common action path exa
   assert.equal(socket.sent.at(-1).type, "INTERFERENCE_START_REQUESTED_RESULT");
   assert.equal(socket.sent.at(-1).stateVersion, 2);
   assert.equal(values.get("game_session_state").stateVersion, 2);
+});
+
+test("Staff start persists its deadline before reporting success", async () => {
+  const { state, socket, ctx } = setup(staff);
+  await state.prepareIntegrationSession("session-01", randomUUID());
+  const transaction = ctx.storage.transaction;
+  let transactions = 0;
+  ctx.storage.transaction = async (callback) => {
+    if (++transactions === 2) throw new Error("simulated deadline storage failure");
+    return transaction(callback);
+  };
+  const input = message("INTERFERENCE_START_REQUESTED", { sessionId: "session-01", teamId: null, payload: {} });
+  await state.webSocketMessage(socket, JSON.stringify(input));
+  assert.equal(socket.sent.some(({ type }) => type === "INTERFERENCE_START_REQUESTED_RESULT"), false);
+  assert.equal(socket.sent.at(-1).payload.code, "INTERNAL_ERROR");
 });
 
 test("Staff can clear a team's interference on its behalf, once, and only during INTERFERENCE", async () => {
@@ -126,13 +141,15 @@ test("Staff can clear a team's interference on its behalf, once, and only during
 
   const first = override();
   await state.webSocketMessage(socket, JSON.stringify(first));
-  const result = socket.sent.at(-1);
+  const result = socket.sent.find(({ requestId }) => requestId === first.requestId);
   assert.equal(result.type, "INTERFERENCE_CLEAR_OVERRIDE_REQUESTED_RESULT");
   assert.equal(result.requestId, first.requestId);
   // 対象teamはEnvelopeではなくpayloadで返す（Staff宛てのEnvelopeのteamIdはnull）
   assert.equal(result.teamId, null);
   assert.deepEqual(result.payload, { ok: true, teamId: "A" });
   assert.equal(values.get("team_state:A").interferenceCleared, true);
+  assert.equal(values.get("team_state:A").finalPuzzleUnlocked, true);
+  assert.equal(socket.sent.at(-1).type, "STATE_SYNC");
 
   // 通常完了と同じ event なので、Staff自身の接続には INTERFERENCE_CLEARED は来ない（宛先は対象teamのAR）
   assert.equal(socket.sent.filter(({ type }) => type === "INTERFERENCE_CLEARED").length, 0);
@@ -178,7 +195,7 @@ test("Staff can accept a team's coordinates on its behalf, and the TEAM_READY it
   await state.webSocketMessage(socket, JSON.stringify(first));
   assert.equal(values.get("team_state:A").ready, true);
 
-  const result = socket.sent.at(-1);
+  const result = socket.sent.find(({ requestId }) => requestId === first.requestId);
   assert.equal(result.type, "TEAM_READY_OVERRIDE_REQUESTED_RESULT");
   assert.equal(result.requestId, first.requestId);
   assert.equal(result.teamId, null);
@@ -229,23 +246,23 @@ test("Staff's final puzzle Step override needs a connected AR, tells only that A
   });
   values.set("team_state:A", team());
 
-  // ARが繋がっていないあいだは状態を変えずに断る。繋いでから押せば通るので retryable
+  // Cache the refusal. Reconnecting requires a new requestId, not a retry of this one.
   await state.webSocketMessage(socket, JSON.stringify(override(3)));
   assert.equal(socket.sent.at(-1).type, "ERROR");
   assert.equal(socket.sent.at(-1).payload.code, "INVALID_STATE");
-  assert.equal(socket.sent.at(-1).payload.retryable, true);
+  assert.equal(socket.sent.at(-1).payload.retryable, false);
   assert.equal(values.get("team_state:A").coordinatesRevealed, false);
 
   sockets.push(participantSocket, arSocket);
 
-  // Step 1・2 はARへの指示だけ。サーバーの状態も stateVersion も動かさない
+  // The ordering version advances; no current AR Step is saved.
   for (const step of [1, 2]) {
     const before = values.get("game_session_state").stateVersion;
     await state.webSocketMessage(socket, JSON.stringify(override(step)));
     const result = socket.sent.at(-1);
     assert.equal(result.type, "FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED_RESULT");
     assert.deepEqual(result.payload, { ok: true, teamId: "A", targetStep: step });
-    assert.equal(values.get("game_session_state").stateVersion, before, `step ${step}`);
+    assert.equal(values.get("game_session_state").stateVersion, before + 1, `step ${step}`);
     assert.equal(values.get("team_state:A").coordinatesRevealed, false, `step ${step}`);
     const sent = arSocket.sent.filter(({ type }) => type === "FINAL_PUZZLE_STEP_SET").at(-1);
     assert.equal(sent.payload.step, step);
@@ -262,7 +279,7 @@ test("Staff's final puzzle Step override needs a connected AR, tells only that A
   assert.equal(values.get("team_state:A").coordinatesRevealed, true);
   assert.equal(arSocket.sent.filter(({ type }) => type === "FINAL_PUZZLE_STEP_SET").at(-1).payload.step, 3);
   assert.equal(participantSocket.sent.filter(({ type }) => type === "FINAL_PUZZLE_COMPLETION_CONFIRMED").length, 1);
-  assert.equal(socket.sent.at(-1).type, "FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED_RESULT");
+  assert.equal(socket.sent.find(({ requestId }) => requestId === third.requestId).type, "FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED_RESULT");
 
   // 大謎が解放されていないteamには指定できない
   values.set("team_state:A", team({ finalPuzzleUnlocked: false }));
@@ -299,6 +316,8 @@ test("Staff operations are recorded in game_events, refusals included, with no i
       ["EVENT", "INTERFERENCE_STARTED", null, null, null],
       ["REQUEST", "INTERFERENCE_CLEAR_OVERRIDE_REQUESTED", "A", "APPLIED", null],
       ["EVENT", "INTERFERENCE_CLEARED", "A", null, null],
+      ["EVENT", "INTERFERENCE_COMPLETED", "A", null, null],
+      ["EVENT", "FINAL_PUZZLE_UNLOCKED", "A", null, null],
       // 2回目は状態が動かないので NOOP。押したこと自体は残るが、eventは配信していない
       ["REQUEST", "INTERFERENCE_CLEAR_OVERRIDE_REQUESTED", "A", "NOOP", null],
     ]);
@@ -309,6 +328,49 @@ test("Staff operations are recorded in game_events, refusals included, with no i
     assert.equal(rows()[3].state_version, values.get("game_session_state").stateVersion);
     assert.equal(sockets.length, 1);
   } finally { db.close(); }
+});
+
+test("force clear sends RESULT before ordered effects and syncs the unlocked AR/Web without disturbing other teams", async () => {
+  const { state, socket, sockets, values } = setup(staff);
+  await state.prepareIntegrationSession("session-01", randomUUID());
+  const session = values.get("game_session_state");
+  values.set("game_session_state", { ...session, phase: "INTERFERENCE", interferenceEndsAt: "2099-01-01T00:00:00.000Z" });
+  for (const teamId of ["B", "C", "D"]) {
+    values.set(`team_state:${teamId}`, { ...values.get(`team_state:${teamId}`), interferenceCleared: true, finalPuzzleUnlocked: true });
+  }
+  const target = makeSocket(arIdentity, undefined, "session-01", null);
+  const web = makeSocket(participant, undefined, "session-01", null);
+  const hw = makeSocket(hardware, undefined, "session-01", null);
+  const other = makeSocket({ ...arIdentity, clientId: "other-ar", assignment: { sessionId: "session-01", teamId: "B" } }, undefined, "session-01", null);
+  const differentSession = makeSocket({ ...arIdentity, assignment: { sessionId: "other", teamId: "A" } }, undefined, "other", null);
+  // Put Web before AR/Hardware to detect per-socket batching that changes effect order.
+  sockets.push(web, target, hw, other, differentSession);
+  const trace = [];
+  for (const client of sockets) {
+    const send = client.send.bind(client);
+    client.send = (raw) => { trace.push(JSON.parse(raw).type); send(raw); };
+  }
+  const input = message("INTERFERENCE_CLEAR_OVERRIDE_REQUESTED", { sessionId: "session-01", teamId: null, payload: { teamId: "A" } });
+  await state.webSocketMessage(socket, JSON.stringify(input));
+  assert.deepEqual(trace.slice(0, 5), [
+    "INTERFERENCE_CLEAR_OVERRIDE_REQUESTED_RESULT", "INTERFERENCE_CLEARED", "INTERFERENCE_COMPLETED",
+    "FINAL_PUZZLE_UNLOCKED", "INTERFERENCE_ALL_TEAMS_COMPLETED",
+  ]);
+  for (const client of [target, web]) {
+    const sync = client.sent.find(({ type }) => type === "STATE_SYNC");
+    assert.equal(sync.payload.finalPuzzleUnlocked, true);
+    assert.equal(sync.payload.coordinatesRevealed, false);
+  }
+  assert.equal(values.get("game_session_state").interferenceEndsAt, "2099-01-01T00:00:00.000Z");
+  assert.equal(values.get("team_state:A").ready, false);
+  assert.equal(other.sent.length, 0);
+  assert.equal(differentSession.sent.length, 0);
+  const count = hw.sent.length;
+  await state.webSocketMessage(target, JSON.stringify(arActionMessage("INTERFERENCE_REMOVAL_PRESENTED")));
+  assert.equal(target.sent.at(-1).type, "INTERFERENCE_REMOVAL_PRESENTED_RESULT");
+  assert.equal(hw.sent.length, count);
+  await state.webSocketMessage(socket, JSON.stringify(input));
+  assert.equal(hw.sent.length, count);
 });
 
 test("DO HELLO result echoes requestId; STATE_SYNC has stateVersion but no requestId", async () => {
