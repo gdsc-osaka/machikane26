@@ -29,7 +29,7 @@ public final class ProductionSession: ObservableObject {
     @Published public private(set) var now = Date()
     @Published public private(set) var removalToken: ProductionPresentationToken?
     /// Operator-provided fixed coordinates. Never taken from a gameplay RESULT.
-    @Published public var configuredCoordinates: CelestialCoordinates? = CelestialCoordinates(ra: 217, dec: -62)
+    @Published public private(set) var configuredCoordinates: CelestialCoordinates?
     private var cancellables = Set<AnyCancellable>()
     private var lastTick = Date()
     private var visualCue: OfflineCue = .observation
@@ -39,12 +39,17 @@ public final class ProductionSession: ObservableObject {
     private var presentationVisible = false
 
     public init() {
+        configuredCoordinates = ProductionCoordinateStore.load() ?? CelestialCoordinates(ra: 217, dec: -62)
         tracking.enableProductionMode()
         connection.$progress.sink { [weak self] value in self?.apply(value) }.store(in: &cancellables)
         connection.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }.store(in: &cancellables)
     }
     public var online: Bool { connection.status == .synced }
     public var coordinates: CelestialCoordinates? { communication.coordinatesRevealed ? configuredCoordinates : nil }
+    public func setConfiguredCoordinates(_ value: CelestialCoordinates) {
+        ProductionCoordinateStore.save(value)
+        configuredCoordinates = value
+    }
     public var finalVerifying: Bool { communication.completedSteps == 3 && !communication.coordinatesRevealed }
     public var joinQR: ParticipantJoinQR? {
         guard let qr = communication.participantJoinQR, qr.isVisible(at: now) else { return nil }

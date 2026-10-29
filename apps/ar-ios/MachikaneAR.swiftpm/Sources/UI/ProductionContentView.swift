@@ -227,7 +227,7 @@ private struct ProductionSetupView: View {
                             return
                         }
                         coordinateError = nil
-                        session.configuredCoordinates = coordinates
+                        session.setConfiguredCoordinates(coordinates)
                     }
                     if let coordinateError { Text(coordinateError).foregroundStyle(.orange) }
                 }
