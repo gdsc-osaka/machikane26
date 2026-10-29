@@ -342,9 +342,8 @@ export class GameState extends DurableObject<RuntimeEnv> {
 			try {
 				registered = await authenticateArDevice(this.env.game_server_db, payload.clientId, payload.deviceToken);
 			} catch {
-				// D1 unavailable (or migration 0003 not applied): a registered device cannot be verified,
-				// but the shared-token path keeps working as before.
 				console.error("Could not look up the AR device in D1");
+				return reject("The AR device cannot be verified right now.");
 			}
 		}
 		let device: DeviceConnection | undefined;

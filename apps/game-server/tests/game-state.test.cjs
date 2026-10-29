@@ -103,6 +103,16 @@ test("DO rejects invalid/unauthenticated messages before creating game state", a
   }
 });
 
+test("AR HELLO fails closed when the device registry cannot be read", async () => {
+  const { state, socket } = setup(null, undefined, { game_server_db: {
+    prepare() { throw new Error("D1 unavailable"); },
+  } });
+  await state.webSocketMessage(socket, JSON.stringify(message()));
+  assert.equal(socket.sent.at(-1).payload.code, "UNAUTHENTICATED");
+  assert.equal(socket.closed.length, 1);
+  assert.equal(socket.attachment.identity, null);
+});
+
 test("authenticated Staff starts interference through the common action path exactly once", async () => {
   const { state, socket, values } = setup(staff);
   await state.prepareIntegrationSession("session-01", randomUUID());
