@@ -19,6 +19,12 @@
 				"GameState"
 			],
 			"tag": "v1"
+		},
+		{
+			"new_sqlite_classes": [
+				"HardwareHub"
+			],
+			"tag": "v3"
 		}
 	],
 	"durable_objects": {
@@ -26,6 +32,10 @@
 			{
 				"class_name": "GameState",
 				"name": "GAME_STATE"
+			},
+			{
+				"class_name": "HardwareHub",
+				"name": "HARDWARE_HUB"
 			}
 		]
 	},

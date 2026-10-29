@@ -16,8 +16,14 @@ test("unified deployment targets the existing Web Worker/domain and D1 without t
   assert.equal(config.assets.directory, "./apps/web/.open-next/assets");
   assert.ok(config.assets.run_worker_first.includes("/ws"));
   assert.deepEqual(config.services, [{ binding: "WORKER_SELF_REFERENCE", service: config.name }]);
-  assert.deepEqual(config.durable_objects.bindings, [{ name: "GAME_STATE", class_name: "GameState" }]);
-  assert.deepEqual(config.migrations, [{ tag: "v1", new_sqlite_classes: ["GameState"] }]);
+  assert.deepEqual(config.durable_objects.bindings, [
+    { name: "GAME_STATE", class_name: "GameState" },
+    { name: "HARDWARE_HUB", class_name: "HardwareHub" },
+  ]);
+  assert.deepEqual(config.migrations, [
+    { tag: "v1", new_sqlite_classes: ["GameState"] },
+    { tag: "v3", new_sqlite_classes: ["HardwareHub"] },
+  ]);
   assert.deepEqual(config.d1_databases, [{ binding: "game_server_db", database_name: "game-server-db",
     database_id: "5d5845a7-88e9-4dff-bb9a-03f0847a586a", migrations_dir: "apps/game-server/migrations" }]);
   const scripts = JSON.parse(readFileSync(resolve(__dirname, "../../package.json"), "utf8")).scripts;

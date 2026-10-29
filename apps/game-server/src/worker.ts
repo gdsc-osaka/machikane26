@@ -1,7 +1,9 @@
 import { d1WebSessionVerifier } from "./auth/d1-web-session";
 import { authenticateWebConnection } from "./auth/web-session";
 import { isWebRole, type WebSessionVerifier } from "./auth/identity";
-import { connectionConfig, WEBSOCKET_PATH } from "./config/connection";
+import {
+	connectionConfig, HARDWARE_HUB_INSTANCE_NAME, HARDWARE_WEBSOCKET_PATH, WEBSOCKET_PATH,
+} from "./config/connection";
 import { isId } from "./domain/ids";
 import type { RuntimeEnv } from "./env";
 import { handleParticipantJoin, PARTICIPANT_JOIN_PATH } from "./http/participant-join";
@@ -23,6 +25,13 @@ export function createWorker(verifyWebSession?: WebSessionVerifier) {
 			}
 			if (url.pathname === PARTICIPANT_SESSION_PATH) return handleParticipantSession(request, env);
 			if (isArIntegrationOpsPath(url.pathname)) return handleArIntegrationOpsRequest(request, env);
+			if (url.pathname === HARDWARE_WEBSOCKET_PATH) {
+				if (request.method !== "GET") return new Response("Method not allowed", { status: 405 });
+				if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
+					return new Response("Expected WebSocket upgrade", { status: 426 });
+				}
+				return env.HARDWARE_HUB.getByName(HARDWARE_HUB_INSTANCE_NAME).fetch(request);
+			}
 
 			if (url.pathname === WEBSOCKET_PATH && request.method === "GET") {
 				if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {

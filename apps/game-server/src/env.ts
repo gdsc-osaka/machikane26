@@ -1,6 +1,7 @@
 // Shared by the standalone local server and the unified production Worker.
 export interface RuntimeEnv {
 	GAME_STATE: DurableObjectNamespace;
+	HARDWARE_HUB: DurableObjectNamespace;
 	game_server_db: D1Database;
 	APP_ENV?: string;
 	/** Development only: extra Web Origins such as a phone's LAN URL (comma-separated). */

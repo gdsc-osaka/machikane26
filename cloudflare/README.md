@@ -5,6 +5,7 @@
 本番設定はルートの `wrangler.jsonc`、公開先は既存の `machikane26` です。
 
 - `/ws` と `/api/ops/ar-integration/*`: `router.ts` → `apps/game-server/src/worker.ts` → session単位の `GameState`。
+- `/ws/hardware`: `router.ts` → `apps/game-server/src/worker.ts` → 会場共通の `HardwareHub`。HardwareはsessionId・teamIdなしで接続する。
 - その他: OpenNextが生成するNext.js handler。画面・既存HTTP API・静的ファイルを扱う。
 - D1: 既存 `game-server-db` を再利用。SQL migrationの適用・保存層の実装は今回に含めない。
 - DO: 統合先に `GameState` を作成する設定。旧WorkerのDO状態を自動移行する設定ではない。
@@ -26,7 +27,7 @@ npm run build:cloudflare
 npm run preview:cloudflare
 ```
 
-Webは `http://localhost:8787`、ARは `ws://localhost:8787/ws?sessionId=ar-integration-001&teamId=A` です。`next dev` は引き続きWeb画面の開発用ですが、統合入口の `/ws` は起動しません。
+Webは `http://localhost:8787`、ARは `ws://localhost:8787/ws?sessionId=ar-integration-001&teamId=A`、Hardwareは `ws://localhost:8787/ws/hardware` です。Hardwareは`HARDWARE_DEVICE_TOKEN`でHELLO認証します。`next dev` は引き続きWeb画面の開発用ですが、統合入口のWebSocketは起動しません。
 
 再ビルド前にはpreviewをCtrl+Cで停止してください。Windowsでは起動中の静的ファイル監視がビルド出力をロックする場合があります。OpenNextはWindowsで互換性の警告を出すため、環境依存の問題が出た場合はWSLを使用します。
 
@@ -39,7 +40,7 @@ npm run typecheck
 npm run lint
 ```
 
-ビルド後、ターミナル1で `npm run dev:cloudflare:test`、ターミナル2で `npm run test:cloudflare:integration` を実行します。8790番の統合WorkerでHTML・静的ファイル・運営APIの認証／対象制限・prepare/start/clear・AR/Hardwareへの配信・AR完了通知と再同期、Participantの参加登録（ローカルD1に `dev-issue-join-codes.mjs` で回とjoin codeを登録し、Cookieで `/ws` に接続）を検証します。起動時に新しいローカルsessionを発行し、IDを `.wrangler/unified-tests/ar-integration-session-id` に保存します。試験tokenは起動スクリプトのローカル引数にだけ含め、本番configには入りません。状態は `.wrangler/unified-tests` に保存します。終了時はCtrl+Cで停止します。これは模擬クライアントの結合試験であり、実ARの合格判定とは別です。
+ビルド後、ターミナル1で `npm run dev:cloudflare:test`、ターミナル2で `npm run test:cloudflare:integration` を実行します。8790番の統合WorkerでHTML・静的ファイル・運営APIの認証／対象制限・prepare/start/clear・AR/Hardwareへの配信・AR完了通知と再同期、Participantの参加登録（ローカルD1に `dev-issue-join-codes.mjs` で回とjoin codeを登録し、Cookieで `/ws` に接続）を検証します。なお現行スクリプトのHardwareはsession単位のGameStateへ接続する旧経路を使うため、新しい `/ws/hardware` の結合確認には使えません。起動時に新しいローカルsessionを発行し、IDを `.wrangler/unified-tests/ar-integration-session-id` に保存します。試験tokenは起動スクリプトのローカル引数にだけ含め、本番configには入りません。状態は `.wrangler/unified-tests` に保存します。終了時はCtrl+Cで停止します。これは模擬クライアントの結合試験であり、実ARの合格判定とは別です。
 
 ローカル手動操作にはServer担当用CLIを使えます。別ターミナルでWorkerを起動した後、PowerShellでsession IDと試験tokenを環境変数へ設定します。
 

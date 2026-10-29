@@ -2,6 +2,10 @@ import type { GameAction, GameActionEvent, GameActionFacts, GameActionResponse }
 import { planGameAction, planIntegrationSessionPreparation } from "../domain/game-actions";
 import { TEAM_IDS } from "../domain/ids";
 import type { GameSessionState, TeamState } from "../domain/game-state";
+import {
+	HARDWARE_RELAY_RETRY_INTERVAL_MS, hardwareDeliveryId, hardwareOutboxKey,
+	isHardwareGameEvent, type HardwareOutboxRecord,
+} from "./hardware-outbox";
 
 const SESSION_STATE_KEY = "game_session_state";
 
@@ -129,6 +133,16 @@ export async function executeGameAction(
 			if ("teamId" in action) {
 				const changedTeam = plan.teams.find((team) => team.teamId === action.teamId);
 				if (changedTeam !== undefined) await transaction.put(`team_state:${action.teamId}`, changedTeam);
+			}
+			let hardwareOrdinal = 0;
+			for (const event of plan.events) {
+				if (!isHardwareGameEvent(event)) continue;
+				const ordinal = hardwareOrdinal++;
+				const deliveryId = hardwareDeliveryId(event, ordinal);
+				await transaction.put<HardwareOutboxRecord>(hardwareOutboxKey(event, ordinal), {
+					deliveryId, event, createdAt: timestamp, ordinal, attempts: 0,
+					nextAttemptAt: Date.parse(timestamp) + HARDWARE_RELAY_RETRY_INTERVAL_MS,
+				});
 			}
 		}
 		await transaction.put<ProcessedRequestRecord>(requestKey, {

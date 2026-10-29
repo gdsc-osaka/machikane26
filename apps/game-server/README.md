@@ -3,12 +3,12 @@
 Web・AR・HardwareのWebSocket通信と、session単位のゲーム状態を扱うコードです。公開時はWebと1つの `machikane26` Workerにまとめ、ルートの `wrangler.jsonc` と `cloudflare/worker.ts` を使います。このディレクトリのWrangler設定はServer単独のローカル開発用です。
 
 ```text
-クライアント → /ws（接続・認証）→ sessionごとのDurable Object
-                               ├─ WebSocket送受信・DO Storage
-                               └─ D1（参加登録・Participant Cookie・Observation・正解設定。端末認証・監査ログは未実装）
+Participant Web・Staff Web・AR → /ws → sessionごとのGameState DO
+Hardware → /ws/hardware（sessionIdなし）→ 会場共通のHardwareHub DO
+GameState DO → D1（参加登録・Participant Cookie・Observation・正解設定。端末認証・監査ログは未実装）
 ```
 
-現在はHELLO・再同期・Schema／権限検証とDOへの初期状態保存、およびParticipant Webとの通信（QR参加登録・Cookie照合・観測・中謎・座標入力・重複接続の整理）まで実装済みです。Staff操作とAR通知のゲーム処理は未実装のため `INVALID_STATE` で拒否します。ARへ座標値は送らず、ARが事前保持した固定RA・DECの表示解禁状態を通知します。
+現在はHELLO・再同期・Schema／権限検証とDOへの初期状態保存、およびParticipant Webとの通信（QR参加登録・Cookie照合・観測・中謎・座標入力・重複接続の整理）まで実装済みです。`/ws/hardware`は会場共通DOでHardwareを認証し、空の出力snapshotを返します。演出の中継・復元は後続段階です。Staff操作とAR通知のゲーム処理は未実装のため `INVALID_STATE` で拒否します。ARへ座標値は送らず、ARが事前保持した固定RA・DECの表示解禁状態を通知します。
 
 このブランチの#19対応コードは再デプロイ待ちです。公開済みの旧版で疎通したことと、新版・実ARの確認を混同しないでください。
 

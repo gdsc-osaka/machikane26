@@ -4,5 +4,6 @@ import { createWorker } from "../apps/game-server/src/worker";
 import { createUnifiedWorker } from "./router";
 
 export { GameState } from "../apps/game-server/src/durable-objects/game-state";
+export { HardwareHub } from "../apps/game-server/src/durable-objects/hardware-hub";
 
 export default createUnifiedWorker<WorkerEnv>(nextHandler, createWorker());

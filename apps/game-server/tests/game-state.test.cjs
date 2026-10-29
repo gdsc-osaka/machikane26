@@ -30,6 +30,7 @@ function makeSocket(identity = null, deadline = Date.now() + 10_000, sessionId =
 
 function setup(identity = null, deadline = Date.now() + 10_000, extraEnv = {}) {
   const values = new Map();
+  const hardwareRelays = [];
   let alarm = null;
   const socket = makeSocket(identity, deadline);
   const sockets = [socket];
@@ -40,7 +41,9 @@ function setup(identity = null, deadline = Date.now() + 10_000, extraEnv = {}) {
         if (typeof key === "object") for (const [name, item] of Object.entries(key)) values.set(name, item);
         else values.set(key, value);
       },
-      getAlarm: async () => alarm, setAlarm: async (deadline) => { alarm = deadline; },
+      delete: async (key) => values.delete(key),
+      list: async ({ prefix }) => new Map([...values.entries()].filter(([key]) => key.startsWith(prefix))),
+      getAlarm: async () => alarm, setAlarm: async (deadline) => { alarm = deadline; }, deleteAlarm: async () => { alarm = null; },
       transaction: async (callback) => {
         const working = new Map([...values].map(([key, value]) => [key, structuredClone(value)]));
         const transaction = {
@@ -54,8 +57,15 @@ function setup(identity = null, deadline = Date.now() + 10_000, extraEnv = {}) {
       },
     },
   };
-  const env = { AR_DEVICE_TOKEN: "ar-token", HARDWARE_DEVICE_TOKEN: "hw-token", ...extraEnv };
-  return { state: new GameState(ctx, env), socket, sockets, values, ctx, alarm: () => alarm };
+  const env = {
+    AR_DEVICE_TOKEN: "ar-token", HARDWARE_DEVICE_TOKEN: "hw-token",
+    HARDWARE_HUB: { getByName: () => ({ relayHardwareEvent: async (request) => {
+      hardwareRelays.push(request);
+      return { status: "accepted", stateVersion: hardwareRelays.length };
+    } }) },
+    ...extraEnv,
+  };
+  return { state: new GameState(ctx, env), socket, sockets, values, ctx, hardwareRelays, alarm: () => alarm };
 }
 const message = (type = "CLIENT_HELLO", changes = {}) => ({
   protocolVersion: "0.1", type, requestId: randomUUID(), sessionId: null, teamId: null,
@@ -81,7 +91,7 @@ test("DO rejects invalid/unauthenticated messages before creating game state", a
 });
 
 test("authenticated Staff starts interference through the common action path exactly once", async () => {
-  const { state, socket, values } = setup(staff);
+  const { state, socket, values, hardwareRelays } = setup(staff);
   await state.prepareIntegrationSession("session-01", randomUUID());
   const start = () => ({
     protocolVersion: "0.1", type: "INTERFERENCE_START_REQUESTED", requestId: randomUUID(),
@@ -94,6 +104,9 @@ test("authenticated Staff starts interference through the common action path exa
   assert.equal(socket.sent[0].payload.ok, true);
   assert.equal(values.get("game_session_state").phase, "INTERFERENCE");
   assert.equal(values.get("game_session_state").stateVersion, 2);
+  assert.equal(hardwareRelays.length, 1);
+  assert.equal(hardwareRelays[0].sourceSessionId, "session-01");
+  assert.equal(hardwareRelays[0].message.type, "INTERFERENCE_STARTED");
 
   const eventCount = socket.sent.filter(({ type }) => type === "INTERFERENCE_STARTED").length;
   await state.webSocketMessage(socket, JSON.stringify(start()));
@@ -101,6 +114,47 @@ test("authenticated Staff starts interference through the common action path exa
   assert.equal(socket.sent.at(-1).type, "INTERFERENCE_START_REQUESTED_RESULT");
   assert.equal(socket.sent.at(-1).stateVersion, 2);
   assert.equal(values.get("game_session_state").stateVersion, 2);
+  assert.equal(hardwareRelays.length, 1, "replaying an action does not emit its Hardware effect again");
+});
+
+test("a temporary HardwareHub RPC failure leaves the committed Hardware event for alarm retry", async () => {
+  let relayAttempts = 0;
+  const hardwareHub = { getByName: () => ({ relayHardwareEvent: async () => {
+    relayAttempts += 1;
+    if (relayAttempts === 1) throw new Error("temporary RPC failure");
+    return { status: "accepted", stateVersion: relayAttempts };
+  } }) };
+  const { state, values } = setup(staff, undefined, { HARDWARE_HUB: hardwareHub });
+  await state.prepareIntegrationSession("session-01", randomUUID());
+  await state.applyGameAction({
+    kind: "startInterference", requestId: randomUUID(), sessionId: "session-01",
+    actor: { kind: "operator", principalId: "test-operator", sessionId: "session-01", teamId: null },
+  });
+
+  const outboxKey = [...values.keys()].find((key) => key.startsWith("hardware_outbox:"));
+  assert.ok(outboxKey);
+  assert.equal(values.get("game_session_state").phase, "INTERFERENCE", "game state stays committed despite relay failure");
+  assert.equal(relayAttempts, 1);
+
+  values.set(outboxKey, { ...values.get(outboxKey), nextAttemptAt: Date.now() - 1 });
+  await state.alarm();
+  assert.equal(relayAttempts, 2);
+  assert.equal([...values.keys()].some((key) => key.startsWith("hardware_outbox:")), false);
+});
+
+test("the last team's success sound and all-team dim event both relay at the same GameState version", async () => {
+  const { state, hardwareRelays } = setup(participant);
+  await state.prepareIntegrationSession("session-01", randomUUID());
+  const operator = { kind: "operator", principalId: "test-operator", sessionId: "session-01", teamId: null };
+  await state.applyGameAction({ kind: "startInterference", requestId: randomUUID(), sessionId: "session-01", actor: operator });
+  for (const teamId of ["A", "B", "C", "D"]) {
+    await state.applyGameAction({ kind: "forceClearInterference", requestId: randomUUID(), sessionId: "session-01", teamId, actor: operator });
+  }
+
+  const finalEffects = hardwareRelays.slice(-2);
+  assert.deepEqual(finalEffects.map(({ message }) => message.type), ["INTERFERENCE_COMPLETED", "INTERFERENCE_ALL_TEAMS_COMPLETED"]);
+  assert.equal(finalEffects[0].message.stateVersion, finalEffects[1].message.stateVersion);
+  assert.notEqual(finalEffects[0].deliveryId, finalEffects[1].deliveryId);
 });
 
 test("Staff start persists its deadline before reporting success", async () => {
