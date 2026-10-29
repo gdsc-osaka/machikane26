@@ -1,4 +1,4 @@
-# AR Android 実装計画・残存タスクリスト (TODO)
+﻿# AR Android 実装計画・残存タスクリスト (TODO)
 
 Status: Active (2026-10-27 更新)
 
@@ -68,6 +68,11 @@ PR #34, #36, #37 で確定した最新プロトコルに対応し、現場運用
 ---
 
 ## 完了済みタスク記録
+
+- [x] **新環境移行時のメタデータ・全シェーダーGUID復元、フォントGUID整合およびバッチモード起動検証** (完了日: 2026-10-30)
+  - リモートブランチ（fe6463b）の取り込みにより、Unityの全アセット・スクリプト・設定の .meta ファイル群および .gitignore のホワイトリスト定義を完全適用。
+  - ZenKakuGothicNew SDF.asset.meta の GUID を SampleScene.unity 上で参照されている正本 GUID（1e396f8562c9ce24b8d14a65ec836f70）に整合させ、LiberationSans SDF.asset の Fallback リストも同期。
+  - Unity 6 バッチモードでのインポートおよび ScriptAssemblies コンパイルを実行し、エラー 0 件で正常終了することを確認。
 
 - [x] **SampleScene への最新UI・管理クライアントの反映・保存** (完了日: 2026-10-29)
   - `AdoptedUISetup.cs` にアクティブシーンの自動確認・読み込み処理を追加。
