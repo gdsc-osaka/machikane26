@@ -223,6 +223,32 @@ Hardware向け:
 }
 ```
 
+`activeEffects` は再接続・再同期時点で有効な**出力状態の完全snapshot**です。Hardwareは配列に含まれない状態や予約を解除してから、含まれる状態を適用します。
+
+| `effectType` | 意味 | 有効になるevent |
+|---|---|---|
+| `INTERFERENCE_WARNING_LIGHT` | LEDの警告点灯を継続 | `INTERFERENCE_STARTED` |
+| `DIM_LIGHT` | LEDを減光した状態で維持 | `INTERFERENCE_ALL_TEAMS_COMPLETED` |
+
+`INTERFERENCE_STARTED`を受けたときは警告音もその場で再生できますが、音は一度限りとして扱い、snapshotには含めません。`INTERFERENCE_COMPLETED`の成功音も再接続時に再生しません。空配列は通常出力を意味します。継続出力を変更するeventで保存状態を置き換えるため、減光は警告点灯を置き換えます。時間制限のある停止波の復元は段階4で定義します。
+
+警告点灯中のsnapshot例:
+
+```json
+{
+  "type": "STATE_SYNC",
+  "sessionId": null,
+  "teamId": null,
+  "stateVersion": 12,
+  "payload": {
+    "role": "HARDWARE",
+    "activeEffects": [{ "effectType": "INTERFERENCE_WARNING_LIGHT" }]
+  }
+}
+```
+
+全team完了後は `activeEffects` が `[{ "effectType": "DIM_LIGHT" }]` になり、通常状態へ戻すsnapshotは空配列です。Hardwareは古い `stateVersion` のsnapshotを適用せず、新しい完全snapshotで現在の出力状態を置き換えます。
+
 中謎の `wavelength` は単位を nm とし、候補値を `450`、`420`、`590`、`640` とします。色の目安は `450` = 青、`420` = 紫〜青、`590` = 黄〜橙、`640` = 赤です。また、`sensitivity` は「感度」を表し、候補値を `Low`、`Mid`、`High`、`Max` とします。これはゲーム上の4択候補であり、request / result payload の確定とは別に扱います。
 
 正解設定は全team共通で `wavelength: 590`、`sensitivity: High` です。Serverだけが正解として参照し、Participant向けの状態同期や通常ログへ正解設定を含めません。
@@ -982,7 +1008,7 @@ Web / ARの表示・再生は次のルールで扱い、再接続時は既存の
 
 ARは再接続時に `STATE_SYNC` の既存項目（`phase`、`stopWaveEffectStarted`、`stopWaveEffectStartedAt`、`stopWaveEffectEndsAt`）を使用し、復元した共通開始・終了時刻に上記のWeb/AR向けルールを適用します。`stopWaveEffectStarted: true` だけで即時再生を開始せず、共通開始時刻が未来であれば待機します。
 
-共有Hardwareの再接続復元の詳細（何を復元し、どの出力状態を維持するか）は本PRでは確定せず、別途検討します。Hardware向け `STATE_SYNC` の既存の `activeEffects` 構造を維持し、個別effectのschemaは未決のままとします。継続中の演出だけを同期し、一度限りの演出は再接続だけを理由に自動再実行しない既存方針も維持します。この未決事項はHardwareの通常同期開始には影響せず、Hardwareも同じ `startedAt` を基準に演出を開始、または状態を切り替えます。
+共有Hardwareの `STATE_SYNC.activeEffects` は、警告点灯・減光という継続出力の完全snapshotです。再接続時にHardwareはsnapshotに合わせ、過去の成功音など一度限りの演出を再実行しません。時間制限のある停止波は `startedAt` / `endsAt` を維持して同期する別段階で扱います。
 
 ### 6.3 GAME_CLEARED
 

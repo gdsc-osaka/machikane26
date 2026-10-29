@@ -146,8 +146,10 @@ export type UnassignedArStateSyncPayload = {
 
 export type HardwareStateSyncPayload = {
   role: "HARDWARE";
-  /** 継続中の演出だけを含む。具体的なeffect schemaは未決。 */
-  activeEffects: Array<Record<string, unknown>>;
+  /** 現在有効な継続出力のsnapshot。空配列は通常出力を意味し、一度限りの音は含めない。 */
+  activeEffects: Array<{
+    effectType: "INTERFERENCE_WARNING_LIGHT" | "DIM_LIGHT";
+  }>;
 };
 
 export type StaffTeamState = {

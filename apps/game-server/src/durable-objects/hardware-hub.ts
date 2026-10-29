@@ -7,7 +7,8 @@ import { createEnvelope } from "../protocol/envelope";
 import { parseMessage, safeClose, sendJson, type ErrorCode, type WebSocketMessage } from "../protocol/transport";
 import {
 	HardwareHubRouting, type HardwareEffectMessage, type HardwareRelayResult,
-	type HardwareSourceUpdateResult, type RelayHardwareEventRequest, type SetHardwareSourceRequest,
+	type HardwareHubSyncSnapshot, type HardwareSourceUpdateResult, type RelayHardwareEventRequest,
+	type SetHardwareSourceRequest,
 } from "./hardware-hub-routing";
 
 const REPLACED_HARDWARE_CONNECTION_CLOSE_CODE = 4002;
@@ -54,7 +55,11 @@ export class HardwareHub extends DurableObject<RuntimeEnv> {
 
 	constructor(ctx: DurableObjectState, env: RuntimeEnv) {
 		super(ctx, env);
-		this.routing = new HardwareHubRouting(ctx.storage, (message) => this.broadcastHardwareEvent(message));
+		this.routing = new HardwareHubRouting(
+			ctx.storage,
+			(message) => this.broadcastHardwareEvent(message),
+			(snapshot) => this.broadcastHardwareSnapshot(snapshot),
+		);
 	}
 
 	async fetch(request: Request): Promise<Response> {
@@ -186,14 +191,23 @@ export class HardwareHub extends DurableObject<RuntimeEnv> {
 	}
 
 	private async sendStateSync(socket: WebSocket): Promise<void> {
-		const state = await this.routing.readRouteState();
+		const snapshot = await this.routing.readSyncSnapshot();
 		if (socket.readyState !== 1) return;
-		sendJson(socket, createEnvelope("STATE_SYNC", {
+		sendJson(socket, this.createHardwareStateSync(snapshot));
+	}
+
+	private broadcastHardwareSnapshot(snapshot: HardwareHubSyncSnapshot): void {
+		const message = this.createHardwareStateSync(snapshot);
+		for (const socket of hardwareSockets(this.ctx)) sendJson(socket, message);
+	}
+
+	private createHardwareStateSync(snapshot: HardwareHubSyncSnapshot): WebSocketMessage {
+		return createEnvelope("STATE_SYNC", {
 			sessionId: null,
 			teamId: null,
-			stateVersion: state.stateVersion,
-			payload: { role: "HARDWARE", activeEffects: [] },
-		}));
+			stateVersion: snapshot.stateVersion,
+			payload: { role: "HARDWARE", activeEffects: snapshot.activeEffects },
+		});
 	}
 
 	private broadcastHardwareEvent(message: HardwareEffectMessage): void {

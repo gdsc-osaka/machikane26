@@ -1,9 +1,18 @@
 import { isId } from "../domain/ids";
-import { isMessage, sendJson, type WebSocketMessage } from "../protocol/transport";
+import { isMessage, type WebSocketMessage } from "../protocol/transport";
 
 export type HardwareEffectMessage = Extract<WebSocketMessage, {
 	type: "INTERFERENCE_STARTED" | "INTERFERENCE_COMPLETED" | "INTERFERENCE_ALL_TEAMS_COMPLETED" | "STOP_WAVE_EFFECT_STARTED";
 }>;
+
+export type HardwarePersistentEffect =
+	| { effectType: "INTERFERENCE_WARNING_LIGHT" }
+	| { effectType: "DIM_LIGHT" };
+
+export interface HardwareHubSyncSnapshot {
+	stateVersion: number;
+	activeEffects: HardwarePersistentEffect[];
+}
 
 export interface SetHardwareSourceRequest {
 	operationId: string;
@@ -28,6 +37,7 @@ export type HardwareRelayResult =
 interface HardwareRouteState {
 	activeSessionId: string | null;
 	stateVersion: number;
+	activeEffects: HardwarePersistentEffect[];
 }
 
 interface HardwareSourceOperationRecord {
@@ -52,7 +62,37 @@ function isHardwareEffectMessage(value: unknown): value is HardwareEffectMessage
 }
 
 function initialRouteState(): HardwareRouteState {
-	return { activeSessionId: null, stateVersion: 0 };
+	return { activeSessionId: null, stateVersion: 0, activeEffects: [] };
+}
+
+function isHardwarePersistentEffect(value: unknown): value is HardwarePersistentEffect {
+	return typeof value === "object" && value !== null
+		&& (("effectType" in value && value.effectType === "INTERFERENCE_WARNING_LIGHT")
+			|| ("effectType" in value && value.effectType === "DIM_LIGHT"));
+}
+
+/** Normalize the route record written by stage 2, which did not yet store output state. */
+function normalizeRouteState(value: HardwareRouteState | undefined): HardwareRouteState {
+	if (value === undefined || !Number.isSafeInteger(value.stateVersion) || value.stateVersion < 0
+		|| (value.activeSessionId !== null && !isId(value.activeSessionId))) return initialRouteState();
+	return {
+		activeSessionId: value.activeSessionId,
+		stateVersion: value.stateVersion,
+		activeEffects: Array.isArray(value.activeEffects) ? value.activeEffects.filter(isHardwarePersistentEffect) : [],
+	};
+}
+
+function updatePersistentEffects(
+	current: HardwarePersistentEffect[],
+	message: HardwareEffectMessage,
+): HardwarePersistentEffect[] {
+	if (message.type === "INTERFERENCE_STARTED") return [{ effectType: "INTERFERENCE_WARNING_LIGHT" }];
+	if (message.type === "INTERFERENCE_ALL_TEAMS_COMPLETED") return [{ effectType: "DIM_LIGHT" }];
+	// A scheduled stop-wave replaces the ongoing light mode. Its timed state is
+	// restored by the separate stop-wave integration stage.
+	if (message.type === "STOP_WAVE_EFFECT_STARTED") return [];
+	// INTERFERENCE_COMPLETED is a one-shot success sound, not a persistent state.
+	return current;
 }
 
 function operationKey(operationId: string): string {
@@ -72,10 +112,17 @@ export class HardwareHubRouting {
 	constructor(
 		private readonly storage: DurableObjectState["storage"],
 		private readonly publish: (message: HardwareEffectMessage) => void,
+		private readonly publishSnapshot: (snapshot: HardwareHubSyncSnapshot) => void,
 	) {}
 
 	async readRouteState(): Promise<{ activeSessionId: string | null; stateVersion: number }> {
-		return (await this.storage.get<HardwareRouteState>(HARDWARE_ROUTE_STATE_KEY)) ?? initialRouteState();
+		const state = normalizeRouteState(await this.storage.get<HardwareRouteState>(HARDWARE_ROUTE_STATE_KEY));
+		return { activeSessionId: state.activeSessionId, stateVersion: state.stateVersion };
+	}
+
+	async readSyncSnapshot(): Promise<HardwareHubSyncSnapshot> {
+		const state = normalizeRouteState(await this.storage.get<HardwareRouteState>(HARDWARE_ROUTE_STATE_KEY));
+		return { stateVersion: state.stateVersion, activeEffects: state.activeEffects };
 	}
 
 	async setActiveSourceSession(request: SetHardwareSourceRequest): Promise<HardwareSourceUpdateResult> {
@@ -86,14 +133,23 @@ export class HardwareHubRouting {
 			return { status: "conflict", ...state };
 		}
 		const fingerprint = JSON.stringify([request.expectedSessionId, request.targetSessionId]);
-		return this.storage.transaction(async (transaction) => {
+		const committed = await this.storage.transaction(async (transaction) => {
 			const existing = await transaction.get<HardwareSourceOperationRecord>(operationKey(request.operationId));
-			const state = await transaction.get<HardwareRouteState>(HARDWARE_ROUTE_STATE_KEY) ?? initialRouteState();
+			const storedState = await transaction.get<HardwareRouteState>(HARDWARE_ROUTE_STATE_KEY);
+			const state = normalizeRouteState(storedState);
 			if (existing !== undefined) {
 				if (existing.fingerprint !== fingerprint || existing.result.status !== "accepted") {
-					return { status: "conflict", activeSessionId: state.activeSessionId, stateVersion: state.stateVersion };
+					return {
+						result: { status: "conflict", activeSessionId: state.activeSessionId, stateVersion: state.stateVersion } as HardwareSourceUpdateResult,
+						snapshot: null,
+					};
 				}
-				return { status: "replayed", activeSessionId: state.activeSessionId, stateVersion: state.stateVersion };
+				return {
+					result: { status: "replayed", activeSessionId: state.activeSessionId, stateVersion: state.stateVersion } as HardwareSourceUpdateResult,
+					// A source update may have committed even if its caller missed the reply.
+					// Re-publish the current complete state without reapplying the old target.
+					snapshot: { stateVersion: state.stateVersion, activeEffects: state.activeEffects },
+				};
 			}
 
 			const result: HardwareSourceUpdateResult = state.activeSessionId !== request.expectedSessionId
@@ -103,15 +159,26 @@ export class HardwareHubRouting {
 					activeSessionId: request.targetSessionId,
 					stateVersion: state.stateVersion + (state.activeSessionId === request.targetSessionId ? 0 : 1),
 				};
+			let snapshot: HardwareHubSyncSnapshot | null = null;
 			if (result.status === "accepted") {
-				await transaction.put<HardwareRouteState>(HARDWARE_ROUTE_STATE_KEY, {
-					activeSessionId: result.activeSessionId,
-					stateVersion: result.stateVersion,
-				});
+				if (state.activeSessionId !== result.activeSessionId) {
+					const nextState: HardwareRouteState = {
+						activeSessionId: result.activeSessionId,
+						stateVersion: result.stateVersion,
+						activeEffects: [],
+					};
+					await transaction.put<HardwareRouteState>(HARDWARE_ROUTE_STATE_KEY, nextState);
+					snapshot = { stateVersion: nextState.stateVersion, activeEffects: nextState.activeEffects };
+				} else if (storedState === undefined || !Array.isArray(storedState.activeEffects)) {
+					// Persist the expanded record format when upgrading a stage-2 Hub.
+					await transaction.put<HardwareRouteState>(HARDWARE_ROUTE_STATE_KEY, state);
+				}
 			}
 			await transaction.put<HardwareSourceOperationRecord>(operationKey(request.operationId), { fingerprint, result });
-			return result;
+			return { result, snapshot };
 		});
+		if (committed.snapshot !== null) this.publishSnapshot(committed.snapshot);
+		return committed.result;
 	}
 
 	async relayHardwareEvent(request: RelayHardwareEventRequest): Promise<HardwareRelayResult> {
@@ -122,7 +189,7 @@ export class HardwareHubRouting {
 
 		const fingerprint = JSON.stringify(request.message);
 		const reservation = await this.storage.transaction(async (transaction): Promise<HardwareRelayResult> => {
-			const state = await transaction.get<HardwareRouteState>(HARDWARE_ROUTE_STATE_KEY) ?? initialRouteState();
+			const state = normalizeRouteState(await transaction.get<HardwareRouteState>(HARDWARE_ROUTE_STATE_KEY));
 			if (state.activeSessionId !== request.sourceSessionId) return { status: "inactive", stateVersion: state.stateVersion };
 			const key = deliveryKey(request.deliveryId);
 			const existing = await transaction.get<HardwareRelayRecord>(key);
@@ -132,7 +199,11 @@ export class HardwareHubRouting {
 					: { status: "conflict", stateVersion: state.stateVersion };
 			}
 			const stateVersion = state.stateVersion + 1;
-			await transaction.put<HardwareRouteState>(HARDWARE_ROUTE_STATE_KEY, { ...state, stateVersion });
+			await transaction.put<HardwareRouteState>(HARDWARE_ROUTE_STATE_KEY, {
+				...state,
+				stateVersion,
+				activeEffects: updatePersistentEffects(state.activeEffects, request.message),
+			});
 			await transaction.put<HardwareRelayRecord>(key, { fingerprint, stateVersion, acceptedAt: new Date().toISOString() });
 			return { status: "accepted", stateVersion };
 		});

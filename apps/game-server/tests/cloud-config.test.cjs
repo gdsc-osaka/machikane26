@@ -17,8 +17,14 @@ test("standalone local config preserves bindings; deployment delegates to the un
   assert.equal(Object.hasOwn(config.vars, "TEST_SIGNAL_ENABLED"), false);
   assert.equal(config.vars.APP_ENV, "production");
   assert.equal(Object.hasOwn(config.vars, "AR_DEVICE_TOKEN"), false);
-  assert.deepEqual(config.durable_objects.bindings, [{ name: "GAME_STATE", class_name: "GameState" }]);
-  assert.deepEqual(config.migrations, [{ new_sqlite_classes: ["GameState"], tag: "v1" }]);
+  assert.deepEqual(config.durable_objects.bindings, [
+    { name: "GAME_STATE", class_name: "GameState" },
+    { name: "HARDWARE_HUB", class_name: "HardwareHub" },
+  ]);
+  assert.deepEqual(config.migrations, [
+    { new_sqlite_classes: ["GameState"], tag: "v1" },
+    { new_sqlite_classes: ["HardwareHub"], tag: "v3" },
+  ]);
   const scripts = JSON.parse(readFileSync(resolve(__dirname, "../package.json"), "utf8")).scripts;
   assert.equal(scripts.deploy, "npm --prefix ../.. run deploy:cloudflare");
   assert.equal(Object.hasOwn(scripts, "prepare:cloud"), false);
@@ -28,5 +34,13 @@ test("standalone local config preserves bindings; deployment delegates to the un
   assert.equal(fixture.config.workers_dev, false);
   assert.equal(fixture.config.preview_urls, false);
   assert.deepEqual(fixture.config.routes, []);
+  assert.deepEqual(fixture.config.durable_objects.bindings, [
+    { name: "GAME_STATE", class_name: "GameState" },
+    { name: "HARDWARE_HUB", class_name: "HardwareHub" },
+  ]);
+  assert.deepEqual(fixture.config.migrations, [
+    { new_sqlite_classes: ["GameState"], tag: "v1" },
+    { new_sqlite_classes: ["HardwareHub"], tag: "v3" },
+  ]);
   assert.notEqual(config.main, fixture.config.main);
 });
