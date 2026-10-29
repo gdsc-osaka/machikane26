@@ -130,6 +130,7 @@ final class DeviceControlService: NSObject, ObservableObject {
     }
     private func closeTransport() {
         epoch = UUID(); helloTimeout?.cancel(); helloTimeout = nil
+        pendingReports.removeAll()
         socket?.cancel(with: .normalClosure, reason: nil); socket = nil
         transport?.invalidateAndCancel(); transport = nil
         authenticated = false; managementOnline = false; helloId = nil
@@ -429,13 +430,21 @@ final class DeviceControlService: NSObject, ObservableObject {
             retryable: retryable, requestId: requestId, timestamp: ProtocolDateFormatter.string(from: Date())),
               let text = String(data: data, encoding: .utf8) else { return }
         pendingReports[requestId] = (data, a, statusValue, 0); send(text, generation: epoch)
-        let generation = epoch
+        scheduleReportRetry(requestId, generation: epoch)
+    }
+    private func scheduleReportRetry(_ requestId: String, generation: UUID) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
             Task { @MainActor [weak self] in
                 guard let self, self.epoch == generation, self.authenticated,
                       let pending = self.pendingReports[requestId], pending.assignment == self.currentAssignment,
                       let retry = String(data: pending.data, encoding: .utf8) else { return }
+                if pending.retries >= 3 {
+                    self.failTransport()
+                    return
+                }
+                self.pendingReports[requestId] = (pending.data, pending.assignment, pending.status, pending.retries + 1)
                 self.send(retry, generation: generation)
+                self.scheduleReportRetry(requestId, generation: generation)
             }
         }
     }
