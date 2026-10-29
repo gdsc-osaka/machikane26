@@ -3,6 +3,7 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { disposeStaffApi } from "@/lib/api";
+import { checkStaffSession, logoutStaff } from "../auth";
 
 type Status = "checking" | "ready" | "unavailable";
 const LOGOUT_CHANNEL = "machikane26-staff-auth";
@@ -29,23 +30,16 @@ export function StaffAuthGate({ children }: { children: ReactNode }) {
   const checkSession = useCallback(async () => {
     if (signingOutRef.current || manualRetryOnly.current) return;
     const requestGeneration = ++generation.current;
-    try {
-      const response = await fetch("/api/auth/staff/session", { credentials: "same-origin", cache: "no-store" });
-      if (generation.current !== requestGeneration) return;
-      if (response.status === 401) { requireLogin(); return; }
-      if (!response.ok) throw new Error("Session unavailable");
-      const body: unknown = await response.json();
-      if (generation.current !== requestGeneration) return;
-      const expiry = typeof body === "object" && body !== null && "expiresAt" in body
-        ? Date.parse(String(body.expiresAt)) : NaN;
-      if (!Number.isFinite(expiry) || expiry <= Date.now()) { requireLogin(); return; }
-      setExpiresAt(expiry);
-      setStatus("ready");
-    } catch {
-      if (generation.current !== requestGeneration) return;
+    const check = await checkStaffSession();
+    if (generation.current !== requestGeneration) return;
+    if (check.status === "unauthenticated") { requireLogin(); return; }
+    if (check.status === "unavailable") {
       disposeStaffApi();
       setStatus("unavailable");
+      return;
     }
+    setExpiresAt(Date.now() + check.expiresInMs);
+    setStatus("ready");
   }, [requireLogin]);
 
   useEffect(() => {
@@ -85,24 +79,19 @@ export function StaffAuthGate({ children }: { children: ReactNode }) {
     setSigningOut(true);
     setStatus("checking");
     disposeStaffApi();
-    try {
-      const response = await fetch("/api/auth/staff/logout", {
-        method: "POST", credentials: "same-origin", cache: "no-store",
-      });
-      if (!response.ok) throw new Error("Logout unavailable");
+    if (await logoutStaff()) {
       if (typeof BroadcastChannel !== "undefined") {
         const channel = new BroadcastChannel(LOGOUT_CHANNEL);
         channel.postMessage("logout");
         channel.close();
       }
       requireLogin();
-    } catch {
+    } else {
       manualRetryOnly.current = true;
       setStatus("unavailable");
-    } finally {
-      signingOutRef.current = false;
-      setSigningOut(false);
     }
+    signingOutRef.current = false;
+    setSigningOut(false);
   }
 
   if (isLoginPage) return children;
