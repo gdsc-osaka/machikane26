@@ -21,9 +21,11 @@
 			"tag": "v1"
 		},
 		{
-			"new_sqlite_classes": [
-				"HardwareHub"
-			],
+			"new_sqlite_classes": ["DeviceManager"],
+			"tag": "v2"
+		},
+		{
+			"new_sqlite_classes": ["HardwareHub"],
 			"tag": "v3"
 		}
 	],
@@ -32,6 +34,10 @@
 			{
 				"class_name": "GameState",
 				"name": "GAME_STATE"
+			},
+			{
+				"class_name": "DeviceManager",
+				"name": "DEVICE_MANAGER"
 			},
 			{
 				"class_name": "HardwareHub",

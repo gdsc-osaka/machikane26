@@ -8,10 +8,12 @@
 	"routes": [],
 	"durable_objects": { "bindings": [
 		{ "name": "GAME_STATE", "class_name": "GameState" },
+		{ "name": "DEVICE_MANAGER", "class_name": "DeviceManager" },
 		{ "name": "HARDWARE_HUB", "class_name": "HardwareHub" }
 	] },
 	"migrations": [
 		{ "tag": "v1", "new_sqlite_classes": ["GameState"] },
+		{ "tag": "v2", "new_sqlite_classes": ["DeviceManager"] },
 		{ "tag": "v3", "new_sqlite_classes": ["HardwareHub"] }
 	],
 	// Local D1 only (dev:test persists to .wrangler/integration-tests). participant-integration.mjs seeds it.
@@ -24,6 +26,8 @@
 		"TEST_SIGNAL_TOKEN": "local-test-signal",
 		"AR_DEVICE_TOKEN": "local-ar-token",
 		"HARDWARE_DEVICE_TOKEN": "local-hardware-token",
+		// Staff password "local-staff-password" (scripts/hash-staff-password.mjs). Local tests only.
+		"STAFF_PASSWORD_HASH": "pbkdf2-sha256$100000$fsAfBUxYtW6j_2MxsCr2DQ$UkqGKe8SwtTXJg-HOmSZXVV1GmkXNk_ftNveRuoCbzo",
 		"AR_INTEGRATION_OPERATOR_TOKEN": "local-test-operator",
 		"AR_INTEGRATION_SESSION_ID": "ar-integration-20261024-run-01"
 	}

@@ -74,8 +74,22 @@ Next.js / eslint-config-nextはOpenNextの依存条件に合わせて16.4.1で�
 このコード変更だけでは公開環境は更新されません。以下を担当者が設定します。
 
 1. `machikane26` の「設定 → 変数とシークレット」で `AR_DEVICE_TOKEN` と `AR_INTEGRATION_OPERATOR_TOKEN` をSecretとして登録する。Hardwareを接続する場合は `HARDWARE_DEVICE_TOKEN` も登録する。`AR_INTEGRATION_SESSION_ID` は今回専用のsession IDを通常のWorker変数として登録する。確認完了後はoperator Secretとsession変数を削除する。既存tokenを使うなら安全な経路で引き継ぎ、Git・PR・ビルド変数・ログに書かない。旧WorkerのSecretは自動では引き継がれない。
-2. 同Workerのビルド設定を下表へ変更する。Gitリポジトリの再接続やWorker名の変更は不要。
-3. コードが本番ブランチへ入った後にビルド・デプロイを実行し、両方の成功を確認する。
+2. 同じ画面で `STAFF_PASSWORD_HASH` をSecretとして登録する。値はスタッフ共通パスワードのPBKDF2ハッシュで、パスワード自体は登録しない（database-design 4.10）。未登録のあいだスタッフのログインは常に503で、開いたままにはならない。ハッシュは次で作る。ログインはWorkerの `STAFF_LOGIN_LIMITER` で接続元IPごとに30回/分に制限する（Cloudflare拠点ごとの概算値）。
+
+   ```sh
+   npm run staff:hash-password --workspace machikane26-game-server -- 'ここにパスワード'
+   ```
+
+   パスワードを変えるときはこのSecretを更新し、発行済みのStaffSessionを失効させる。Secretを変えるだけでは、すでに配られたCookieは期限（10時間）まで有効なままで、旧パスワードを知っている人が入れる。
+
+   ```sh
+   npx wrangler d1 execute game_server_db --remote \
+     --command "UPDATE staff_sessions SET revoked_at = datetime('now') WHERE revoked_at IS NULL AND expires_at > datetime('now')"
+   ```
+
+   コードから同じことをするのは `revokeAllStaffSessions`（`src/storage/staff-session.ts`）で、いまHTTPの入口は無い。
+3. 同Workerのビルド設定を下表へ変更する。Gitリポジトリの再接続やWorker名の変更は不要。
+4. コードが本番ブランチへ入った後にビルド・デプロイを実行し、両方の成功を確認する。
 
 | 項目 | 値 |
 |---|---|

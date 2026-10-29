@@ -1,11 +1,14 @@
 // This entry point is used ONLY by tests/wrangler.jsonc, never by production src/index.ts.
 export { GameState } from "./game-state-fixture";
 export { HardwareHub } from "../src/durable-objects/hardware-hub";
+export { DeviceManager } from "./device-manager-fixture";
 import { createWorker } from "../src/worker";
 import { d1WebSessionVerifier } from "../src/auth/d1-web-session";
+import { sha256Hex } from "../src/auth/tokens";
 import { isId, isTeamId } from "../src/domain/ids";
 import type { WebSessionVerifier } from "../src/auth/identity";
 import type { RuntimeEnv } from "../src/env";
+import { deviceManager } from "../src/durable-objects/device-manager-stub";
 
 const verifyFixtureSession: WebSessionVerifier = async ({ role, token }) => {
 	const expiresAt = new Date(Date.now() + 3_600_000).toISOString();
@@ -23,16 +26,29 @@ const verifyFixtureSession: WebSessionVerifier = async ({ role, token }) => {
 // Participant Web can be driven against this server while the fixture sets the phase.
 const verifyFixtureOrD1 = (env: RuntimeEnv): WebSessionVerifier => async (credential) => {
 	const fixture = await verifyFixtureSession(credential);
+	if (fixture.ok && fixture.identity.role === "STAFF_WEB") {
+		await env.game_server_db.prepare(
+			`INSERT OR IGNORE INTO staff_sessions (staff_session_id, session_token_hash, issued_at, expires_at, revoked_at)
+			VALUES (?, ?, ?, ?, NULL)`,
+		).bind(fixture.identity.staffSessionId, await sha256Hex(credential.token), new Date().toISOString(), fixture.identity.expiresAt).run();
+	}
 	return fixture.ok ? fixture : d1WebSessionVerifier(env)(credential);
 };
 
 export default {
 	async fetch(request: Request, env: RuntimeEnv & { TEST_SIGNAL_TOKEN: string }): Promise<Response> {
 		const url = new URL(request.url);
+		if (request.method === "POST" && url.pathname === "/_test/device-manager/close-fail-once") {
+			if (!env.TEST_SIGNAL_TOKEN || request.headers.get("X-Test-Signal-Token") !== env.TEST_SIGNAL_TOKEN) {
+				return new Response("Invalid test token", { status: 401 });
+			}
+			return deviceManager(env).fetch(new Request(new URL("/internal/test/close-fail-once", url), { method: "POST" }));
+		}
 		const startMatch = /^\/_test\/sessions\/([^/]+)\/interference\/start$/.exec(url.pathname);
 		const clearMatch = /^\/_test\/sessions\/([^/]+)\/teams\/A\/interference\/clear$/.exec(url.pathname);
 		const stateMatch = /^\/_test\/sessions\/([^/]+)\/state$/.exec(url.pathname);
-		const match = startMatch ?? clearMatch ?? stateMatch;
+		const closeFailMatch = /^\/_test\/sessions\/([^/]+)\/close-fail-once$/.exec(url.pathname);
+		const match = startMatch ?? clearMatch ?? stateMatch ?? closeFailMatch;
 		if (request.method !== "POST" || match === null) return createWorker(verifyFixtureOrD1(env)).fetch(request, env);
 		if (!env.TEST_SIGNAL_TOKEN || request.headers.get("X-Test-Signal-Token") !== env.TEST_SIGNAL_TOKEN) {
 			return new Response("Invalid test token", { status: 401 });
@@ -40,7 +56,8 @@ export default {
 		const sessionId = match[1];
 		if (!isId(sessionId)) return new Response("Invalid sessionId", { status: 400 });
 		const internalPath = startMatch !== null ? "/internal/test/interference/start"
-			: clearMatch !== null ? "/internal/test/interference/clear" : "/internal/test/state";
+			: clearMatch !== null ? "/internal/test/interference/clear"
+			: closeFailMatch !== null ? "/internal/test/close-fail-once" : "/internal/test/state";
 		const internal = new URL(`${internalPath}?sessionId=${encodeURIComponent(sessionId)}`, url);
 		return env.GAME_STATE.getByName(sessionId).fetch(new Request(internal, { method: "POST", body: await request.text() }));
 	},

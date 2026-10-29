@@ -3,6 +3,7 @@ import nextHandler from "../apps/web/.open-next/worker.js";
 import { createWorker } from "../apps/game-server/src/worker";
 import { createUnifiedWorker } from "./router";
 
+export { DeviceManager } from "../apps/game-server/src/durable-objects/device-manager";
 export { GameState } from "../apps/game-server/src/durable-objects/game-state";
 export { HardwareHub } from "../apps/game-server/src/durable-objects/hardware-hub";
 

@@ -57,13 +57,25 @@ function setup(identity = null, deadline = Date.now() + 10_000, extraEnv = {}) {
       },
     },
   };
-  const env = {
-    AR_DEVICE_TOKEN: "ar-token", HARDWARE_DEVICE_TOKEN: "hw-token",
-    HARDWARE_HUB: { getByName: () => ({ relayHardwareEvent: async (request) => {
+  const database = extraEnv.game_server_db;
+  const env = { AR_DEVICE_TOKEN: "ar-token", HARDWARE_DEVICE_TOKEN: "hw-token", ...extraEnv,
+    HARDWARE_HUB: extraEnv.HARDWARE_HUB ?? { getByName: () => ({ relayHardwareEvent: async (request) => {
       hardwareRelays.push(request);
       return { status: "accepted", stateVersion: hardwareRelays.length };
     } }) },
-    ...extraEnv,
+    game_server_db: {
+      batch(statements) { return database ? database.batch(statements) : Promise.resolve([]); },
+      prepare(sql) {
+        if (sql.includes("FROM staff_sessions WHERE staff_session_id = ?")) return {
+          bind: () => ({ first: async () => ({ expires_at: "2099-01-01T00:00:00Z", revoked_at: null }) }),
+        };
+        if (!database && sql.includes("FROM managed_devices")) return {
+          bind: () => ({ first: async () => null }),
+        };
+        if (database) return database.prepare(sql);
+        throw new Error(`unexpected SQL: ${sql}`);
+      },
+    },
   };
   return { state: new GameState(ctx, env), socket, sockets, values, ctx, hardwareRelays, alarm: () => alarm };
 }
@@ -77,6 +89,14 @@ const arIdentity = { role: "AR", clientId: "ar-01", assignment: { sessionId: "se
 const staff = { role: "STAFF_WEB", staffSessionId: "staff-01", expiresAt: "2099-01-01T00:00:00Z" };
 const hardware = { role: "HARDWARE", clientId: "hardware-01", expiresAt: null };
 
+test("an already connected Staff socket closes before handling messages after revocation", async () => {
+  const { state, socket } = setup(staff);
+  state.env.game_server_db.prepare = () => ({ bind: () => ({ first: async () => ({ expires_at: "2099-01-01T00:00:00Z", revoked_at: "2026-10-30T00:00:00Z" }) }) });
+  await state.webSocketMessage(socket, JSON.stringify(message("STATE_SYNC_REQUESTED", { sessionId: "session-01", teamId: null, payload: {} })));
+  assert.equal(socket.closed.length, 1);
+  assert.deepEqual(socket.sent, []);
+});
+
 function arActionMessage(type) {
   return message(type, { sessionId: "session-01", teamId: "A", timestamp: "2026-10-24T00:00:00.000Z", payload: {} });
 }
@@ -88,6 +108,16 @@ test("DO rejects invalid/unauthenticated messages before creating game state", a
     assert.equal(socket.sent[0].type, "ERROR");
     assert.equal(values.size, 0);
   }
+});
+
+test("AR HELLO fails closed when the device registry cannot be read", async () => {
+  const { state, socket } = setup(null, undefined, { game_server_db: {
+    prepare() { throw new Error("D1 unavailable"); },
+  } });
+  await state.webSocketMessage(socket, JSON.stringify(message()));
+  assert.equal(socket.sent.at(-1).payload.code, "UNAUTHENTICATED");
+  assert.equal(socket.closed.length, 1);
+  assert.equal(socket.attachment.identity, null);
 });
 
 test("authenticated Staff starts interference through the common action path exactly once", async () => {

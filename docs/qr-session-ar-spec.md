@@ -65,7 +65,7 @@
 
 | 保存先 | 保持する情報 |
 |---|---|
-| D1の既存`game_sessions`・`session_teams`等 | sessionの静的情報、A〜D、難易度・本番の問題設定 |
+| D1の既存`game_sessions`・`session_teams`等 | sessionの静的情報、A〜D。正解は共通の `game_puzzle_configs` 1行 |
 | D1の既存`managed_devices` | `client_id`、credential hash、失効、接続を許可するsession/teamの割当 |
 | D1への追加設計 | 固定`teamSlot`、`assignmentVersion`、対応`switchId`、session準備の冪等性・進捗など既存列で足りない情報 |
 | 端末管理DO Storage | 切替操作、4台分の希望割当、進捗、最後に適用・QR表示を確認した割当、QR発行ID・期限、処理済み要求 |
@@ -102,7 +102,7 @@ HTTP APIの詳細は以下の案を基に実装する。管理3メッセージ�
 
 | API案 | 入力・結果 |
 |---|---|
-| `POST /api/admin/sessions` | `requestId`とA〜Dの設定を受け、Server発行の`sessionId`と準備状態を返す |
+| `POST /api/admin/sessions` | `requestId`を受け、共通正解が登録済みならServer発行の`sessionId`と準備状態を返す |
 | `POST /api/admin/device-switches` | `requestId`・`targetSessionId`を受け、`switchId`を返す。HTTP成功は操作受付を表す |
 | `GET /api/admin/device-switches/{switchId}` | 各端末の進捗・検証済み接続・QR発行状況・表示完了・エラー・現在の完了件数を返す |
 

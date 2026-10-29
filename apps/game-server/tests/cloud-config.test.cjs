@@ -19,10 +19,12 @@ test("standalone local config preserves bindings; deployment delegates to the un
   assert.equal(Object.hasOwn(config.vars, "AR_DEVICE_TOKEN"), false);
   assert.deepEqual(config.durable_objects.bindings, [
     { name: "GAME_STATE", class_name: "GameState" },
+    { name: "DEVICE_MANAGER", class_name: "DeviceManager" },
     { name: "HARDWARE_HUB", class_name: "HardwareHub" },
   ]);
   assert.deepEqual(config.migrations, [
     { new_sqlite_classes: ["GameState"], tag: "v1" },
+    { new_sqlite_classes: ["DeviceManager"], tag: "v2" },
     { new_sqlite_classes: ["HardwareHub"], tag: "v3" },
   ]);
   const scripts = JSON.parse(readFileSync(resolve(__dirname, "../package.json"), "utf8")).scripts;
@@ -36,10 +38,12 @@ test("standalone local config preserves bindings; deployment delegates to the un
   assert.deepEqual(fixture.config.routes, []);
   assert.deepEqual(fixture.config.durable_objects.bindings, [
     { name: "GAME_STATE", class_name: "GameState" },
+    { name: "DEVICE_MANAGER", class_name: "DeviceManager" },
     { name: "HARDWARE_HUB", class_name: "HardwareHub" },
   ]);
   assert.deepEqual(fixture.config.migrations, [
     { new_sqlite_classes: ["GameState"], tag: "v1" },
+    { new_sqlite_classes: ["DeviceManager"], tag: "v2" },
     { new_sqlite_classes: ["HardwareHub"], tag: "v3" },
   ]);
   assert.notEqual(config.main, fixture.config.main);

@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
@@ -10,6 +10,9 @@ await writeFile(resolve(persistDirectory, "ar-integration-session-id"), sessionI
 console.log(`Local operator API session: ${sessionId}`);
 
 const wrangler = resolve("node_modules/wrangler/bin/wrangler.js");
+// D1 SQL migrations are never applied automatically; the local test database needs them first.
+execFileSync(process.execPath, [wrangler, "d1", "migrations", "apply", "game-server-db", "--local", "--config", "wrangler.jsonc",
+	"--persist-to", ".wrangler/unified-tests"], { stdio: ["ignore", "ignore", "inherit"] });
 const child = spawn(process.execPath, [wrangler, "dev", "--local", "--config", "wrangler.jsonc", "--port", "8790",
 	"--persist-to", ".wrangler/unified-tests",
 	"--var", "APP_ENV:development",
