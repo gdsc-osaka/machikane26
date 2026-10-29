@@ -22,4 +22,4 @@
 - 実装の分岐は `tests/ServerARConnection/DeviceControlPolicyTests.swift` で旧世代・同世代衝突・固定team・QR可視／期限・READY wireを検証する。既存 `ProductionTransportTests` はQR交換や旧team排除を検証する。
 - WindowsではSwift/iOSビルド・Playgrounds importを実行できないため、既存個人repoのmacOS Actions、iPad実機、PR #34の実Server/Workerdでの結合試験が別途必要。
 - 特に管理WSの切断・再接続、途中での複数切替、ゲーム初回sync timeout、QR再発行／期限切れ、非同期描画や旧socketのcallback、背景復帰、4台のteam別QRと参加者スマホの実読み取り、Staff画面の4/4を実機で確認する。これは未確認であり完了とは扱わない。
-- Staff Webの操作・Server本番D1 migration・端末登録・旧ACTIVE sessionの終了仕様は本iPad実装の範囲外。RA/DECはユーザー確認で「度・整数・RA 217／DEC -62」を採用。Server・参加者Webの契約変更と、各班の統合・実通信検証は別途必要（#34の従来Schemaはその値を受け付けない）。
+- Staff Webの操作・Server本番D1 migration・端末登録・旧ACTIVE sessionの終了仕様は本iPad実装の範囲外。RA/DECはユーザー確認で「度・整数・RA 217／DEC -62」を採用。Server・参加者Webの度単位契約は main に入り、実通信・4台での確認は [Issue #49](https://github.com/gdsc-osaka/machikane26/issues/49) で追跡する。
