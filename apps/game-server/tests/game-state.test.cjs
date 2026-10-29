@@ -62,6 +62,9 @@ function setup(identity = null, deadline = Date.now() + 10_000, extraEnv = {}) {
         if (sql.includes("FROM staff_sessions WHERE staff_session_id = ?")) return {
           bind: () => ({ first: async () => ({ expires_at: "2099-01-01T00:00:00Z", revoked_at: null }) }),
         };
+        if (!database && sql.includes("FROM managed_devices")) return {
+          bind: () => ({ first: async () => null }),
+        };
         if (database) return database.prepare(sql);
         throw new Error(`unexpected SQL: ${sql}`);
       },
@@ -98,6 +101,16 @@ test("DO rejects invalid/unauthenticated messages before creating game state", a
     assert.equal(socket.sent[0].type, "ERROR");
     assert.equal(values.size, 0);
   }
+});
+
+test("AR HELLO fails closed when the device registry cannot be read", async () => {
+  const { state, socket } = setup(null, undefined, { game_server_db: {
+    prepare() { throw new Error("D1 unavailable"); },
+  } });
+  await state.webSocketMessage(socket, JSON.stringify(message()));
+  assert.equal(socket.sent.at(-1).payload.code, "UNAUTHENTICATED");
+  assert.equal(socket.closed.length, 1);
+  assert.equal(socket.attachment.identity, null);
 });
 
 test("authenticated Staff starts interference through the common action path exactly once", async () => {

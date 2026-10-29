@@ -65,8 +65,8 @@ AR班は確定済みJSON例で管理受信を進められ、固定sessionの#34 
 
 `POST /api/admin/sessions`のユースケースを実装する。
 
-1. requestId・A〜Dの設定・必要な難易度／本番問題設定を検証する。予約slotとゲームsessionIdは混同しない。
-2. ServerがsessionIdを発行し、D1にsession・A〜D・必要な設定と作成要求の対応を保存する。
+1. requestIdを検証し、共通正解 `game_puzzle_configs` が登録済みか確認する。予約slotとゲームsessionIdは混同しない。
+2. ServerがsessionIdを発行し、D1にsession・A〜Dと作成要求の対応を保存する。正解はsessionへ複製しない。
 3. そのsessionIdのGameState DOを呼び、sessionと全teamを冪等に初期化する。新sessionのゲーム状態は開始前とする。
 4. D1とDOの両方が準備できたことを記録し、sessionIdを返す。途中失敗時は同じrequestId・同じsessionIdで再開する。
 
@@ -149,7 +149,7 @@ HTTPの操作受付、検証済みCONNECTED、QR発行成功、ARのREADYを4つ
 
 | 検証 | 確認すること |
 |---|---|
-| session準備 | 同request再送、D1成功後のDO失敗、A〜D不足、不正設定で二重作成や不完全な公開が起きない |
+| session準備 | 同request再送、D1成功後のDO失敗、共通正解未登録で二重作成や不完全な公開が起きない |
 | 認証・割当 | Staff未認証、端末失効、clientId偽装、別team/session、旧接続を拒否する |
 | 保存と再開 | 指示前の永続化、D1／管理DO間の途中失敗、DO再起動、未接続端末の復帰を復旧できる |
 | QR連携 | #34の既存再送・失効・AR未接続の仕様を壊さず、最新発行IDとACKを照合できる |

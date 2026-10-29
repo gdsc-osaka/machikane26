@@ -5,7 +5,7 @@ import { createGameActionAuditEntries } from "../application/game-action-audit";
 import {
 	createGameActionEventDelivery, createGameActionResultMessage, type GameActionEventDelivery,
 } from "../application/game-action-messages";
-import { WEBSOCKET_PATH } from "../config/connection";
+import { connectionConfig, WEBSOCKET_PATH } from "../config/connection";
 import { isId, isTeamId, TEAM_IDS, type TeamId } from "../domain/ids";
 import type { GameAction } from "../domain/game-actions";
 import { createInitialTeamState, type GameSessionState, type TeamState } from "../domain/game-state";
@@ -13,19 +13,27 @@ import type { RuntimeEnv } from "../env";
 import { TRANSPORT_POLICY } from "../config/transport";
 import { createEnvelope } from "../protocol/envelope";
 import { authorizeMessage } from "../protocol/permissions";
-import { parseMessage, requestIdOf, safeClose, sendJson, type ErrorCode, type WebSocketMessage } from "../protocol/transport";
+import { parseMessage, PROTOCOL_VERSION, requestIdOf, safeClose, sendJson, type ErrorCode, type WebSocketMessage } from "../protocol/transport";
 import type { StaffStateSyncPayload } from "../protocol/generated/messages";
+import { issueJoinCode } from "../storage/participant-access";
+import { authenticateArDevice, findArDevice, isArConnectionCurrent } from "../storage/devices";
+import { sha256Hex } from "../auth/tokens";
+import type { GameConnectionNotice } from "./device-manager";
+import { deviceManager } from "./device-manager-stub";
 import { handleParticipantRequest, type ParticipantRequest } from "../application/participant-requests";
 import { recordAudit } from "../storage/audit-log";
 import { readParticipantProgress } from "../storage/participant-requests";
 import { findAfterStoryAvailableUntil } from "../storage/game-sessions";
 import { isStaffSessionActive } from "../storage/staff-session";
 import { INTERFERENCE_DURATION_MS } from "../config/game";
-import { executeGameAction, prepareIntegrationSession, type GameActionExecution, type IntegrationPreparationExecution } from "../storage/processed-requests";
+import {
+	executeGameAction, prepareIntegrationSession, processedRequestKey, sha256Fingerprint,
+	type GameActionExecution, type IntegrationPreparationExecution, type ProcessedRequestBase,
+} from "../storage/processed-requests";
 import {
 	getAttachment, helloExpired, INTERNAL_WEB_CONNECTION_HEADER, readWebConnection,
-	receivesSessionEvent, receivesTeamEvent, REPLACED_CONNECTION_CLOSE_CODE, REVOKED_ACCESS_CLOSE_CODE,
-	type ConnectionAttachment,
+	receivesSessionEvent, receivesTeamEvent, ASSIGNMENT_CHANGED_CLOSE_CODE, REPLACED_CONNECTION_CLOSE_CODE, REVOKED_ACCESS_CLOSE_CODE,
+	type ConnectionAttachment, type DeviceConnection,
 } from "../websocket/connection";
 
 // Current protocol deadline; A-6 will read session metadata through the D1 repository.
@@ -46,6 +54,14 @@ function now(): string {
 }
 
 type MessageOf<T extends WebSocketMessage["type"]> = Extract<WebSocketMessage, { type: T }>;
+type StaffRequest = MessageOf<"PARTICIPANT_JOIN_QR_REQUESTED">;
+
+/** A Staff QR request already answered; same key and base shape as the other processed requests. */
+interface ProcessedJoinQrRequest extends ProcessedRequestBase {
+	resultType: "PARTICIPANT_JOIN_QR_REQUESTED_RESULT";
+	resultPayload: unknown;
+}
+
 function initialSessionState(sessionId: string): GameSessionState {
 	return { sessionId, status: "WAITING", phase: "OBSERVATION", stateVersion: 0, updatedAt: now() };
 }
@@ -206,7 +222,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 			safeClose(socket, 1008, "HELLO timeout");
 			return;
 		}
-		if (!await this.staffSocketActive(socket, attachment)) return;
+		if (!await this.connectionActive(socket, attachment)) return;
 		const parsed = parseMessage(raw);
 		if (!parsed.ok) {
 			this.sendError(socket, attachment, parsed.requestId, parsed.code, "Invalid protocol message.", false);
@@ -227,6 +243,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 				|| message.type === "COORDINATES_SUBMITTED") {
 				return await this.handleParticipantRequest(socket, attachment, message);
 			}
+			if (message.type === "PARTICIPANT_JOIN_QR_REQUESTED") return await this.handleJoinQrRequest(socket, attachment, message);
 			if (message.type === "INTERFERENCE_REMOVAL_PRESENTED" || message.type === "FINAL_PUZZLE_COMPLETED") {
 				const identity = attachment.identity;
 				if (identity?.role !== "AR") {
@@ -278,7 +295,11 @@ export class GameState extends DurableObject<RuntimeEnv> {
 		}
 	}
 
-	webSocketClose(socket: WebSocket, code: number): void { safeClose(socket, code, ""); }
+	async webSocketClose(socket: WebSocket, code: number): Promise<void> {
+		safeClose(socket, code, "");
+		const attachment = getAttachment(socket);
+		if (attachment?.device !== undefined) await this.notifyDeviceManager(attachment, "closed");
+	}
 	webSocketError(socket: WebSocket): void { safeClose(socket, 1011, "WebSocket error"); }
 
 	private async scheduleHelloAlarm(): Promise<void> {
@@ -310,19 +331,46 @@ export class GameState extends DurableObject<RuntimeEnv> {
 		const { requestId, payload } = message;
 
 		const role = payload.role;
-		const expectedToken = role === "AR" ? this.env.AR_DEVICE_TOKEN : this.env.HARDWARE_DEVICE_TOKEN;
-		if (expectedToken === undefined || payload.deviceToken !== expectedToken) {
-			this.sendError(socket, attachment, requestId, "UNAUTHENTICATED", "The device token is not accepted.", false);
+		const reject = (message_: string) => {
+			this.sendError(socket, attachment, requestId, "UNAUTHENTICATED", message_, false);
 			safeClose(socket, 1008, "Unauthenticated device");
-			return;
+		};
+		// A registered AR device must use its own credential, and may join only the session/team
+		// D1 assigns to it (docs/qr-session-ar-spec.md 8). Unregistered clients keep the shared
+		// test token with the URL assignment (AR integration tests and operator API).
+		let registered: Awaited<ReturnType<typeof authenticateArDevice>> | null = null;
+		if (role === "AR") {
+			try {
+				registered = await authenticateArDevice(this.env.game_server_db, payload.clientId, payload.deviceToken);
+			} catch {
+				console.error("Could not look up the AR device in D1");
+				return reject("The AR device cannot be verified right now.");
+			}
+		}
+		let device: DeviceConnection | undefined;
+		if (registered !== null && (registered.ok || registered.reason !== "NOT_REGISTERED")) {
+			if (!registered.ok) return reject("The device credential is not accepted.");
+			const assigned = registered.device;
+			if (assigned.assignment === null || assigned.switchId === null || !isId(assigned.switchId)
+				|| assigned.assignment.sessionId !== attachment.sessionId || assigned.assignment.teamId !== attachment.requestedTeamId) {
+				return reject("The device is not assigned to this session and team.");
+			}
+			device = { assignmentVersion: assigned.assignmentVersion, switchId: assigned.switchId,
+				credentialHash: await sha256Hex(payload.deviceToken), connectionId: crypto.randomUUID() };
+		} else {
+			const expectedToken = role === "AR" ? this.env.AR_DEVICE_TOKEN : this.env.HARDWARE_DEVICE_TOKEN;
+			if (expectedToken === undefined || payload.deviceToken !== expectedToken) return reject("The device token is not accepted.");
 		}
 
 		const identity: DeviceIdentity = role === "AR" ? {
 			role, clientId: payload.clientId, expiresAt: null,
 			assignment: attachment.requestedTeamId === null ? null : { sessionId: attachment.sessionId, teamId: attachment.requestedTeamId },
 		} : { role, clientId: payload.clientId, expiresAt: null };
-		const authenticatedAttachment: ConnectionAttachment = { ...attachment, identity };
+		const authenticatedAttachment: ConnectionAttachment = { ...attachment, identity, ...(device === undefined ? {} : { device }) };
 		socket.serializeAttachment(authenticatedAttachment);
+		// One game socket per registered device. The old socket's close is reported first, so the
+		// DeviceManager sees the new connection as a fresh one.
+		if (device !== undefined) await this.closeOlderDeviceSockets(socket, payload.clientId);
 		await this.initialize(attachment.sessionId);
 		const teamId = identityTeamId(identity);
 		if (teamId !== null) await this.initializeTeam(teamId);
@@ -346,6 +394,61 @@ export class GameState extends DurableObject<RuntimeEnv> {
 		);
 
 		await this.sendStateSync(socket, authenticatedAttachment);
+		// HELLO accepted and the first STATE_SYNC sent: the Server's own view of CONNECTED.
+		if (device !== undefined) await this.notifyDeviceManager(authenticatedAttachment, "opened");
+	}
+
+	private async closeOlderDeviceSockets(current: WebSocket, clientId: string): Promise<void> {
+		for (const socket of this.ctx.getWebSockets()) {
+			const attachment = getAttachment(socket);
+			if (socket === current || attachment?.device === undefined || attachment.identity?.role !== "AR" || attachment.identity.clientId !== clientId) continue;
+			safeClose(socket, REPLACED_CONNECTION_CLOSE_CODE, "Replaced by a newer connection");
+			await this.notifyDeviceManager(attachment, "closed");
+		}
+	}
+
+	private deviceNotice(attachment: ConnectionAttachment): GameConnectionNotice | null {
+		const identity = attachment.identity;
+		if (attachment.device === undefined || identity?.role !== "AR" || identity.assignment === null) return null;
+		return {
+			clientId: identity.clientId, sessionId: identity.assignment.sessionId, teamId: identity.assignment.teamId,
+			assignmentVersion: attachment.device.assignmentVersion, switchId: attachment.device.switchId,
+			connectionId: attachment.device.connectionId,
+		};
+	}
+
+	private async notifyDeviceManager(attachment: ConnectionAttachment, event: "opened" | "closed"): Promise<void> {
+		const notice = this.deviceNotice(attachment);
+		if (notice === null) return;
+		try {
+			const manager = deviceManager(this.env);
+			if (event === "opened") await manager.gameConnectionOpened(notice);
+			else await manager.gameConnectionClosed(notice);
+		} catch {
+			// The switch progress then shows the device as not connected; the AR reconnects or Staff retries.
+			console.error("Could not report the AR game connection to the DeviceManager");
+		}
+	}
+
+	/**
+	 * Called by the DeviceManager (DO RPC) after a switch moved these devices to another session.
+	 * D1 no longer admits them here; close their live sockets too (docs/qr-session-ar-spec.md 6.1).
+	 */
+	async closeDeviceSockets(clientIds: readonly string[]): Promise<void> {
+		for (const socket of this.ctx.getWebSockets()) {
+			const identity = getAttachment(socket)?.identity;
+			if (identity?.role === "AR" && clientIds.includes(identity.clientId)) safeClose(socket, ASSIGNMENT_CHANGED_CLOSE_CODE, "Assignment changed");
+		}
+	}
+
+	/**
+	 * Called by the Worker for POST /api/admin/sessions after D1 has the session: initializes the
+	 * session (WAITING / OBSERVATION) and teams A-D. Repeating it changes nothing.
+	 */
+	async prepareSession(sessionId: string): Promise<GameSessionState> {
+		const state = await this.initialize(sessionId);
+		for (const teamId of TEAM_IDS) await this.initializeTeam(teamId);
+		return state;
 	}
 
 	/**
@@ -387,8 +490,92 @@ export class GameState extends DurableObject<RuntimeEnv> {
 		await recordAudit(this.env.game_server_db, attachment.sessionId, outcome.audit, now());
 	}
 
+	/**
+	 * Staff issues the team's QR join code and the Server shows its join URL on the team's AR
+	 * (message-catalog 7.1 / 7.2). The raw code goes only to the AR; Staff gets the expiry.
+	 */
+	private async handleJoinQrRequest(socket: WebSocket, attachment: ConnectionAttachment, message: StaffRequest): Promise<void> {
+		const { teamId } = message.payload;
+		const fingerprint = await sha256Fingerprint(JSON.stringify([message.type, attachment.sessionId, null, message.payload]));
+		const processed = await this.ctx.storage.get<ProcessedJoinQrRequest>(processedRequestKey(message.requestId));
+		if (processed !== undefined) {
+			if (processed.fingerprint !== fingerprint || processed.requestType !== message.type) {
+				this.sendError(socket, attachment, message.requestId, "CONFLICT", "The requestId was already used for a different request.", false);
+				return;
+			}
+			// A resend gets the saved result; no new code is issued and the AR is not told again.
+			sendJson(socket, {
+				protocolVersion: PROTOCOL_VERSION, type: processed.resultType, requestId: message.requestId,
+				sessionId: attachment.sessionId, teamId: null, timestamp: now(),
+				stateVersion: processed.stateVersion, payload: processed.resultPayload,
+			});
+			return;
+		}
+		const receivesQr = (target: ConnectionAttachment) => receivesTeamEvent(target, attachment.sessionId, teamId, ["AR"]);
+		// Read only: a rejected request leaves storage untouched.
+		const state = (await this.getState()) ?? initialSessionState(attachment.sessionId);
+		if (state.status === "FINISHED") {
+			this.sendError(socket, attachment, message.requestId, "INVALID_STATE", "The session has finished.", false);
+			return;
+		}
+		// Without the team's AR nobody can scan the code; do not revoke a QR that may still be on screen.
+		const arSockets = this.ctx.getWebSockets().flatMap((target) => {
+			const targetAttachment = getAttachment(target);
+			return target.readyState === 1 && targetAttachment !== null && receivesQr(targetAttachment) ? [{ target, targetAttachment }] : [];
+		});
+		if (arSockets.length === 0) {
+			this.sendError(socket, attachment, message.requestId, "INVALID_STATE", "The team's AR is not connected.", false);
+			return;
+		}
+		// A registered device gets a QR only after the DeviceManager verified its CONNECTED for the
+		// current switch; the issue is recorded there before the QR is sent, so READY can be matched
+		// (docs/qr-session-ar-spec.md 6.3). Unregistered test clients keep the plain #34 behaviour.
+		const managed = arSockets.flatMap(({ target, targetAttachment }) => {
+			const notice = this.deviceNotice(targetAttachment);
+			return notice === null ? [] : [{ target, notice }];
+		});
+		const manager = managed.length > 0 ? deviceManager(this.env) : null;
+		if (manager !== null) {
+			const authorized = await manager.authorizeQrIssue(managed[0].notice);
+			if (!authorized.ok) {
+				this.sendError(socket, attachment, message.requestId, "INVALID_STATE", authorized.message, false);
+				return;
+			}
+		}
+		const issued = await issueJoinCode(this.env.game_server_db, attachment.sessionId, teamId);
+		if (!issued.ok) {
+			this.sendError(socket, attachment, message.requestId, "TEAM_NOT_FOUND", "The team is not registered for this session.", false);
+			return;
+		}
+		if (manager !== null && !(await manager.recordQrIssue(managed[0].notice, { issueRequestId: message.requestId, expiresAt: issued.expiresAt }))) {
+			// The device switched away while the code was issued: do not show it on the old assignment.
+			this.sendError(socket, attachment, message.requestId, "INVALID_STATE", "The AR assignment changed while the QR was issued.", false);
+			return;
+		}
+		const config = connectionConfig(this.env.APP_ENV, this.env.DEV_ALLOWED_ORIGINS);
+		const joinUrl = `${config.webOrigin}/join?code=${encodeURIComponent(issued.joinCode)}`;
+		const payload = { ok: true as const, teamId, expiresAt: issued.expiresAt };
+		await this.ctx.storage.put(processedRequestKey(message.requestId), {
+			requestId: message.requestId, requestType: message.type, fingerprint, resultType: "PARTICIPANT_JOIN_QR_REQUESTED_RESULT",
+			resultPayload: payload, stateVersion: state.stateVersion, processedAt: now(),
+		} satisfies ProcessedJoinQrRequest);
+		sendJson(socket, createEnvelope("PARTICIPANT_JOIN_QR_REQUESTED_RESULT", {
+			sessionId: attachment.sessionId, teamId: null, requestId: message.requestId, stateVersion: state.stateVersion, payload,
+		}));
+		// The raw code is not stored, so a reconnecting AR does not get it again in STATE_SYNC; Staff issues a new one.
+		const qr = createEnvelope("PARTICIPANT_JOIN_QR_SET", {
+			sessionId: attachment.sessionId, teamId, stateVersion: state.stateVersion,
+			payload: { issueRequestId: message.requestId, joinUrl, expiresAt: issued.expiresAt },
+		});
+		const targets = manager === null ? arSockets.map(({ target }) => target) : [managed[0].target];
+		for (const target of targets) {
+			const targetAttachment = getAttachment(target);
+			if (target.readyState === 1 && targetAttachment !== null && await this.connectionActive(target, targetAttachment)) sendJson(target, qr);
+		}
+	}
+
 	private async sendStateSync(socket: WebSocket, attachment: ConnectionAttachment): Promise<void> {
-		if (!await this.staffSocketActive(socket, attachment)) return;
+		if (!await this.connectionActive(socket, attachment)) return;
 		const identity = attachment.identity;
 		if (identity === null || isIdentityExpired(identity)) return;
 		const state = (await this.getState()) ?? (await this.initialize(attachment.sessionId));
@@ -512,8 +699,24 @@ export class GameState extends DurableObject<RuntimeEnv> {
 		});
 	}
 
-	private async staffSocketActive(socket: WebSocket, attachment: ConnectionAttachment): Promise<boolean> {
+	private async connectionActive(socket: WebSocket, attachment: ConnectionAttachment): Promise<boolean> {
 		const identity = attachment.identity;
+		if (identity?.role === "AR") {
+			try {
+				const valid = attachment.device === undefined
+					? await findArDevice(this.env.game_server_db, identity.clientId) === null
+					: identity.assignment !== null && await isArConnectionCurrent(
+						this.env.game_server_db, identity.clientId, attachment.device.credentialHash,
+						identity.assignment.sessionId, identity.assignment.teamId,
+						attachment.device.assignmentVersion, attachment.device.switchId,
+					);
+				if (valid) return true;
+			} catch {
+				console.error("AR connection could not be revalidated");
+			}
+			safeClose(socket, ASSIGNMENT_CHANGED_CLOSE_CODE, "AR credential or assignment changed");
+			return false;
+		}
 		if (identity?.role !== "STAFF_WEB") return true;
 		try {
 			if (await isStaffSessionActive(this.env.game_server_db, identity.staffSessionId)) return true;
@@ -534,7 +737,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 				const shouldReceive = event.audiences.some((audience) => audience.scope === "session"
 					? receivesSessionEvent(attachment, sessionId, audience.roles)
 					: receivesTeamEvent(attachment, sessionId, audience.teamId, audience.roles));
-				if (shouldReceive && await this.staffSocketActive(socket, attachment)) sendJson(socket, event.message);
+				if (shouldReceive && await this.connectionActive(socket, attachment)) sendJson(socket, event.message);
 			}
 		}
 	}

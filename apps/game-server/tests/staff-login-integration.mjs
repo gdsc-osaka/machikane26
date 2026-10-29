@@ -12,7 +12,7 @@ const login = (password) => fetch(`${endpoint}/login`, {
 });
 
 assert.equal((await login("wrong-password")).status, 401);
-const response = await login("local-test-staff");
+const response = await login("local-staff-password");
 assert.equal(response.status, 200);
 const cookie = response.headers.get("set-cookie")?.split(";")[0];
 assert.match(cookie ?? "", /^machikane26_staff_session=/);

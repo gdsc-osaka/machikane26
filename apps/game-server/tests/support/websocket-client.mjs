@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import WebSocket from "ws";
 import validator from "../../src/protocol/generated/validator.cjs";
 
-export async function connectClient(baseUrl, query, headers = {}) {
-  const socket = new WebSocket(`${baseUrl.replace(/^http/, "ws")}/ws?${query}`, { headers });
+export async function connectClient(baseUrl, query, headers = {}, path = "/ws") {
+  const socket = new WebSocket(`${baseUrl.replace(/^http/, "ws")}${path}${query ? `?${query}` : ""}`, { headers });
   const queue = [];
   const waiters = [];
   let failure;

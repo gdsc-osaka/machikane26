@@ -66,7 +66,9 @@ Staffが次sessionを準備し、固定AR4台へ指示するフローは採用�
 
 - Staffセッション失効前の警告と再ログインUI
 - Participant Access期限切れ後の画面
-- QR join codeとParticipant Accessを再発行するStaff UI
+- 参加用QRを発行するStaff Webのボタン（通信は message-catalog 7 で確定。Staff Web 側の画面が未実装）
+- 参加者がQRで参加登録した後に、ARのQR表示を消す通知が必要か（いまは `expiresAt` か次のQRで消える）
+- ARが再接続したときにQRを自動で出し直すか（いまはServerが生のjoin codeを持たないため、Staffが発行し直す）
 - AR / Hardware用device credentialを発行・失効するStaff UI
 - production / developmentの実際のドメイン、Cookie、許可Origin
 
