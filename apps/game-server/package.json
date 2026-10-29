@@ -16,7 +16,7 @@
     "protocol:generate": "node scripts/generate-protocol.mjs",
     "protocol:check": "node scripts/generate-protocol.mjs --check",
     "dev:test": "wrangler dev --config tests/wrangler.jsonc --port 8788 --persist-to .wrangler/integration-tests",
-    "test:websocket": "node tests/websocket-integration.mjs && node tests/websocket-errors.mjs && node tests/participant-integration.mjs && node tests/step-override-integration.mjs && node tests/staff-rescue-integration.mjs"
+    "test:websocket": "node tests/websocket-integration.mjs && node tests/websocket-errors.mjs && node tests/participant-integration.mjs && node tests/step-override-integration.mjs && node tests/staff-rescue-integration.mjs && node tests/staff-login-integration.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.3",
