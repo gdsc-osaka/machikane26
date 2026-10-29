@@ -306,7 +306,14 @@ final class DeviceControlService: NSObject, ObservableObject {
         game.connect(urlString: url.absoluteString, clientId: clientId, clientVersion: "production-20261027", deviceToken: credential)
     }
     private func gameStatusChanged(_ value: ConnectionStatus) {
-        guard !applying, value == game.status, authenticated, let assignment = currentAssignment else { return }
+        guard !applying, value == game.status, let assignment = currentAssignment else { return }
+        if value != .synced, gameWasSynced {
+            // The Server forgets CONNECTED/READY when its game socket closes. A later sync
+            // is a new report, even if the previous RESULT was lost on management transport.
+            reportedConnected = false; gameWasSynced = false; clearQR()
+            pendingReports = pendingReports.filter { $0.value.status != "CONNECTED" && $0.value.status != "READY" }
+        }
+        guard authenticated else { return }
         if value == .synced {
             guard let sync = game.latestSyncData, sync.assigned, sync.sessionId == assignment.sessionId,
                   sync.teamId == assignment.teamId else { return }
@@ -322,7 +329,6 @@ final class DeviceControlService: NSObject, ObservableObject {
                 if let issue = displayedIssue, qrIssueId == issue { report("READY", issue: issue) }
             }
         } else {
-            if gameWasSynced { reportedConnected = false; gameWasSynced = false; clearQR() }
             switch value {
             case .disconnected(let reason):
                 if reason == .backgroundTransition || reason == .userInitiated { return }
