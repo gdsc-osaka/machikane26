@@ -12,7 +12,7 @@ import type { RuntimeEnv } from "../env";
 import { createEnvelope } from "../protocol/envelope";
 import { authorizeDeviceControlMessage } from "../protocol/permissions";
 import { parseMessage, requestIdOf, safeClose, sendJson, type ErrorCode, type WebSocketMessage } from "../protocol/transport";
-import { applyAssignments, authenticateArDevice, listActiveArDevices } from "../storage/devices";
+import { applyAssignments, authenticateArDevice, isArCredentialCurrent, listActiveArDevices } from "../storage/devices";
 import { findPreparedSession } from "../storage/sessions";
 import { REPLACED_CONNECTION_CLOSE_CODE } from "../websocket/connection";
 import { DEVICE_CONTROL_PATH } from "./device-manager-stub";
@@ -30,6 +30,7 @@ function gameState(env: RuntimeEnv, sessionId: string): DurableObjectStub<GameSt
 
 interface ManagementAttachment {
 	readonly clientId: string | null;
+	readonly credentialHash?: string;
 	readonly helloDeadline?: number;
 }
 
@@ -122,6 +123,7 @@ export class DeviceManager extends DurableObject<RuntimeEnv> {
 			safeClose(socket, 1008, "HELLO timeout");
 			return;
 		}
+		if (attachment.clientId !== null && !await this.credentialCurrent(socket, attachment)) return;
 		const parsed = parseMessage(raw);
 		if (!parsed.ok) {
 			this.sendError(socket, parsed.requestId, parsed.code, "Invalid protocol message.", false);
@@ -234,7 +236,7 @@ export class DeviceManager extends DurableObject<RuntimeEnv> {
 		for (const other of this.ctx.getWebSockets()) {
 			if (other !== socket && this.attachmentOf(other)?.clientId === clientId) safeClose(other, REPLACED_CONNECTION_CLOSE_CODE, "Replaced by a newer connection");
 		}
-		socket.serializeAttachment({ clientId } satisfies ManagementAttachment);
+		socket.serializeAttachment({ clientId, credentialHash: await sha256Hex(deviceToken) } satisfies ManagementAttachment);
 		const { device } = authenticated;
 		sendJson(socket, createEnvelope("CLIENT_HELLO_RESULT", {
 			sessionId: null, teamId: null, requestId: message.requestId,
@@ -374,12 +376,12 @@ export class DeviceManager extends DurableObject<RuntimeEnv> {
 			await gameState(this.env, sessionId).closeDeviceSockets(clientIds);
 		}
 		for (const device of updated.devices) {
-			if (device.assigned) this.sendAssignment(updated, device);
+			if (device.assigned) await this.sendAssignment(updated, device);
 		}
 		return this.view(updated, updated.switchId);
 	}
 
-	private sendAssignment(deviceSwitch: DeviceSwitch, device: DeviceSwitchRecord): void {
+	private async sendAssignment(deviceSwitch: DeviceSwitch, device: DeviceSwitchRecord): Promise<void> {
 		const message = createEnvelope("AR_SESSION_ASSIGNMENT_SET", {
 			sessionId: null, teamId: null,
 			payload: {
@@ -388,8 +390,21 @@ export class DeviceManager extends DurableObject<RuntimeEnv> {
 			},
 		});
 		for (const socket of this.ctx.getWebSockets()) {
-			if (socket.readyState === 1 && this.attachmentOf(socket)?.clientId === device.clientId) sendJson(socket, message);
+			const attachment = this.attachmentOf(socket);
+			if (socket.readyState === 1 && attachment?.clientId === device.clientId
+				&& await this.credentialCurrent(socket, attachment)) sendJson(socket, message);
 		}
+	}
+
+	private async credentialCurrent(socket: WebSocket, attachment: ManagementAttachment): Promise<boolean> {
+		try {
+			if (attachment.clientId !== null && attachment.credentialHash !== undefined
+				&& await isArCredentialCurrent(this.env.game_server_db, attachment.clientId, attachment.credentialHash)) return true;
+		} catch {
+			// A D1 failure must not leave a previously authenticated socket usable.
+		}
+		safeClose(socket, 1008, "Device credential changed");
+		return false;
 	}
 
 	private async findCurrentDevice(notice: GameConnectionNotice): Promise<{ deviceSwitch: DeviceSwitch; device: DeviceSwitchRecord } | null> {
@@ -450,6 +465,7 @@ export class DeviceManager extends DurableObject<RuntimeEnv> {
 			const value = socket.deserializeAttachment() as ManagementAttachment | null;
 			if (value === null || typeof value !== "object") return null;
 			if (value.clientId !== null && !isId(value.clientId)) return null;
+			if (value.clientId !== null && !/^[a-f0-9]{64}$/.test(value.credentialHash ?? "")) return null;
 			return value;
 		} catch {
 			return null;

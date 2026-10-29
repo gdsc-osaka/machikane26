@@ -45,6 +45,13 @@ export async function findArDevice(db: D1Database, clientId: string): Promise<Ar
 	return row === null ? null : toDevice(row);
 }
 
+/** Recheck a management socket after credential rotation or revocation. */
+export async function isArCredentialCurrent(db: D1Database, clientId: string, credentialHash: string): Promise<boolean> {
+	const row = await db.prepare("SELECT credential_hash, revoked_at FROM managed_devices WHERE client_id = ? AND role = 'AR'")
+		.bind(clientId).first<Pick<DeviceRow, "credential_hash" | "revoked_at">>();
+	return row !== null && row.revoked_at === null && row.credential_hash === credentialHash;
+}
+
 /** Recheck a registered game socket after credential rotation, revocation or reassignment. */
 export async function isArConnectionCurrent(
 	db: D1Database, clientId: string, credentialHash: string, sessionId: string, teamId: TeamId,

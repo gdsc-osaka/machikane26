@@ -244,16 +244,22 @@ try {
 		role: "AR", clientId: devices.D.clientId, clientVersion: "integration-test", deviceToken: rotated.body.credential,
 	}));
 	await updatedGame.wait("STATE_SYNC");
+	assert.equal((await http("/_test/device-manager/close-fail-once", {
+		method: "POST", headers: { "X-Test-Signal-Token": "local-test-signal" },
+	})).status, 204);
 	assert.equal((await http(`/_test/sessions/${next.body.sessionId}/close-fail-once`, {
 		method: "POST", headers: { "X-Test-Signal-Token": "local-test-signal" },
 	})).status, 204);
 	assert.equal((await http(`/api/admin/devices/${devices.D.clientId}/revoke`, { method: "POST", cookie: staffCookie })).status, 503);
+	updatedControl.socket.send(JSON.stringify(envelope("AR_SESSION_SWITCH_STATUS", null, null, {
+		switchId: replaced.body.deviceSwitch.switchId, assignmentVersion: 2, status: "CONNECTED", issueRequestId: null,
+	})));
 	assert.equal(await updatedControl.closed, 1008);
 	updatedGame.socket.send(JSON.stringify(envelope("STATE_SYNC_REQUESTED", next.body.sessionId, "D")));
 	assert.equal(await updatedGame.closed, 4001);
 	assert.equal((await http(`/api/admin/devices/${devices.D.clientId}/revoke`, { method: "POST", cookie: staffCookie })).status, 200);
 
-	console.log("PASS: Staff login, session preparation, AR switch, QR READY 4/4, replay recovery, credential rotation and revocation.");
+	console.log("PASS: Staff login, session preparation, AR switch, QR READY 4/4, replay recovery, credential rotation and revocation with close failures.");
 } catch (error) {
 	console.error(error instanceof Error ? error.stack : error);
 	process.exitCode = 1;
