@@ -6,9 +6,9 @@
 
 - スタッフは**新しい共通パスワード**へ切り替える。個人別アカウントは今回作らない。新パスワードの値と配布方法は運営が安全な経路で決める。
 - Server の `POST /api/auth/staff/login` と `/logout` は実装済み。ログインは PBKDF2 hash の `STAFF_PASSWORD_HASH` を照合し、D1 の `staff_sessions` に10時間有効なセッションを作り、`HttpOnly` Cookie `machikane26_staff_session` を返す。スタッフ用 WebSocket と管理 API はその Cookie を検証する。
-- Web の `/staff` と `/staff/cue` はあるが、ログイン画面はない。`apps/web/src/proxy.ts` は `/staff/*` を旧 `STAFF_PASSWORD` による Basic 認証で保護し、開発時は認証を省略する。`apps/web/src/lib/api.ts` はローカル接続用の `fixture-staff` Cookie を挿入する。
+- 計画作成時点では、Web の `/staff` と `/staff/cue` にログイン画面がなく、`apps/web/src/proxy.ts` が `/staff/*` を旧 `STAFF_PASSWORD` の Basic 認証で保護していた（開発時は省略）。`apps/web/src/lib/api.ts` はローカル接続用の `fixture-staff` Cookie を挿入していた。コード側の置き換えは下の「実装状況」を参照。
 - 2026-10-30 の Cloudflare Secret 名の確認では `STAFF_PASSWORD` はあり、`STAFF_PASSWORD_HASH` はない。`wrangler.jsonc` に `STAFF_LOGIN_LIMITER` の binding はある。Secret の値や本番 D1 の migration 適用状況は確認していない。
-- `STAFF_PASSWORD_HASH` がないとログイン API は 503 を返す。現状の Basic 認証だけでは D1 のスタッフ Cookie は発行されない。
+- `STAFF_PASSWORD_HASH` がないとログイン API は 503 を返す。旧 Basic 認証だけでは D1 のスタッフ Cookie は発行されない。
 
 ## 完了条件
 
@@ -31,6 +31,32 @@
 | 4 | ログアウト操作を追加する。`POST /api/auth/staff/logout` の結果を待ち、状態とスタッフ WebSocket を破棄する。同一ブラウザの別タブには `BroadcastChannel` 等でログアウトを通知する。通信障害時は成功を装わず操作を止め、再試行を案内する。 | D1 の失効、既存 WebSocket と再接続の拒否、別タブの操作停止を確認。 |
 | 5 | 旧 Basic 認証の `proxy.ts` と開発用 `fixture-staff` Cookie を廃止する。ログインページは公開し、スタッフ操作の権限判定は Server の D1 セッションに統一する。 | 本番相当ビルドで Basic ダイアログが出ず、Cookie なしの管理 API・WebSocket が拒否されること。 |
 | 6 | パスワード hash 作成スクリプトに標準入力または非表示入力を追加し、平文をコマンド引数やシェル履歴に残さず生成できるようにする。運用手順を更新する。 | hash の照合テスト、平文・hash が Git とビルド出力に混入していないこと。 |
+
+## 実装状況（2026-10-30）
+
+順 1〜6 はコードとテストまで完了した。本番 Cloudflare への Secret 登録・deploy・公開後検証（下の「Cloudflare 本番への適用」）は未実施。
+
+- Server: `GET /api/auth/staff/session`（200 `expiresAt`／401／503、`no-store`）を追加し、統合 Worker の router に正確な path で追加した。ログアウトは D1 で失効できないと 503 を返し、Cookie を消さない。
+- Web: `/staff/login`、スタッフ画面共通の `StaffAuthGate`、ログアウトを追加した。ログイン画面とゲートは同じ判定（`apps/web/src/features/staff/auth.ts` の `checkStaffSession`）を使う。期限は応答の `Date`（Server の時計）から測り、端末の時計のずれで早く追い出したり期限後も開いたままにしたりしない。照会は表示時・60秒ごと・focus・タブ再表示時に行う。再ログイン後は開いていた画面（`/staff/cue` など、決まったパスのみ）へ戻る。ログアウトの失敗は「まだログイン中」と示し、ログアウトの再試行を促す。別タブへは `BroadcastChannel` で通知する。
+- Web の WebSocket は認証後に初めて作り、失効・ログアウト・照会障害で破棄する。`proxy.ts`（Basic 認証）と `fixture-staff` Cookie の挿入は削除した。
+- hash 作成スクリプトは `--stdin` のみ受け付け、引数の平文を受け付けない。
+- `npm run preview:cloudflare` と統合試験 Worker（8790）は、Wrangler が同じ host の Origin を本番ドメインへ書き換えないよう `--local-upstream` を固定した。ブラウザからのログインにはルート `.dev.vars` の `DEV_ALLOWED_ORIGINS` と `STAFF_PASSWORD_HASH` が要る。
+- 注意: スタッフ画面は Server のスタッフ session を確認してから表示するため、Server なしの `next dev`（モック）では「ログイン状態を確認できません」で止まる。画面の確認は `/api/auth/staff/*` を中継する Server を起動するか、下の E2E のように応答を差し替えて行う。
+
+### 実施済みの確認
+
+| 確認 | コマンド | 結果 |
+|---|---|---|
+| Server 単体（session endpoint、hash の `--stdin`） | `npm test --workspace machikane26-game-server` | PASS |
+| 実 workerd・ローカル D1：ログイン → session → WS → ログアウト → session 401・WS 1008 切断・再接続 401 | `npm run dev:test` ＋ `node tests/staff-login-integration.mjs`（game-server） | PASS |
+| 統合 Worker の経路（session は Server、`/staff/login`・`/staff/cue` は Next） | `npm run test:cloudflare` | PASS |
+| 本番相当ビルドの統合 Worker：`/staff*` に Basic 認証なし、ログイン → session → WS → ログアウト → 拒否 | `npm run build:cloudflare` → `npm run dev:cloudflare:test` ＋ `npm run test:cloudflare:integration` | PASS |
+| Web 単体（session 判定・時計のずれ・戻り先の制限・失敗理由） | `npm test --workspace @machikane26/web` | PASS |
+| ブラウザ E2E（応答を差し替え）：未認証の転送、誤入力・429・503、二重送信、戻り先、再読み込み、アイドル中の期限切れ、別端末での失効（60秒以内）、タブ再表示、照会障害と再試行、別タブへのログアウト、ログアウト失敗、スマホ幅 | `npm run test:staff-auth --workspace @machikane26/web` | PASS |
+| 実ブラウザ（Chromium）で本番相当ビルドの統合 Worker・`preview:cloudflare` に対し、誤入力 → ログイン → `/staff/cue` へ戻る → 再読み込み → ログアウト。Cookie は HttpOnly で `document.cookie` に出ない | 手動スクリプト（記録のみ） | PASS |
+| 型・lint | `npm run typecheck`、`npm run lint` | PASS |
+
+人が見て確かめるもの（表示とフォーカス、文言、ネットワーク切断・復帰、実機スマホ）は未実施。
 
 ログインの成功は「Cookie が保存された」だけで判定しない。`GET /api/auth/staff/session` とスタッフ WebSocket の接続まで確認する。画面の認証状態は権限の根拠ではなく、Server の Cookie 検証を正本にする。
 
