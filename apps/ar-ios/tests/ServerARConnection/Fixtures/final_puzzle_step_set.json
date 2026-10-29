@@ -1,0 +1,12 @@
+{
+  "protocolVersion": "0.1",
+  "type": "FINAL_PUZZLE_STEP_SET",
+  "sessionId": "session-001",
+  "teamId": "A",
+  "timestamp": "2026-10-17T03:03:00.000Z",
+  "stateVersion": 5,
+  "payload": {
+    "overrideRequestId": "123e4567-e89b-42d3-a456-426614174002",
+    "step": 2
+  }
+}

@@ -10,13 +10,13 @@ public enum ProtocolPhase: String, Codable, CaseIterable {
 }
 
 /// Target coordinates format according to packages/protocol/schemas/final-puzzle.schema.json
-/// ra: integer 0...23, dec: integer 0...90
+/// RA in degrees 0...359; declination in signed degrees -90...90.
 public struct CelestialCoordinates: Codable, Equatable, Hashable {
     public let ra: Int
     public let dec: Int
 
     public init?(ra: Int, dec: Int) {
-        guard (0...23).contains(ra) && (0...90).contains(dec) else {
+        guard (0...359).contains(ra) && (-90...90).contains(dec) else {
             return nil
         }
         self.ra = ra
@@ -28,11 +28,11 @@ public struct CelestialCoordinates: Codable, Equatable, Hashable {
         let decodedRA = try container.decode(Int.self, forKey: .ra)
         let decodedDec = try container.decode(Int.self, forKey: .dec)
 
-        guard (0...23).contains(decodedRA) && (0...90).contains(decodedDec) else {
+        guard (0...359).contains(decodedRA) && (-90...90).contains(decodedDec) else {
             throw DecodingError.dataCorrupted(
                 DecodingError.Context(
                     codingPath: decoder.codingPath,
-                    debugDescription: "CelestialCoordinates out of valid range: ra=\(decodedRA) (expected 0...23), dec=\(decodedDec) (expected 0...90)"
+                    debugDescription: "CelestialCoordinates out of valid range: ra=\(decodedRA) (expected 0...359 degrees), dec=\(decodedDec) (expected -90...90 degrees)"
                 )
             )
         }

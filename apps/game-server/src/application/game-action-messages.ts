@@ -26,6 +26,13 @@ export function createGameActionResultMessage(
 				requestId: action.requestId, sessionId: action.sessionId, teamId: null,
 				stateVersion: response.stateVersion, payload: { ok: true, phase: "INTERFERENCE" },
 			}, timestamp);
+		case "forceClearInterference":
+			// 運営APIのoperatorはHTTPで答えるのでprotocolのRESULTを持たない。Staffにだけ返す。
+			if (action.actor.kind !== "staff") return null;
+			return createEnvelope("INTERFERENCE_CLEAR_OVERRIDE_REQUESTED_RESULT", {
+				requestId: action.requestId, sessionId: action.sessionId, teamId: null,
+				stateVersion: response.stateVersion, payload: { ok: true, teamId: action.teamId },
+			}, timestamp);
 		case "confirmInterferenceCleared":
 			return null;
 		case "interferenceRemovalPresented":
@@ -33,12 +40,42 @@ export function createGameActionResultMessage(
 				requestId: action.requestId, sessionId: action.sessionId, teamId: action.teamId,
 				stateVersion: response.stateVersion, payload: { ok: true, finalPuzzleUnlocked: true },
 			}, timestamp);
+		case "markTeamReady":
+			return createEnvelope("TEAM_READY_OVERRIDE_REQUESTED_RESULT", {
+				requestId: action.requestId, sessionId: action.sessionId, teamId: null,
+				stateVersion: response.stateVersion, payload: { ok: true, teamId: action.teamId },
+			}, timestamp);
+		case "setFinalPuzzleStep":
+			return createEnvelope("FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED_RESULT", {
+				requestId: action.requestId, sessionId: action.sessionId, teamId: null,
+				stateVersion: response.stateVersion,
+				payload: { ok: true, teamId: action.teamId, targetStep: action.targetStep },
+			}, timestamp);
 		case "finalPuzzleCompleted":
 			return createEnvelope("FINAL_PUZZLE_COMPLETED_RESULT", {
 				requestId: action.requestId, sessionId: action.sessionId, teamId: action.teamId,
 				stateVersion: response.stateVersion, payload: { accepted: true },
 			}, timestamp);
 	}
+}
+
+/**
+ * TEAM_READY。参加者が自分で座標を入れたときと、Staffが代理で立てたときの両方から使う。
+ * 同じmessageを2か所で組むと、片方だけ宛先が変わったときに気づけない。
+ */
+export function createTeamReadyDelivery(
+	sessionId: string,
+	teamId: TeamId,
+	stateVersion: number,
+	timestamp?: string,
+): GameActionEventDelivery {
+	return {
+		message: createEnvelope("TEAM_READY", { sessionId, teamId, stateVersion, payload: { ready: true } }, timestamp),
+		audiences: [
+			{ scope: "team", teamId, roles: ["PARTICIPANT_WEB"] },
+			{ scope: "session", roles: ["STAFF_WEB"] },
+		],
+	};
 }
 
 export function createGameActionEventDelivery(event: GameActionEvent): GameActionEventDelivery {
@@ -82,6 +119,18 @@ export function createGameActionEventDelivery(event: GameActionEvent): GameActio
 					payload: { unlocked: true },
 				}, event.occurredAt),
 				audiences: [{ scope: "team", teamId: event.teamId, roles: ["PARTICIPANT_WEB"] }],
+			};
+		case "teamReady":
+			// 代理で立てたことは配信の形に出さない。参加者のときとまったく同じmessage。
+			return createTeamReadyDelivery(event.sessionId, event.teamId, event.stateVersion, event.occurredAt);
+		case "finalPuzzleStepSet":
+			// 宛先は対象teamのARだけ。進捗はAR内にあるので、ほかのclientには関係しない。
+			return {
+				message: createEnvelope("FINAL_PUZZLE_STEP_SET", {
+					sessionId: event.sessionId, teamId: event.teamId, stateVersion: event.stateVersion,
+					payload: { step: event.targetStep, overrideRequestId: event.overrideRequestId },
+				}, event.occurredAt),
+				audiences: [{ scope: "team", teamId: event.teamId, roles: ["AR"] }],
 			};
 		case "finalPuzzleCompletionConfirmed":
 			return {

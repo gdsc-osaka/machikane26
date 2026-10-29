@@ -4,8 +4,11 @@ import { isWebRole, type WebSessionVerifier } from "./auth/identity";
 import { connectionConfig, WEBSOCKET_PATH } from "./config/connection";
 import { isId } from "./domain/ids";
 import type { RuntimeEnv } from "./env";
+import { DEVICE_CONTROL_PATH, deviceManager } from "./durable-objects/device-manager-stub";
+import { handleAdminRequest, isAdminPath } from "./http/admin";
 import { handleParticipantJoin, PARTICIPANT_JOIN_PATH } from "./http/participant-join";
 import { handleParticipantSession, PARTICIPANT_SESSION_PATH } from "./http/participant-session";
+import { handleStaffLogin, handleStaffLogout, STAFF_LOGIN_PATH, STAFF_LOGOUT_PATH } from "./http/staff-login";
 import { handleArIntegrationOpsRequest, isArIntegrationOpsPath } from "./ops/ar-integration";
 import { requestForDurableObject } from "./websocket/connection";
 
@@ -22,7 +25,21 @@ export function createWorker(verifyWebSession?: WebSessionVerifier) {
 				return handleParticipantJoin(request, env, config);
 			}
 			if (url.pathname === PARTICIPANT_SESSION_PATH) return handleParticipantSession(request, env);
+			if (url.pathname === STAFF_LOGIN_PATH) return handleStaffLogin(request, env, config);
+			if (url.pathname === STAFF_LOGOUT_PATH) return handleStaffLogout(request, env, config);
+			if (isAdminPath(url.pathname)) return handleAdminRequest(request, env, config, verifyWebSession ?? d1WebSessionVerifier(env));
 			if (isArIntegrationOpsPath(url.pathname)) return handleArIntegrationOpsRequest(request, env);
+
+			// The AR management connection does not belong to a session (protocol-design 4.1).
+			if (url.pathname === DEVICE_CONTROL_PATH && request.method === "GET") {
+				if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
+					return new Response("Expected WebSocket upgrade", { status: 426 });
+				}
+				if (url.search !== "" || request.headers.has("Origin") || request.headers.has("Cookie")) {
+					return Response.json({ error: "The device-control connection takes no query, Origin or Cookie." }, { status: 400 });
+				}
+				return deviceManager(env).fetch(request);
+			}
 
 			if (url.pathname === WEBSOCKET_PATH && request.method === "GET") {
 				if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {

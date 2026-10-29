@@ -26,8 +26,9 @@ function seededDb() {
 	db.prepare("INSERT INTO game_sessions VALUES ('s1', NULL, NULL, '2099-01-01T00:00:00.000Z', 'now', 'now')").run();
 	db.prepare("INSERT INTO session_teams VALUES ('s1', 'A', 'now')").run();
 	db.prepare("INSERT INTO observation_point_configs VALUES ('A-1', 'DEV', 'DEV', 'DEV')").run();
-	db.prepare(`INSERT INTO team_puzzle_configs (session_id, team_id, correct_wavelength, correct_sensitivity, correct_ra, correct_dec, correct_observation_yaw)
-		VALUES ('s1', 'A', 590, 'High', 200, -25, 210)`).run();
+	// One answer row shared by every session and team (migration 0006).
+	db.prepare(`INSERT INTO game_puzzle_configs (id, correct_observation_yaw, correct_wavelength, correct_sensitivity, correct_ra, correct_dec)
+		VALUES (1, 210, 590, 'High', 200, -25)`).run();
 	return db;
 }
 
@@ -154,5 +155,27 @@ test("the team's last observation and coordinates are kept for the Participant S
 			observation: { yaw: 210, correct: true },
 			coordinatesSubmission: { coordinates: { ra: 200, dec: 25 }, raCorrect: true, decCorrect: false },
 		});
+	} finally { db.close(); }
+});
+
+test("the answers are shared: any session and team is judged by game_puzzle_configs, and a missing row is a setup error", async () => {
+	const db = seededDb();
+	try {
+		// A session and team with no per-team answer rows at all.
+		db.prepare("INSERT INTO game_sessions VALUES ('s2', NULL, NULL, '2099-01-01T00:00:00.000Z', 'now', 'now')").run();
+		db.prepare("INSERT INTO session_teams VALUES ('s2', 'C', 'now')").run();
+		const other = { ...identity, participantAccessId: "access-c", sessionId: "s2", teamId: "C" };
+		const storage = memoryStorage({ game_session_state: session({ sessionId: "s2", phase: "INTERFERENCE" }) });
+		const message = { ...request("INTERFERENCE_SETTINGS_SUBMITTED", { wavelength: 590, sensitivity: "High" }), sessionId: "s2", teamId: "C" };
+		const run2 = (input) => handleParticipantRequest({
+			storage: storage.api, db: fakeD1(db), identity: other, sessionId: "s2", now: () => "2026-10-28T10:00:00.000Z",
+		}, input);
+		assert.equal((await run2(message)).message.payload.interferenceCleared, true);
+
+		db.prepare("DELETE FROM game_puzzle_configs").run();
+		storage.values.delete("team_state:C"); // an unanswered team, so the lock after clearing does not apply
+		const missing = await run2({ ...message, requestId: randomUUID(), payload: { wavelength: 450, sensitivity: "Low" } });
+		assert.equal(missing.code, "INTERNAL_ERROR");
+		assert.equal(missing.retryable, false);
 	} finally { db.close(); }
 });

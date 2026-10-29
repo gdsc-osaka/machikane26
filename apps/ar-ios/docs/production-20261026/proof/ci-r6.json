@@ -1,0 +1,54 @@
+{
+  "file": "MachikaneAR-iPad-8665011.zip",
+  "sha256": "2a5d16fe3837a96f485350679fb42bc8b227bbf5fb9bf204a249ed5031421538",
+  "bytes": 19796614,
+  "commit": "8665011a5dc8770467ffb82b3c85f0d06bf87e2d",
+  "appTree": "3566d38c5c0deea9464f73be65d1691f8d14e92d",
+  "root": "MachikaneAR.swiftpm",
+  "fileCount": 65,
+  "rawMetalFiles": 0,
+  "shader": {
+    "formatVersion": 1,
+    "platform": "iphoneos",
+    "minimumIOS": "16.0",
+    "source": "Sources/Resources/adopted-surface.metal.txt",
+    "sourceSHA256": "93b9cbed6c896542bd0f755cd58809a24d1de92864b9618e62455b0b5f580433",
+    "librarySHA256": "8768ee905b60f82c4ff56ff9aa7a70d850ed41127a5a269fdf0c336259d07e51",
+    "functions": [
+      "adopted_surface",
+      "adopted_cavity"
+    ],
+    "xcode": "Xcode 16.4\nBuild version 16F6",
+    "target": "air64-apple-ios16.0"
+  },
+  "ci": "https://github.com/TITANdayo/machikaneAR_TITANdayo/actions/runs/40285891545",
+  "release": "https://github.com/TITANdayo/machikaneAR_TITANdayo/releases/tag/ipad-production-2026-10-26-r6",
+  "download": "https://github.com/TITANdayo/machikaneAR_TITANdayo/releases/download/ipad-production-2026-10-26-r6/MachikaneAR-iPad-8665011.zip",
+  "tests": {
+    "arLogic": 68,
+    "transport": 322,
+    "production": 105,
+    "tracking": 42,
+    "total": 537
+  },
+  "allPayloadBytesMatchGit": true,
+  "githubRedownloadSHA256": "2a5d16fe3837a96f485350679fb42bc8b227bbf5fb9bf204a249ed5031421538",
+  "ciArchivePayloadsAlsoMatch": true,
+  "deviceTrackingValidated": false,
+  "playgroundsImportValidated": false,
+  "effectsFullyPorted": false,
+  "unchanged": [
+    "team CI",
+    "server protocol",
+    "adopted mesh",
+    "current filter VFX",
+    "Metal source/library",
+    "Sol medium"
+  ],
+  "pending": [
+    "same-condition iPad/POC08 position comparison",
+    "printed marker width / axis",
+    "real iPad + deployed Server run",
+    "remaining adopted-video effects fidelity"
+  ]
+}

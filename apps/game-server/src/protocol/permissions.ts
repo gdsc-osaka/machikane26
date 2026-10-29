@@ -22,6 +22,7 @@ export const CLIENT_ROLES = {
 	COORDINATES_SUBMITTED: ["PARTICIPANT_WEB"],
 	FINAL_TRANSMISSION_REQUESTED: ["STAFF_WEB"],
 	STOP_WAVE_EFFECT_REQUESTED: ["STAFF_WEB"],
+	PARTICIPANT_JOIN_QR_REQUESTED: ["STAFF_WEB"],
 } as const satisfies Record<ClientMessage["type"], readonly ClientRole[]>;
 
 export function authorizeMessage(message: WebSocketMessage, attachment: ConnectionAttachment, now = Date.now()): ErrorCode | null {

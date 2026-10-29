@@ -404,7 +404,7 @@ Participant Web → Server:
 }
 ```
 
-Serverは観測結果を履歴として保存し、小謎の正解の角度（`team_puzzle_configs.correct_observation_yaw`）と一致したかを返します。正解の値そのものは返しません。
+Serverは観測結果を履歴として保存し、小謎の正解の角度（`game_puzzle_configs.correct_observation_yaw`。全session・全team共通）と一致したかを返します。正解の値そのものは返しません。
 
 Server → 送信元Participant Web:
 
@@ -999,9 +999,64 @@ ARは再接続時に `STATE_SYNC` の既存項目（`phase`、`stopWaveEffectSta
 
 Participant Webはクリア画面へ遷移します。`GAME_CLEARED`と、参加者入れ替えを表す`SESSION_FINISHED`は別の状態です。
 
-## 7. 進行の復旧
+## 7. 参加用QR
 
-### 7.1 TEAM_RESET_REQUESTED / RESULT / TEAM_RESET
+Participant Webはsession・team固有のQRから参加します（protocol-design 3.2）。Staffの操作でServerがteamのjoin codeを発行し、そのteamに割り当てられたARが参加URLをQRコードにして表示します。参加者がQRを読むとParticipant Webの `/join?code=...` が開き、HTTPの `POST /api/auth/participant/join` でjoin codeをParticipant Cookieへ交換します（WebSocket messageではありません）。
+
+### 7.1 PARTICIPANT_JOIN_QR_REQUESTED / RESULT
+
+Staffが、teamの参加者に参加用QRを読んでもらうときに送ります。teamごとに1回ずつ送ります。
+
+Serverはjoin codeを発行してD1にhashだけを保存し、同じsession・teamの未使用のjoin codeを同じbatchで失効させます。join codeは発行直後から1回だけ使え、未使用でも25分後に失効します。対象teamのARが未接続なら、join codeを発行せず `INVALID_STATE` を返します（表示中の古いQRも失効させません）。D1にsession・teamが登録されていなければ `TEAM_NOT_FOUND`、sessionが終了していれば `INVALID_STATE` です。同じrequestIdの再送には保存済みresultだけを返し、join codeの再発行とARへの再配信は行いません。QRを出し直すときは新しいrequestIdで送ります。
+
+resultの `ok: true` はServerが発行・配信したことを表し、ARの表示完了は保証しません。join code・参加URLはStaffへ返しません。
+
+Staff Web → Server:
+
+```json
+{
+  "type": "PARTICIPANT_JOIN_QR_REQUESTED",
+  "payload": {
+    "teamId": "A"
+  }
+}
+```
+
+Server → 送信元Staff Web:
+
+```json
+{
+  "type": "PARTICIPANT_JOIN_QR_REQUESTED_RESULT",
+  "payload": {
+    "ok": true,
+    "teamId": "A",
+    "expiresAt": "2026-10-05T10:25:00.000Z"
+  }
+}
+```
+
+### 7.2 PARTICIPANT_JOIN_QR_SET
+
+`PARTICIPANT_JOIN_QR_REQUESTED` を受理した後、Serverから対象teamに割り当てられた接続中のARへ一度送ります。`issueRequestId` は元のStaff requestの `requestId` です。
+
+ARは `joinUrl` の中身を解釈せず、そのままQRコードにして表示します。新しい `PARTICIPANT_JOIN_QR_SET` を受け取ったら前のQRを置き換えます（前のjoin codeはServerで失効済みです）。`expiresAt` を過ぎたら表示をやめます。Serverは生のjoin codeを保存しないため、ARの再接続時の `STATE_SYNC` ではQRを再配信しません。再接続後に表示が必要ならStaffが新しいrequestIdで発行し直します。
+
+```json
+{
+  "type": "PARTICIPANT_JOIN_QR_SET",
+  "payload": {
+    "issueRequestId": "123e4567-e89b-42d3-a456-426614174005",
+    "joinUrl": "https://machi26.gdgoc-osaka.jp/join?code=3q2-7wAAAAAAAAAAAAAAAAAA",
+    "expiresAt": "2026-10-05T10:25:00.000Z"
+  }
+}
+```
+
+`joinUrl` の origin は、本番は `https://machi26.gdgoc-osaka.jp`、ローカル開発は `http://localhost:3000`（Serverの `DEV_ALLOWED_ORIGINS` があればその先頭）です。
+
+## 8. 進行の復旧
+
+### 8.1 TEAM_RESET_REQUESTED / RESULT / TEAM_RESET
 
 1teamの進捗（TeamStateのフラグとObservation）を消します。**sessionの `phase` は変えません。** そのteamは現在のphaseから再開します。
 
@@ -1055,6 +1110,6 @@ Server → 対象teamのParticipant Web / 割り当て済みAR / Staff Web:
 }
 ```
 
-## 8. 未確定のため本カタログへ未収録の信号
+## 9. 未確定のため本カタログへ未収録の信号
 
 未収録の信号は [open-decisions.md](./open-decisions.md) で管理します。名前・payload・配信先を確定してから、本カタログとJSON Schemaへ同時に追加します。

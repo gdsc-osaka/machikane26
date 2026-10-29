@@ -1,7 +1,7 @@
 /**
  * 参加者が画面に入力する値と、その下書きの保存先。
  *
- * 正解は持たない。正誤の判定は Game Server だけが行う（正解は D1 の team_puzzle_configs にあり、
+ * 正解は持たない。正誤の判定は Game Server だけが行う（正解は D1 の game_puzzle_configs にあり、
  * 参加者 Web には届かない）。モックで動かすときの正解は features/participant/mock/puzzle.ts にある。
  */
 

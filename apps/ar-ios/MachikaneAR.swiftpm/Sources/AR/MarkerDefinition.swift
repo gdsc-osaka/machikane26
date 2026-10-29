@@ -53,6 +53,12 @@ struct MarkerDefinition: Hashable, Identifiable {
         MarkerDefinition(id: "POSTER_D", kind: .poster, resourceName: "poster_d", physicalWidth: 0.30, payloadId: "D")
     ]
 
+    static func productionFloor(_ config: ProductionFloorConfiguration?) -> [MarkerDefinition] {
+        guard let config, config.isReady, let width = config.widthMeters, let point = config.pointId else { return [] }
+        return [MarkerDefinition(id: "FLOOR_" + point.replacingOccurrences(of: "-", with: ""),
+            kind: .floor, resourceName: "floor_production", physicalWidth: CGFloat(width), payloadId: point)]
+    }
+
     static func find(byId id: String) -> MarkerDefinition? {
         catalog.first(where: { $0.id == id })
     }

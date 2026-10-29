@@ -1,5 +1,7 @@
 # MachikaneAR（iPad AR・`apps/ar-ios`）
 
+> 2026-10-27の最新統合候補は[こちら](docs/production-20261027/README.md)。以下の初回移譲・r6に関する記述は履歴で、現在の接続手順や検証済み状態として扱わない。
+
 まちかね祭2026 AR班のiPad向けARKitアプリです。個人リポジトリ `TITANdayo/machikaneAR_TITANdayo` から全体repo `gdsc-osaka/machikane26` の `apps/ar-ios` へ移譲するための準備版で、アプリ本体は[`MachikaneAR.swiftpm`](MachikaneAR.swiftpm)（Swift Playgrounds用App Playground）です。Android移植の参照資料も含みます。
 
 - 移譲元の参照SHA: `811a6c27191ac3501b3c74156bc33c6fd1c29cea`（個人repoのローカルHEAD）

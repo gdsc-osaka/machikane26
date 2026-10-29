@@ -13,6 +13,7 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
     private var floorWorldAnchor: ARAnchor?
     private var floorAnchorEntity: AnchorEntity?
     private var portalContentEntity: Entity?
+    private var portalOpenedAt: Date?
     private var activeFloorDefinition: MarkerDefinition?
 
     // --- Tracking & Stability Filtering ---
@@ -21,6 +22,15 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
     private var candidatePosition: SIMD3<Float>?
     private var candidateStart: Date?
     private var isMarkerTracked: Bool = false
+    private var floorTracking = FloorTrackingState()
+    private var startGate = ARStartGate()
+    private var cameraRequestPending = false
+    private var minimumFrameTimestamp: TimeInterval = 0
+    private var fixedFloorPosition: SIMD3<Float>?
+    private var planeSnapHit: Bool?
+    private var lastDiagnosticsPublish: Date = .distantPast
+    private var lastCorrectionEnabled = true
+    private var trackingStatus = "未取得"
 
     // --- Motion-Masked Correction State ---
     private var currentOffsetPosition: SIMD3<Float> = .zero
@@ -35,6 +45,8 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
     // --- Reset Generation Tracking ---
     private var lastObservedResetGeneration: Int = 0
 
+    private var lastOfflineProjection = Date.distantPast
+    private var offlineInterference:OfflineInterferencePostProcess?
     private var startRetryCount = 0
     private var lifecycleObservers: [NSObjectProtocol] = []
 
@@ -45,15 +57,20 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
     }
 
     func attach(to arView: ARView) {
+        guard self.arView == nil else { return }
         self.arView = arView
+        startGate.attach()
         arView.automaticallyConfigureSession = false
         arView.session.delegateQueue = DispatchQueue.main
         arView.session.delegate = self
         installLifecycleObservers()
+        do { offlineInterference=try OfflineInterferencePostProcess() } catch { gameState.setError("干渉の描画処理を初期化できません: \(error.localizedDescription)") }
         requestCameraAndStartIfNeeded()
     }
 
     func detach() {
+        if let view=arView { offlineInterference?.detach(view:view) };offlineInterference=nil
+        startGate.detach()
         lifecycleObservers.forEach(NotificationCenter.default.removeObserver)
         lifecycleObservers.removeAll()
         clearFloorPortal()
@@ -62,22 +79,17 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
         arView = nil
     }
 
-    func checkResetGeneration(_ generation: Int) {
-        guard generation != lastObservedResetGeneration else { return }
+    @discardableResult
+    func checkResetGeneration(_ generation: Int) -> Bool {
+        guard generation != lastObservedResetGeneration else { return false }
         lastObservedResetGeneration = generation
         handleSessionReset()
+        return true
     }
 
     private func handleSessionReset() {
-        clearFloorPortal()
-        trackedImageIDs.removeAll()
-        lastVisualFilter = nil
-        lastVisualStep = nil
-        updateState { state in
-            state.setTrackingNormal(false)
-            state.invalidateObservationPose()
-        }
-        startSession()
+        pauseSession("TRACKING RESET")
+        requestCameraAndStartIfNeeded()
     }
 
     private func installLifecycleObservers() {
@@ -95,20 +107,18 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            self?.arView?.session.pause()
-            self?.updateState { state in
-                state.setDebugStatus("TRACKING PAUSED")
-                state.setTrackingNormal(false)
-                state.invalidateObservationPose()
-            }
+            self?.pauseSession("TRACKING PAUSED")
         })
     }
 
     private func requestCameraAndStartIfNeeded() {
+        guard arView != nil, startGate.phase != .detached else { return }
         switch AVCaptureDevice.authorizationStatus(for: .video) {
         case .authorized:
             startSessionWhenReady()
         case .notDetermined:
+            guard !cameraRequestPending else { return }
+            cameraRequestPending = true
             updateState { state in
                 state.setDebugStatus("CAMERA PERMISSION REQUIRED")
                 state.setTrackingNormal(false)
@@ -117,6 +127,7 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
             AVCaptureDevice.requestAccess(for: .video) { [weak self] granted in
                 DispatchQueue.main.async {
                     guard let self else { return }
+                    self.cameraRequestPending = false
                     granted ? self.startSessionWhenReady() : self.fail("カメラの使用が許可されていません。設定でカメラを許可してください。")
                 }
             }
@@ -128,34 +139,57 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
     }
 
     private func startSessionWhenReady() {
+        guard let token = startGate.request() else { return }
+        startRetryCount = 0
+        attemptStart(token)
+    }
+
+    private func attemptStart(_ token: UUID) {
+        guard startGate.permits(token) else { return }
         guard let arView else { return }
         guard UIApplication.shared.applicationState == .active, arView.window != nil else {
             guard startRetryCount < 30 else {
+                startGate.failed(token)
                 fail("ARビューの起動待機がタイムアウトしました。もう一度実行してください。")
                 return
             }
             startRetryCount += 1
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
-                self?.startSessionWhenReady()
+                self?.attemptStart(token)
             }
             return
         }
         startRetryCount = 0
-        startSession()
+        startSession(token)
     }
 
-    private func startSession() {
+    private func startSession(_ token: UUID) {
+        guard startGate.permits(token) else { return }
         guard let arView else {
             fail("ARビューを初期化できませんでした。")
             return
         }
         guard ARWorldTrackingConfiguration.isSupported else {
+            startGate.failed(token)
             fail("このiPadではARWorldTrackingを利用できません。ARKit対応機種で実行してください。")
             return
         }
 
         do {
-            let markers = try MarkerLoader.load()
+            let definitions = gameState.productionModeEnabled
+                ? MarkerDefinition.productionFloor(gameState.productionFloorConfiguration) : MarkerDefinition.catalog
+            if gameState.productionModeEnabled && definitions.isEmpty {
+                loadedMarkers = nil
+                clearFloorPortal()
+                let configuration = ARWorldTrackingConfiguration()
+                configuration.planeDetection = [.horizontal]
+                minimumFrameTimestamp = arView.session.currentFrame?.timestamp ?? 0
+                arView.session.run(configuration, options: [.resetTracking, .removeExistingAnchors])
+                startGate.started(token)
+                updateState { $0.setDebugStatus("床マーカーの印刷実寸と地点を設定してください") }
+                return
+            }
+            let markers = try MarkerLoader.load(definitions: definitions)
             loadedMarkers = markers
             trackedImageIDs.removeAll()
             clearFloorPortal()
@@ -167,7 +201,9 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
             // Enable horizontal plane detection for Raycast surface snapping
             configuration.planeDetection = [.horizontal]
 
+            minimumFrameTimestamp = arView.session.currentFrame?.timestamp ?? 0
             arView.session.run(configuration, options: [.resetTracking, .removeExistingAnchors])
+            startGate.started(token)
             updateState { state in
                 state.setDebugStatus("TRACKING STARTING")
                 state.setTrackingNormal(false)
@@ -175,16 +211,36 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
                 state.setError(nil)
             }
         } catch {
+            startGate.failed(token)
             fail(error.localizedDescription)
         }
+    }
+
+    private func pauseSession(_ status: String) {
+        guard startGate.phase != .detached else { return }
+        startGate.pause()
+        trackingStatus = status
+        arView?.session.pause()
+        clearFloorPortal()
+        trackedImageIDs.removeAll()
+        updateState { state in
+            state.setDebugStatus(status)
+            state.setTrackingNormal(false)
+            state.invalidateObservationPose()
+        }
+        publishDiagnostics(force: true)
     }
 
     // MARK: - ARSessionDelegate
 
     func session(_ session: ARSession, didUpdate frame: ARFrame) {
-        checkResetGeneration(gameState.resetGeneration)
+        guard startGate.phase == .running else { return }
+        if checkResetGeneration(gameState.resetGeneration) { return }
+        guard frame.timestamp > minimumFrameTimestamp else { return }
+        minimumFrameTimestamp = frame.timestamp
 
         let observedAt = Date()
+        if let view=arView { offlineInterference?.update(view:view,mode:gameState.offlineVisual.mode,elapsed:gameState.offlineVisual.elapsed,center:gameState.productionScreenCentre) }
         let isNormal: Bool
         if case .normal = frame.camera.trackingState {
             isNormal = true
@@ -194,7 +250,13 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
         updateState { $0.setTrackingNormal(isNormal) }
 
         guard isNormal else {
+            invalidateFloorImage()
+            lastCameraPosition = nil
+            lastCameraFrameTime = 0
+            smoothedCameraSpeedMps = 0
             updateState { $0.invalidateObservationPose() }
+            if let root=portalContentEntity { OfflineCompass.update(root:root,tracking:gameState) }
+            publishDiagnostics()
             return
         }
 
@@ -214,6 +276,8 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
         lastCameraPosition = camPos
         lastCameraFrameTime = frame.timestamp
 
+        updateDiagnosticControls()
+
         // Velocity-gated correction update (applied prior to relative angle calculation)
         updateSmoothCorrection()
 
@@ -227,31 +291,57 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
             let camLocalPos = SIMD3<Float>(camLocal4.x, camLocal4.y, camLocal4.z)
 
             let localSubstanceCenter = currentOffsetPosition + SIMD3<Float>(0, -PortalGeometry.substanceCenterDepth, 0)
+            if gameState.productionModeEnabled, let view = arView, view.bounds.width > 0, view.bounds.height > 0 {
+                let world = simd_mul(worldAnchor.transform, SIMD4<Float>(localSubstanceCenter,1))
+                let point = view.project(SIMD3<Float>(world.x,world.y,world.z))
+                updateState { state in
+                    state.setProductionScreenCentre(point.map { SIMD2(Float($0.x/view.bounds.width),Float($0.y/view.bounds.height)) })
+                }
+            }
 
-            let pose = AngleCalculator.computePose(substanceCenter: localSubstanceCenter, cameraPosition: camLocalPos)
+            gameState.offlineRenderDistanceMeters=OfflineObservationReference.pose(cameraPosition:camLocalPos,placementOffset:currentOffsetPosition,heightCM:0).distanceMeters
+            let pose = OfflineObservationReference.pose(cameraPosition:camLocalPos,placementOffset:currentOffsetPosition,heightCM:gameState.offlineObservationHeightCM)
             updateState { state in
                 state.updateObservationPose(pose: pose, timestamp: frame.timestamp, observedAt: observedAt)
             }
 
+            if OfflineVisualTimeline.projectsIdentification(mode: gameState.offlineVisual.mode), observedAt.timeIntervalSince(lastOfflineProjection) >= 1.0/30, let view=arView {
+                lastOfflineProjection=observedAt
+                gameState.offlineProjectionJSON=OfflineARProjection.json(view:view,anchor:worldAnchor.transform,offset:currentOffsetPosition,distance:gameState.offlineRenderDistanceMeters,yaw:pose.yawDegrees)
+            }
+            if let root=portalContentEntity { OfflineCompass.update(root:root,tracking:gameState) }
+
             // Update substance visuals ONLY when filter or step has changed to avoid material churning
             let currentFilter = gameState.currentFilter
             let currentStep = gameState.finalPuzzleStep
-            if currentFilter != lastVisualFilter || currentStep != lastVisualStep {
+            if (gameState.productionModeEnabled && observedAt.timeIntervalSince(gameState.offlineLastMaterialDate ?? .distantPast) >= 1.0/30) || currentFilter != lastVisualFilter || currentStep != lastVisualStep {
                 lastVisualFilter = currentFilter
                 lastVisualStep = currentStep
                 if let portalEntity = portalContentEntity {
+                    let openingTime = Float(gameState.offlineVisual.mode >= 4 ? 6.5 : (portalOpenedAt.map { observedAt.timeIntervalSince($0) } ?? 0))
+                    if gameState.productionOpeningSeconds < 6.5 { gameState.productionOpeningSeconds=Double(min(6.5,openingTime)) }
+                    if gameState.productionModeEnabled { updateState { $0.setProductionOpeningComplete(openingTime >= 6.5) } }
                     PortalGeometry.updateSubstanceVisuals(
                         portalRoot: portalEntity,
                         filter: currentFilter,
-                        step: currentStep
+                        step: currentStep,
+                        distance: gameState.offlineRenderDistanceMeters,
+                        peelingStep: gameState.productionPeelingStep,
+                        peel: gameState.productionPeel,
+                        openingTime: gameState.productionModeEnabled ? openingTime : 6.5,
+                        filterPass: gameState.productionFilterPass,
+                        observedAt: observedAt, offlineVisual: gameState.offlineVisual, offlinePeelColor: gameState.offlinePeelColor, offlineSmallGlow: gameState.updateOfflineGlow(target: OfflineGlowPreview.target(normal: OfflineVisualTimeline.smallPuzzleGlow(yaw: pose.yawDegrees, elevation: pose.elevationDegrees, red: currentFilter == .red, enabled: gameState.offlineSmallPuzzleEnabled && openingTime >= 6.5 && gameState.isTrackingNormal && gameState.isObservationPoseValid), at: observedAt, eligible: OfflineGlowPreview.unavailableReason(red: currentFilter == .red, tracking: gameState.isTrackingNormal, poseValid: gameState.isObservationPoseValid, opening: openingTime >= 6.5, step: currentStep, peeling: gameState.productionPeelingStep != nil, mode: gameState.offlineVisual.mode) == nil),at:observedAt)
                     )
+                    gameState.offlineLastMaterialDate=observedAt
                 }
             }
         } else {
             updateState { state in
                 state.invalidateObservationPose()
+                state.setProductionScreenCentre(nil)
             }
         }
+        publishDiagnostics()
     }
 
     func session(_ session: ARSession, didAdd anchors: [ARAnchor]) {
@@ -267,16 +357,31 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
             DispatchQueue.main.async { [weak self] in self?.session(session, didRemove: anchors) }
             return
         }
+        guard startGate.phase == .running else { return }
         for anchor in anchors {
             trackedImageIDs.remove(anchor.identifier)
+            switch floorTracking.remove(anchor.identifier) {
+            case .imageLost:
+                invalidateFloorImage()
+            case .worldLost:
+                clearFloorPortal(removeSessionAnchor: false)
+                updateState { $0.setDebugStatus("固定位置が失われました。床マーカーを再スキャンしてください") }
+            case .unrelated: break
+            }
         }
+        publishDiagnostics(force: true)
     }
 
     private func processAnchors(_ anchors: [ARAnchor]) {
+        guard startGate.phase == .running else { return }
         for anchor in anchors {
+            if anchor.identifier == floorTracking.worldAnchorID {
+                floorWorldAnchor = anchor // Keep pose calculations in the same refined world frame as AnchorEntity.
+            }
             guard let imageAnchor = anchor as? ARImageAnchor,
                   let name = imageAnchor.referenceImage.name,
                   let definition = loadedMarkers?.definitionsByName[name] else { continue }
+            if definition.kind == .floor, let active = activeFloorDefinition, active.id != definition.id { continue }
 
             updateState { state in
                 state.setDetectedMarker(definition.id)
@@ -284,7 +389,6 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
             }
 
             if imageAnchor.isTracked {
-                isMarkerTracked = true
                 let newlyTracked = trackedImageIDs.insert(imageAnchor.identifier).inserted
 
                 switch definition.kind {
@@ -304,13 +408,11 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
             } else {
                 trackedImageIDs.remove(imageAnchor.identifier)
                 if definition.kind == .floor {
-                    isMarkerTracked = false
-                    candidateStart = nil
-                    candidatePosition = nil
-                    latestImagePose = nil
+                    if floorTracking.usableImageID == imageAnchor.identifier { invalidateFloorImage() }
                 }
             }
         }
+        publishDiagnostics()
     }
 
     // MARK: - Marker Kind Handlers (Polymorphic TODO 1-1)
@@ -339,9 +441,7 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
 
     private func handleFloorMarker(_ imageAnchor: ARImageAnchor, definition: MarkerDefinition) {
         guard case .normal = arView?.session.currentFrame?.camera.trackingState else {
-            candidateStart = nil
-            candidatePosition = nil
-            latestImagePose = nil
+            invalidateFloorImage()
             return
         }
 
@@ -350,9 +450,7 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
         let dot = max(-1, min(1, simd_dot(simd_normalize(normal), SIMD3<Float>(0, 1, 0))))
         let tilt = acos(dot) * 180 / Float.pi
         guard tilt <= 15 else {
-            candidateStart = nil
-            candidatePosition = nil
-            latestImagePose = nil
+            invalidateFloorImage()
             updateState { $0.setDebugStatus("TILTED: \(Int(tilt))° (KEEP FLAT)") }
             return
         }
@@ -369,34 +467,50 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
         }
 
         latestImagePose = imageAnchor.transform
+        floorTracking.observeImage(imageAnchor.identifier)
+        isMarkerTracked = true
 
         // If portal is not placed yet, wait 0.5s of stable pose to lock
         if floorWorldAnchor == nil, let started = candidateStart, now.timeIntervalSince(started) >= 0.5 {
-            placeFloorPortal(imagePose: imageAnchor.transform, definition: definition)
+            placeFloorPortal(imagePose: imageAnchor.transform, imageID: imageAnchor.identifier, definition: definition)
         }
     }
 
     // MARK: - Floor Portal Placement & Raycast Snapping
 
-    private func placeFloorPortal(imagePose: simd_float4x4, definition: MarkerDefinition) {
+    private func placeFloorPortal(imagePose: simd_float4x4, imageID: UUID, definition: MarkerDefinition) {
         guard let arView else { return }
-        guard let snappedTransform = snapToHorizontalPlane(imagePose: imagePose) else { return }
-
-        clearFloorPortal()
-
-        let anchor = ARAnchor(name: "FLOOR_PORTAL_\(definition.id)", transform: snappedTransform)
-        let entity = AnchorEntity(anchor: anchor)
-        arView.session.add(anchor: anchor)
-        arView.scene.addAnchor(entity)
+        guard var snappedTransform = snapToHorizontalPlane(imagePose: imagePose) else { return }
+        let initialSnapHit = planeSnapHit
+        if gameState.productionModeEnabled, let config = gameState.productionFloorConfiguration {
+            let rotation = simd_float4x4(simd_quatf(angle: config.yawOffsetDegrees * .pi / 180, axis: SIMD3<Float>(0, 1, 0)))
+            snappedTransform = snappedTransform * rotation
+        }
 
         do {
             let portalGeometry = try PortalGeometry.makeRoot(occlusion: true, revealMask: false)
+            // Diagnostic reference is separate from the occlusion mask and never appears by default.
+            let reference = PortalGeometry.makeGroundReferenceMarker()
+            reference.isEnabled = gameState.floorReferenceVisible
+            portalGeometry.addChild(reference)
+            clearFloorPortal()
+            let anchor = ARAnchor(name: "FLOOR_PORTAL_\(definition.id)", transform: snappedTransform)
+            let entity = AnchorEntity(anchor: anchor)
+            arView.session.add(anchor: anchor)
+            arView.scene.addAnchor(entity)
             portalGeometry.position = .zero
             entity.addChild(portalGeometry)
 
             floorWorldAnchor = anchor
+            floorTracking.placedWorld(anchor.identifier)
+            floorTracking.observeImage(imageID)
+            latestImagePose = imagePose
+            isMarkerTracked = true
+            fixedFloorPosition = SIMD3(snappedTransform.columns.3.x,snappedTransform.columns.3.y,snappedTransform.columns.3.z)
+            planeSnapHit = initialSnapHit
             floorAnchorEntity = entity
             portalContentEntity = portalGeometry
+            portalOpenedAt = Date()
             activeFloorDefinition = definition
             currentOffsetPosition = .zero
             lastVisualFilter = gameState.currentFilter
@@ -417,20 +531,24 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
         }
     }
 
-    private func clearFloorPortal() {
+    private func clearFloorPortal(removeSessionAnchor: Bool = true) {
         portalContentEntity = nil
         floorAnchorEntity?.removeFromParent()
         floorAnchorEntity = nil
-        if let anchor = floorWorldAnchor {
+        if removeSessionAnchor, let anchor = floorWorldAnchor {
             arView?.session.remove(anchor: anchor)
         }
         floorWorldAnchor = nil
+        floorTracking.clearPlacement()
+        fixedFloorPosition = nil
+        portalOpenedAt = nil
         activeFloorDefinition = nil
         currentOffsetPosition = .zero
         candidateStart = nil
         candidatePosition = nil
         latestImagePose = nil
         isMarkerTracked = false
+        planeSnapHit = nil
         lastVisualFilter = nil
         lastVisualStep = nil
         lastCameraPosition = nil
@@ -439,8 +557,53 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
 
         updateState { state in
             state.setActiveFloorPortalId(nil)
+            state.setProductionOpeningComplete(false)
+            state.setProductionScreenCentre(nil)
             state.invalidateObservationPose()
         }
+    }
+
+    private func invalidateFloorImage() {
+        floorTracking.invalidateImage()
+        latestImagePose = nil
+        isMarkerTracked = false
+        candidateStart = nil
+        candidatePosition = nil
+        planeSnapHit = nil
+    }
+
+    private func updateDiagnosticControls() {
+        portalContentEntity?.findEntity(named: "GROUND_REFERENCE_MARKER")?.isEnabled = gameState.floorReferenceVisible
+        if lastCorrectionEnabled != gameState.floorCorrectionEnabled {
+            lastCorrectionEnabled = gameState.floorCorrectionEnabled
+            if !lastCorrectionEnabled {
+                currentOffsetPosition = .zero
+                portalContentEntity?.position = .zero
+            }
+        }
+    }
+
+    private func publishDiagnostics(force: Bool = false) {
+        let now = Date()
+        guard force || now.timeIntervalSince(lastDiagnosticsPublish) >= 0.08 else { return }
+        lastDiagnosticsPublish = now
+        var snapshot = FloorTrackingDiagnostics()
+        snapshot.session = startGate.phase.rawValue
+        snapshot.tracking = trackingStatus
+        snapshot.imageTracked = isMarkerTracked
+        snapshot.worldPlaced = floorWorldAnchor != nil
+        snapshot.cameraSpeed = smoothedCameraSpeedMps
+        snapshot.offset = currentOffsetPosition
+        snapshot.fixedPosition = fixedFloorPosition
+        snapshot.cameraPosition = lastCameraPosition
+        snapshot.planeSnapHit = planeSnapHit
+        if let pose = latestImagePose {
+            let p = SIMD3<Float>(pose.columns.3.x,pose.columns.3.y,pose.columns.3.z)
+            snapshot.imagePosition = p
+            if let fixed = fixedFloorPosition { snapshot.imageToFixedCM = simd_distance(p,fixed)*100 }
+        }
+        if let entity = floorAnchorEntity { snapshot.renderedPosition = entity.convert(position: currentOffsetPosition,to: nil) }
+        updateState { $0.setFloorDiagnostics(snapshot) }
     }
 
     /// Casts a ray from camera through image 3D coordinate onto physical horizontal plane
@@ -468,6 +631,7 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
                 alignment: .horizontal
             )
             let hits = view.session.raycast(query)
+            planeSnapHit = !hits.isEmpty
             if let hit = hits.first {
                 finalPos = SIMD3<Float>(
                     hit.worldTransform.columns.3.x,
@@ -488,7 +652,8 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
     /// Motion-masked velocity-gated tracking correction.
     /// Prevents portal sliding when still (< 0.04m/s) and blends correction smoothly during movement.
     private func updateSmoothCorrection() {
-        guard let worldAnchor = floorWorldAnchor,
+        guard gameState.floorCorrectionEnabled, floorTracking.canCorrect,
+              let worldAnchor = floorWorldAnchor,
               let latestPose = latestImagePose,
               isMarkerTracked,
               let targetWorld = snapToHorizontalPlane(imagePose: latestPose) else {
@@ -499,32 +664,12 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
         let localTarget = simd_mul(invAnchor, targetWorld)
         let targetPos = SIMD3<Float>(localTarget.columns.3.x, localTarget.columns.3.y, localTarget.columns.3.z)
 
-        // Ignore large jumps (> 35cm) as tracking noise
-        guard simd_length(targetPos) < 0.35 else { return }
-
-        let stillThreshold: Float = 0.04
-        let activeSpeed: Float = 0.22
-        // Freeze correction when still (< 0.04m/s) to prevent portal sliding
-        guard smoothedCameraSpeedMps >= stillThreshold else {
-            // Camera is stationary: do not slide portal
-            return
-        }
-
-        let speedRatio = min(1.0, (smoothedCameraSpeedMps - stillThreshold) / (activeSpeed - stillThreshold))
-        let baseAlpha: Float = 0.06
-        let dynamicAlpha = baseAlpha * speedRatio
-
-        let diff = targetPos - currentOffsetPosition
-        let dist = simd_length(diff)
-        if dist > 0.0005 {
-            let maxStep: Float = 0.003
-            let step = min(dist * dynamicAlpha, maxStep)
-            currentOffsetPosition += simd_normalize(diff) * step
-            portalContentEntity?.position = currentOffsetPosition
-        }
+        currentOffsetPosition = FloorCorrection.next(current: currentOffsetPosition,target: targetPos,speed: smoothedCameraSpeedMps)
+        portalContentEntity?.position = currentOffsetPosition
     }
 
     func session(_ session: ARSession, cameraDidChangeTrackingState camera: ARCamera) {
+        guard startGate.phase == .running else { return }
         let isNormal: Bool
         let status: String
         switch camera.trackingState {
@@ -545,9 +690,13 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
             state.setDebugStatus(status)
             state.setTrackingNormal(isNormal)
         }
+        trackingStatus = status
+        if !isNormal { invalidateFloorImage() }
     }
 
     func session(_ session: ARSession, didFailWithError error: Error) {
+        guard startGate.phase != .detached else { return }
+        pauseSession("TRACKING ERROR")
         updateState { state in
             state.setTrackingNormal(false)
             state.invalidateObservationPose()
@@ -556,11 +705,7 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
     }
 
     func sessionWasInterrupted(_ session: ARSession) {
-        updateState { state in
-            state.setDebugStatus("TRACKING INTERRUPTED")
-            state.setTrackingNormal(false)
-            state.invalidateObservationPose()
-        }
+        pauseSession("TRACKING INTERRUPTED")
     }
 
     func sessionInterruptionEnded(_ session: ARSession) {

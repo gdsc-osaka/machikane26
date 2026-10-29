@@ -20,11 +20,31 @@ export const REPLACED_CONNECTION_CLOSE_CODE = 4000;
  */
 export const REVOKED_ACCESS_CLOSE_CODE = 4001;
 
+/**
+ * Close code for an AR game socket whose session assignment was switched (docs/qr-session-ar-spec.md 6.1).
+ * Same value as REVOKED_ACCESS_CLOSE_CODE: that one is sent only to Participant sockets and this one
+ * only to AR sockets, and the AR app (#35) already waits for its new assignment on 4001.
+ */
+export const ASSIGNMENT_CHANGED_CLOSE_CODE = 4001;
+
+/**
+ * A registered AR device's game connection: the D1 assignment it was admitted with, and an ID for
+ * this socket so the DeviceManager can tell a reconnect from the old socket's late close.
+ */
+export interface DeviceConnection {
+	readonly credentialHash: string;
+	readonly assignmentVersion: number;
+	readonly switchId: string;
+	readonly connectionId: string;
+}
+
 export interface ConnectionAttachment {
 	readonly sessionId: string;
 	readonly requestedTeamId: TeamId | null;
 	readonly identity: AuthenticatedIdentity | null;
 	readonly helloDeadline?: number;
+	/** Set only for a registered AR device (not the shared test token). */
+	readonly device?: DeviceConnection;
 }
 
 export function readWebConnection(request: Request): AuthenticatedWebConnection | null {
@@ -58,7 +78,14 @@ export function getAttachment(socket: WebSocket): ConnectionAttachment | null {
 	if (attachment.requestedTeamId !== null && !isTeamId(attachment.requestedTeamId)) return null;
 	if (attachment.identity !== null && !isAuthenticatedIdentity(attachment.identity)) return null;
 	if (attachment.helloDeadline !== undefined && (typeof attachment.helloDeadline !== "number" || !Number.isFinite(attachment.helloDeadline))) return null;
+	if (attachment.device !== undefined && !isDeviceConnection(attachment.device)) return null;
 	return attachment as unknown as ConnectionAttachment;
+}
+
+function isDeviceConnection(value: unknown): value is DeviceConnection {
+	return isRecord(value) && Number.isInteger(value.assignmentVersion) && (value.assignmentVersion as number) >= 1
+		&& isId(value.switchId) && isId(value.connectionId)
+		&& typeof value.credentialHash === "string" && /^[0-9a-f]{64}$/.test(value.credentialHash);
 }
 
 export function helloExpired(attachment: ConnectionAttachment, now = Date.now()): boolean {

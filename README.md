@@ -30,6 +30,14 @@ npm run dev:web
 
 ブランチを切り替えたりpullしたりしたあとは、もう一度 `npm install` を実行してください。workspace のパッケージ（`packages/*`）が増えたときに入れ直さないと、Webが起動できません（`npm run dev:web` は足りないパッケージを表示して止まります）。
 
+AR のブラウザ演出プレビューは、別ターミナルで次を実行し `http://localhost:5173/working/` を開きます。iPad アプリの動作確認とは別です。詳細は [AR プレビュー手順](apps/ar-ios/previews/README.md) を参照してください。
+
+```bash
+python -m http.server 5173 --directory apps/ar-ios/previews/effects
+```
+
+iPad アプリの取り込み・実行は [AR iOS 手順](apps/ar-ios/README.md)、Hardware（C#）のビルド・デバッグは [Hardware 手順](apps/hardware/Compilation.txt) を参照してください。
+
 検証コマンド:
 
 ```bash

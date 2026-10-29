@@ -61,6 +61,11 @@ test("production Origins are exact; localhost is explicitly development-only", a
 	assert.equal(connectionConfig(undefined), production);
 	assert.equal(connectionConfig("invalid"), production);
 	assert.equal(connectionConfig("development"), development);
+	// A phone's LAN Origin is allowed and becomes the origin of the QR join URL, in development only.
+	const lan = connectionConfig("development", "http://192.168.0.10:3000, not-an-origin");
+	assert.equal(lan.webOrigin, "http://192.168.0.10:3000");
+	assert.deepEqual(lan.allowedWebOrigins, [...development.allowedWebOrigins, "http://192.168.0.10:3000"]);
+	assert.equal(connectionConfig(undefined, "http://192.168.0.10:3000"), production);
 });
 
 test("expiry at the boundary, revoked sessions, unavailable verifier, and exceptions fail closed", async () => {
@@ -130,4 +135,17 @@ test("production Worker never enables test routes even with legacy test variable
     method: "POST", headers: { "X-Test-Signal-Token": "old-test-token" },
   });
   assert.equal((await createWorker().fetch(request, env)).status, 404);
+});
+
+test("Staff password: the hash script's format verifies; wrong, malformed or missing hashes fail closed", async () => {
+	const { execFileSync } = require("node:child_process");
+	const { resolve } = require("node:path");
+	const { verifyStaffPassword } = require("../src/auth/staff-password.ts");
+	const hash = execFileSync(process.execPath, [resolve(__dirname, "../scripts/hash-staff-password.mjs"), "correct horse"], { encoding: "utf8" }).trim();
+	assert.equal(await verifyStaffPassword("correct horse", hash), true);
+	assert.equal(await verifyStaffPassword("correct horsE", hash), false);
+	assert.equal(await verifyStaffPassword("", hash), false);
+	assert.equal(await verifyStaffPassword("correct horse", undefined), false);
+	assert.equal(await verifyStaffPassword("correct horse", hash.replace("pbkdf2-sha256", "sha1")), false);
+	assert.equal(await verifyStaffPassword("correct horse", hash.replace("$100000$", "$1000000$")), false);
 });

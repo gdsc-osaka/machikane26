@@ -1,6 +1,20 @@
+# iPadでの起動（2026-10-26 Metal互換修正版）
+
+1. GitHubの配布Releaseから MachikaneAR-iPad-*.zip をダウンロードします。個人リポジトリなので、SafariでGitHubへログインしてください。
+2. 「ファイル」アプリでZIPをタップして展開し、中の MachikaneAR.swiftpm をSwift Playgroundsで開きます。ZIP直下にはこのアプリフォルダーだけが入っています。
+3. 古いエラー版は別に残し、今回ダウンロードしたコピーを開いてください。端末設定では実Server URL・clientId・端末token、床マーカーの実幅/設置軸を設定します。秘密情報はこのファイルやGitHubへ書きません。
+
+前版の「Metal shader file ... not supported」は、iPadのSwift Playgroundsが .metal ソースを扱えない構成で配布したことが原因です。本版は生の .metal ファイルを含めず、Sources/MetalLibrary/ に事前コンパイル済みiOSライブラリを同梱し、MTLDevice.makeLibrary(URL:)で読み込みます。対応する編集元は Sources/Resources/adopted-surface.metal.txt。変更時はmacOS/Xcodeでライブラリを再生成してください。Xcodeビルドの成功とiPad実機での起動確認は区別しています。
+
+以下は以前の変更履歴です。通常の起動先はProductionContentViewで、旧Mock版の完了報告は現在の採用モデル/公開Server統合の合格を意味しません。
+
+---
+
 > 2026-10-10更新: ユーザーがGate A〜Dの実機確認完了と正常動作を報告（USER_REPORTED_PASS）。以下の実機待ち記述は報告前の履歴。機種・iPadOS・Playgrounds版・試験SHA・測定値は未取得であり、会場・耐久・本番モデル・実通信の検証は未完了。
 
 # MachikaneAR（iPad Swift Playgrounds 用 ARKit アプリ）
+
+> **2026-10-26 本番統合候補**: 通常の起動先をProductionContentViewへ変更。実通信POC、新床マーカー、90/135/210°の採用メッシュ投影、非常設の長押しフィルター形成を接続した。下記は旧Mock版の履歴。現在の操作と未検証事項は [本番統合手順](../docs/production-20261026/README.md) を参照。実iPad/公開Serverの通し合格は未確認。
 
 > 2026-10-16更新: 大謎の正解角度をYaw 90° → 135° → 210°、仰角全Step45°へ変更しました。許容幅はYaw ±15°／Elevation ±12°を維持します。過去のCI・Gate合格は変更前の実績であり、変更後の再検証は別途必要です。本番RA/DECは未確定です。
 
