@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { checkStaffSession, LOGIN_FAILURE_MESSAGES, loginStaff } from "@/features/staff/auth";
 
 type LoginState = "idle" | "submitting";
 
@@ -11,10 +12,9 @@ export default function StaffLoginPage() {
   const [state, setState] = useState<LoginState>("idle");
   const [error, setError] = useState("");
 
+  // すでにログイン中なら入力させない。判定はスタッフ画面と同じ checkStaffSession に揃える
   useEffect(() => {
-    void fetch("/api/auth/staff/session", { credentials: "same-origin", cache: "no-store" })
-      .then((response) => { if (response.ok) router.replace("/staff"); })
-      .catch(() => {});
+    void checkStaffSession().then((check) => { if (check.status === "active") router.replace("/staff"); });
   }, [router]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -23,29 +23,20 @@ export default function StaffLoginPage() {
     setState("submitting");
     setError("");
     try {
-      const response = await fetch("/api/auth/staff/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "same-origin",
-        cache: "no-store",
-        body: JSON.stringify({ password }),
-      });
-      setPassword("");
-      if (!response.ok) {
-        setError(response.status === 401 ? "パスワードが違います。" : response.status === 429
-          ? "試行回数の上限に達しました。しばらく待ってください。"
-          : response.status === 503 ? "ログイン用サーバーを利用できません。しばらくしてからお試しください。"
-          : "ログインできません。もう一度お試しください。");
+      const result = await loginStaff(password);
+      if (!result.ok) {
+        // 届かなかったときだけ入力を残す。打ち直さずに再送できるように
+        if (result.reason !== "offline") setPassword("");
+        setError(LOGIN_FAILURE_MESSAGES[result.reason]);
         return;
       }
-      const session = await fetch("/api/auth/staff/session", { credentials: "same-origin", cache: "no-store" });
-      if (!session.ok) {
+      setPassword("");
+      // Cookie が保存されただけでは進めない。Server が受け付けることまで確かめる
+      if ((await checkStaffSession()).status !== "active") {
         setError("ログイン状態を確認できません。もう一度お試しください。");
         return;
       }
       router.push("/staff");
-    } catch {
-      setError("サーバーに接続できません。通信状態を確認してください。");
     } finally {
       setState("idle");
     }
