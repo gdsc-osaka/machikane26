@@ -24,6 +24,9 @@
     },
     {
       "$ref": "./device-control.schema.json"
+    },
+    {
+      "$ref": "./session.schema.json"
     }
   ]
 }

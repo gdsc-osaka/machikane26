@@ -34,7 +34,7 @@ try {
   const asset = html.match(/(?:src|href)="([^" ]*\/_next\/static\/[^" ]+)"/);
   assert.ok(asset, "Next.js must serve its generated static assets");
   assert.equal((await fetch(new URL(asset[1], baseUrl))).status, 200);
-  assert.equal((await fetch(`${baseUrl}/next.svg`)).status, 200);
+  // apps/web/public is empty since the top page was removed (main c966076); the _next/static asset above covers the assets binding.
   assert.equal((await fetch(`${baseUrl}/ws`)).status, 426);
   assert.equal((await fetch(`${baseUrl}/ws`, { method: "POST" })).status, 404);
   const missing = await fetch(`${baseUrl}/_test/sessions/${sessionId}/interference/start`, { method: "POST" });

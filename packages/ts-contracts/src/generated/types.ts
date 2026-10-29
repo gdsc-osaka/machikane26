@@ -30,15 +30,15 @@ export type WavelengthValue = 450 | 420 | 590 | 640 | null;
 /** 中謎の感度。未選択時はnull。 */
 export type SensitivityValue = "Low" | "Mid" | "High" | "Max" | null;
 
+/** 観測装置が表示する水平角。度。 */
+export type Yaw = number;
+
 export type Coordinates = {
   /** 赤経。度単位の整数。 */
   ra: number;
   /** 赤緯。符号付きの度単位の整数。 */
   dec: number;
 };
-
-/** 観測装置が表示する水平角。度。 */
-export type Yaw = number;
 
 export type NullableCoordinates = Coordinates | null;
 
@@ -177,6 +177,22 @@ export type ObservationSubmittedResultPayload = {
   correct: boolean;
 };
 
+/** Staffが参加者の代わりに観測を登録する。対象teamはpayloadで指定し、Envelopeのteam idはnullにする。 */
+export type ObservationOverridePayload = {
+  teamId: TeamId;
+  pointId: Id;
+  yaw: Yaw;
+};
+
+/** 代理入力も参加者の入力と同じ基準で判定する。小謎の結果は他teamへ配信しない。 */
+export type ObservationOverrideResultPayload = {
+  ok: true;
+  teamId: TeamId;
+  observationId: Id;
+  submittedAt: Timestamp;
+  correct: boolean;
+};
+
 // ---------- interference.schema.json ----------
 
 export type InterferenceStartResultPayload = {
@@ -227,6 +243,27 @@ export type InterferenceAllTeamsCompletedPayload = {
   effectType: "DIM_LIGHT";
 };
 
+/** Staffが参加者の代わりにwavelength・sensitivityを入れる。指定した側だけ更新し、通常の入力と同じ判定を通す。値は通常の入力と同じ4択。 */
+export type InterferenceSettingsOverridePayload = ({
+  teamId: TeamId;
+  wavelength?: 450 | 420 | 590 | 640;
+  sensitivity?: "Low" | "Mid" | "High" | "Max";
+}) & ({
+  wavelength: unknown;
+} | {
+  sensitivity: unknown;
+});
+
+/** 対象teamだけを指定するStaff操作。Envelopeのteam idはnullにする。 */
+export type InterferenceTeamOverridePayload = {
+  teamId: TeamId;
+};
+
+export type InterferenceStaffOverrideResultPayload = {
+  ok: true;
+  teamId: TeamId;
+};
+
 // ---------- final-puzzle.schema.json ----------
 
 export type FinalPuzzleEmptyPayload = Record<string, never>;
@@ -271,6 +308,28 @@ export type CoordinatesResultPayload = {
   raCorrect: boolean;
   /** 送られたDECが正解か。合っている側をParticipant Webで確定表示するために返す。 */
   decCorrect: boolean;
+};
+
+/** Staffが参加者の代わりに座標を入れる。対象teamはpayloadで指定し、Envelopeのteam idはnullにする。 */
+export type CoordinatesOverridePayload = {
+  teamId: TeamId;
+  coordinates: Coordinates;
+};
+
+export type CoordinatesOverrideResultPayload = {
+  ok: true;
+  teamId: TeamId;
+  correct: boolean;
+};
+
+/** 対象teamだけを指定するStaff操作。Envelopeのteam idはnullにする。 */
+export type FinalPuzzleTeamOverridePayload = {
+  teamId: TeamId;
+};
+
+export type FinalPuzzleStaffOverrideResultPayload = {
+  ok: true;
+  teamId: TeamId;
 };
 
 export type TeamReadyPayload = {
@@ -391,6 +450,23 @@ export type ArSessionSwitchStatusResultPayload = {
   assignmentVersion: AssignmentVersion;
 };
 
+// ---------- session.schema.json ----------
+
+/** 対象teamの進捗（フラグ・観測）を消す。sessionのphaseは変えない。Envelopeのteam idはnullにする。 */
+export type TeamResetPayload = {
+  teamId: TeamId;
+};
+
+export type TeamResetResultPayload = {
+  ok: true;
+  teamId: TeamId;
+};
+
+/** Serverが保存を終えた後、対象teamのParticipant Web・割り当て済みAR・Staff Webへ送る。対象teamはEnvelopeのteam idで示す（宛先はいずれもそのteamに関係する接続なので、受け取る側はこれで判別できる）。受け取ったclientはそのteamの観測をローカルから破棄し、続けてSTATE_SYNC_REQUESTEDでフラグを取り直す。 */
+export type TeamResetEventPayload = {
+  reset: true;
+};
+
 // ---------- message type と payload の対応 ----------
 
 export const PROTOCOL_VERSION = "0.1";
@@ -403,6 +479,8 @@ export const MESSAGE_TYPES = [
   "STATE_SYNC",
   "OBSERVATION_SUBMITTED",
   "OBSERVATION_SUBMITTED_RESULT",
+  "OBSERVATION_OVERRIDE_REQUESTED",
+  "OBSERVATION_OVERRIDE_REQUESTED_RESULT",
   "INTERFERENCE_START_REQUESTED",
   "INTERFERENCE_START_REQUESTED_RESULT",
   "INTERFERENCE_STARTED",
@@ -414,6 +492,10 @@ export const MESSAGE_TYPES = [
   "INTERFERENCE_COMPLETED",
   "INTERFERENCE_ALL_TEAMS_COMPLETED",
   "FINAL_PUZZLE_UNLOCKED",
+  "INTERFERENCE_SETTINGS_OVERRIDE_REQUESTED",
+  "INTERFERENCE_SETTINGS_OVERRIDE_REQUESTED_RESULT",
+  "INTERFERENCE_CLEAR_OVERRIDE_REQUESTED",
+  "INTERFERENCE_CLEAR_OVERRIDE_REQUESTED_RESULT",
   "FINAL_PUZZLE_COMPLETED",
   "FINAL_PUZZLE_COMPLETED_RESULT",
   "FINAL_PUZZLE_COMPLETION_CONFIRMED",
@@ -423,6 +505,10 @@ export const MESSAGE_TYPES = [
   "COORDINATES_SUBMITTED",
   "COORDINATES_SUBMITTED_RESULT",
   "TEAM_READY",
+  "COORDINATES_OVERRIDE_REQUESTED",
+  "COORDINATES_OVERRIDE_REQUESTED_RESULT",
+  "TEAM_READY_OVERRIDE_REQUESTED",
+  "TEAM_READY_OVERRIDE_REQUESTED_RESULT",
   "FINAL_TRANSMISSION_REQUESTED",
   "FINAL_TRANSMISSION_REQUESTED_RESULT",
   "FINAL_TRANSMISSION_STARTED",
@@ -436,6 +522,9 @@ export const MESSAGE_TYPES = [
   "AR_SESSION_ASSIGNMENT_SET",
   "AR_SESSION_SWITCH_STATUS",
   "AR_SESSION_SWITCH_STATUS_RESULT",
+  "TEAM_RESET_REQUESTED",
+  "TEAM_RESET_REQUESTED_RESULT",
+  "TEAM_RESET",
 ] as const;
 
 export type MessageType = (typeof MESSAGE_TYPES)[number];
@@ -448,6 +537,8 @@ export interface PayloadByType {
   STATE_SYNC: StateSyncPayload;
   OBSERVATION_SUBMITTED: ObservationSubmittedPayload;
   OBSERVATION_SUBMITTED_RESULT: ObservationSubmittedResultPayload;
+  OBSERVATION_OVERRIDE_REQUESTED: ObservationOverridePayload;
+  OBSERVATION_OVERRIDE_REQUESTED_RESULT: ObservationOverrideResultPayload;
   INTERFERENCE_START_REQUESTED: EmptyPayload;
   INTERFERENCE_START_REQUESTED_RESULT: InterferenceStartResultPayload;
   INTERFERENCE_STARTED: InterferenceStartedPayload;
@@ -459,6 +550,10 @@ export interface PayloadByType {
   INTERFERENCE_COMPLETED: InterferenceCompletedPayload;
   INTERFERENCE_ALL_TEAMS_COMPLETED: InterferenceAllTeamsCompletedPayload;
   FINAL_PUZZLE_UNLOCKED: FinalPuzzleUnlockedPayload;
+  INTERFERENCE_SETTINGS_OVERRIDE_REQUESTED: InterferenceSettingsOverridePayload;
+  INTERFERENCE_SETTINGS_OVERRIDE_REQUESTED_RESULT: InterferenceStaffOverrideResultPayload;
+  INTERFERENCE_CLEAR_OVERRIDE_REQUESTED: InterferenceTeamOverridePayload;
+  INTERFERENCE_CLEAR_OVERRIDE_REQUESTED_RESULT: InterferenceStaffOverrideResultPayload;
   FINAL_PUZZLE_COMPLETED: FinalPuzzleEmptyPayload;
   FINAL_PUZZLE_COMPLETED_RESULT: FinalPuzzleCompletedResultPayload;
   FINAL_PUZZLE_COMPLETION_CONFIRMED: FinalPuzzleCompletionConfirmedPayload;
@@ -468,6 +563,10 @@ export interface PayloadByType {
   COORDINATES_SUBMITTED: CoordinatesSubmittedPayload;
   COORDINATES_SUBMITTED_RESULT: CoordinatesResultPayload;
   TEAM_READY: TeamReadyPayload;
+  COORDINATES_OVERRIDE_REQUESTED: CoordinatesOverridePayload;
+  COORDINATES_OVERRIDE_REQUESTED_RESULT: CoordinatesOverrideResultPayload;
+  TEAM_READY_OVERRIDE_REQUESTED: FinalPuzzleTeamOverridePayload;
+  TEAM_READY_OVERRIDE_REQUESTED_RESULT: FinalPuzzleStaffOverrideResultPayload;
   FINAL_TRANSMISSION_REQUESTED: EmptyPayload;
   FINAL_TRANSMISSION_REQUESTED_RESULT: FinalTransmissionResultPayload;
   FINAL_TRANSMISSION_STARTED: FinalTransmissionStartedPayload;
@@ -481,4 +580,7 @@ export interface PayloadByType {
   AR_SESSION_ASSIGNMENT_SET: ArSessionAssignmentSetPayload;
   AR_SESSION_SWITCH_STATUS: ArSessionSwitchStatusPayload;
   AR_SESSION_SWITCH_STATUS_RESULT: ArSessionSwitchStatusResultPayload;
+  TEAM_RESET_REQUESTED: TeamResetPayload;
+  TEAM_RESET_REQUESTED_RESULT: TeamResetResultPayload;
+  TEAM_RESET: TeamResetEventPayload;
 }

@@ -109,6 +109,12 @@
         }
       ]
     },
+    "yaw": {
+      "description": "観測装置が表示する水平角。度。",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 360
+    },
     "coordinates": {
       "type": "object",
       "required": [

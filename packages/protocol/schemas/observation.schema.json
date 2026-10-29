@@ -52,7 +52,8 @@
         "properties": {
           "type": {
             "enum": [
-              "OBSERVATION_SUBMITTED"
+              "OBSERVATION_SUBMITTED",
+              "OBSERVATION_OVERRIDE_REQUESTED"
             ]
           }
         },
@@ -76,7 +77,8 @@
         "properties": {
           "type": {
             "enum": [
-              "OBSERVATION_SUBMITTED_RESULT"
+              "OBSERVATION_SUBMITTED_RESULT",
+              "OBSERVATION_OVERRIDE_REQUESTED_RESULT"
             ]
           }
         },
@@ -134,6 +136,50 @@
           }
         }
       }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "OBSERVATION_OVERRIDE_REQUESTED"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "teamId": {
+            "type": "null"
+          },
+          "payload": {
+            "$ref": "#/$defs/observationOverridePayload"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "OBSERVATION_OVERRIDE_REQUESTED_RESULT"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "teamId": {
+            "type": "null"
+          },
+          "payload": {
+            "$ref": "#/$defs/observationOverrideResultPayload"
+          }
+        }
+      }
     }
   ],
   "additionalProperties": false,
@@ -142,7 +188,9 @@
       "type": "string",
       "enum": [
         "OBSERVATION_SUBMITTED",
-        "OBSERVATION_SUBMITTED_RESULT"
+        "OBSERVATION_SUBMITTED_RESULT",
+        "OBSERVATION_OVERRIDE_REQUESTED",
+        "OBSERVATION_OVERRIDE_REQUESTED_RESULT"
       ]
     },
     "observationSubmittedPayload": {
@@ -174,6 +222,56 @@
       "properties": {
         "ok": {
           "const": true
+        },
+        "observationId": {
+          "$ref": "./common.schema.json#/$defs/id"
+        },
+        "submittedAt": {
+          "$ref": "./common.schema.json#/$defs/timestamp"
+        },
+        "correct": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "observationOverridePayload": {
+      "description": "Staffが参加者の代わりに観測を登録する。対象teamはpayloadで指定し、Envelopeのteam idはnullにする。",
+      "type": "object",
+      "required": [
+        "teamId",
+        "pointId",
+        "yaw"
+      ],
+      "properties": {
+        "teamId": {
+          "$ref": "./common.schema.json#/$defs/teamId"
+        },
+        "pointId": {
+          "$ref": "./common.schema.json#/$defs/id"
+        },
+        "yaw": {
+          "$ref": "./common.schema.json#/$defs/yaw"
+        }
+      },
+      "additionalProperties": false
+    },
+    "observationOverrideResultPayload": {
+      "description": "代理入力も参加者の入力と同じ基準で判定する。小謎の結果は他teamへ配信しない。",
+      "type": "object",
+      "required": [
+        "ok",
+        "teamId",
+        "observationId",
+        "submittedAt",
+        "correct"
+      ],
+      "properties": {
+        "ok": {
+          "const": true
+        },
+        "teamId": {
+          "$ref": "./common.schema.json#/$defs/teamId"
         },
         "observationId": {
           "$ref": "./common.schema.json#/$defs/id"
