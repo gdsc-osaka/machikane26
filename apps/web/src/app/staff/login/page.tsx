@@ -34,7 +34,8 @@ export default function StaffLoginPage() {
       if (!response.ok) {
         setError(response.status === 401 ? "パスワードが違います。" : response.status === 429
           ? "試行回数の上限に達しました。しばらく待ってください。"
-          : "ログインできません。通信状態を確認して、もう一度お試しください。");
+          : response.status === 503 ? "ログイン用サーバーを利用できません。しばらくしてからお試しください。"
+          : "ログインできません。もう一度お試しください。");
         return;
       }
       const session = await fetch("/api/auth/staff/session", { credentials: "same-origin", cache: "no-store" });

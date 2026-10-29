@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { disposeStaffApi } from "@/lib/api";
 
 type Status = "checking" | "ready" | "unavailable";
@@ -13,8 +13,13 @@ export function StaffAuthGate({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<Status>("checking");
   const [expiresAt, setExpiresAt] = useState<number | null>(null);
   const [signingOut, setSigningOut] = useState(false);
+  const generation = useRef(0);
+  const signingOutRef = useRef(false);
+  const manualRetryOnly = useRef(false);
+  const isLoginPage = pathname === "/staff/login";
 
   const requireLogin = useCallback(() => {
+    generation.current++;
     disposeStaffApi();
     setStatus("checking");
     setExpiresAt(null);
@@ -22,24 +27,34 @@ export function StaffAuthGate({ children }: { children: ReactNode }) {
   }, [router]);
 
   const checkSession = useCallback(async () => {
+    if (signingOutRef.current || manualRetryOnly.current) return;
+    const requestGeneration = ++generation.current;
     try {
       const response = await fetch("/api/auth/staff/session", { credentials: "same-origin", cache: "no-store" });
+      if (generation.current !== requestGeneration) return;
       if (response.status === 401) { requireLogin(); return; }
       if (!response.ok) throw new Error("Session unavailable");
       const body: unknown = await response.json();
+      if (generation.current !== requestGeneration) return;
       const expiry = typeof body === "object" && body !== null && "expiresAt" in body
         ? Date.parse(String(body.expiresAt)) : NaN;
       if (!Number.isFinite(expiry) || expiry <= Date.now()) { requireLogin(); return; }
       setExpiresAt(expiry);
       setStatus("ready");
     } catch {
+      if (generation.current !== requestGeneration) return;
       disposeStaffApi();
       setStatus("unavailable");
     }
   }, [requireLogin]);
 
   useEffect(() => {
-    if (pathname === "/staff/login") return;
+    if (isLoginPage) {
+      manualRetryOnly.current = false;
+      signingOutRef.current = false;
+      return;
+    }
+    const generationRef = generation;
     const initial = window.setTimeout(() => { void checkSession(); }, 0);
     const interval = window.setInterval(() => { void checkSession(); }, 60_000);
     const onFocus = () => { void checkSession(); };
@@ -47,23 +62,26 @@ export function StaffAuthGate({ children }: { children: ReactNode }) {
     const channel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(LOGOUT_CHANNEL);
     if (channel) channel.onmessage = (event) => { if (event.data === "logout") requireLogin(); };
     return () => {
+      generationRef.current++;
       window.clearInterval(interval);
       window.clearTimeout(initial);
       window.removeEventListener("focus", onFocus);
       channel?.close();
       disposeStaffApi();
     };
-  }, [pathname, checkSession, requireLogin]);
+  }, [isLoginPage, checkSession, requireLogin]);
 
   useEffect(() => {
-    if (pathname === "/staff/login" || expiresAt === null) return;
+    if (isLoginPage || expiresAt === null) return;
     const remaining = expiresAt - Date.now();
     const timer = window.setTimeout(requireLogin, Math.max(0, remaining));
     return () => window.clearTimeout(timer);
-  }, [pathname, expiresAt, requireLogin]);
+  }, [isLoginPage, expiresAt, requireLogin]);
 
   async function logout() {
     if (signingOut) return;
+    signingOutRef.current = true;
+    generation.current++;
     setSigningOut(true);
     setStatus("checking");
     disposeStaffApi();
@@ -79,19 +97,21 @@ export function StaffAuthGate({ children }: { children: ReactNode }) {
       }
       requireLogin();
     } catch {
+      manualRetryOnly.current = true;
       setStatus("unavailable");
     } finally {
+      signingOutRef.current = false;
       setSigningOut(false);
     }
   }
 
-  if (pathname === "/staff/login") return children;
+  if (isLoginPage) return children;
   if (status !== "ready") {
     return <main className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center gap-4 px-6 text-center">
       <h1 className="text-xl font-semibold">{status === "checking" ? "ログイン状態を確認中" : "ログイン状態を確認できません"}</h1>
       {status === "unavailable" && <>
         <p className="text-sm text-signal-dim">通信状態を確認してから、もう一度お試しください。</p>
-        <button type="button" onClick={() => { setStatus("checking"); void checkSession(); }}
+        <button type="button" onClick={() => { manualRetryOnly.current = false; setStatus("checking"); void checkSession(); }}
           className="min-h-11 rounded bg-white px-5 text-base-bg">再試行</button>
       </>}
     </main>;
