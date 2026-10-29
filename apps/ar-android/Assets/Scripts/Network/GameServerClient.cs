@@ -35,6 +35,7 @@ namespace Network
         public event Action<WebSocketConnectionState> ConnectionStateChanged;
         public event Action<bool, string, string> ClientHelloResultReceived;
         public event Action<StateSyncPayload, int> StateSyncReceived;
+        public event Action<ParticipantJoinQrPayload> ParticipantJoinQrReceived;
         public event Action InterferenceStartedReceived;
         public event Action InterferenceClearedReceived;
         public event Action<bool, bool> InterferenceRemovalPresentedResultReceived;
@@ -47,6 +48,7 @@ namespace Network
         private string clientId;
         private string clientVersion;
         private string deviceToken;
+        private string currentServerBaseUrl;
 
         /// <summary>
         /// Game Server に WebSocket 接続し、CLIENT_HELLO を送信する
@@ -59,6 +61,7 @@ namespace Network
                 return;
             }
 
+            this.currentServerBaseUrl = serverBaseUrl;
             this.clientId = clientId;
             this.clientVersion = clientVersion;
             this.deviceToken = deviceToken;
@@ -67,9 +70,6 @@ namespace Network
 
             cts = new CancellationTokenSource();
             webSocket = new ClientWebSocket();
-
-            // real-ar-integration.md §2: Origin/Cookie は付けない
-            // .NET ClientWebSocket はデフォルトで Origin を送らない
 
             string wsUrl = serverBaseUrl;
             if (!string.IsNullOrEmpty(sessionId) || !string.IsNullOrEmpty(teamId))
@@ -90,7 +90,7 @@ namespace Network
                 // 受信ループを開始
                 _ = ReceiveLoopAsync(cts.Token);
 
-                // real-ar-integration.md §3: 接続後10秒以内に CLIENT_HELLO を送信
+                // 接続後10秒以内に CLIENT_HELLO を送信
                 await SendClientHelloAsync(clientId, clientVersion, deviceToken);
             }
             catch (Exception ex)
@@ -98,6 +98,26 @@ namespace Network
                 Debug.LogError($"[GameServerClient] Connection failed: {ex.Message}");
                 SetState(WebSocketConnectionState.Error);
                 Cleanup();
+            }
+        }
+
+        /// <summary>
+        /// 管理接続からの指示により、新しい SessionId と TeamId でゲーム接続を切り替える (PR #34, #36)
+        /// </summary>
+        public async void SwitchSession(string newSessionId, string newTeamId)
+        {
+            await SwitchSessionAsync(newSessionId, newTeamId);
+        }
+
+        public async Task SwitchSessionAsync(string newSessionId, string newTeamId)
+        {
+            Debug.Log($"[GameServerClient] Switching Session to: {newSessionId}, Team: {newTeamId}");
+            await DisconnectAsync();
+
+            LastStateVersion = -1;
+            if (!string.IsNullOrEmpty(currentServerBaseUrl))
+            {
+                await ConnectAsync(currentServerBaseUrl, newSessionId, newTeamId, clientId, clientVersion, deviceToken);
             }
         }
 
@@ -163,7 +183,7 @@ namespace Network
                 protocolVersion = "0.1",
                 type = "CLIENT_HELLO",
                 requestId = reqId,
-                sessionId = null, // HELLO 本体の sessionId/teamId は両方 null
+                sessionId = null,
                 teamId = null,
                 timestamp = DateTime.UtcNow.ToString("o"),
                 payload = new ClientHelloPayload
@@ -181,7 +201,6 @@ namespace Network
             }
 
             string json = JsonConvert.SerializeObject(hello);
-            // 安全なログ: token はログに出さない
             Debug.Log($"[GameServerClient] Sending CLIENT_HELLO (reqId: {reqId}, clientId: {clientId})");
             await SendRawStringAsync(json);
         }
@@ -326,7 +345,6 @@ namespace Network
                 string tId = jObj.Value<string>("teamId");
                 int? sVer = jObj.Value<int?>("stateVersion");
 
-                // 安全な受信ログ（仕様規定: type, requestId, sessionId, teamId, stateVersion のみ出力）
                 Debug.Log($"[GameServerClient] Received: {type} (req: {reqId}, ses: {sId}, team: {tId}, ver: {sVer})");
 
                 switch (type)
@@ -351,12 +369,24 @@ namespace Network
                         if (stateSync?.payload != null)
                         {
                             int ver = stateSync.stateVersion ?? 0;
-                            // 古い stateVersion のメッセージは無視（protocol-integration.md §3）
                             if (ver >= LastStateVersion)
                             {
                                 LastStateVersion = ver;
                                 mainThreadActions.Enqueue(() => StateSyncReceived?.Invoke(stateSync.payload, ver));
+
+                                if (stateSync.payload.participantJoinQR != null)
+                                {
+                                    mainThreadActions.Enqueue(() => ParticipantJoinQrReceived?.Invoke(stateSync.payload.participantJoinQR));
+                                }
                             }
+                        }
+                        break;
+
+                    case "PARTICIPANT_JOIN_QR_SET":
+                        var qrMsg = JsonConvert.DeserializeObject<ParticipantJoinQrSetMessage>(json);
+                        if (qrMsg?.payload != null)
+                        {
+                            mainThreadActions.Enqueue(() => ParticipantJoinQrReceived?.Invoke(qrMsg.payload));
                         }
                         break;
 

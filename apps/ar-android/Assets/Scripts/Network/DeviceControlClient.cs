@@ -1,0 +1,389 @@
+using System;
+using System.IO;
+using System.Net.WebSockets;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using UnityEngine;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using GameState;
+
+namespace Network
+{
+    /// <summary>
+    /// PR #34 / #36 仕様に基づく管理用WebSocket (/ws/device-control) クライアント
+    /// 端末のライフサイクル全体で常時接続を維持し、セッション切替と QR 描画ステータス (CONNECTED, READY, FAILED) を統括する
+    /// </summary>
+    public class DeviceControlClient : MonoBehaviour
+    {
+        [Header("Device Configuration")]
+        [Tooltip("管理用WebSocket URL (例: wss://example.com/ws/device-control)")]
+        [SerializeField]
+        private string managementUrl = "wss://machikane-server.internal/ws/device-control";
+
+        [Tooltip("登録済み端末ClientId")]
+        [SerializeField]
+        private string clientId = "ar-android-device-1";
+
+        [Tooltip("端末固定スロット (A〜D)")]
+        [SerializeField]
+        private string slot = "A";
+
+        [Tooltip("端末固定トークン (Keychain/PlayerPrefs)")]
+        [SerializeField]
+        private string deviceToken = "dev-secret-token";
+
+        [Header("References")]
+        [SerializeField]
+        private GameManagerScript gameManager;
+
+        private GameServerClient gameServerClient;
+
+        [SerializeField]
+        private DeviceJoinQRModal qrModal;
+
+        // 内部接続状態
+        private ClientWebSocket webSocket;
+        private CancellationTokenSource cts;
+        private bool isConnected = false;
+        private bool isConnecting = false;
+
+        // 現在の割当情報
+        private ArSessionAssignmentSetPayload currentAssignment;
+        private bool reportedConnected = false;
+        private string currentQrIssueId = null;
+
+        public bool IsManagementConnected => isConnected;
+        public string CurrentSlot => slot;
+        public ArSessionAssignmentSetPayload CurrentAssignment => currentAssignment;
+
+        public event Action<ArSessionAssignmentSetPayload> AssignmentReceived;
+
+        private void Awake()
+        {
+            if (gameManager == null) gameManager = FindAnyObjectByType<GameManagerScript>();
+            if (qrModal == null) qrModal = FindAnyObjectByType<DeviceJoinQRModal>();
+            if (gameServerClient == null && gameManager != null && gameManager.PhaseManager != null)
+            {
+                gameServerClient = gameManager.PhaseManager.Client;
+            }
+        }
+
+        private void Start()
+        {
+            // 保存された設定の読み込み
+            LoadDeviceSettings();
+
+            if (qrModal != null)
+            {
+                qrModal.ReadyReportRequested += OnQRReadyReportRequested;
+                qrModal.FailedReportRequested += OnQRFailedReportRequested;
+                qrModal.ExperienceEntered += OnQRExperienceEntered;
+            }
+
+            if (gameServerClient != null)
+            {
+                gameServerClient.StateSyncReceived += OnGameStateSyncReceived;
+            }
+        }
+
+        private void OnDestroy()
+        {
+            Disconnect();
+            if (qrModal != null)
+            {
+                qrModal.ReadyReportRequested -= OnQRReadyReportRequested;
+                qrModal.FailedReportRequested -= OnQRFailedReportRequested;
+                qrModal.ExperienceEntered -= OnQRExperienceEntered;
+            }
+            if (gameServerClient != null)
+            {
+                gameServerClient.StateSyncReceived -= OnGameStateSyncReceived;
+            }
+        }
+
+        public void Configure(string url, string id, string teamSlot, string token)
+        {
+            managementUrl = url;
+            clientId = id;
+            slot = teamSlot;
+            deviceToken = token;
+
+            SaveDeviceSettings();
+            Reconnect();
+        }
+
+        private void LoadDeviceSettings()
+        {
+            clientId = PlayerPrefs.GetString("deviceControl.clientId", clientId);
+            slot = PlayerPrefs.GetString("deviceControl.slot", slot);
+            managementUrl = PlayerPrefs.GetString("deviceControl.url", managementUrl);
+            deviceToken = PlayerPrefs.GetString("deviceControl.token", deviceToken);
+        }
+
+        private void SaveDeviceSettings()
+        {
+            PlayerPrefs.SetString("deviceControl.clientId", clientId);
+            PlayerPrefs.SetString("deviceControl.slot", slot);
+            PlayerPrefs.SetString("deviceControl.url", managementUrl);
+            PlayerPrefs.SetString("deviceControl.token", deviceToken);
+            PlayerPrefs.Save();
+        }
+
+        public async void Connect()
+        {
+            if (isConnected || isConnecting) return;
+            isConnecting = true;
+
+            cts = new CancellationTokenSource();
+            webSocket = new ClientWebSocket();
+
+            try
+            {
+                var uri = new Uri(managementUrl);
+                await webSocket.ConnectAsync(uri, cts.Token);
+                isConnected = true;
+                isConnecting = false;
+                Debug.Log($"[DeviceControlClient] Connected to {managementUrl}");
+
+                // 接続直後に HELLO を送信
+                await SendHelloAsync();
+
+                // 受信ループ開始
+                _ = ReceiveLoopAsync(cts.Token);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[DeviceControlClient] Connection failed: {ex.Message}");
+                isConnected = false;
+                isConnecting = false;
+            }
+        }
+
+        public void Disconnect()
+        {
+            if (cts != null)
+            {
+                cts.Cancel();
+                cts.Dispose();
+                cts = null;
+            }
+
+            if (webSocket != null)
+            {
+                webSocket.Dispose();
+                webSocket = null;
+            }
+
+            isConnected = false;
+            isConnecting = false;
+        }
+
+        public void Reconnect()
+        {
+            Disconnect();
+            Connect();
+        }
+
+        private async Task SendHelloAsync()
+        {
+            var hello = new DeviceControlHelloEnvelope
+            {
+                protocolVersion = "0.1",
+                type = "HELLO",
+                deviceToken = deviceToken,
+                clientId = clientId,
+                slot = slot,
+                requestId = Guid.NewGuid().ToString(),
+                timestamp = DateTimeOffset.UtcNow.ToString("o")
+            };
+
+            string json = JsonConvert.SerializeObject(hello);
+            await SendRawAsync(json);
+        }
+
+        private async Task SendRawAsync(string message)
+        {
+            if (webSocket == null || webSocket.State != WebSocketState.Open) return;
+
+            byte[] bytes = Encoding.UTF8.GetBytes(message);
+            await webSocket.SendAsync(new ArraySegment<byte>(bytes), WebSocketMessageType.Text, true, CancellationToken.None);
+        }
+
+        private async Task ReceiveLoopAsync(CancellationToken token)
+        {
+            var buffer = new byte[8192];
+            using var ms = new MemoryStream();
+
+            while (!token.IsCancellationRequested && webSocket != null && webSocket.State == WebSocketState.Open)
+            {
+                try
+                {
+                    ms.SetLength(0);
+                    WebSocketReceiveResult result;
+                    do
+                    {
+                        result = await webSocket.ReceiveAsync(new ArraySegment<byte>(buffer), token);
+                        if (result.MessageType == WebSocketMessageType.Close)
+                        {
+                            await webSocket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Closing", token);
+                            isConnected = false;
+                            return;
+                        }
+                        ms.Write(buffer, 0, result.Count);
+                    }
+                    while (!result.EndOfMessage);
+
+                    string text = Encoding.UTF8.GetString(ms.ToArray());
+                    HandleIncomingMessage(text);
+                }
+                catch (Exception ex)
+                {
+                    if (!token.IsCancellationRequested)
+                    {
+                        Debug.LogWarning($"[DeviceControlClient] Receive error: {ex.Message}");
+                    }
+                    break;
+                }
+            }
+
+            isConnected = false;
+        }
+
+        private void HandleIncomingMessage(string json)
+        {
+            try
+            {
+                var jobj = JObject.Parse(json);
+                string type = (string)jobj["type"];
+
+                switch (type)
+                {
+                    case "AR_SESSION_ASSIGNMENT_SET":
+                        var assignMsg = jobj.ToObject<ArSessionAssignmentSetMessage>();
+                        if (assignMsg != null && assignMsg.payload != null)
+                        {
+                            OnSessionAssignmentReceived(assignMsg.payload);
+                        }
+                        break;
+
+                    case "HELLO_ACK":
+                    case "AUTHENTICATED":
+                        Debug.Log($"[DeviceControlClient] Management connection authenticated for slot {slot}.");
+                        break;
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"[DeviceControlClient] Parse error: {ex.Message}\nRaw: {json}");
+            }
+        }
+
+        /// <summary>
+        /// 切替指示 AR_SESSION_ASSIGNMENT_SET の受信処理
+        /// </summary>
+        private void OnSessionAssignmentReceived(ArSessionAssignmentSetPayload payload)
+        {
+            Debug.Log($"[DeviceControlClient] New Assignment: Session={payload.sessionId}, Team={payload.teamId}, SwitchId={payload.switchId}");
+            currentAssignment = payload;
+            reportedConnected = false;
+            currentQrIssueId = null;
+
+            AssignmentReceived?.Invoke(payload);
+
+            // ゲーム接続を新セッションへ切り替える
+            if (gameServerClient != null)
+            {
+                gameServerClient.SwitchSession(payload.sessionId, payload.teamId);
+            }
+        }
+
+        /// <summary>
+        /// ゲーム接続で最初の STATE_SYNC を受信したときの処理
+        /// </summary>
+        private void OnGameStateSyncReceived(StateSyncPayload stateSync, int stateVersion)
+        {
+            // 1. CONNECTED 報告 (未報告の場合)
+            if (currentAssignment != null && !reportedConnected && isConnected)
+            {
+                reportedConnected = true;
+                ReportSwitchStatus("CONNECTED", null);
+            }
+
+            // 2. 参加者用 QR コードの受信確認
+            if (stateSync.participantJoinQR != null && !string.IsNullOrEmpty(stateSync.participantJoinQR.joinUrl))
+            {
+                var qrData = stateSync.participantJoinQR;
+                currentQrIssueId = qrData.issueRequestId;
+
+                // QR モーダルを表示
+                if (qrModal != null)
+                {
+                    qrModal.ShowQR(qrData.joinUrl, qrData.expiresAt, qrData.issueRequestId, currentAssignment?.teamId ?? slot);
+                }
+            }
+        }
+
+        /// <summary>
+        /// QR描画完了通知を受け、管理接続へ READY を報告
+        /// </summary>
+        private void OnQRReadyReportRequested(string issueRequestId)
+        {
+            if (currentAssignment != null && isConnected)
+            {
+                ReportSwitchStatus("READY", issueRequestId);
+            }
+        }
+
+        /// <summary>
+        /// QR描画失敗または期限切れ通知を受け、管理接続へ FAILED を報告
+        /// </summary>
+        private void OnQRFailedReportRequested(string issueRequestId, string errorReason)
+        {
+            if (currentAssignment != null && isConnected)
+            {
+                ReportSwitchStatus("FAILED", issueRequestId, errorReason, retryable: true);
+            }
+        }
+
+        /// <summary>
+        /// スタッフまたは参加者がQRを閉じて体験画面へ進んだとき
+        /// </summary>
+        private void OnQRExperienceEntered()
+        {
+            if (currentQrIssueId != null)
+            {
+                ReportSwitchStatus("FAILED", currentQrIssueId, error: "QR_UNAVAILABLE", retryable: true);
+                currentQrIssueId = null;
+            }
+        }
+
+        private void ReportSwitchStatus(string status, string issueRequestId, string error = null, bool? retryable = null)
+        {
+            if (currentAssignment == null) return;
+
+            var envelope = new ArSessionSwitchStatusEnvelope
+            {
+                protocolVersion = "0.1",
+                type = "AR_SESSION_SWITCH_STATUS",
+                requestId = Guid.NewGuid().ToString(),
+                sessionId = currentAssignment.sessionId,
+                teamId = currentAssignment.teamId,
+                timestamp = DateTimeOffset.UtcNow.ToString("o"),
+                payload = new ArSessionSwitchStatusPayload
+                {
+                    switchId = currentAssignment.switchId,
+                    status = status,
+                    issueRequestId = issueRequestId,
+                    error = error,
+                    retryable = retryable
+                }
+            };
+
+            string json = JsonConvert.SerializeObject(envelope);
+            _ = SendRawAsync(json);
+            Debug.Log($"[DeviceControlClient] Reported Switch Status: {status} (SwitchId: {currentAssignment.switchId}, IssueId: {issueRequestId})");
+        }
+    }
+}

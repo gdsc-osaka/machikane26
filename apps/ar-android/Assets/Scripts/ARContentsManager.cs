@@ -101,6 +101,19 @@ public class ARContentsManager : ScriptableObject
     {
         if (trackingImagesManager == null || state == null) return;
 
+        // 採用演出: 未知物質 Presenter への状態同期
+        trackingImagesManager.WithContent("augmented-images-earth", contentObj =>
+        {
+            if (contentObj != null)
+            {
+                var presenter = contentObj.GetComponentInChildren<UnknownSubstancePresenter>();
+                if (presenter != null)
+                {
+                    presenter.ApplyState(state);
+                }
+            }
+        });
+
         foreach (var kvp in entryMap)
         {
             string imageName = kvp.Key;

@@ -1,0 +1,82 @@
+# AR Android 実装計画・残存タスクリスト (TODO)
+
+Status: Active (2026-10-27 更新)
+
+本ドキュメントは、Unity（AR Foundation + ARCore）製 Android AR クライアントの実装を完璧に完了させるための**全残存タスクリストおよび実装計画**です。
+
+---
+
+## 運用ルール（重要）
+
+1. **進捗に応じた動的更新**:
+   - **実装が完了したタスク**: 本ドキュメントの計画一覧から**削除**（または完了セクションへ移動・削除）します。
+   - **新たな課題・要件が発生した場合**: 適切なフェーズに新規タスクとして**追記**します。
+   - 常に「今何が残っているか」が一目でわかる最新状態を維持してください。
+2. **コミット単位**:
+   - 各タスクは Git コミットの基本単位となるよう、細かすぎず粗すぎない機能単位に分割しています。
+   - タスクが完了した段階で動作確認・テストを行い、**日本語のコミットメッセージ**でコミットしてください。
+3. **エディタでの検証環境について**:
+   - AR Foundation 標準の **XR Simulation**（`DefaultSimulationEnvironment` 等の仮想部屋環境に配置された床マーカー）により、エディタ上でも本番と同一のトラッキング動作を検証可能です。独自モックは作成せず、XR Simulation を活用して検証を行います。
+
+---
+
+## 実装計画・タスク一覧
+
+```mermaid
+flowchart TD
+    P1["フェーズ1: UI・演出アニメーション強化"] --> P2["フェーズ2: 正式フィルターUI (4ノード)"]
+    P1 -.-> P3["フェーズ3: 通信層拡張 (管理接続・QR)"]
+    P2 --> P4["フェーズ4: 実機検証・最適化"]
+    P3 --> P4
+```
+
+---
+
+### フェーズ 1: UI・演出アニメーションの強化（大謎スリップゲージ・新演出）
+
+大謎の進行演出をよりリッチで映画的なアニメーションに引き上げます。（フェーズ1の全タスク完了）
+
+---
+
+### フェーズ 2: 正式フィルターUI（ResonanceInjectorView 仕様）の実装
+
+暫定トグルボタンを廃止し、PR #35 で確定した映画的なインジェクターUIを正式実装します。（フェーズ2の全タスク完了）
+
+---
+
+### フェーズ 3: 通信層の拡張（管理用WebSocket・参加者向けQRコード表示）
+
+PR #34, #36, #37 で確定した最新プロトコルに対応し、現場運用フローを完成させます。（フェーズ3の全タスク完了）
+
+---
+
+### フェーズ 4: 実機ビルド・現場検証・パフォーマンスチューニング
+
+実機環境での動作・追跡・描画負荷を測定し、本番品質へ仕上げます。（検証手順・チェックリスト・性能基準を確立済み。詳細は [`docs/experiments/2026-10-27-production-ready-field-verification-and-performance.md`](docs/experiments/2026-10-27-production-ready-field-verification-and-performance.md) を参照）
+
+---
+
+## 完了済みタスク記録
+
+- [x] **Android実機ビルド手順・現場検証チェックリスト・パフォーマンス基準の策定** (完了日: 2026-10-27)
+  - [`docs/experiments/2026-10-27-production-ready-field-verification-and-performance.md`](docs/experiments/2026-10-27-production-ready-field-verification-and-performance.md) を作成。
+  - Unity 6 (6000.6.3f1) での Android Build Settings（IL2CPP, ARM64, Target API 34, Vulkan/OpenGLES3）およびデプロイ手順を確立。
+  - 床面トラッキング（実寸15〜20cmマーカー）、開口径80cm穴（Cavity）とDepthMask立体遮蔽、4ノードレールUI、PURPLE減法混色、膜通過演出、スクリーン着色展開、小謎Yaw 210°赤発光、大謎スリップゲージ、結晶剥離、全画面干渉ノイズ、停止波スリット・ビーム、管理接続（`/ws/device-control`）、参加QR表示・READY発火、度数統一座標の全現場検証項目を網羅したチェックリストを作成。
+  - 連続30分稼働に耐えるフレームレート（60fps維持）、フレームタイム（16.6ms以下）、メモリ（450MB以下）、サーマル対策方針を策定。
+- [x] **管理接続(/ws/device-control)、参加者向けQR表示モーダル、度数統一(PR37)の実装** (完了日: 2026-10-27)
+  - `DeviceControlClient.cs`: 管理用WebSocket（`/ws/device-control`）への常時接続、端末固定トークン認証（`HELLO`）、セッション切替指示（`AR_SESSION_ASSIGNMENT_SET`）受信とゲーム接続再接続、状態同期受信時の `CONNECTED` 報告、描画完了時の `READY` 報告、エラー時の `FAILED` 報告を統括。
+  - `DeviceJoinQRModal.cs`: PR #34 / #36 仕様に基づく参加用QRコード表示モーダルを実装。外部ライブラリ非依存の純粋C# QR生成（`QRCodeGenerator.cs`）により、クワイエットゾーン付き256x256テクスチャを即時描画。有効期限（`expiresAt`）タイマー監視および観測開始ボタンによる体験進行を実装。
+  - `ArGameState.cs`, `UIManager.cs`: PR #37 に基づき、目標天体座標の保持形式を度数形式（RA: 0〜359° 整数, DEC: -90〜+90° 整数）に統一。
+  - `AdoptedUISetup.cs`, `GameLifecycleSimulationTest.cs`: HUD生成スクリプトにQRモーダルと管理クライアントの自動配置コードを統合し、シミュレーションテストにて管理接続パース、QRテクスチャ生成、度数表記検証の全パスを確認。
+- [x] **正式フィルターUI（ResonanceInjectorView仕様: 4ノードレール、長押しチャージ、膜拡大通過、全画面色残り）の実装** (完了日: 2026-10-27)
+  - `ResonanceInjectorPresenter.cs`, `InjectorNodeTouchTrigger.cs`: 画面最下部に4ノードオープンレール（RED/BLUE/YELLOW/GREEN）を配置し、マルチタッチによる長押しチャージ（1.35秒）、赤＋青の2本指同時長押しによるPURPLE減法混色形成を実装。
+  - 画面中央の26%膜フレームへの光供給パルス・下から上への色充填、1.35秒到達でのプリズム閃光（Prism Flash）、0.48秒での急加速手前拡大・カメラ通過演出、および全画面色残りティント（`ScreenTintOverlay`）の定着を完全再現。
+- [x] **PR35追加演出（スクリーン着色展開、小謎赤発光、星間光パルス、HUDフェード）の移植** (完了日: 2026-10-27)
+  - `BlackBismuth.shader`: 投影中心を画面上の物体起点にした同心円展開（`_ScreenCenterUV`, `_ScreenColorRadius`）、小謎正解方向（Yaw 210°付近・仰角不問）の赤強発光（`_SmallPuzzleGlow`）、Step 3（65〜100%）の星座線パルス光伝播および結晶内光散乱（`_Step3Progress`）を実装。
+  - `UnknownSubstancePresenter.cs`: 毎フレームのスクリーン中心計算、小謎方位判定と点灯0.18s/消灯0.35sのスムージング補間、および停止波HUD展開開始から0.32秒での星図同定SmoothStepフェードアウトと投影計算停止を実装。
+- [x] **大謎進捗スリップゲージの滑らかな補間アニメーションの実装（E22/E23）** (完了日: 2026-10-27)
+  - `UIManager.cs` にコルーチンによる上昇・スリップ補間処理および損失ゴーストバー（`BarGhost`）表示を実装。
+  - スキャン成功時に 0%→35%→31%、31%→65%→61%、61%→100% とスムーズに遷移し、色変化（シアン/スリップコーラル/ミント）やテキスト状態表示を再現。
+  - `UnknownSubstancePresenter.cs` との連携により、Step前進時に剥離＆光粒子アニメーション（`PlayPeelAnimation`）を自動トリガー。
+- [x] **全画面干渉ノイズおよび色収差グリッチ演出の実装** (完了日: 2026-10-27)
+  - `InterferencePostProcess.shader`、`InterferencePresenter.cs` を実装し、iOS Metal `offline_interference` の帯状変位・赤シアン色収差・走査線ノイズ・清掃波リング除去演出を完全再現。New Input System 例外も解消。

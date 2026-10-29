@@ -105,6 +105,7 @@ namespace Network
         public string timestamp;
 
         [JsonProperty("stateVersion")]
+        [NonSerialized]
         public int? stateVersion;
     }
 
@@ -173,6 +174,29 @@ namespace Network
 
         [JsonProperty("gameClearedAt")]
         public string gameClearedAt;
+
+        [JsonProperty("participantJoinQR")]
+        public ParticipantJoinQrPayload participantJoinQR;
+    }
+
+    [Serializable]
+    public class ParticipantJoinQrPayload
+    {
+        [JsonProperty("joinUrl")]
+        public string joinUrl;
+
+        [JsonProperty("expiresAt")]
+        public string expiresAt;
+
+        [JsonProperty("issueRequestId")]
+        public string issueRequestId;
+    }
+
+    [Serializable]
+    public class ParticipantJoinQrSetMessage : BaseMessage
+    {
+        [JsonProperty("payload")]
+        public ParticipantJoinQrPayload payload;
     }
 
     [Serializable]
@@ -261,5 +285,105 @@ namespace Network
 
         [JsonProperty("endsAt")]
         public string endsAt;
+    }
+
+    // ==========================================
+    // 管理用接続 (/ws/device-control) メッセージ (PR #34, #36)
+    // ==========================================
+
+    [Serializable]
+    public class DeviceControlHelloEnvelope
+    {
+        [JsonProperty("protocolVersion")]
+        public string protocolVersion = "0.1";
+
+        [JsonProperty("type")]
+        public string type = "HELLO";
+
+        [JsonProperty("deviceToken")]
+        public string deviceToken;
+
+        [JsonProperty("clientId")]
+        public string clientId;
+
+        [JsonProperty("slot")]
+        public string slot; // "A"〜"D"
+
+        [JsonProperty("requestId")]
+        public string requestId;
+
+        [JsonProperty("timestamp")]
+        public string timestamp;
+    }
+
+    [Serializable]
+    public class ArSessionAssignmentSetMessage : BaseMessage
+    {
+        [JsonProperty("payload")]
+        public ArSessionAssignmentSetPayload payload;
+    }
+
+    [Serializable]
+    public class ArSessionAssignmentSetPayload
+    {
+        [JsonProperty("switchId")]
+        public string switchId;
+
+        [JsonProperty("sessionId")]
+        public string sessionId;
+
+        [JsonProperty("teamId")]
+        public string teamId;
+
+        [JsonProperty("generation")]
+        public int generation;
+
+        [JsonProperty("assignedAt")]
+        public string assignedAt;
+    }
+
+    [Serializable]
+    public class ArSessionSwitchStatusEnvelope
+    {
+        [JsonProperty("protocolVersion")]
+        public string protocolVersion = "0.1";
+
+        [JsonProperty("type")]
+        public string type = "AR_SESSION_SWITCH_STATUS";
+
+        [JsonProperty("requestId")]
+        public string requestId;
+
+        [JsonProperty("sessionId")]
+        public string sessionId;
+
+        [JsonProperty("teamId")]
+        public string teamId;
+
+        [JsonProperty("timestamp")]
+        public string timestamp;
+
+        [JsonProperty("payload")]
+        public ArSessionSwitchStatusPayload payload;
+    }
+
+    [Serializable]
+    public class ArSessionSwitchStatusPayload
+    {
+        [JsonProperty("switchId")]
+        public string switchId;
+
+        [JsonProperty("status")]
+        public string status; // "CONNECTED" | "READY" | "FAILED"
+
+        [JsonProperty("issueRequestId")]
+        public string issueRequestId;
+
+        [JsonProperty("error")]
+        public string error;
+
+        [JsonProperty("retryable")]
+        [NonSerialized]
+        public bool? retryable;
     }
 }
