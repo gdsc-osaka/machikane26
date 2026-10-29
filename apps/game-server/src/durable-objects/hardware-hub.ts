@@ -46,8 +46,8 @@ function hardwareSockets(ctx: DurableObjectState): WebSocket[] {
 
 /**
  * Venue-wide WebSocket endpoint for the independent sound PC and LED device.
- * It authenticates Hardware devices and supplies the current (currently empty)
- * output snapshot. Game-session selection is enforced inside the Hub; devices
+ * It authenticates Hardware devices and supplies the persisted current output
+ * snapshot. Game-session selection is enforced inside the Hub; devices
  * receive only effects and do not manage or switch sessions.
  */
 export class HardwareHub extends DurableObject<RuntimeEnv> {
