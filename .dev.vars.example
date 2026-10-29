@@ -1,5 +1,6 @@
 APP_ENV=development
 AR_DEVICE_TOKEN=replace-with-a-local-ar-token
 HARDWARE_DEVICE_TOKEN=replace-with-a-local-hardware-token
-# スタッフ共通パスワードのPBKDF2ハッシュ。npm run staff:hash-password -- "<password>" で生成
+# スタッフ共通パスワードのPBKDF2ハッシュ。平文を引数に置かず、cloudflare/README.md の非表示入力から
+# npm run staff:hash-password -- --stdin で生成
 # STAFF_PASSWORD_HASH=
