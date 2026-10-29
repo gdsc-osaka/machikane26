@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Inter, JetBrains_Mono } from "next/font/google";
+import { StaffAuthGate } from "@/features/staff/components/StaffAuthGate";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -36,7 +37,7 @@ export default function StaffLayout({ children }: LayoutProps<"/staff">) {
         } as React.CSSProperties
       }
     >
-      {children}
+      <StaffAuthGate>{children}</StaffAuthGate>
     </div>
   );
 }
