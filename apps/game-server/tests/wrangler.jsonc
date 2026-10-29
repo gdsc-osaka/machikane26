@@ -16,6 +16,7 @@
 	"vars": {
 		"APP_ENV": "development",
 		"TEST_SIGNAL_TOKEN": "local-test-signal",
+		"STAFF_PASSWORD_HASH": "pbkdf2-sha256$1000$c3RhZmYtbG9jYWwtdGVzdC1zYWx0$Xl7jziJvKogLLh0gSnyKOl38TaHaWHAC95gg7eCYr40",
 		"AR_DEVICE_TOKEN": "local-ar-token",
 		"HARDWARE_DEVICE_TOKEN": "local-hardware-token",
 		"AR_INTEGRATION_OPERATOR_TOKEN": "local-test-operator",

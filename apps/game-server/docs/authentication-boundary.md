@@ -44,7 +44,7 @@ type WebSessionVerifier = (credential: { role: WebRole; token: string })
 | FORBIDDEN | 403 |
 | UNAVAILABLE（未接続・DB障害） | 503 |
 
-例外も入口で503へ変換し、内部情報は返しません。通常entryは `d1WebSessionVerifier`（`src/auth/d1-web-session.ts`）を使います。Participant CookieはD1の `participant_accesses` でhash・期限・失効を照合します。Staffのログインは別担当で実装中のため、Staff Cookieは現在503です（接続するときはこの関数のSTAFF_WEB分岐を置き換えます）。Cookie欠落は401、Origin不一致は403です。
+例外も入口で503へ変換し、内部情報は返しません。通常entryは `d1WebSessionVerifier`（`src/auth/d1-web-session.ts`）を使います。Participant CookieはD1の `participant_accesses`、Staff CookieはD1の `staff_sessions` でhash・期限・失効を照合します。Cookie欠落は401、Origin不一致は403です。
 
 ## 参加登録（QR join code → Participant Cookie）
 

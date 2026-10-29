@@ -2,6 +2,7 @@
 export { GameState } from "./game-state-fixture";
 import { createWorker } from "../src/worker";
 import { d1WebSessionVerifier } from "../src/auth/d1-web-session";
+import { sha256Hex } from "../src/auth/tokens";
 import { isId, isTeamId } from "../src/domain/ids";
 import type { WebSessionVerifier } from "../src/auth/identity";
 import type { RuntimeEnv } from "../src/env";
@@ -22,6 +23,12 @@ const verifyFixtureSession: WebSessionVerifier = async ({ role, token }) => {
 // Participant Web can be driven against this server while the fixture sets the phase.
 const verifyFixtureOrD1 = (env: RuntimeEnv): WebSessionVerifier => async (credential) => {
 	const fixture = await verifyFixtureSession(credential);
+	if (fixture.ok && fixture.identity.role === "STAFF_WEB") {
+		await env.game_server_db.prepare(
+			`INSERT OR IGNORE INTO staff_sessions (staff_session_id, session_token_hash, issued_at, expires_at, revoked_at)
+			VALUES (?, ?, ?, ?, NULL)`,
+		).bind(fixture.identity.staffSessionId, await sha256Hex(credential.token), new Date().toISOString(), fixture.identity.expiresAt).run();
+	}
 	return fixture.ok ? fixture : d1WebSessionVerifier(env)(credential);
 };
 

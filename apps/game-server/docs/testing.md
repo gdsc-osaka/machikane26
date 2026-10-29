@@ -8,7 +8,7 @@ Server担当向け。AR担当の実装・実機確認は [AR接続ガイド](./r
 
 初回のみ `.dev.vars.example` を `.dev.vars` へコピーし、`npm run dev` で起動します。URLは起動ログで確認してください（標準8787）。`.dev.vars` はGit対象外でローカル専用です。
 
-通常entryはHELLO・再同期に加え、設定済みの場合だけ `/api/ops/ar-integration/` の限定運営APIを受け付けます。standaloneの `.dev.vars.example` にoperator credentialは含めていません。統合Workerの運営APIとOpenNext経路はリポジトリルートのCloudflare手順を使って検証します。Participant Webの参加登録・Cookie照合・観測・中謎・座標入力も扱います。Staffの本番認証は未接続です。
+通常entryはHELLO・再同期に加え、設定済みの場合だけ `/api/ops/ar-integration/` の限定運営APIを受け付けます。standaloneの `.dev.vars.example` にoperator credentialは含めていません。統合Workerの運営APIとOpenNext経路はリポジトリルートのCloudflare手順を使って検証します。Participant Webの参加登録・Cookie照合・観測・中謎・座標入力も扱います。Staffのログインは `/api/auth/staff/login` と `/logout` で受け付けます。`.dev.vars` に `STAFF_PASSWORD_HASH` を置かないあいだは常に503で、開いたままにはなりません。
 
 ### ローカルでQRの参加コードを発行する
 

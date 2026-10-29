@@ -47,6 +47,19 @@ export function connectionConfig(environment: string | undefined, devAllowedOrig
 	return { ...DEVELOPMENT_CONNECTION, allowedWebOrigins: [...new Set([...DEVELOPMENT_CONNECTION.allowedWebOrigins, ...extra])] };
 }
 
+/**
+ * Reads one Cookie value. Returns null when it is missing, empty or sent more than once;
+ * a duplicated name is ambiguous, so it is not treated as a credential.
+ */
+export function cookieValue(header: string | null, name: string): string | null {
+	const values = (header ?? "").split(";").flatMap((part) => {
+		const separator = part.indexOf("=");
+		return separator >= 0 && part.slice(0, separator).trim() === name
+			? [part.slice(separator + 1).trim()] : [];
+	});
+	return values.length === 1 && values[0].length > 0 ? values[0] : null;
+}
+
 /** Shared Cookie attributes for the login/join handlers. Domain is intentionally omitted. */
 export function sessionCookieAttributes(config: ConnectionConfig): string {
 	return `Path=${config.cookie.path}; HttpOnly; SameSite=${config.cookie.sameSite}${config.cookie.secure ? "; Secure" : ""}`;
