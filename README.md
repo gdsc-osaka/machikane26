@@ -36,6 +36,8 @@ AR のブラウザ演出プレビューは、別ターミナルで次を実行�
 python -m http.server 5173 --directory apps/ar-ios/previews/effects
 ```
 
+iPad アプリの取り込み・実行は [AR iOS 手順](apps/ar-ios/README.md)、Hardware（C#）のビルド・デバッグは [Hardware 手順](apps/hardware/Compilation.txt) を参照してください。
+
 検証コマンド:
 
 ```bash
