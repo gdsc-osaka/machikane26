@@ -163,12 +163,18 @@ export function AntennaControls({
     initialTarget,
   );
   // Server が「合っている」と返した側。入れ直しのあいだも固定しておく
-  const [confirmed, setConfirmed] = useSessionState<TargetConfirmed>(
+  const [localConfirmed, setConfirmed] = useSessionState<TargetConfirmed>(
     `${teamStorageKey(team, "targetConfirmed")}:${inputScope}`,
     initialTargetConfirmed,
   );
   const [sending, setSending] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  // この端末に記録がなくても（再読み込み・別タブ）、Server が覚えている最後の送信の「合っていた側」は固定する
+  const saved = snapshot?.coordinatesSubmission ?? null;
+  const confirmed: TargetConfirmed = {
+    ra: localConfirmed.ra ?? (saved?.raCorrect ? String(saved.coordinates.ra) : null),
+    dec: localConfirmed.dec ?? (saved?.decCorrect ? String(saved.coordinates.dec) : null),
+  };
 
   const ready = Boolean(snapshot?.ready);
   // 送信済みで確定したら、送った値を表示する

@@ -5,6 +5,7 @@ const { executeGameAction, prepareIntegrationSession } = require("../src/storage
 const { createInitialTeamState } = require("../src/domain/game-state.ts");
 const { createGameActionEventDelivery, createGameActionResultMessage } = require("../src/application/game-action-messages.ts");
 const { isMessage } = require("../src/protocol/transport.ts");
+const { createGameActionAuditEntries } = require("../src/application/game-action-audit.ts");
 
 const SESSION_ID = "session-01";
 const NOW = "2026-10-24T00:00:00.000Z";
@@ -52,6 +53,210 @@ function action(kind, changes = {}) {
     ...(kind === "confirmInterferenceCleared" || kind === "interferenceRemovalPresented" || kind === "finalPuzzleCompleted" ? { teamId } : {}),
     ...changes };
 }
+
+function stepAction(targetStep = 2, changes = {}) {
+  return action("setFinalPuzzleStep", { actor: staffActor, teamId: "A", targetStep, ...changes });
+}
+
+function stepSeed(changes = {}) {
+  const initial = seed({ phase: "INTERFERENCE", ...changes });
+  const team = initial.get("team_state:A");
+  initial.set("team_state:A", { ...team, interferenceCleared: true, finalPuzzleUnlocked: true });
+  return initial;
+}
+
+const connectedAr = () => ({ targetArConnected: true });
+
+test("step overrides save a command version, never an intermediate Step, and reveal coordinates only at Step 3", async () => {
+  for (const targetStep of [1, 2, 3]) {
+    const initial = stepSeed();
+    const storage = memoryStorage(initial);
+    const request = stepAction(targetStep);
+    const result = await executeGameAction(storage, request, NOW, connectedAr);
+    assert.equal(result.response.ok, true);
+    assert.equal(result.response.stateVersion, 5);
+    assert.deepEqual(Object.keys(result.session).sort(), Object.keys(initial.get("game_session_state")).sort());
+    const instruction = createGameActionEventDelivery(result.events[0]);
+    assert.equal(isMessage(instruction.message), true);
+    assert.equal(instruction.message.type, "FINAL_PUZZLE_STEP_SET");
+    assert.deepEqual(instruction.message.payload, { overrideRequestId: request.requestId, step: targetStep });
+    assert.deepEqual(instruction.audiences, [{ scope: "team", teamId: "A", roles: ["AR"] }]);
+    const reply = createGameActionResultMessage(request, result.response, NOW);
+    assert.equal(isMessage(reply), true);
+    assert.equal(reply.type, "FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED_RESULT");
+    assert.equal(reply.teamId, null);
+    assert.deepEqual(reply.payload, { ok: true, teamId: "A", targetStep });
+    const savedTeam = storage.snapshot().get("team_state:A");
+    assert.deepEqual(savedTeam, { ...initial.get("team_state:A"), coordinatesRevealed: targetStep === 3 });
+    assert.equal(result.events.filter(({ kind }) => kind === "finalPuzzleCompletionConfirmed").length, targetStep === 3 ? 1 : 0);
+    for (const teamId of ["B", "C", "D"]) assert.deepEqual(storage.snapshot().get(`team_state:${teamId}`), initial.get(`team_state:${teamId}`));
+    const audit = createGameActionAuditEntries(request, result);
+    assert.equal(audit[0].payload, undefined);
+    assert.equal(audit.some(({ type }) => type === "FINAL_PUZZLE_STEP_SET"), true);
+    assert.equal(JSON.stringify(audit).includes("correct_ra"), false);
+  }
+});
+
+test("step rescue requires an active unlocked INTERFERENCE team and a connected AR", async () => {
+  for (const status of ["WAITING", "ACTIVE", "FINISHED"]) {
+    for (const phase of ["OBSERVATION", "ANALYSIS", "INTERFERENCE", "FINAL_TRANSMISSION", "FINISHED"]) {
+      const initial = stepSeed({ status, phase });
+      const storage = memoryStorage(initial);
+      const result = await executeGameAction(storage, stepAction(), NOW, connectedAr);
+      const allowed = status === "ACTIVE" && phase === "INTERFERENCE";
+      assert.equal(result.response.ok, allowed, `${status}/${phase}`);
+      if (!allowed) assert.deepEqual(storage.snapshot().get("game_session_state"), initial.get("game_session_state"));
+    }
+  }
+  for (const scenario of ["locked", "cleared", "offline", "invalid-step"]) {
+    const initial = stepSeed();
+    if (scenario === "locked") initial.get("team_state:A").finalPuzzleUnlocked = false;
+    if (scenario === "cleared") initial.get("game_session_state").gameClearedAt = NOW;
+    const storage = memoryStorage(initial);
+    const result = await executeGameAction(storage, stepAction(scenario === "invalid-step" ? 0 : 2), NOW,
+      () => ({ targetArConnected: scenario !== "offline" }));
+    assert.equal(result.response.code, "INVALID_STATE", scenario);
+    assert.deepEqual(result.events, []);
+    assert.deepEqual(storage.snapshot().get("team_state:A"), initial.get("team_state:A"));
+  }
+});
+
+test("only unscoped Staff/operator actors from the same session can issue Step rescue", async () => {
+  for (const actor of [staffActor, operatorActor]) {
+    const result = await executeGameAction(memoryStorage(stepSeed()), stepAction(2, { actor }), NOW, connectedAr);
+    assert.equal(result.response.ok, true);
+  }
+  for (const actor of [arActor(), { ...staffActor, teamId: "A" }, { ...staffActor, sessionId: "other" }, { ...operatorActor, teamId: "A" }]) {
+    const initial = stepSeed();
+    const storage = memoryStorage(initial);
+    const result = await executeGameAction(storage, stepAction(2, { actor }), NOW, connectedAr);
+    assert.equal(result.response.code, "FORBIDDEN");
+    assert.deepEqual(storage.snapshot(), initial);
+  }
+});
+
+test("completed teams cannot roll back, while a new Step 3 command does not repeat the Web completion", async () => {
+  const initial = stepSeed();
+  initial.get("team_state:A").coordinatesRevealed = true;
+  initial.get("team_state:A").ready = true;
+  const storage = memoryStorage(initial);
+  for (const targetStep of [1, 2]) {
+    assert.equal((await executeGameAction(storage, stepAction(targetStep), NOW, connectedAr)).response.code, "INVALID_STATE");
+  }
+  const result = await executeGameAction(storage, stepAction(3), NOW, connectedAr);
+  assert.equal(result.response.ok, true);
+  assert.deepEqual(result.events.map(({ kind }) => kind), ["finalPuzzleStepSet"]);
+  assert.deepEqual(storage.snapshot().get("team_state:A"), initial.get("team_state:A"));
+});
+
+test("stored Step results replay without an AR and a changed target/actor is a CONFLICT", async () => {
+  const storage = memoryStorage(stepSeed());
+  const offlineRequest = stepAction();
+  const rejected = await executeGameAction(storage, offlineRequest, NOW);
+  assert.equal(rejected.response.code, "INVALID_STATE");
+  const rejectedReplay = await executeGameAction(storage, offlineRequest, NOW, connectedAr);
+  assert.equal(rejectedReplay.replayed, true);
+  assert.equal(rejectedReplay.response.code, "INVALID_STATE");
+  const request = stepAction();
+  const accepted = await executeGameAction(storage, request, NOW, connectedAr);
+  const replay = await executeGameAction(storage, request, NOW, () => { throw new Error("Replay must not check connection"); });
+  assert.equal(replay.replayed, true);
+  assert.deepEqual(replay.response, accepted.response);
+  assert.deepEqual(replay.events, []);
+  const replayAudit = createGameActionAuditEntries(request, replay);
+  assert.equal(replayAudit.length, 1);
+  assert.equal(replayAudit[0].outcome, "NOOP");
+  for (const change of [{ targetStep: 3 }, { teamId: "B" }, { actor: operatorActor }]) {
+    assert.equal((await executeGameAction(storage, { ...request, ...change }, NOW, connectedAr)).response.code, "CONFLICT");
+  }
+});
+
+test("concurrent normal completion, new overrides and resends publish completion once", async () => {
+  for (const normalFirst of [false, true]) {
+    const storage = memoryStorage(stepSeed());
+    const request = stepAction(3);
+    const normal = action("finalPuzzleCompleted");
+    const requests = normalFirst ? [normal, request, request, stepAction(3)] : [request, request, normal, stepAction(3)];
+    const results = await Promise.all(requests.map((input) => executeGameAction(storage, input, NOW, connectedAr)));
+    assert.equal(results.every(({ response }) => response.ok), true);
+    assert.equal(results.flatMap(({ events }) => events).filter(({ kind }) => kind === "finalPuzzleCompletionConfirmed").length, 1);
+    assert.equal(results.flatMap(({ events }) => events).filter(({ kind }) => kind === "finalPuzzleStepSet").length, 2);
+    assert.equal(storage.snapshot().get("team_state:A").coordinatesRevealed, true);
+  }
+});
+
+test("saving a Step override rolls back its coordinate unlock and version on failure", async () => {
+  const initial = stepSeed();
+  const request = stepAction(3);
+  const storage = memoryStorage(initial, { failPutKey: `processed_request:${request.requestId}` });
+  await assert.rejects(executeGameAction(storage, request, NOW, connectedAr), /simulated storage failure/);
+  assert.deepEqual(storage.snapshot(), initial);
+});
+
+test("force clear unlocks without AR or D1, preserves other progress, and late AR completion emits no effects", async () => {
+  for (const actor of [staffActor, operatorActor]) {
+    const initial = seed({ phase: "INTERFERENCE" });
+    initial.get("game_session_state").interferenceEndsAt = "2099-01-01T00:00:00.000Z";
+    const storage = memoryStorage(initial);
+    const request = action("forceClearInterference", { actor, teamId: "A" });
+    const cleared = await executeGameAction(storage, request, NOW);
+    assert.equal(cleared.response.ok, true);
+    assert.equal(cleared.response.stateVersion, 5);
+    assert.deepEqual(cleared.events.map(({ kind }) => kind), [
+      "interferenceCleared", "teamInterferenceCompleted", "finalPuzzleUnlocked",
+    ]);
+    assert.equal(cleared.events.map(createGameActionEventDelivery).every(({ message }) => isMessage(message)), true);
+    assert.deepEqual(storage.snapshot().get("team_state:A"), {
+      ...initial.get("team_state:A"), interferenceCleared: true, finalPuzzleUnlocked: true,
+    });
+    assert.equal(cleared.session.interferenceEndsAt, initial.get("game_session_state").interferenceEndsAt);
+    for (const teamId of ["B", "C", "D"]) assert.deepEqual(storage.snapshot().get(`team_state:${teamId}`), initial.get(`team_state:${teamId}`));
+    for (const input of [request, { ...request, requestId: randomUUID() }, action("interferenceRemovalPresented")]) {
+      const result = await executeGameAction(storage, input, NOW);
+      assert.equal(result.response.ok, true);
+      assert.equal(result.changed, false);
+      assert.deepEqual(result.events, []);
+    }
+  }
+});
+
+test("force clear completes an already-cleared team and dims only after the last team unlocks", async () => {
+  const storage = memoryStorage(seed({ phase: "INTERFERENCE" }));
+  await executeGameAction(storage, action("confirmInterferenceCleared"), NOW);
+  for (const teamId of ["A", "B", "C", "D"]) {
+    const result = await executeGameAction(storage, action("forceClearInterference", { actor: staffActor, teamId }), NOW);
+    assert.equal(result.response.ok, true);
+    assert.equal(result.events.some(({ kind }) => kind === "allTeamsInterferenceCompleted"), teamId === "D");
+  }
+  const repeated = await executeGameAction(storage, action("forceClearInterference", { actor: staffActor, teamId: "D" }), NOW);
+  assert.deepEqual(repeated.events, []);
+});
+
+test("force clear rejects wrong actors, inactive phases and stop-wave/clear states; a failed save rolls back", async () => {
+  for (const [changes, actor, code] of [
+    [{ phase: "ANALYSIS" }, staffActor, "INVALID_STATE"],
+    [{ phase: "FINAL_TRANSMISSION" }, staffActor, "INVALID_STATE"],
+    [{ phase: "FINISHED" }, staffActor, "INVALID_STATE"],
+    [{ status: "FINISHED" }, staffActor, "INVALID_STATE"],
+    [{}, arActor(), "FORBIDDEN"],
+    [{}, { ...staffActor, sessionId: "other" }, "FORBIDDEN"],
+    [{ gameClearedAt: NOW }, staffActor, "INVALID_STATE"],
+    [{ stopWaveEffectStartedAt: NOW }, staffActor, "INVALID_STATE"],
+  ]) {
+    const initial = seed({ phase: "INTERFERENCE" });
+    Object.assign(initial.get("game_session_state"), changes);
+    const storage = memoryStorage(initial);
+    const result = await executeGameAction(storage, action("forceClearInterference", { actor, teamId: "A" }), NOW);
+    assert.equal(result.response.code, code);
+    assert.deepEqual(result.events, []);
+    assert.deepEqual(storage.snapshot().get("team_state:A"), initial.get("team_state:A"));
+  }
+  const initial = seed({ phase: "INTERFERENCE" });
+  const request = action("forceClearInterference", { actor: staffActor, teamId: "A" });
+  const storage = memoryStorage(initial, { failPutKey: `processed_request:${request.requestId}` });
+  await assert.rejects(executeGameAction(storage, request, NOW), /simulated storage failure/);
+  assert.deepEqual(storage.snapshot(), initial);
+});
 
 async function prepareTeamForRemoval(storage, teamId = "A") {
   const start = await executeGameAction(storage, action("startInterference"), NOW);

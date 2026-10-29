@@ -23,6 +23,7 @@
 		"HARDWARE_DEVICE_TOKEN": "local-hardware-token",
 		// Staff password "local-staff-password" (scripts/hash-staff-password.mjs). Local tests only.
 		"STAFF_PASSWORD_HASH": "pbkdf2-sha256$100000$fsAfBUxYtW6j_2MxsCr2DQ$UkqGKe8SwtTXJg-HOmSZXVV1GmkXNk_ftNveRuoCbzo",
+		"AR_INTEGRATION_OPERATOR_TOKEN": "local-test-operator",
 		"AR_INTEGRATION_SESSION_ID": "ar-integration-20261024-run-01"
 	}
 }

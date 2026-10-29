@@ -35,6 +35,11 @@ async function send(client, request, type) {
 }
 
 try {
+	// This suite must be independent of other local tests that set the shared answer row.
+	execFileSync("npx", ["wrangler", "d1", "execute", "game-server-db", "--local", "--config", "tests/wrangler.jsonc",
+		"--persist-to", ".wrangler/integration-tests", "--command",
+		"INSERT INTO game_puzzle_configs (id, correct_observation_yaw, correct_wavelength, correct_sensitivity, correct_ra, correct_dec) VALUES (1, 210, 590, 'High', 12, 35) ON CONFLICT(id) DO UPDATE SET correct_observation_yaw=210, correct_wavelength=590, correct_sensitivity='High', correct_ra=12, correct_dec=35"],
+		{ cwd: fileURLToPath(new URL("..", import.meta.url)), stdio: "ignore" });
 	// Session, teams, answers (590 / High / RA 12 / DEC 35) and point configs in the local D1.
 	const issueJoinCode = () => /join\?code=(\S+)/.exec(execFileSync(process.execPath, [
 		fileURLToPath(new URL("../scripts/dev-issue-join-codes.mjs", import.meta.url)),
@@ -53,6 +58,12 @@ try {
 	assert.deepEqual(await joined.json(), { sessionId, teamId: "A" });
 	assert.match(joined.headers.get("set-cookie"), /^machikane26_participant_access=[^;]+; Path=\/; HttpOnly; SameSite=Lax; Expires=/);
 	const firstCookie = joined.headers.get("set-cookie").split(";")[0];
+	// The session check tells Participant Web whether its registration is still valid.
+	const sessionCheck = (cookie) => fetch(`${baseUrl}/api/auth/participant/session`, { headers: cookie ? { Cookie: cookie } : {} });
+	const checked = await sessionCheck(firstCookie);
+	assert.equal(checked.status, 200);
+	assert.deepEqual(await checked.json(), { sessionId, teamId: "A" });
+	assert.equal((await sessionCheck(null)).status, 401);
 	const reused = await join(joinCode);
 	assert.equal(reused.status, 409);
 	assert.deepEqual(await reused.json(), { error: "ALREADY_REDEEMED" });
@@ -72,21 +83,19 @@ try {
 	await ar.wait("STATE_SYNC");
 
 	// Observation: only during ACTIVE / OBSERVATION; judged against the small-puzzle answer (210),
-	// saved to D1 either way, and shared with every Participant only when correct.
+	// saved to D1 either way, and never shared with other teams.
 	const observation = { pointId: "A-1", yaw: 210 };
 	assert.equal((await send(a, message("OBSERVATION_SUBMITTED", "A", observation), "OBSERVATION_SUBMITTED_RESULT")).payload.code, "INVALID_STATE");
 	await setState({ status: "ACTIVE", phase: "OBSERVATION" });
 	const wrongYaw = await send(a, message("OBSERVATION_SUBMITTED", "A", { pointId: "A-1", yaw: 90 }), "OBSERVATION_SUBMITTED_RESULT");
 	assert.equal(wrongYaw.payload.correct, false);
-	await delay(150);
-	assert.equal(b.queue.some((event) => event.type === "OBSERVATION_RECORDED"), false);
 	const observed = message("OBSERVATION_SUBMITTED", "A", observation);
 	const saved = await send(a, observed, "OBSERVATION_SUBMITTED_RESULT");
 	assert.equal(saved.payload.ok, true);
 	assert.equal(saved.payload.correct, true);
-	const recorded = await b.wait("OBSERVATION_RECORDED");
-	assert.deepEqual(recorded.payload, { observationId: saved.payload.observationId, teamId: "A", ...observation, submittedAt: saved.payload.submittedAt });
-	await a.wait("OBSERVATION_RECORDED");
+	await delay(150);
+	// Neither a wrong nor a right angle reaches other teams (or anyone besides the sender's RESULT).
+	assert.deepEqual([...a.queue, ...b.queue].filter((event) => event.type.startsWith("OBSERVATION")), []);
 	// Resend with the same requestId: the saved result, not a second row; a changed body is a CONFLICT.
 	assert.deepEqual((await send(a, observed, "OBSERVATION_SUBMITTED_RESULT")).payload, saved.payload);
 	assert.equal((await send(a, { ...observed, payload: { ...observation, yaw: 90 } }, "OBSERVATION_SUBMITTED_RESULT")).payload.code, "CONFLICT");
@@ -134,8 +143,11 @@ try {
 	// Re-registering the team from a new QR revokes the old Access and closes its live socket at once.
 	const oldDevice = await participant("A", firstCookie);
 	assert.equal((await join(issueJoinCode())).status, 200);
-	assert.equal(await oldDevice.closed, 4000);
+	assert.equal(await oldDevice.closed, 4001);
 	await assert.rejects(participant("A", firstCookie), /Upgrade rejected: 401/);
+	const revoked = await sessionCheck(firstCookie);
+	assert.equal(revoked.status, 401);
+	assert.deepEqual(await revoked.json(), { error: "REVOKED" });
 
 	// Staff issues the team's QR: only the team's AR gets the join URL, and its code joins team A once.
 	const qrRequest = message("PARTICIPANT_JOIN_QR_REQUESTED", null, { teamId: "A" });
@@ -159,17 +171,16 @@ try {
 	// Team B has no AR connected: nothing is issued.
 	assert.equal((await send(staff, message("PARTICIPANT_JOIN_QR_REQUESTED", null, { teamId: "B" }), "PARTICIPANT_JOIN_QR_REQUESTED_RESULT")).payload.code, "INVALID_STATE");
 
-	// Missing answers are a Server setup problem: INTERNAL_ERROR (not a registration error), not retryable.
+	// The shared answer row is used even for a different session; no per-session answer is needed.
 	const unconfigured = `${sessionId}-unconfigured`;
 	await setState({ status: "ACTIVE", phase: "INTERFERENCE" }, unconfigured);
 	const lonely = await participant("A", `machikane26_participant_access=fixture-participant:${unconfigured}:A`);
-	const missing = await send(lonely, {
+	const shared = await send(lonely, {
 		...message("INTERFERENCE_SETTINGS_SUBMITTED", "A", { wavelength: 590, sensitivity: "High" }), sessionId: unconfigured,
 	}, "INTERFERENCE_SETTINGS_SUBMITTED_RESULT");
-	assert.equal(missing.payload.code, "INTERNAL_ERROR");
-	assert.equal(missing.payload.retryable, false);
+	assert.equal(shared.payload.interferenceCleared, true);
 
-	console.log("PASS: QR join, Staff-issued AR QR, Observation, Interference settings, coordinates, resend/CONFLICT, connection replacement, Access reissue and missing answers.");
+	console.log("PASS: QR join, Staff-issued AR QR, Observation, Interference settings, coordinates, resend/CONFLICT, connection replacement, Access reissue and shared answers.");
 } catch (error) {
 	console.error(error instanceof Error ? error.stack : error);
 	process.exitCode = 1;

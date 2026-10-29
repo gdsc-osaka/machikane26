@@ -85,7 +85,9 @@ async function findJoinCode(db: D1Database, joinCodeHash: string): Promise<JoinC
 /**
  * Exchanges a one-time join code for a new Participant Access (protocol-design 3.2).
  * The redeem, the revoke of the team's previous Access and the insert run in one D1 batch
- * (a single transaction); the later statements only apply when this request redeemed the code.
+ * (a single transaction). The redeem stores this request's Access ID as the owner of the code,
+ * and the later statements only apply to that owner: a concurrent request with the same
+ * timestamp cannot revoke the winner's Access or issue a second one.
  */
 export async function redeemJoinCode(db: D1Database, joinCode: string, now = Date.now()): Promise<JoinResult> {
 	if (joinCode.length === 0 || joinCode.length > MAX_JOIN_CODE_LENGTH) return { ok: false, reason: "UNAUTHENTICATED" };
@@ -99,23 +101,23 @@ export async function redeemJoinCode(db: D1Database, joinCode: string, now = Dat
 	const accessToken = randomToken();
 	const accessId = crypto.randomUUID();
 	const expiresAt = new Date(Date.parse(row.after_story_available_until)).toISOString();
-	// Matches only the row this batch redeemed, so a concurrent redeem cannot revoke another Access.
+	// Matches only the code this request redeemed (its Access ID is unique per request).
 	const redeemedByThisRequest = `EXISTS (SELECT 1 FROM participant_join_codes
-		WHERE join_code_hash = ? AND redeemed_at = ? AND revoked_at IS NULL)`;
+		WHERE join_code_hash = ? AND redeemed_access_id = ? AND revoked_at IS NULL)`;
 	const [redeemed] = await db.batch([
 		db.prepare(
-			`UPDATE participant_join_codes SET redeemed_at = ?
+			`UPDATE participant_join_codes SET redeemed_at = ?, redeemed_access_id = ?
 			WHERE join_code_hash = ? AND redeemed_at IS NULL AND revoked_at IS NULL AND expires_at > ?`,
-		).bind(redeemedAt, joinCodeHash, redeemedAt),
+		).bind(redeemedAt, accessId, joinCodeHash, redeemedAt),
 		db.prepare(
 			`UPDATE participant_accesses SET revoked_at = ?
 			WHERE session_id = ? AND team_id = ? AND revoked_at IS NULL AND ${redeemedByThisRequest}`,
-		).bind(redeemedAt, row.session_id, row.team_id, joinCodeHash, redeemedAt),
+		).bind(redeemedAt, row.session_id, row.team_id, joinCodeHash, accessId),
 		db.prepare(
 			`INSERT INTO participant_accesses
 			(participant_access_id, access_token_hash, session_id, team_id, issued_at, expires_at, revoked_at)
 			SELECT ?, ?, ?, ?, ?, ?, NULL WHERE ${redeemedByThisRequest}`,
-		).bind(accessId, await sha256Hex(accessToken), row.session_id, row.team_id, redeemedAt, expiresAt, joinCodeHash, redeemedAt),
+		).bind(accessId, await sha256Hex(accessToken), row.session_id, row.team_id, redeemedAt, expiresAt, joinCodeHash, accessId),
 	]);
 	if (redeemed.meta.changes !== 1) {
 		// Another request changed the code between the read and the batch.

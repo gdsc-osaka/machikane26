@@ -23,20 +23,24 @@ Schemaが決めるのは、実際に通信へ流すJSONの形です。確定済�
 | `CLIENT_HELLO`、`CLIENT_HELLO_RESULT`、`ERROR` | [`connection.schema.json`](./connection.schema.json) |
 | `STATE_SYNC_REQUESTED`、`STATE_SYNC` | [`connection.schema.json`](./connection.schema.json) |
 | `AR_SESSION_ASSIGNMENT_SET`、`AR_SESSION_SWITCH_STATUS`、そのRESULT | [`device-control.schema.json`](./device-control.schema.json) |
-| `OBSERVATION_SUBMITTED`、そのRESULT、`OBSERVATION_RECORDED` | [`observation.schema.json`](./observation.schema.json) |
+| `OBSERVATION_SUBMITTED`、そのRESULT | [`observation.schema.json`](./observation.schema.json) |
+| `OBSERVATION_OVERRIDE_REQUESTED`、そのRESULT | [`observation.schema.json`](./observation.schema.json) |
 | `INTERFERENCE_START_REQUESTED`、そのRESULT・開始通知 | [`interference.schema.json`](./interference.schema.json) |
 | `INTERFERENCE_SETTINGS_SUBMITTED`、そのRESULT | [`interference.schema.json`](./interference.schema.json) |
 | `INTERFERENCE_CLEARED` | [`interference.schema.json`](./interference.schema.json) |
 | `INTERFERENCE_REMOVAL_PRESENTED`、そのRESULT | [`interference.schema.json`](./interference.schema.json) |
 | `INTERFERENCE_COMPLETED`、`INTERFERENCE_ALL_TEAMS_COMPLETED` | [`interference.schema.json`](./interference.schema.json) |
 | `FINAL_PUZZLE_UNLOCKED` | [`interference.schema.json`](./interference.schema.json) |
+| `INTERFERENCE_SETTINGS_OVERRIDE_REQUESTED`、`INTERFERENCE_CLEAR_OVERRIDE_REQUESTED`、それぞれのRESULT | [`interference.schema.json`](./interference.schema.json) |
 | `FINAL_PUZZLE_COMPLETED`、そのRESULT・完了通知 | [`final-puzzle.schema.json`](./final-puzzle.schema.json) |
 | `FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED`、そのRESULT・ARへのStep指定 | [`final-puzzle.schema.json`](./final-puzzle.schema.json) |
 | `COORDINATES_SUBMITTED`、そのRESULT、`TEAM_READY` | [`final-puzzle.schema.json`](./final-puzzle.schema.json) |
+| `COORDINATES_OVERRIDE_REQUESTED`、`TEAM_READY_OVERRIDE_REQUESTED`、それぞれのRESULT | [`final-puzzle.schema.json`](./final-puzzle.schema.json) |
 | `FINAL_TRANSMISSION_REQUESTED`、そのRESULT・停止波ボタン画面への遷移通知 | [`final-transmission.schema.json`](./final-transmission.schema.json) |
 | `STOP_WAVE_EFFECT_REQUESTED`、そのRESULT・開始通知 | [`final-transmission.schema.json`](./final-transmission.schema.json) |
 | `GAME_CLEARED` | [`final-transmission.schema.json`](./final-transmission.schema.json) |
 | `PARTICIPANT_JOIN_QR_REQUESTED`、そのRESULT・ARへのQR表示指示 | [`participant-join.schema.json`](./participant-join.schema.json) |
+| `TEAM_RESET_REQUESTED`、そのRESULT、`TEAM_RESET` | [`session.schema.json`](./session.schema.json) |
 
 [`common.schema.json`](./common.schema.json) は単独で送信する信号ではありません。各messageから共通利用するID、日時、座標などの部品を定義しています。たとえば `coordinates` はParticipant Webの `COORDINATES_SUBMITTED` で使う、`ra`・`dec`を持つ座標の共通型です。
 
@@ -46,13 +50,14 @@ Schemaが決めるのは、実際に通信へ流すJSONの形です。確定済�
 - [`common.schema.json`](./common.schema.json): ID、日時、座標、enumなどの共通定義
 - [`connection.schema.json`](./connection.schema.json): 接続、共通ERROR、STATE_SYNC
 - [`device-control.schema.json`](./device-control.schema.json): AR管理接続の割当指示、CONNECTED／READY／FAILED、受理RESULT
-- [`observation.schema.json`](./observation.schema.json): 観測結果の送信・共有
+- [`observation.schema.json`](./observation.schema.json): 観測結果の送信・判定、Staffの代理入力
 - [`interference.schema.json`](./interference.schema.json): 中謎の完了、ノイズ除去、大謎の解放
 - [`final-puzzle.schema.json`](./final-puzzle.schema.json): 大謎3 Step、座標入力、TEAM_READY
 - [`final-transmission.schema.json`](./final-transmission.schema.json): 停止波、全体演出、GAME_CLEARED
 - [`participant-join.schema.json`](./participant-join.schema.json): Staffの操作による参加用QRの発行と、ARへのQR表示
+- [`session.schema.json`](./session.schema.json): teamのリセット
 
-Draft 2020-12を使用し、messageの `type` に応じてpayloadを検証します。TypeScript型・Zodは将来 `packages/ts-contracts` から生成または同期します。
+Draft 2020-12を使用し、messageの `type` に応じてpayloadを検証します。TypeScript型とvalidatorはgame-serverと`packages/ts-contracts`の生成スクリプトで作成します。
 
 現在checkoutの型・validatorはgame-serverの`protocol:generate`で生成する。`x-client-message-types`は送信方向、`x-transport: device-control`は管理経路を示す生成用metadata。管理RESULTはrequestIdを持つがstateVersionを持たないため、requestIdの有無だけでclient messageと判定しない。JSON例・受理条件は[メッセージカタログ](../docs/message-catalog.md)、認証・再送条件は[プロトコル設計](../docs/protocol-design.md)を参照。
 
@@ -66,13 +71,14 @@ SchemaはAR・Web・Serverなどの通信相手の組み合わせではなく、
 
 - `CLIENT_HELLO`、`STATE_SYNC`、共通 `ERROR`
 - AR管理接続の割当指示、切替状況、受理RESULT
-- Observationの送信・共有
+- Observationの送信・判定（他teamへは共有しない）
 - 中謎のwavelength・sensitivityの送信と判定
 - 中謎終了から大謎解放まで
 - AR内で進行する3 Step大謎の完了通知とStaff強制遷移
 - 座標入力とTEAM_READY
 - Staffによる停止波全体演出、GAME_CLEARED
 - Staffによる参加用QR（join code）の発行と、対象teamのARへのQR表示
+- Staffによる代理入力（小謎・中謎・座標）、強制遷移（中謎突破・READY）、teamのリセット
 
 ## 未確定のため未収録または暫定型のもの
 

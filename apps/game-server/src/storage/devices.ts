@@ -45,6 +45,25 @@ export async function findArDevice(db: D1Database, clientId: string): Promise<Ar
 	return row === null ? null : toDevice(row);
 }
 
+/** Recheck a management socket after credential rotation or revocation. */
+export async function isArCredentialCurrent(db: D1Database, clientId: string, credentialHash: string): Promise<boolean> {
+	const row = await db.prepare("SELECT credential_hash, revoked_at FROM managed_devices WHERE client_id = ? AND role = 'AR'")
+		.bind(clientId).first<Pick<DeviceRow, "credential_hash" | "revoked_at">>();
+	return row !== null && row.revoked_at === null && row.credential_hash === credentialHash;
+}
+
+/** Recheck a registered game socket after credential rotation, revocation or reassignment. */
+export async function isArConnectionCurrent(
+	db: D1Database, clientId: string, credentialHash: string, sessionId: string, teamId: TeamId,
+	assignmentVersion: number, switchId: string,
+): Promise<boolean> {
+	const row = await db.prepare(`SELECT ${COLUMNS} FROM managed_devices WHERE client_id = ? AND role = 'AR'`)
+		.bind(clientId).first<DeviceRow>();
+	return row !== null && row.revoked_at === null && row.credential_hash === credentialHash
+		&& row.assigned_session_id === sessionId && row.assigned_team_id === teamId
+		&& row.assignment_version === assignmentVersion && row.assignment_switch_id === switchId;
+}
+
 /** Registered AR devices that are not revoked, ordered by team slot. */
 export async function listActiveArDevices(db: D1Database): Promise<ArDevice[]> {
 	const { results } = await db.prepare(

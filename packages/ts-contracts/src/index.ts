@@ -5,10 +5,10 @@
  * Schema を変えたら `npm run generate --workspace @machikane26/ts-contracts` で作り直す。
  */
 import validateMessage from "./generated/validate-message.js";
-import type { MessageType, PayloadByType, TeamId } from "./generated/types";
-import { PROTOCOL_VERSION } from "./generated/types";
+import type { MessageType, PayloadByType, TeamId } from "./generated/types.ts";
+import { PROTOCOL_VERSION } from "./generated/types.ts";
 
-export * from "./generated/types";
+export * from "./generated/types.ts";
 
 /** 全 message 共通の外枠（Envelope）。payload の形は type で決まる。 */
 export type Envelope<T extends MessageType = MessageType> = {

@@ -50,6 +50,8 @@ export interface DeviceSwitch {
 	readonly requestId: string;
 	readonly requestHash: string;
 	readonly targetSessionId: string;
+	/** Persisted so a retry can still close previous game sockets after D1 assignment succeeds. */
+	readonly previousSessionIds?: readonly string[];
 	readonly createdAt: string;
 	readonly devices: readonly DeviceSwitchRecord[];
 	/** First time all devices were READY at once. History only; the current count is derived. */

@@ -1,14 +1,15 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { DatabaseSync } = require("node:sqlite");
-const { readFileSync } = require("node:fs");
+const { readdirSync, readFileSync } = require("node:fs");
 const { join } = require("node:path");
 
 test("degree migration preserves and isolates legacy values, while new sessions support signed degrees", () => {
   const db = new DatabaseSync(":memory:");
   try {
     const migrations = join(__dirname, "../migrations");
-    for (const name of ["0000_create_initial_schema.sql", "0001_rename_correct_sync_to_sensitivity.sql", "0002_observation_yaw.sql", "0003_session_preparation_and_device_assignment.sql"]) {
+    // Every migration before 0004, whichever exist on this branch.
+    for (const name of readdirSync(migrations).filter((file) => file.endsWith(".sql") && file < "0004").sort()) {
       db.exec(readFileSync(join(migrations, name), "utf8"));
     }
     const createSession = (id) => {

@@ -1,17 +1,37 @@
-import type { GameAction, GameActionEvent, GameActionFailureCode, GameActionResponse } from "../domain/game-actions";
+import type { GameAction, GameActionEvent, GameActionFacts, GameActionResponse } from "../domain/game-actions";
 import { planGameAction, planIntegrationSessionPreparation } from "../domain/game-actions";
 import { TEAM_IDS } from "../domain/ids";
 import type { GameSessionState, TeamState } from "../domain/game-state";
 
 const SESSION_STATE_KEY = "game_session_state";
 
-interface ProcessedRequestRecord {
+/**
+ * Shape and key shared by every processed request: the game actions below and the Participant
+ * answers (storage/participant-requests.ts). One requestId maps to one record whatever its kind,
+ * so reusing a requestId for a different request is a CONFLICT on either path
+ * (a different requestType or fingerprint never replays the other record).
+ */
+export interface ProcessedRequestBase {
 	requestId: string;
-	requestType: GameAction["kind"] | "prepareIntegrationSession";
+	requestType: string;
+	/** SHA-256 of the canonical request: type, target, payload and actor. */
 	fingerprint: string;
-	response: StoredGameActionResponse;
 	stateVersion: number;
 	processedAt: string;
+}
+
+export function processedRequestKey(requestId: string): string {
+	return `processed_request:${requestId}`;
+}
+
+export async function sha256Fingerprint(canonicalRequest: string): Promise<string> {
+	const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonicalRequest));
+	return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+interface ProcessedRequestRecord extends ProcessedRequestBase {
+	requestType: GameAction["kind"] | "prepareIntegrationSession";
+	response: StoredGameActionResponse;
 }
 
 export type StoredGameActionResponse = GameActionResponse | { ok: false; stateVersion: number; code: "CONFLICT" };
@@ -43,11 +63,10 @@ async function requestFingerprint(action: GameAction): Promise<string> {
 		action.kind,
 		action.sessionId,
 		"teamId" in action ? action.teamId : null,
-		{}, // The current action messages have empty payloads; keep the hash shape explicit.
+		action.kind === "setFinalPuzzleStep" ? { targetStep: action.targetStep } : {},
 		actorFingerprint(action),
 	]);
-	const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonicalRequest));
-	return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+	return sha256Fingerprint(canonicalRequest);
 }
 
 async function preparationFingerprint(sessionId: string): Promise<string> {
@@ -55,8 +74,7 @@ async function preparationFingerprint(sessionId: string): Promise<string> {
 		"prepareIntegrationSession", sessionId, null, {},
 		["operator", "ar-integration-operator", sessionId, null],
 	]);
-	const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonicalRequest));
-	return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+	return sha256Fingerprint(canonicalRequest);
 }
 
 function unchangedFailure(response: GameActionResponse): boolean {
@@ -67,9 +85,11 @@ export async function executeGameAction(
 	storage: DurableObjectStorage,
 	action: GameAction,
 	timestamp = new Date().toISOString(),
+	// Evaluate only new requests, after replay lookup and stored-state reads.
+	evaluateFacts: () => GameActionFacts = () => ({ targetArConnected: false }),
 ): Promise<GameActionExecution> {
 	const fingerprint = await requestFingerprint(action);
-	const requestKey = `processed_request:${action.requestId}`;
+	const requestKey = processedRequestKey(action.requestId);
 
 	return storage.transaction(async (transaction) => {
 		const existing = await transaction.get<ProcessedRequestRecord>(requestKey);
@@ -99,7 +119,7 @@ export async function executeGameAction(
 			const team = await transaction.get<TeamState>(`team_state:${teamId}`);
 			if (team !== undefined) teams.push(team);
 		}
-		const plan = planGameAction(action, session, teams, timestamp);
+		const plan = planGameAction(action, session, teams, timestamp, evaluateFacts());
 		if (unchangedFailure(plan.response)) {
 			return { response: plan.response, events: [], changed: false, replayed: false, session: plan.session, teams: plan.teams };
 		}
@@ -131,7 +151,7 @@ export async function prepareIntegrationSession(
 	timestamp = new Date().toISOString(),
 ): Promise<IntegrationPreparationExecution> {
 	const fingerprint = await preparationFingerprint(sessionId);
-	const requestKey = `processed_request:${requestId}`;
+	const requestKey = processedRequestKey(requestId);
 
 	return storage.transaction(async (transaction) => {
 		const existingRequest = await transaction.get<ProcessedRequestRecord>(requestKey);

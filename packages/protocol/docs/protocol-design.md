@@ -58,7 +58,8 @@ Serverは、クライアントがmessageへ書いたrole・sessionId・teamIdだ
 - join codeは発行直後から利用でき、未使用でも25分後に失効する。
 - join codeをHTTPで参加者セッションへ交換し、使用済みにする。
 - 1つのsession・teamにつき有効な参加者セッションは1つとする。
-- 同じCookieから新しいWebSocketが接続した場合は古い接続を閉じ、新しい接続を採用する。古い接続はclose code `4000`（Replaced by a newer connection）で閉じる。閉じられたclientは自動で再接続しない（再接続すると今度は新しい接続を閉じ、互いに閉じ合うため）。参加者が再びその画面を操作したときに接続し直す。
+- 同じCookieから新しいWebSocketが接続した場合は古い接続を閉じ、新しい接続を採用する。古い接続はclose code `4000`（Replaced by a newer connection）で閉じる。閉じられたclientは自動で再接続しない（再接続すると今度は新しい接続を閉じ、互いに閉じ合うため）。参加者が「この画面で続ける」を選んだときだけ接続し直す。
+- QRの再登録でteamの参加者セッションを発行し直したときは、旧セッションの接続をclose code `4001`（Participant access was reissued）で閉じる。旧Cookieは失効しているので、clientは再接続せず、QRの読み取り直しを案内する。
 - Cookieを失った場合は、Staffが古い参加者セッションを失効させて再発行する。
 - 別ブラウザやシークレットモードは別端末として扱う。
 - session終了後も、2026年12月31日末までは後日談を閲覧できる。
@@ -98,6 +99,8 @@ session非依存の管理WebSocketを使い、公開入口は`/ws/device-control
 - 既存CLIENT_HELLO_RESULTを返し、割当済みなら最新のAR_SESSION_ASSIGNMENT_SETを送る。未割当なら待機し、仮のゲームsessionを作らない。
 - 管理接続ではゲーム用STATE_SYNC_REQUESTEDを使わない。再接続時の最新割当通知で復旧する。
 - ARは管理接続を維持し、割当ごとにゲーム接続を作り直す。新ゲーム接続ではHELLO・STATE_SYNCが必要。
+- 割当を変更したとき、Serverは旧sessionにつながっている対象ARのゲーム接続をclose code `4001`（Assignment changed）で閉じ、その後で管理接続へ `AR_SESSION_ASSIGNMENT_SET` を送る。閉じられたARは旧session・旧teamへ再接続せず、管理接続に届く最新の割当で新しいゲーム接続を作る（割当が先に届いていればそれを使う）。旧割当のゲーム接続はServerが拒否するため、再接続しても入れない。
+- `4001` は参加者の接続ではAccessの失効（3.2）を表す。値は同じだが、Serverは割当変更の `4001` をARのゲーム接続にだけ、Access失効の `4001` をParticipant Webの接続にだけ送るため、受け取る側は自分のroleで意味を判別できる。
 - 端末IDは認証済みclientIdから確定し、管理payloadへdeviceIdやcredentialを追加しない。
 
 ### 4.2 管理報告の再送・順序

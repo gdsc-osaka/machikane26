@@ -27,6 +27,7 @@ export function SelectableGrid({
   onChange,
   label,
   allowDeselect = false,
+  disabled = false,
 }: {
   options: readonly SelectOption[];
   columns?: 2 | 3 | 4;
@@ -36,6 +37,8 @@ export function SelectableGrid({
   label?: string;
   /** 選択済みをもう一度押したとき、未選択に戻せるようにする */
   allowDeselect?: boolean;
+  /** 選んだ値で確定したとき。選択の表示はそのまま、押しても変わらない */
+  disabled?: boolean;
 }) {
   const [internal, setInternal] = useState(defaultValue ?? "");
   const [popped, setPopped] = useState("");
@@ -43,6 +46,7 @@ export function SelectableGrid({
   const groupId = useId();
 
   const select = (next: string) => {
+    if (disabled) return;
     const resolved = allowDeselect && next === selected ? "" : next;
     if (value === undefined) setInternal(resolved);
     onChange?.(resolved);
@@ -53,6 +57,7 @@ export function SelectableGrid({
     <div
       role="radiogroup"
       aria-label={label}
+      aria-disabled={disabled || undefined}
       className={`grid gap-2 ${columnClass[columns]}`}
     >
       {options.map((option) => {
@@ -65,18 +70,21 @@ export function SelectableGrid({
             aria-checked={isSelected}
             id={`${groupId}-${option.label}`}
             onClick={() => select(option.label)}
+            disabled={disabled}
             onAnimationEnd={() => setPopped("")}
             title={
-              allowDeselect && isSelected
+              allowDeselect && isSelected && !disabled
                 ? "もう一度押すと選択を解除します"
                 : undefined
             }
-            className={`relative flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-chip border-2 px-2 py-2 text-center transition-[background-color,border-color,box-shadow] duration-150 ease-out active:scale-[0.92] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+            className={`relative flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-chip border-2 px-2 py-2 text-center transition-[background-color,border-color,box-shadow] duration-150 ease-out active:scale-[0.92] disabled:cursor-default disabled:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
               popped === option.label ? "animate-select-pop" : ""
             } ${
               isSelected
                 ? "border-accent bg-accent/30 shadow-[0_0_0_4px_rgba(98,211,255,0.18),0_8px_22px_-8px_var(--color-accent)]"
-                : "border-line-chip bg-surface-sunken hover:border-accent/60 hover:bg-surface-chip"
+                : disabled
+                  ? "border-line-chip bg-surface-sunken opacity-60"
+                  : "border-line-chip bg-surface-sunken hover:border-accent/60 hover:bg-surface-chip"
             }`}
           >
             <span

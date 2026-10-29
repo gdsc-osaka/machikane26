@@ -1,6 +1,8 @@
 // Session preparation → AR switch → CONNECTED → #34 QR → READY → 4/4, against the real workerd +
 // local D1 (run `npm run dev:test` first). docs/session-preparation-and-ar-switch-guide.md 5.
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import { connectClient } from "./support/websocket-client.mjs";
 
@@ -40,7 +42,11 @@ async function request(connection, message) {
 	return connection.wait((value) => value.requestId === message.requestId);
 }
 
-const puzzle = { observationYaw: 210, wavelength: 590, sensitivity: "High", ra: 12, dec: 35 };
+function d1(command) {
+	execFileSync("npx", ["wrangler", "d1", "execute", "game-server-db", "--local", "--config", "tests/wrangler.jsonc",
+		"--persist-to", ".wrangler/integration-tests", "--command", command],
+		{ cwd: fileURLToPath(new URL("..", import.meta.url)), stdio: "ignore" });
+}
 
 try {
 	// 1. Staff login (shared credential → D1 staff session Cookie).
@@ -53,7 +59,10 @@ try {
 	assert.equal((await http("/api/admin/device-switches/current")).status, 401);
 
 	// 2. Prepare a session: D1 + GameState DO, idempotent by requestId.
-	const sessionRequest = { requestId: crypto.randomUUID(), teams: Object.fromEntries(teams.map((team) => [team, puzzle])) };
+	const sessionRequest = { requestId: crypto.randomUUID() };
+	d1("DELETE FROM game_puzzle_configs WHERE id = 1");
+	assert.equal((await http("/api/admin/sessions", { method: "POST", body: sessionRequest, cookie: staffCookie })).body.error, "PUZZLE_CONFIG_MISSING");
+	d1("INSERT INTO game_puzzle_configs (id, correct_observation_yaw, correct_wavelength, correct_sensitivity, correct_ra, correct_dec) VALUES (1, 210, 590, 'High', 200, -25) ON CONFLICT(id) DO UPDATE SET correct_observation_yaw=210, correct_wavelength=590, correct_sensitivity='High', correct_ra=200, correct_dec=-25");
 	const prepared = await http("/api/admin/sessions", { method: "POST", body: sessionRequest, cookie: staffCookie });
 	assert.equal(prepared.status, 200);
 	assert.equal(prepared.body.status, "PREPARED");
@@ -61,9 +70,7 @@ try {
 	const sessionId = prepared.body.sessionId;
 	const again = await http("/api/admin/sessions", { method: "POST", body: sessionRequest, cookie: staffCookie });
 	assert.deepEqual([again.body.sessionId, again.body.created], [sessionId, false]);
-	const changed = { ...sessionRequest, teams: { ...sessionRequest.teams, A: { ...puzzle, ra: 13 } } };
-	assert.equal((await http("/api/admin/sessions", { method: "POST", body: changed, cookie: staffCookie })).status, 409);
-	assert.equal((await http("/api/admin/sessions", { method: "POST", body: { requestId: crypto.randomUUID(), teams: {} }, cookie: staffCookie })).status, 400);
+	assert.equal((await http("/api/admin/sessions", { method: "POST", body: { ...sessionRequest, teams: {} }, cookie: staffCookie })).status, 400);
 
 	// 3. Register the four AR devices (fixed slots A-D); each credential is shown once.
 	const devices = {};
@@ -181,10 +188,16 @@ try {
 	// 8. The next switch moves the devices on; the old game sockets close and old reports are refused.
 	const next = await http("/api/admin/sessions", { method: "POST", body: { ...sessionRequest, requestId: crypto.randomUUID() }, cookie: staffCookie });
 	// The first switch reached 4/4 once, so the next one needs no replaceIncomplete.
-	const replaced = await http("/api/admin/device-switches", {
-		method: "POST", body: { requestId: crypto.randomUUID(), targetSessionId: next.body.sessionId }, cookie: staffCookie,
-	});
+	assert.equal((await http(`/_test/sessions/${sessionId}/close-fail-once`, {
+		method: "POST", headers: { "X-Test-Signal-Token": "local-test-signal" },
+	})).status, 204);
+	const replacementRequest = { requestId: crypto.randomUUID(), targetSessionId: next.body.sessionId };
+	const interrupted = await http("/api/admin/device-switches", { method: "POST", body: replacementRequest, cookie: staffCookie });
+	assert.equal(interrupted.status, 503);
+	assert.equal(devices.A.game.socket.readyState, 1);
+	const replaced = await http("/api/admin/device-switches", { method: "POST", body: replacementRequest, cookie: staffCookie });
 	assert.equal(replaced.status, 202);
+	assert.equal(replaced.body.replayed, true);
 	// (The resend of the first switch request re-sent version 1; the device ignores a repeat.)
 	const second = await devices.A.control.wait((value) => value.type === "AR_SESSION_ASSIGNMENT_SET" && value.payload.assignmentVersion === 2);
 	assert.equal(second.payload.sessionId, next.body.sessionId);
@@ -192,6 +205,12 @@ try {
 	assert.equal((await status("A", { status: "CONNECTED", issueRequestId: null })).payload.code, "INVALID_STATE");
 	assert.equal((await http("/api/admin/device-switches/current", { cookie: staffCookie })).body.deviceSwitch.switchId, replaced.body.deviceSwitch.switchId);
 	assert.equal((await progress()).current, false);
+	const oldInstructions = devices.A.control.queue.filter((value) => value.type === "AR_SESSION_ASSIGNMENT_SET" && value.payload.sessionId === sessionId).length;
+	const oldReplay = await http("/api/admin/device-switches", { method: "POST", body: switchRequest, cookie: staffCookie });
+	assert.deepEqual([oldReplay.status, oldReplay.body.replayed, oldReplay.body.deviceSwitch.current], [202, true, false]);
+	await delay(100);
+	assert.equal(devices.A.control.queue.filter((value) => value.type === "AR_SESSION_ASSIGNMENT_SET" && value.payload.sessionId === sessionId).length, oldInstructions);
+	assert.equal((await http("/api/admin/device-switches/current", { cookie: staffCookie })).body.deviceSwitch.switchId, replaced.body.deviceSwitch.switchId);
 	// The second switch has not completed: a third one must say so explicitly.
 	const third = await http("/api/admin/sessions", { method: "POST", body: { ...sessionRequest, requestId: crypto.randomUUID() }, cookie: staffCookie });
 	const blocked = await http("/api/admin/device-switches", {
@@ -206,8 +225,41 @@ try {
 	}));
 	assert.equal((await reconnect.wait("AR_SESSION_ASSIGNMENT_SET")).payload.sessionId, next.body.sessionId);
 	assert.equal(await devices.D.control.closed, 4000);
+	const newGame = await client(`sessionId=${next.body.sessionId}&teamId=D`);
+	await request(newGame, envelope("CLIENT_HELLO", null, null, {
+		role: "AR", clientId: devices.D.clientId, clientVersion: "integration-test", deviceToken: devices.D.credential,
+	}));
+	await newGame.wait("STATE_SYNC");
+	const rotated = await http("/api/admin/devices", { method: "POST", body: { clientId: devices.D.clientId, teamSlot: "D" }, cookie: staffCookie });
+	assert.equal(rotated.status, 200);
+	assert.equal(await reconnect.closed, 1008);
+	assert.equal(await newGame.closed, 4001);
+	const updatedControl = await client("", {}, "/ws/device-control");
+	await request(updatedControl, envelope("CLIENT_HELLO", null, null, {
+		role: "AR", clientId: devices.D.clientId, clientVersion: "integration-test", deviceToken: rotated.body.credential,
+	}));
+	await updatedControl.wait("AR_SESSION_ASSIGNMENT_SET");
+	const updatedGame = await client(`sessionId=${next.body.sessionId}&teamId=D`);
+	await request(updatedGame, envelope("CLIENT_HELLO", null, null, {
+		role: "AR", clientId: devices.D.clientId, clientVersion: "integration-test", deviceToken: rotated.body.credential,
+	}));
+	await updatedGame.wait("STATE_SYNC");
+	assert.equal((await http("/_test/device-manager/close-fail-once", {
+		method: "POST", headers: { "X-Test-Signal-Token": "local-test-signal" },
+	})).status, 204);
+	assert.equal((await http(`/_test/sessions/${next.body.sessionId}/close-fail-once`, {
+		method: "POST", headers: { "X-Test-Signal-Token": "local-test-signal" },
+	})).status, 204);
+	assert.equal((await http(`/api/admin/devices/${devices.D.clientId}/revoke`, { method: "POST", cookie: staffCookie })).status, 503);
+	updatedControl.socket.send(JSON.stringify(envelope("AR_SESSION_SWITCH_STATUS", null, null, {
+		switchId: replaced.body.deviceSwitch.switchId, assignmentVersion: 2, status: "CONNECTED", issueRequestId: null,
+	})));
+	assert.equal(await updatedControl.closed, 1008);
+	updatedGame.socket.send(JSON.stringify(envelope("STATE_SYNC_REQUESTED", next.body.sessionId, "D")));
+	assert.equal(await updatedGame.closed, 4001);
+	assert.equal((await http(`/api/admin/devices/${devices.D.clientId}/revoke`, { method: "POST", cookie: staffCookie })).status, 200);
 
-	console.log("PASS: Staff login, session preparation, device registration, AR switch, verified CONNECTED, #34 QR, READY 4/4, reissue, disconnect and next switch.");
+	console.log("PASS: Staff login, session preparation, AR switch, QR READY 4/4, replay recovery, credential rotation and revocation with close failures.");
 } catch (error) {
 	console.error(error instanceof Error ? error.stack : error);
 	process.exitCode = 1;

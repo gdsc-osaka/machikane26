@@ -12,7 +12,13 @@ import {
 import { uuidV7 } from "@/lib/game-server";
 import type { InterferenceValues, ParticipantGameClient } from "../client";
 import { resolveStage, type Stage } from "../stage";
-import { applyServerMessage, initialParticipantState, type ParticipantGameState } from "../state";
+import {
+  applyServerMessage,
+  initialParticipantState,
+  withCoordinatesResult,
+  withObservationResult,
+  type ParticipantGameState,
+} from "../state";
 import { mockPuzzle } from "./puzzle";
 
 /**
@@ -30,6 +36,8 @@ const SESSION_ID = "mock-session";
 const LATENCY_MS = 250;
 const STOP_WAVE_LEAD_MS = 3_000;
 const STOP_WAVE_DURATION_MS = 15_000;
+/** 未知信号の警告からの制限時間（Server の config/game.ts と同じ） */
+const MISSION_DURATION_MS = 20 * 60 * 1000;
 /** 「一つ前に戻る」で戻れる段階の数 */
 const HISTORY_LIMIT = 20;
 
@@ -101,6 +109,9 @@ export class MockParticipantClient implements ParticipantGameClient {
     this.timers = [];
   }
 
+  /** モックは1画面だけなので、接続を置き換えられることはない */
+  resume() {}
+
   subscribe(listener: () => void) {
     this.listeners.add(listener);
     return () => {
@@ -117,8 +128,9 @@ export class MockParticipantClient implements ParticipantGameClient {
       const observationId = uuidV7();
       const submittedAt = new Date().toISOString();
       const correct = observation.yaw === mockPuzzle.observationYaw;
-      // 本物の Server と同じく、正解の観測結果だけを全チームへ共有する
-      if (correct) this.emit("OBSERVATION_RECORDED", { observationId, teamId: this.teamId, ...observation, submittedAt });
+      this.state = withObservationResult(this.state, { yaw: observation.yaw, correct });
+      this.save();
+      this.notify();
       return { ok: true as const, observationId, submittedAt, correct };
     });
   }
@@ -128,7 +140,7 @@ export class MockParticipantClient implements ParticipantGameClient {
       const raCorrect = coordinates.ra === mockPuzzle.coordinates.ra;
       const decCorrect = coordinates.dec === mockPuzzle.coordinates.dec;
       const correct = raCorrect && decCorrect;
-      this.state = { ...this.state, submittedCoordinates: coordinates };
+      this.state = withCoordinatesResult(this.state, { coordinates, raCorrect, decCorrect });
       if (correct) this.emit("TEAM_READY", { ready: true });
       else this.notify();
       return { correct, raCorrect, decCorrect };
@@ -171,7 +183,15 @@ export class MockParticipantClient implements ParticipantGameClient {
         // Analysis 開始の message は protocol で未決（open-decisions 2.2）。STATE_SYNC で代用する
         return { label: "解析を始める（ANALYSIS）", run: () => this.sendStateSync({ ...snapshot, phase: "ANALYSIS" }) };
       case "ANALYSIS":
-        return { label: "未知信号を開始", run: () => this.emit("INTERFERENCE_STARTED", { phase: "INTERFERENCE" }) };
+        return {
+          label: "未知信号を開始",
+          run: () => {
+            this.emit("INTERFERENCE_STARTED", { phase: "INTERFERENCE" });
+            // 本物の Server と同じく、干渉開始の時点で締切を確定して STATE_SYNC で渡す
+            const started = this.requireSnapshot();
+            this.sendStateSync({ ...started, interferenceEndsAt: new Date(Date.now() + MISSION_DURATION_MS).toISOString() }, { record: false });
+          },
+        };
       case "INTERFERENCE":
         if (!snapshot.finalPuzzleUnlocked) {
           return { label: "中謎を突破させる（AR表示完了）", run: () => this.emit("FINAL_PUZZLE_UNLOCKED", { unlocked: true }) };
@@ -367,5 +387,8 @@ function initialSnapshot(teamId: TeamId): ParticipantStateSyncPayload {
     gameClearedAt: null,
     result: null,
     afterStoryAvailableUntil: "2027-01-01T00:00:00+09:00",
+    interferenceEndsAt: null,
+    observation: null,
+    coordinatesSubmission: null,
   };
 }

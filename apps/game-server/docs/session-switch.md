@@ -6,7 +6,7 @@
 
 | 置き場所 | 役割 |
 |---|---|
-| `src/http/staff-auth.ts` | Staff ログイン・ログアウト（共通パスワード → D1 `staff_sessions`） |
+| `src/http/staff-login.ts` | Staff ログイン・ログアウト（共通パスワード → D1 `staff_sessions`） |
 | `src/http/admin.ts` | Staff 用 HTTP（session 準備・端末登録・切替・進捗） |
 | `src/storage/sessions.ts` | session 準備の D1 記録（`session_preparations` で requestId ごとに冪等） |
 | `src/storage/devices.ts` | AR 端末の登録・credential 照合・D1 割当（接続許可の正本） |
@@ -34,12 +34,13 @@ POST /api/auth/staff/logout    → 200 { "ok": true }（session を失効し Coo
 
 ```http
 POST /api/admin/sessions
-{ "requestId": "<uuid>", "teams": { "A": { "observationYaw": 210, "wavelength": 590, "sensitivity": "High", "ra": 12, "dec": 35 }, "B": {...}, "C": {...}, "D": {...} } }
+{ "requestId": "<uuid>" }
 → 200 { "requestId", "sessionId", "status": "PREPARED", "created": true|false }
-→ 409 CONFLICT（同じ requestId で中身が違う） / 400 INVALID_REQUEST
+→ 409 PUZZLE_CONFIG_MISSING（共通正解未登録） / 400 INVALID_REQUEST
 ```
 
-- Server が sessionId を発行し、D1 に session・A〜D・各チームの正解を登録 → その sessionId の GameState DO を `WAITING / OBSERVATION` で初期化 → `PREPARED`。
+- 共通正解は `game_puzzle_configs` の1行を事前登録する。作成APIは正解を受け取らず、この行が無ければ準備を拒否する。
+- Server が sessionId を発行し、D1 に session・A〜Dを登録 → その sessionId の GameState DO を `WAITING / OBSERVATION` で初期化 → `PREPARED`。
 - 同じ requestId の再送は同じ session を返す（途中で失敗していても同じ session で続きから）。二重押しでも session は増えない。
 - 観測地点は open-decisions 2.1 が決まるまで `<team>-1` を仮に登録する（値は `UNSET`）。
 
@@ -69,7 +70,7 @@ GET /api/admin/device-switches/{switchId}
 → 200 { "deviceSwitch": { switchId, targetSessionId, current, completedAt, replacedAt, readyCount, deviceCount, devices: [...] } }
 ```
 
-- 順序: 切替と希望割当を DO に保存 → D1 の割当（session・version・switchId）を更新 → 旧 session の AR ゲーム接続を close code `4001` で閉じる → 各端末の管理接続へ `AR_SESSION_ASSIGNMENT_SET`。
+- 順序: 切替と希望割当を DO に保存 → D1 の割当（session・version・switchId）を更新 → 旧 session の AR ゲーム接続を close code `4001` で閉じる（AR だけに送る。参加者の `4001` は Access 失効で、別の意味） → 各端末の管理接続へ `AR_SESSION_ASSIGNMENT_SET`。
 - 同じ requestId の再送は同じ切替を返し、途中で止まった D1 更新・指示だけを続ける（version は増えない）。
 - まだ 4/4 になっていない切替があるときは `SWITCH_IN_PROGRESS`。置き換えるときだけ `replaceIncomplete: true`。
 - 旧 session が `ACTIVE` なら `PREVIOUS_SESSION_ACTIVE`。**session を終わらせる操作がまだ無いため**、それまでは `allowActivePreviousSession: true` で進められる（暫定）。

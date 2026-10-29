@@ -9,6 +9,7 @@ import { Card, StatusChip, SunkenPanel } from "@/app/(participant)/_components/u
 import { WaitingNotice } from "@/app/(participant)/_components/waiting-notice";
 import { describeRequestError, useParticipantClient, useParticipantState } from "@/features/participant";
 import {
+  displayedInterference,
   emptyInterference,
   interferenceValues,
   normalizeInterference,
@@ -44,15 +45,24 @@ export function SettingsForm({
     teamStorageKey(team, "interference"),
     emptyInterference,
   );
-  const input = normalizeInterference(stored);
   const [send, setSend] = useState<SendState>({ kind: "idle" });
+  // 選び直して、まだ Server に受け付けられていない（未送信・送信中・失敗）あいだは下書きを出す
+  const [editing, setEditing] = useState(false);
   // 連続で選び直したとき、古い送信の結果で表示を上書きしない
   const latest = useRef(0);
 
   const cleared = Boolean(snapshot?.interferenceCleared || snapshot?.finalPuzzleUnlocked);
+  // 再接続・再読み込みでは Server が保存した値を出す。正解のあとは受け付けられた値で固定する
+  const input = displayedInterference(
+    normalizeInterference(stored),
+    snapshot ? { wavelength: snapshot.wavelength, sensitivity: snapshot.sensitivity } : null,
+    editing && !cleared,
+  );
 
   const change = async (next: InterferenceInput) => {
+    if (cleared) return;
     setInput(next);
+    setEditing(true);
     const values = interferenceValues(next);
     if (!values) {
       setSend({ kind: "idle" });
@@ -62,7 +72,10 @@ export function SettingsForm({
     setSend({ kind: "sending" });
     try {
       await client.updateInterference(values);
-      if (id === latest.current) setSend({ kind: "sent" });
+      if (id !== latest.current) return;
+      setSend({ kind: "sent" });
+      // 受け付けられた値は STATE_SYNC と同じく snapshot に入るので、以降はそちらを出す
+      setEditing(false);
     } catch (error) {
       if (id !== latest.current) return;
       setSend({ kind: "error", message: describeRequestError(error) });
@@ -80,6 +93,7 @@ export function SettingsForm({
           label={wavelength.heading}
           columns={4}
           allowDeselect
+          disabled={cleared}
           value={input.wavelength}
           onChange={(next) => change({ ...input, wavelength: next })}
           options={wavelength.marks.map((mark) => ({ label: mark, sub: "nm" }))}
@@ -94,6 +108,7 @@ export function SettingsForm({
           options={sensitivity.options}
           columns={2}
           allowDeselect
+          disabled={cleared}
           value={input.sensitivity}
           onChange={(next) => change({ ...input, sensitivity: next })}
         />

@@ -45,7 +45,7 @@ type WebSessionVerifier = (credential: { role: WebRole; token: string })
 | FORBIDDEN | 403 |
 | UNAVAILABLE（未接続・DB障害） | 503 |
 
-例外も入口で503へ変換し、内部情報は返しません。通常entryは `d1WebSessionVerifier`（`src/auth/d1-web-session.ts`）を使います。Participant CookieはD1の `participant_accesses` でhash・期限・失効を照合します。Staffのログインは別担当で実装中のため、Staff Cookieは現在503です（接続するときはこの関数のSTAFF_WEB分岐を置き換えます）。Cookie欠落は401、Origin不一致は403です。
+例外も入口で503へ変換し、内部情報は返しません。通常entryは `d1WebSessionVerifier`（`src/auth/d1-web-session.ts`）を使います。Participant CookieはD1の `participant_accesses`、Staff CookieはD1の `staff_sessions` でhash・期限・失効を照合します。Cookie欠落は401、Origin不一致は403です。
 
 ## 参加登録（QR join code → Participant Cookie）
 
@@ -66,13 +66,29 @@ Content-Type: application/json
 | `400 INVALID_REQUEST` / `403 FORBIDDEN` / `503 UNAVAILABLE` | body不正 / 許可外のOrigin / D1障害 |
 
 - join codeの使用済み化、同じteamの旧Accessの失効、新Accessの発行を1つのD1 batch（transaction）で行います。1つのsession・teamで有効なAccessは常に1つです。
-- 交換に成功したら、Workerはsessionのdurable objectのRPC `closeRevokedParticipantSockets` を呼び、旧Accessでつながっている接続をclose code `4000` で閉じます。旧端末は再接続しても401になります。
+- 交換に成功したら、Workerはsessionのdurable objectのRPC `closeRevokedParticipantSockets` を呼び、旧Accessでつながっている接続をclose code `4001` で閉じます。旧端末は再接続しても401になります。
 - 生のjoin code・Cookie tokenは保存せず、ログにも出しません。D1にはSHA-256 hashだけを置きます。
 - join codeは、Staff Webの `PARTICIPANT_JOIN_QR_REQUESTED`（message-catalog 7）でServerが発行し、そのteamのARへ参加URL（`<webOrigin>/join?code=...`）を `PARTICIPANT_JOIN_QR_SET` で送ります（`src/storage/participant-access.ts` の `issueJoinCode`）。同じteamの未使用のcodeは同じbatchで失効させます。対象teamのARが未接続なら発行しません。`webOrigin` は本番 `https://machi26.gdgoc-osaka.jp`、開発は `http://localhost:3000`（`DEV_ALLOWED_ORIGINS` があればその先頭）です。Staff Webのボタンは未実装のため、ローカルでは `npm run dev:join-codes` でも発行できます（[Serverテスト](./testing.md)）。
 
+## 参加登録の確認
+
+`src/http/participant-session.ts`。ブラウザはWebSocketの401を読めないため、Participant Webはつながらないときにこれで「この端末の参加登録が無い・失効した」のかを確かめる。統合Workerでは `cloudflare/router.ts` がGame Serverへ回す。
+
+```http
+GET /api/auth/participant/session   (Participant Cookie)
+```
+
+| 応答 | 意味 |
+|---|---|
+| `200 { sessionId, teamId }` | 登録は有効 |
+| `401 { error: "UNAUTHENTICATED" | "REVOKED" | "EXPIRED" }` | Cookieが無い・失効・期限切れ |
+| `503 { error: "UNAVAILABLE" }` | D1障害 |
+
+Cookieの持ち主が知っている値だけを返す読み取り専用のHTTPで、CORSを付けないため他サイトからは読めない。
+
 ## 重複接続
 
-同じParticipant Cookie（同じ `participantAccessId`）で新しいWebSocketが接続したとき、またはQRの再登録で同じteamのAccessが発行し直されたときは、古い接続をclose code `4000` で閉じます（protocol-design 3.2）。Participant Webは4000で閉じられたら自動で再接続せず、その画面が前面に戻ったときだけ接続し直します。
+同じParticipant Cookie（同じ `participantAccessId`）で新しいWebSocketが接続したとき、またはQRの再登録で同じteamのAccessが発行し直されたときは、古い接続を閉じます（protocol-design 3.2）。同じCookieの新しい接続に置き換えたときは `4000`、QRの再登録で旧Accessを失効させたときは `4001` です。Participant Webはどちらでも自動で再接続せず、`4000` では「この画面で続ける」を選んだときだけ、`4001` ではQRの読み取り直しを案内します。
 
 ## 開発用Origin
 

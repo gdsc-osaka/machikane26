@@ -41,10 +41,13 @@ export function ObservationForm({ heading }: { heading: string }) {
   );
   const [send, setSend] = useState<SendState>({ kind: "idle" });
 
+  // 正解を送ったことは Server が覚えている（STATE_SYNC の observation）。再読み込み・別タブでも送信済みに戻す
+  const savedCorrect = snapshot?.observation?.correct ? snapshot.observation : null;
   // 古いセッションに別の形で残っていても文字列として扱う
-  const yaw = typeof input.yaw === "string" ? input.yaw : "";
+  const draftYaw = typeof input.yaw === "string" ? input.yaw : "";
+  const yaw = savedCorrect && send.kind === "idle" ? String(savedCorrect.yaw) : draftYaw;
   const valid = isYawValid(yaw);
-  const alreadySent = send.kind === "sent";
+  const alreadySent = send.kind === "sent" || (savedCorrect !== null && send.kind === "idle");
   // 不正解と言われた角度のままなら、入力し直すまで枠を赤くする
   const rejected = send.kind === "rejected" && send.yaw === yaw;
   const button: { state: ActionButtonState; label: string } = alreadySent

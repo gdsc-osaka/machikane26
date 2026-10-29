@@ -1,4 +1,4 @@
-import { WEB_COOKIE_NAMES, type ConnectionConfig } from "../config/connection";
+import { cookieValue, WEB_COOKIE_NAMES, type ConnectionConfig } from "../config/connection";
 import { isId } from "../domain/ids";
 import {
 	isAuthenticatedIdentity, isIdentityExpired, isWebRole,
@@ -13,15 +13,6 @@ export interface AuthenticatedWebConnection {
 export type WebAdmissionResult =
 	| { readonly ok: true; readonly connection: AuthenticatedWebConnection }
 	| { readonly ok: false; readonly status: number; readonly reason: AuthenticationFailure | "INVALID_REQUEST" };
-
-export function cookieValue(header: string | null, name: string): string | null {
-	const values = (header ?? "").split(";").flatMap((part) => {
-		const separator = part.indexOf("=");
-		return separator >= 0 && part.slice(0, separator).trim() === name
-			? [part.slice(separator + 1).trim()] : [];
-	});
-	return values.length === 1 && values[0].length > 0 ? values[0] : null;
-}
 
 export async function authenticateWebConnection(
 	request: Request,

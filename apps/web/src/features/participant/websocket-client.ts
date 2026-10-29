@@ -6,9 +6,15 @@ import {
   type ConnectionStatus,
 } from "@/lib/game-server";
 import { NotSyncedError, type InterferenceValues, type ParticipantGameClient } from "./client";
-import { rememberJoinedTeam } from "./join";
+import { checkParticipantRegistration, rememberJoinedTeam } from "./join";
 import { participantSocketUrl } from "./server-url";
-import { applyServerMessage, initialParticipantState, type ParticipantGameState } from "./state";
+import {
+  applyServerMessage,
+  initialParticipantState,
+  withCoordinatesResult,
+  withObservationResult,
+  type ParticipantGameState,
+} from "./state";
 
 /**
  * 本物の Game Server へ WebSocket でつなぐクライアント。
@@ -33,8 +39,12 @@ export class WebSocketParticipantClient implements ParticipantGameClient {
           rememberJoinedTeam(message.payload.teamId);
         }
         this.update(applyServerMessage(this.state, message));
+        // 制限時間の締切は INTERFERENCE_STARTED に入っていないので、STATE_SYNC で取り直す
+        if (message.type === "INTERFERENCE_STARTED" && this.state.snapshot) {
+          this.connection.send(createRequest("STATE_SYNC_REQUESTED", {}, this.target()));
+        }
       },
-      onStatusChange: (connection: ConnectionStatus) => this.update({ ...this.state, connection }),
+      onStatusChange: (connection: ConnectionStatus) => this.changeStatus(connection),
       onInvalidMessage: (reason, raw) => {
         // Schema に合わない message は使わない。Server 側の不一致に気づけるよう記録だけ残す
         console.warn("[game-server] Schema に合わない message を無視しました:", reason, raw);
@@ -46,8 +56,36 @@ export class WebSocketParticipantClient implements ParticipantGameClient {
     this.connection.connect();
   }
 
+  /** つながらないとき、参加登録が無い・失効しているのかを確かめた結果。開けたら忘れる */
+  private registrationMissing = false;
+  private checkingRegistration = false;
+
+  private changeStatus(connection: ConnectionStatus) {
+    if (connection === "open") this.registrationMissing = false;
+    if (connection === "unreachable") void this.checkRegistration();
+    this.update({ ...this.state, connection: this.registrationMissing && connection !== "open" ? "unregistered" : connection });
+  }
+
+  private async checkRegistration() {
+    if (this.checkingRegistration) return;
+    this.checkingRegistration = true;
+    try {
+      this.registrationMissing = (await checkParticipantRegistration()) === "unregistered";
+      // 再接続は続ける（Server の一時停止なら、そのまま戻れる）。画面の案内だけ切り替える
+      if (this.registrationMissing && this.state.connection !== "open") {
+        this.update({ ...this.state, connection: "unregistered" });
+      }
+    } finally {
+      this.checkingRegistration = false;
+    }
+  }
+
   stop() {
     this.connection.close();
+  }
+
+  resume() {
+    this.connection.resume();
   }
 
   subscribe(listener: () => void) {
@@ -65,7 +103,9 @@ export class WebSocketParticipantClient implements ParticipantGameClient {
     const response = await this.connection.request(
       createRequest("OBSERVATION_SUBMITTED", observation, this.target()),
     );
-    return expectResult(response, "OBSERVATION_SUBMITTED_RESULT").payload;
+    const result = expectResult(response, "OBSERVATION_SUBMITTED_RESULT").payload;
+    this.update(withObservationResult(this.state, { yaw: observation.yaw, correct: result.correct }));
+    return result;
   }
 
   async submitCoordinates(coordinates: Coordinates) {
@@ -73,7 +113,8 @@ export class WebSocketParticipantClient implements ParticipantGameClient {
       createRequest("COORDINATES_SUBMITTED", { coordinates }, this.target()),
     );
     const result = expectResult(response, "COORDINATES_SUBMITTED_RESULT");
-    this.update({ ...this.state, submittedCoordinates: coordinates });
+    const { raCorrect, decCorrect } = result.payload;
+    this.update(withCoordinatesResult(this.state, { coordinates, raCorrect, decCorrect }));
     return result.payload;
   }
 
