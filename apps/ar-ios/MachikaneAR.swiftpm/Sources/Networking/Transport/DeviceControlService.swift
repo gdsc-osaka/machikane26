@@ -130,7 +130,6 @@ final class DeviceControlService: NSObject, ObservableObject {
     }
     private func closeTransport() {
         epoch = UUID(); helloTimeout?.cancel(); helloTimeout = nil
-        pendingReports.removeAll()
         socket?.cancel(with: .normalClosure, reason: nil); socket = nil
         transport?.invalidateAndCancel(); transport = nil
         authenticated = false; managementOnline = false; helloId = nil
@@ -273,8 +272,9 @@ final class DeviceControlService: NSObject, ObservableObject {
                 }
                 game.automaticReconnectEnabled = true
                 status = "管理接続: 同じ割当を確認"
+                let pendingConnected = resendPendingReports(for: assignment)
                 if game.status == .synced {
-                    reportedConnected = false; gameStatusChanged(game.status)
+                    reportedConnected = pendingConnected; gameStatusChanged(game.status)
                     gameProgressChanged(game.progress)
                 }
                 else if !game.status.isConnectedOrConnecting { connectGame(assignment, reset: false) }
@@ -431,6 +431,17 @@ final class DeviceControlService: NSObject, ObservableObject {
               let text = String(data: data, encoding: .utf8) else { return }
         pendingReports[requestId] = (data, a, statusValue, 0); send(text, generation: epoch)
         scheduleReportRetry(requestId, generation: epoch)
+    }
+    private func resendPendingReports(for assignment: DeviceAssignment) -> Bool {
+        var connected = false
+        for (requestId, pending) in Array(pendingReports) where pending.assignment == assignment {
+            guard let text = String(data: pending.data, encoding: .utf8) else { continue }
+            pendingReports[requestId] = (pending.data, pending.assignment, pending.status, 0)
+            send(text, generation: epoch)
+            scheduleReportRetry(requestId, generation: epoch)
+            if pending.status == "CONNECTED" { connected = true }
+        }
+        return connected
     }
     private func scheduleReportRetry(_ requestId: String, generation: UUID) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
