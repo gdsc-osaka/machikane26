@@ -7,6 +7,7 @@
     "tail": "wrangler tail --config ../../wrangler.jsonc",
     "dev": "wrangler dev",
     "dev:join-codes": "node scripts/dev-issue-join-codes.mjs",
+    "staff:hash-password": "node scripts/hash-staff-password.mjs",
     "start": "wrangler dev",
     "ops:ar-integration": "node scripts/ar-integration.mjs",
     "cf-typegen": "wrangler types",

@@ -1,5 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { pbkdf2Sync } = require("node:crypto");
 const { handleStaffLogin, handleStaffLogout, STAFF_LOGIN_PATH, STAFF_LOGOUT_PATH } = require("../src/http/staff-login.ts");
 const { createStaffSession, verifyStaffSession, revokeStaffSession, revokeAllStaffSessions } = require("../src/storage/staff-session.ts");
 const { sha256Hex } = require("../src/auth/tokens.ts");
@@ -8,6 +9,8 @@ const { d1WebSessionVerifier } = require("../src/auth/d1-web-session.ts");
 
 const PASSWORD = "festival-staff-2026";
 const now = Date.parse("2026-11-01T09:00:00Z");
+const salt = Buffer.from("staff-test-salt-2026");
+const passwordHash = `pbkdf2-sha256$1000$${salt.toString("base64url")}$${pbkdf2Sync(PASSWORD, salt, 1000, 32, "sha256").toString("base64url")}`;
 
 /** Minimal D1 stand-in: one table, matching only the statements this flow issues. */
 function fakeDb() {
@@ -45,7 +48,7 @@ function fakeDb() {
 }
 
 async function env(overrides = {}) {
-	return { game_server_db: fakeDb(), STAFF_PASSWORD_HASH: await sha256Hex(PASSWORD), ...overrides };
+	return { game_server_db: fakeDb(), STAFF_PASSWORD_HASH: passwordHash, ...overrides };
 }
 
 function loginRequest(body = { password: PASSWORD }, overrides = {}) {
@@ -108,6 +111,22 @@ test("a wrong password, a missing Secret and a foreign Origin are all refused wi
 	}
 });
 
+test("production login fails closed without a limiter and limits each requester independently", async () => {
+	const missing = await env({ APP_ENV: "production" });
+	assert.equal((await handleStaffLogin(loginRequest(), missing, production)).status, 503);
+	const keys = [];
+	const limited = await env({ APP_ENV: "production", STAFF_LOGIN_LIMITER: { limit: async ({ key }) => {
+		keys.push(key);
+		return { success: !key.endsWith("192.0.2.1") };
+	} } });
+	const attacker = loginRequest(undefined, { "CF-Connecting-IP": "192.0.2.1" });
+	const response = await handleStaffLogin(attacker, limited, production);
+	assert.equal(response.status, 429);
+	assert.equal(response.headers.get("Retry-After"), "60");
+	assert.equal((await handleStaffLogin(loginRequest(undefined, { "CF-Connecting-IP": "192.0.2.2" }), limited, production)).status, 200);
+	assert.deepEqual(keys, ["staff-login:192.0.2.1", "staff-login:192.0.2.2"]);
+});
+
 test("login rejects a GET and a body over the size limit", async () => {
 	const runtime = await env();
 	const get = new Request(`${production.webOrigin}${STAFF_LOGIN_PATH}`, { headers: { Origin: production.webOrigin } });
@@ -117,12 +136,13 @@ test("login rejects a GET and a body over the size limit", async () => {
 	assert.equal(runtime.game_server_db.rows.length, 0);
 });
 
-test("the password hash is accepted whatever case or padding the Secret has", async () => {
-	const hash = await sha256Hex(PASSWORD);
-	for (const stored of [hash.toUpperCase(), ` ${hash} `, `${hash}\n`]) {
+test("the PBKDF2 password hash accepts surrounding whitespace and refuses legacy SHA-256", async () => {
+	for (const stored of [passwordHash, ` ${passwordHash} `, `${passwordHash}\n`]) {
 		const runtime = await env({ STAFF_PASSWORD_HASH: stored });
 		assert.equal((await handleStaffLogin(loginRequest(), runtime, production)).status, 200);
 	}
+	const legacy = await env({ STAFF_PASSWORD_HASH: await sha256Hex(PASSWORD) });
+	assert.equal((await handleStaffLogin(loginRequest(), legacy, production)).status, 401);
 });
 
 test("logout revokes the session and clears the Cookie; the old token stops working", async () => {
@@ -147,6 +167,26 @@ test("logout succeeds without a Cookie so a stale browser can always sign out", 
 	}), runtime, production);
 	assert.equal(response.status, 204);
 	assert.ok(response.headers.get("Set-Cookie").includes("Max-Age=0"));
+});
+
+test("logout reports D1 revocation failure instead of claiming success", async () => {
+	const runtime = await env();
+	const token = cookieValue(
+		(await handleStaffLogin(loginRequest(), runtime, production)).headers.get("Set-Cookie").split(";")[0],
+		WEB_COOKIE_NAMES.STAFF_WEB,
+	);
+	const db = runtime.game_server_db;
+	const prepare = db.prepare;
+	db.prepare = (sql) => {
+		if (sql.includes("UPDATE staff_sessions")) throw new Error("D1 unavailable");
+		return prepare(sql);
+	};
+	const response = await handleStaffLogout(new Request(`${production.webOrigin}${STAFF_LOGOUT_PATH}`, {
+		method: "POST", headers: { Origin: production.webOrigin, Cookie: `${WEB_COOKIE_NAMES.STAFF_WEB}=${token}` },
+	}), runtime, production);
+	assert.equal(response.status, 503);
+	assert.equal(response.headers.has("Set-Cookie"), false);
+	assert.equal((await verifyStaffSession(db, token)).ok, true);
 });
 
 test("an unknown token is UNAUTHENTICATED, and revoking one is not an error", async () => {

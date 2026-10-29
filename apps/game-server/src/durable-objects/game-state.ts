@@ -19,6 +19,7 @@ import { handleParticipantRequest, type ParticipantRequest } from "../applicatio
 import { recordAudit } from "../storage/audit-log";
 import { readParticipantProgress } from "../storage/participant-requests";
 import { findAfterStoryAvailableUntil } from "../storage/game-sessions";
+import { isStaffSessionActive } from "../storage/staff-session";
 import { INTERFERENCE_DURATION_MS } from "../config/game";
 import { executeGameAction, prepareIntegrationSession, type GameActionExecution, type IntegrationPreparationExecution } from "../storage/processed-requests";
 import {
@@ -109,7 +110,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 	}
 
 	private async publishAction(action: GameAction, execution: GameActionExecution): Promise<void> {
-		this.dispatchGameActionEvents(action.sessionId, execution.events.map(createGameActionEventDelivery));
+		await this.dispatchGameActionEvents(action.sessionId, execution.events.map(createGameActionEventDelivery));
 		if (execution.changed && action.kind === "forceClearInterference") {
 			for (const socket of this.ctx.getWebSockets()) {
 				const attachment = getAttachment(socket);
@@ -205,6 +206,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 			safeClose(socket, 1008, "HELLO timeout");
 			return;
 		}
+		if (!await this.staffSocketActive(socket, attachment)) return;
 		const parsed = parseMessage(raw);
 		if (!parsed.ok) {
 			this.sendError(socket, attachment, parsed.requestId, parsed.code, "Invalid protocol message.", false);
@@ -380,12 +382,13 @@ export class GameState extends DurableObject<RuntimeEnv> {
 			this.sendError(socket, attachment, message.requestId, outcome.code, outcome.message, outcome.retryable, outcome.details);
 		} else {
 			sendJson(socket, outcome.message);
-			this.dispatchGameActionEvents(attachment.sessionId, outcome.deliveries);
+			await this.dispatchGameActionEvents(attachment.sessionId, outcome.deliveries);
 		}
 		await recordAudit(this.env.game_server_db, attachment.sessionId, outcome.audit, now());
 	}
 
 	private async sendStateSync(socket: WebSocket, attachment: ConnectionAttachment): Promise<void> {
+		if (!await this.staffSocketActive(socket, attachment)) return;
 		const identity = attachment.identity;
 		if (identity === null || isIdentityExpired(identity)) return;
 		const state = (await this.getState()) ?? (await this.initialize(attachment.sessionId));
@@ -509,7 +512,19 @@ export class GameState extends DurableObject<RuntimeEnv> {
 		});
 	}
 
-	private dispatchGameActionEvents(sessionId: string, events: readonly GameActionEventDelivery[]): void {
+	private async staffSocketActive(socket: WebSocket, attachment: ConnectionAttachment): Promise<boolean> {
+		const identity = attachment.identity;
+		if (identity?.role !== "STAFF_WEB") return true;
+		try {
+			if (await isStaffSessionActive(this.env.game_server_db, identity.staffSessionId)) return true;
+		} catch {
+			console.error("Staff session could not be revalidated");
+		}
+		safeClose(socket, 1008, "Staff session is no longer active");
+		return false;
+	}
+
+	private async dispatchGameActionEvents(sessionId: string, events: readonly GameActionEventDelivery[]): Promise<void> {
 		if (events.length === 0) return;
 		for (const event of events) {
 			for (const socket of this.ctx.getWebSockets()) {
@@ -519,7 +534,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 				const shouldReceive = event.audiences.some((audience) => audience.scope === "session"
 					? receivesSessionEvent(attachment, sessionId, audience.roles)
 					: receivesTeamEvent(attachment, sessionId, audience.teamId, audience.roles));
-				if (shouldReceive) sendJson(socket, event.message);
+				if (shouldReceive && await this.staffSocketActive(socket, attachment)) sendJson(socket, event.message);
 			}
 		}
 	}

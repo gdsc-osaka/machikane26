@@ -1,5 +1,5 @@
 import { isRecord } from "../auth/identity";
-import { sha256Hex } from "../auth/tokens";
+import { verifyStaffPassword } from "../auth/staff-password";
 import { cookieValue, sessionCookieAttributes, WEB_COOKIE_NAMES, type ConnectionConfig } from "../config/connection";
 import type { RuntimeEnv } from "../env";
 import { createStaffSession, revokeStaffSession } from "../storage/staff-session";
@@ -14,13 +14,6 @@ function json(body: unknown, status: number, headers?: HeadersInit): Response {
 }
 
 /** Comparison time must not depend on how many leading characters match. */
-function constantTimeEquals(a: string, b: string): boolean {
-	if (a.length !== b.length) return false;
-	let diff = 0;
-	for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-	return diff === 0;
-}
-
 /** A browser always sends Origin on a POST fetch; this also blocks cross-site form posts. */
 function originAllowed(request: Request, config: ConnectionConfig): boolean {
 	return config.allowedWebOrigins.includes(request.headers.get("Origin") ?? "");
@@ -28,8 +21,24 @@ function originAllowed(request: Request, config: ConnectionConfig): boolean {
 
 async function readPassword(request: Request): Promise<string | null> {
 	try {
-		const raw = await request.text();
-		if (new TextEncoder().encode(raw).byteLength > MAX_BODY_BYTES) return null;
+		if (request.body === null) return null;
+		const reader = request.body.getReader();
+		const chunks: Uint8Array[] = [];
+		let size = 0;
+		while (true) {
+			const { done, value } = await reader.read();
+			if (done) break;
+			size += value.byteLength;
+			if (size > MAX_BODY_BYTES) {
+				void reader.cancel();
+				return null;
+			}
+			chunks.push(value);
+		}
+		const bytes = new Uint8Array(size);
+		let offset = 0;
+		for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+		const raw = new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(bytes);
 		const body: unknown = JSON.parse(raw);
 		const password = isRecord(body) ? body.password : undefined;
 		return typeof password === "string" && password.length > 0 ? password : null;
@@ -53,16 +62,30 @@ export async function handleStaffLogin(request: Request, env: RuntimeEnv, config
 	if (!originAllowed(request, config)) return json({ error: "FORBIDDEN" }, 403);
 
 	// Normalise first: a blank Secret must read as "not configured", not as a wrong password.
-	const expected = env.STAFF_PASSWORD_HASH?.trim().toLowerCase();
+	const expected = env.STAFF_PASSWORD_HASH?.trim();
 	// Fail closed on a missing Secret rather than letting any password through.
 	if (expected === undefined || expected.length === 0) {
 		console.error("STAFF_PASSWORD_HASH is not configured");
 		return json({ error: "UNAVAILABLE" }, 503);
 	}
+	if (env.APP_ENV === "production" && env.STAFF_LOGIN_LIMITER === undefined) {
+		console.error("STAFF_LOGIN_LIMITER is not configured");
+		return json({ error: "UNAVAILABLE" }, 503);
+	}
+	if (env.STAFF_LOGIN_LIMITER !== undefined) {
+		const requester = request.headers.get("CF-Connecting-IP");
+		if (env.APP_ENV === "production" && !requester) return json({ error: "UNAVAILABLE" }, 503);
+		try {
+			const { success } = await env.STAFF_LOGIN_LIMITER.limit({ key: `staff-login:${requester ?? "local"}` });
+			if (!success) return json({ error: "RATE_LIMITED" }, 429, { "Retry-After": "60" });
+		} catch {
+			return json({ error: "UNAVAILABLE" }, 503);
+		}
+	}
 
 	const password = await readPassword(request);
 	if (password === null) return json({ error: "INVALID_REQUEST" }, 400);
-	if (!constantTimeEquals(await sha256Hex(password), expected)) {
+	if (!await verifyStaffPassword(password, expected)) {
 		return json({ error: "UNAUTHENTICATED" }, 401);
 	}
 
@@ -100,6 +123,7 @@ export async function handleStaffLogout(request: Request, env: RuntimeEnv, confi
 			await revokeStaffSession(env.game_server_db, token);
 		} catch {
 			console.error("Staff logout could not revoke the session in D1");
+			return json({ error: "UNAVAILABLE" }, 503);
 		}
 	}
 	const cookie = [

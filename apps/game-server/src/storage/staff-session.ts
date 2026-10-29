@@ -64,6 +64,14 @@ export async function verifyStaffSession(
 	};
 }
 
+/** Revalidate a hibernating Staff WebSocket before accepting a message or sending state. */
+export async function isStaffSessionActive(db: D1Database, staffSessionId: string, now = Date.now()): Promise<boolean> {
+	const row = await db.prepare(
+		`SELECT expires_at, revoked_at FROM staff_sessions WHERE staff_session_id = ?`,
+	).bind(staffSessionId).first<Pick<StaffSessionRow, "expires_at" | "revoked_at">>();
+	return row !== null && row.revoked_at === null && Date.parse(row.expires_at) > now;
+}
+
 /** Logout. Revoking an unknown or already revoked token is not an error. */
 export async function revokeStaffSession(db: D1Database, token: string, now = Date.now()): Promise<void> {
 	await db.prepare(
