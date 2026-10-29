@@ -4,3 +4,5 @@ HARDWARE_DEVICE_TOKEN=replace-with-a-local-hardware-token
 # スタッフ共通パスワードのPBKDF2ハッシュ。平文を引数に置かず、cloudflare/README.md の非表示入力から
 # npm run staff:hash-password -- --stdin で生成
 # STAFF_PASSWORD_HASH=
+# 統合WorkerはWebも8787で配る。ブラウザからのスタッフログイン（Origin確認）と参加URLをこのOriginに合わせる
+DEV_ALLOWED_ORIGINS=http://localhost:8787

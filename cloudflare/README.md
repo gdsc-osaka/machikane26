@@ -20,7 +20,7 @@ npm ci
 npm run build:cloudflare
 ```
 
-`.dev.vars.example` をルートの `.dev.vars` にコピーし、ローカル用tokenを設定して起動します。`apps/game-server/.dev.vars` は統合Workerでは使いません。
+`.dev.vars.example` をルートの `.dev.vars` にコピーし、ローカル用tokenを設定して起動します。ブラウザからスタッフログインを試すには `STAFF_PASSWORD_HASH` も設定します。`DEV_ALLOWED_ORIGINS=http://localhost:8787` がないと、ログインはOrigin確認で403になります（Wranglerは同じhostのOriginを `--local-upstream` に書き換えるため、previewはそれを `localhost:8787` に固定しています）。`apps/game-server/.dev.vars` は統合Workerでは使いません。
 
 ```powershell
 npm run preview:cloudflare
