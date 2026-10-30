@@ -79,15 +79,33 @@ const LOGIN_FAILURES: Record<number, LoginFailure> = {
   503: "unavailable",
 };
 
-export async function loginStaff(password: string, fetchImpl: typeof fetch = fetch): Promise<LoginResult> {
+async function fetchWithTimeout(
+  fetchImpl: typeof fetch, path: string, init: RequestInit, timeoutMs: number,
+): Promise<Response> {
+  const controller = new AbortController();
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_resolve, reject) => {
+    timeoutId = setTimeout(() => {
+      controller.abort();
+      reject(new Error("Staff authentication request timed out"));
+    }, timeoutMs);
+  });
   try {
-    const response = await fetchImpl(STAFF_LOGIN_PATH, {
+    return await Promise.race([fetchImpl(path, { ...init, signal: controller.signal }), timeout]);
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+export async function loginStaff(password: string, fetchImpl: typeof fetch = fetch, timeoutMs = 10_000): Promise<LoginResult> {
+  try {
+    const response = await fetchWithTimeout(fetchImpl, STAFF_LOGIN_PATH, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       credentials: "same-origin",
       cache: "no-store",
       body: JSON.stringify({ password }),
-    });
+    }, timeoutMs);
     if (response.ok) return { ok: true };
     return { ok: false, reason: LOGIN_FAILURES[response.status] ?? "rejected" };
   } catch {
@@ -105,11 +123,11 @@ export const LOGIN_FAILURE_MESSAGES: Record<LoginFailure, string> = {
 };
 
 /** 失効できたときだけ true。失敗を成功に見せない（Cookie が残っていて、まだ操作できるため） */
-export async function logoutStaff(fetchImpl: typeof fetch = fetch): Promise<boolean> {
+export async function logoutStaff(fetchImpl: typeof fetch = fetch, timeoutMs = 10_000): Promise<boolean> {
   try {
-    const response = await fetchImpl(STAFF_LOGOUT_PATH, {
+    const response = await fetchWithTimeout(fetchImpl, STAFF_LOGOUT_PATH, {
       method: "POST", credentials: "same-origin", cache: "no-store",
-    });
+    }, timeoutMs);
     return response.ok;
   } catch {
     return false;
