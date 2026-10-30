@@ -74,7 +74,14 @@ public class ResonanceInjectorPresenter : MonoBehaviour
     public static readonly Color ColorBlue = new Color(0.15f, 0.58f, 1.0f, 1.0f);
     public static readonly Color ColorYellow = new Color(0.96f, 0.80f, 0.22f, 1.0f);
     public static readonly Color ColorGreen = new Color(0.24f, 0.79f, 0.50f, 1.0f);
-    public static readonly Color ColorPurple = new Color(0.68f, 0.35f, 0.96f, 1.0f);
+
+    // 混色定義色 (iOS OpticalColorant 減法混色スペクトル準拠)
+    public static readonly Color ColorPurple = new Color(0.68f, 0.35f, 0.96f, 1.0f);      // Red + Blue
+    public static readonly Color ColorOrange = new Color(0.95f, 0.45f, 0.10f, 1.0f);      // Red + Yellow
+    public static readonly Color ColorOlive = new Color(0.65f, 0.55f, 0.20f, 1.0f);       // Red + Green
+    public static readonly Color ColorBlueYellow = new Color(0.35f, 0.75f, 0.60f, 1.0f);  // Blue + Yellow (青+黄 / ミントグリーン)
+    public static readonly Color ColorCyan = new Color(0.10f, 0.75f, 0.90f, 1.0f);        // Blue + Green
+    public static readonly Color ColorYellowGreen = new Color(0.60f, 0.85f, 0.15f, 1.0f); // Yellow + Green
 
     public void Init(GameManagerScript gm)
     {
@@ -161,7 +168,7 @@ public class ResonanceInjectorPresenter : MonoBehaviour
 
     private void Update()
     {
-        // PCエディタ環境用: Shiftキーによる2本指シミュレーション
+        // PCエディタ環境用: 数字キーによるシミュレーション
         HandleKeyboardDebugInput();
 
         if (isPassing) return;
@@ -208,7 +215,7 @@ public class ResonanceInjectorPresenter : MonoBehaviour
         var kb = UnityEngine.InputSystem.Keyboard.current;
         if (kb != null)
         {
-            // 1:Red, 2:Blue, 3:Purple(同時), 0:None
+            // 1:Red, 2:Blue, 3:Purple(Red+Blue), 4:Yellow, 5:Green, 6:Orange(Red+Yellow), 7:Cyan(Blue+Green), 8:YellowGreen(Yellow+Green), 9:Olive(Red+Green), 0:None
             if (kb.digit1Key.wasPressedThisFrame)
             {
                 heldChannels.Clear();
@@ -228,6 +235,46 @@ public class ResonanceInjectorPresenter : MonoBehaviour
                 heldChannels.Add(OpticalChannel.Blue);
                 UpdateNodeVisuals();
             }
+            else if (kb.digit4Key.wasPressedThisFrame)
+            {
+                heldChannels.Clear();
+                heldChannels.Add(OpticalChannel.Yellow);
+                UpdateNodeVisuals();
+            }
+            else if (kb.digit5Key.wasPressedThisFrame)
+            {
+                heldChannels.Clear();
+                heldChannels.Add(OpticalChannel.Green);
+                UpdateNodeVisuals();
+            }
+            else if (kb.digit6Key.wasPressedThisFrame)
+            {
+                heldChannels.Clear();
+                heldChannels.Add(OpticalChannel.Red);
+                heldChannels.Add(OpticalChannel.Yellow);
+                UpdateNodeVisuals();
+            }
+            else if (kb.digit7Key.wasPressedThisFrame)
+            {
+                heldChannels.Clear();
+                heldChannels.Add(OpticalChannel.Blue);
+                heldChannels.Add(OpticalChannel.Green);
+                UpdateNodeVisuals();
+            }
+            else if (kb.digit8Key.wasPressedThisFrame)
+            {
+                heldChannels.Clear();
+                heldChannels.Add(OpticalChannel.Yellow);
+                heldChannels.Add(OpticalChannel.Green);
+                UpdateNodeVisuals();
+            }
+            else if (kb.digit9Key.wasPressedThisFrame)
+            {
+                heldChannels.Clear();
+                heldChannels.Add(OpticalChannel.Red);
+                heldChannels.Add(OpticalChannel.Green);
+                UpdateNodeVisuals();
+            }
             else if (kb.digit0Key.wasPressedThisFrame)
             {
                 heldChannels.Clear();
@@ -236,14 +283,16 @@ public class ResonanceInjectorPresenter : MonoBehaviour
                 ResetFilmFrame();
                 if (gameManager != null) gameManager.SetFilter(MarkerFilter.None);
             }
-            if (kb.digit1Key.wasReleasedThisFrame || kb.digit2Key.wasReleasedThisFrame || kb.digit3Key.wasReleasedThisFrame)
+            if (kb.digit1Key.wasReleasedThisFrame || kb.digit2Key.wasReleasedThisFrame || kb.digit3Key.wasReleasedThisFrame ||
+                kb.digit4Key.wasReleasedThisFrame || kb.digit5Key.wasReleasedThisFrame || kb.digit6Key.wasReleasedThisFrame ||
+                kb.digit7Key.wasReleasedThisFrame || kb.digit8Key.wasReleasedThisFrame || kb.digit9Key.wasReleasedThisFrame)
             {
                 heldChannels.Clear();
                 UpdateNodeVisuals();
             }
         }
 #elif (UNITY_EDITOR || UNITY_STANDALONE) && ENABLE_LEGACY_INPUT_MANAGER
-        // 1:Red, 2:Blue, 3:Purple(同時), 0:None
+        // 1:Red, 2:Blue, 3:Purple(Red+Blue), 4:Yellow, 5:Green, 6:Orange, 7:Cyan, 8:YellowGreen, 9:Olive, 0:None
         if (Input.GetKeyDown(KeyCode.Alpha1))
         {
             heldChannels.Clear();
@@ -263,6 +312,46 @@ public class ResonanceInjectorPresenter : MonoBehaviour
             heldChannels.Add(OpticalChannel.Blue);
             UpdateNodeVisuals();
         }
+        else if (Input.GetKeyDown(KeyCode.Alpha4))
+        {
+            heldChannels.Clear();
+            heldChannels.Add(OpticalChannel.Yellow);
+            UpdateNodeVisuals();
+        }
+        else if (Input.GetKeyDown(KeyCode.Alpha5))
+        {
+            heldChannels.Clear();
+            heldChannels.Add(OpticalChannel.Green);
+            UpdateNodeVisuals();
+        }
+        else if (Input.GetKeyDown(KeyCode.Alpha6))
+        {
+            heldChannels.Clear();
+            heldChannels.Add(OpticalChannel.Red);
+            heldChannels.Add(OpticalChannel.Yellow);
+            UpdateNodeVisuals();
+        }
+        else if (Input.GetKeyDown(KeyCode.Alpha7))
+        {
+            heldChannels.Clear();
+            heldChannels.Add(OpticalChannel.Blue);
+            heldChannels.Add(OpticalChannel.Green);
+            UpdateNodeVisuals();
+        }
+        else if (Input.GetKeyDown(KeyCode.Alpha8))
+        {
+            heldChannels.Clear();
+            heldChannels.Add(OpticalChannel.Yellow);
+            heldChannels.Add(OpticalChannel.Green);
+            UpdateNodeVisuals();
+        }
+        else if (Input.GetKeyDown(KeyCode.Alpha9))
+        {
+            heldChannels.Clear();
+            heldChannels.Add(OpticalChannel.Red);
+            heldChannels.Add(OpticalChannel.Green);
+            UpdateNodeVisuals();
+        }
         else if (Input.GetKeyDown(KeyCode.Alpha0))
         {
             heldChannels.Clear();
@@ -271,7 +360,9 @@ public class ResonanceInjectorPresenter : MonoBehaviour
             ResetFilmFrame();
             if (gameManager != null) gameManager.SetFilter(MarkerFilter.None);
         }
-        if (Input.GetKeyUp(KeyCode.Alpha1) || Input.GetKeyUp(KeyCode.Alpha2) || Input.GetKeyUp(KeyCode.Alpha3))
+        if (Input.GetKeyUp(KeyCode.Alpha1) || Input.GetKeyUp(KeyCode.Alpha2) || Input.GetKeyUp(KeyCode.Alpha3) ||
+            Input.GetKeyUp(KeyCode.Alpha4) || Input.GetKeyUp(KeyCode.Alpha5) || Input.GetKeyUp(KeyCode.Alpha6) ||
+            Input.GetKeyUp(KeyCode.Alpha7) || Input.GetKeyUp(KeyCode.Alpha8) || Input.GetKeyUp(KeyCode.Alpha9))
         {
             heldChannels.Clear();
             UpdateNodeVisuals();
@@ -279,30 +370,106 @@ public class ResonanceInjectorPresenter : MonoBehaviour
 #endif
     }
 
-    private Color GetCurrentOpticalColor()
+    /// <summary>
+    /// 現在長押し中のノード組み合わせに基づく膜・エフェクト描画色
+    /// </summary>
+    public Color GetCurrentOpticalColor()
     {
-        if (heldChannels.Contains(OpticalChannel.Red) && heldChannels.Contains(OpticalChannel.Blue))
+        if (heldChannels.Count == 2)
         {
-            // 赤＋青の同時長押し減法混色 -> PURPLE (紫)
-            return ColorPurple;
+            if (heldChannels.Contains(OpticalChannel.Red) && heldChannels.Contains(OpticalChannel.Blue)) return ColorPurple;
+            if (heldChannels.Contains(OpticalChannel.Red) && heldChannels.Contains(OpticalChannel.Yellow)) return ColorOrange;
+            if (heldChannels.Contains(OpticalChannel.Red) && heldChannels.Contains(OpticalChannel.Green)) return ColorOlive;
+            if (heldChannels.Contains(OpticalChannel.Blue) && heldChannels.Contains(OpticalChannel.Yellow)) return ColorBlueYellow;
+            if (heldChannels.Contains(OpticalChannel.Blue) && heldChannels.Contains(OpticalChannel.Green)) return ColorCyan;
+            if (heldChannels.Contains(OpticalChannel.Yellow) && heldChannels.Contains(OpticalChannel.Green)) return ColorYellowGreen;
         }
-        if (heldChannels.Contains(OpticalChannel.Red)) return ColorRed;
-        if (heldChannels.Contains(OpticalChannel.Blue)) return ColorBlue;
-        if (heldChannels.Contains(OpticalChannel.Yellow)) return ColorYellow;
-        if (heldChannels.Contains(OpticalChannel.Green)) return ColorGreen;
+        else if (heldChannels.Count == 1)
+        {
+            if (heldChannels.Contains(OpticalChannel.Red)) return ColorRed;
+            if (heldChannels.Contains(OpticalChannel.Blue)) return ColorBlue;
+            if (heldChannels.Contains(OpticalChannel.Yellow)) return ColorYellow;
+            if (heldChannels.Contains(OpticalChannel.Green)) return ColorGreen;
+        }
+        else if (heldChannels.Count > 2)
+        {
+            return CalculateDynamicSubtractiveColor(heldChannels);
+        }
         return Color.white;
     }
 
-    private MarkerFilter GetResultingFilter()
+    /// <summary>
+    /// 長押し完了時にゲーム状態へ適用する MarkerFilter を決定
+    /// </summary>
+    public MarkerFilter GetResultingFilter()
     {
-        if (heldChannels.Contains(OpticalChannel.Red) && heldChannels.Contains(OpticalChannel.Blue))
+        if (heldChannels.Count == 2)
         {
-            return MarkerFilter.Purple;
+            if (heldChannels.Contains(OpticalChannel.Red) && heldChannels.Contains(OpticalChannel.Blue))
+                return MarkerFilter.Purple;
+            if (heldChannels.Contains(OpticalChannel.Red) && heldChannels.Contains(OpticalChannel.Yellow))
+                return MarkerFilter.Orange;
+            if (heldChannels.Contains(OpticalChannel.Red) && heldChannels.Contains(OpticalChannel.Green))
+                return MarkerFilter.Olive;
+            if (heldChannels.Contains(OpticalChannel.Blue) && heldChannels.Contains(OpticalChannel.Yellow))
+                return MarkerFilter.BlueYellow;
+            if (heldChannels.Contains(OpticalChannel.Blue) && heldChannels.Contains(OpticalChannel.Green))
+                return MarkerFilter.Cyan;
+            if (heldChannels.Contains(OpticalChannel.Yellow) && heldChannels.Contains(OpticalChannel.Green))
+                return MarkerFilter.YellowGreen;
         }
-        if (heldChannels.Contains(OpticalChannel.Red)) return MarkerFilter.Red;
-        if (heldChannels.Contains(OpticalChannel.Blue)) return MarkerFilter.Blue;
-        // Yellow, Green は大謎の有効フィルター外のため None または None扱い
+        else if (heldChannels.Count == 1)
+        {
+            if (heldChannels.Contains(OpticalChannel.Red)) return MarkerFilter.Red;
+            if (heldChannels.Contains(OpticalChannel.Blue)) return MarkerFilter.Blue;
+            if (heldChannels.Contains(OpticalChannel.Yellow)) return MarkerFilter.Yellow;
+            if (heldChannels.Contains(OpticalChannel.Green)) return MarkerFilter.Green;
+        }
+
         return MarkerFilter.None;
+    }
+
+    /// <summary>
+    /// 各フィルターに対応する代表描画色を取得
+    /// </summary>
+    public static Color GetFilterColor(MarkerFilter filter)
+    {
+        return filter switch
+        {
+            MarkerFilter.Red => ColorRed,
+            MarkerFilter.Blue => ColorBlue,
+            MarkerFilter.Purple => ColorPurple,
+            MarkerFilter.Yellow => ColorYellow,
+            MarkerFilter.Green => ColorGreen,
+            MarkerFilter.Orange => ColorOrange,
+            MarkerFilter.Cyan => ColorCyan,
+            MarkerFilter.YellowGreen => ColorYellowGreen,
+            MarkerFilter.Olive => ColorOlive,
+            MarkerFilter.BlueYellow => ColorBlueYellow,
+            _ => Color.clear
+        };
+    }
+
+    /// <summary>
+    /// iOS OpticalColorant に準拠した減法混色（Subtractive Color Mixing）計算
+    /// </summary>
+    public static Color CalculateDynamicSubtractiveColor(IEnumerable<OpticalChannel> channels)
+    {
+        float tx = 1.0f, ty = 1.0f, tz = 1.0f;
+        foreach (var c in channels)
+        {
+            switch (c)
+            {
+                case OpticalChannel.Red: tx *= 0.98f; ty *= 0.10f; tz *= 0.25f; break;
+                case OpticalChannel.Blue: tx *= 0.12f; ty *= 0.16f; tz *= 0.98f; break;
+                case OpticalChannel.Yellow: tx *= 0.95f; ty *= 0.83f; tz *= 0.12f; break;
+                case OpticalChannel.Green: tx *= 0.16f; ty *= 0.78f; tz *= 0.26f; break;
+            }
+        }
+        float peak = Mathf.Max(tx, Mathf.Max(ty, tz));
+        if (peak <= 0.0001f) return new Color(0.1f, 0.1f, 0.1f, 1f);
+        float factor = 0.82f / peak;
+        return new Color(tx * factor, ty * factor, tz * factor, 1.0f);
     }
 
     private void UpdateNodeVisuals()
@@ -468,24 +635,15 @@ public class ResonanceInjectorPresenter : MonoBehaviour
     {
         if (screenTintOverlay == null) return;
 
-        switch (filter)
+        if (filter == MarkerFilter.None)
         {
-            case MarkerFilter.Red:
-                screenTintOverlay.gameObject.SetActive(true);
-                screenTintOverlay.color = new Color(ColorRed.r, ColorRed.g, ColorRed.b, 0.22f);
-                break;
-            case MarkerFilter.Blue:
-                screenTintOverlay.gameObject.SetActive(true);
-                screenTintOverlay.color = new Color(ColorBlue.r, ColorBlue.g, ColorBlue.b, 0.22f);
-                break;
-            case MarkerFilter.Purple:
-                screenTintOverlay.gameObject.SetActive(true);
-                screenTintOverlay.color = new Color(ColorPurple.r, ColorPurple.g, ColorPurple.b, 0.22f);
-                break;
-            default:
-                screenTintOverlay.gameObject.SetActive(false);
-                break;
+            screenTintOverlay.gameObject.SetActive(false);
+            return;
         }
+
+        Color col = GetFilterColor(filter);
+        screenTintOverlay.gameObject.SetActive(true);
+        screenTintOverlay.color = new Color(col.r, col.g, col.b, 0.22f);
     }
 
     private void SetScreenTintAlpha(Color color, float alpha)

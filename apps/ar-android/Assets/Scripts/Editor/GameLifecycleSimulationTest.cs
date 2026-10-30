@@ -324,6 +324,68 @@ public static class GameLifecycleSimulationTest
             Assert(secretConfig.slot == "A", "13. slot が正しくパースされること");
             Debug.Log("[PASS] 13. ローカルシークレット設定 (SecretConfigLoader) 読み込み確認");
 
+            // 14. 拡張フィルター（黄・緑および2色混色全パターン）の選択・適用・色検証
+            // 14.1 GetFilterColor による各フィルター色定義の検証
+            var filtersToTest = new[]
+            {
+                MarkerFilter.Red, MarkerFilter.Blue, MarkerFilter.Purple,
+                MarkerFilter.Yellow, MarkerFilter.Green, MarkerFilter.Orange,
+                MarkerFilter.Cyan, MarkerFilter.YellowGreen, MarkerFilter.Olive, MarkerFilter.BlueYellow
+            };
+            foreach (var f in filtersToTest)
+            {
+                var col = ResonanceInjectorPresenter.GetFilterColor(f);
+                Assert(col != Color.clear && col.a > 0.9f, $"14.1 フィルター {f} の固有カラーが取得できること (alpha={col.a})");
+                gm.SetFilter(f);
+                Assert(gm.CurrentState.CurrentFilter == f, $"14.1 GameManagerにフィルター {f} が正常にセットされること");
+            }
+
+            // 14.2 ResonanceInjectorPresenter 4ノードによる2色混色（6通り全組み合わせ）の判定検証
+            var injectorObj = new GameObject("TestInjector");
+            try
+            {
+                var injector = injectorObj.AddComponent<ResonanceInjectorPresenter>();
+                injector.Init(gm);
+
+                var combinations = new[]
+                {
+                    (new[] { 0, 1 }, MarkerFilter.Purple),      // Red + Blue
+                    (new[] { 0, 2 }, MarkerFilter.Orange),      // Red + Yellow
+                    (new[] { 0, 3 }, MarkerFilter.Olive),       // Red + Green
+                    (new[] { 1, 2 }, MarkerFilter.BlueYellow),  // Blue + Yellow
+                    (new[] { 1, 3 }, MarkerFilter.Cyan),        // Blue + Green
+                    (new[] { 2, 3 }, MarkerFilter.YellowGreen), // Yellow + Green
+                    (new[] { 2 }, MarkerFilter.Yellow),         // 単色 Yellow
+                    (new[] { 3 }, MarkerFilter.Green)           // 単色 Green
+                };
+
+                foreach (var (nodes, expectedFilter) in combinations)
+                {
+                    foreach (var n in nodes) injector.OnNodePointerDown(n);
+                    var resulting = injector.GetResultingFilter();
+                    var color = injector.GetCurrentOpticalColor();
+                    Assert(resulting == expectedFilter, $"14.2 ノード [{string.Join(",", nodes)}] の組み合わせ結果が {expectedFilter} であること (実際: {resulting})");
+                    Assert(color != Color.clear && color.a > 0.9f, $"14.2 ノード [{string.Join(",", nodes)}] の混色カラーが有効であること");
+                    foreach (var n in nodes) injector.OnNodePointerUp(n);
+                }
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(injectorObj);
+            }
+
+            // 14.3 ButtonGamePhaseManager による全フィルター巡回トグルの検証
+            gm.SetFilter(MarkerFilter.None);
+            for (int i = 0; i < filtersToTest.Length; i++)
+            {
+                bgm.OnToggleFilterClicked();
+                Assert(gm.CurrentState.CurrentFilter == filtersToTest[i], $"14.3 トグル {i + 1} 回目で {filtersToTest[i]} に遷移すること (実際: {gm.CurrentState.CurrentFilter})");
+            }
+            bgm.OnToggleFilterClicked();
+            Assert(gm.CurrentState.CurrentFilter == MarkerFilter.None, "14.3 全巡回後に MarkerFilter.None に戻ること");
+
+            Debug.Log("[PASS] 14. 拡張フィルター（黄・緑および2色混色全パターン）の選択・適用・色検証確認");
+
             Debug.Log("=== [全テスト成功] サーバー不在時のゲーム全体ライフサイクルが正常に進行可能であることを実証完了 ===");
         }
         finally

@@ -204,8 +204,8 @@ public class ButtonGamePhaseManager : MonoBehaviour
     }
 
     /// <summary>
-    /// フィルターのトグル切り替え（物理カードなしでのテスト用）
-    /// None -> Red -> Blue -> Purple -> None
+    /// フィルターのトグル切り替え（物理カード・長押し形成なしでのテスト用）
+    /// 全フィルター（単色・混色）を順次巡回
     /// </summary>
     public void OnToggleFilterClicked()
     {
@@ -216,7 +216,14 @@ public class ButtonGamePhaseManager : MonoBehaviour
             MarkerFilter.None => MarkerFilter.Red,
             MarkerFilter.Red => MarkerFilter.Blue,
             MarkerFilter.Blue => MarkerFilter.Purple,
-            MarkerFilter.Purple => MarkerFilter.None,
+            MarkerFilter.Purple => MarkerFilter.Yellow,
+            MarkerFilter.Yellow => MarkerFilter.Green,
+            MarkerFilter.Green => MarkerFilter.Orange,
+            MarkerFilter.Orange => MarkerFilter.Cyan,
+            MarkerFilter.Cyan => MarkerFilter.YellowGreen,
+            MarkerFilter.YellowGreen => MarkerFilter.Olive,
+            MarkerFilter.Olive => MarkerFilter.BlueYellow,
+            MarkerFilter.BlueYellow => MarkerFilter.None,
             _ => MarkerFilter.None
         };
         gameManager.SetFilter(next);
@@ -278,7 +285,14 @@ public class ButtonGamePhaseManager : MonoBehaviour
         {
             MarkerFilter.Red => "<color=#FF4466>RED (赤)</color>",
             MarkerFilter.Blue => "<color=#00F0FF>BLUE (青)</color>",
-            MarkerFilter.Purple => "<color=#CC44FF>PURPLE (紫)</color>",
+            MarkerFilter.Purple => "<color=#CC44FF>PURPLE (紫: 赤+青)</color>",
+            MarkerFilter.Yellow => "<color=#FFDD44>YELLOW (黄)</color>",
+            MarkerFilter.Green => "<color=#44FF88>GREEN (緑)</color>",
+            MarkerFilter.Orange => "<color=#FF8833>ORANGE (橙: 赤+黄)</color>",
+            MarkerFilter.Cyan => "<color=#22DDFF>CYAN (青緑: 青+緑)</color>",
+            MarkerFilter.YellowGreen => "<color=#AAFF33>YELLOW-GREEN (黄緑: 黄+緑)</color>",
+            MarkerFilter.Olive => "<color=#BBAA33>OLIVE (オリーブ: 赤+緑)</color>",
+            MarkerFilter.BlueYellow => "<color=#44DDAA>BLUE-YELLOW (青+黄)</color>",
             _ => "<color=#CCCCCC>NONE (なし)</color>"
         };
         text.text = $"[FILTER] {filterName}";
@@ -291,6 +305,13 @@ public class ButtonGamePhaseManager : MonoBehaviour
                 MarkerFilter.Red => new Color(0.35f, 0.08f, 0.12f, 0.95f),
                 MarkerFilter.Blue => new Color(0.05f, 0.22f, 0.35f, 0.95f),
                 MarkerFilter.Purple => new Color(0.25f, 0.08f, 0.35f, 0.95f),
+                MarkerFilter.Yellow => new Color(0.35f, 0.30f, 0.05f, 0.95f),
+                MarkerFilter.Green => new Color(0.08f, 0.35f, 0.15f, 0.95f),
+                MarkerFilter.Orange => new Color(0.38f, 0.18f, 0.05f, 0.95f),
+                MarkerFilter.Cyan => new Color(0.05f, 0.28f, 0.32f, 0.95f),
+                MarkerFilter.YellowGreen => new Color(0.25f, 0.35f, 0.05f, 0.95f),
+                MarkerFilter.Olive => new Color(0.28f, 0.25f, 0.08f, 0.95f),
+                MarkerFilter.BlueYellow => new Color(0.10f, 0.30f, 0.25f, 0.95f),
                 _ => new Color(0.08f, 0.14f, 0.20f, 0.90f)
             };
         }

@@ -15,10 +15,17 @@ namespace GameState
 
     public enum MarkerFilter
     {
-        None,
-        Red,
-        Blue,
-        Purple
+        None = 0,
+        Red = 1,
+        Blue = 2,
+        Purple = 3,         // Red + Blue
+        Yellow = 4,
+        Green = 5,
+        Orange = 6,         // Red + Yellow
+        Cyan = 7,           // Blue + Green
+        YellowGreen = 8,    // Yellow + Green
+        Olive = 9,          // Red + Green
+        BlueYellow = 10     // Blue + Yellow (青+黄 / ミントグリーン)
     }
 
     [Serializable]

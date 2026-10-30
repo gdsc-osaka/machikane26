@@ -74,6 +74,12 @@ PR #34, #36, #37 で確定した最新プロトコルに対応し、現場運用
 ---
 
 ## 完了済みタスク記録
+- [x] **多彩なフィルター対応（黄・緑の単色選択および赤＋青以外の2色混色全パターン適用・全画面色反映）の実装** (完了日: 2026-10-30)
+  - ArGameState.cs: `MarkerFilter` enum を拡張し、単色 `Yellow`, `Green` および 2色混色の全組み合わせ（`Orange` [Red+Yellow], `Cyan` [Blue+Green], `YellowGreen` [Yellow+Green], `Olive` [Red+Green], `BlueYellow` [Blue+Yellow]）を定義。
+  - ResonanceInjectorPresenter.cs: iOS先行実装（OpticalColorant 減法混色スペクトル）準拠の混色カラー定義を追加。4ノード長押しチャージ時の2色混色判定（6通り全組み合わせ）および動的減法混色計算を実装。フィルター適用時に赤・青・紫だけでなく全フィルター固有色で全画面ティント（screenTintOverlay）が着色されるよう `UpdateScreenTint` を改修。エディタ用キーボードデバッグ（数字キー 1〜9, 0）も拡張。
+  - ButtonGamePhaseManager.cs: デバッグ用トグルボタンで全フィルター（10種類）を順次巡回選択できるよう改修し、ボタンのラベル・色表示を全フィルターに対応。
+  - UIManager.cs: HUDの `Filter State` 表示において、黄・緑・混色フィルターの正式名称および対応カラーコードの表示に対応。
+  - GameLifecycleSimulationTest.cs: テストケース 14 を追加し、全フィルターの色定義・適用、4ノード2色混色全組み合わせの判定、巡回トグル動作を自動検証し全テスト合格を確認。
 - [x] **本番用観測孔ARマーカー（image.png / 20cm）の登録および未知物質・全編演出の連携対応** (完了日: 2026-10-30)
   - TrackingImagesManager.cs: 本番マーカー名 `image`（PrimaryObservationHoleImageName）および互換用 `augmented-images-earth` を統合し、観測孔トラッキング判定（`IsObservationHoleTracked`）と位置取得（`ObservationHoleTransform`）が本番マーカーで確実に動作するよう改修。
   - ARContentsManager.cs / ARContentsManager.asset: `contentEntries` に `image`（実寸 20cm×20cm, WhenAnchored）を追加し、未知物質プレハブ（`UnknownSubstanceAdopted.prefab`）を割り当て。ゲーム状態変更時（`ApplyPresentation`）に本番マーカー上の `UnknownSubstancePresenter` へノイズ・大謎・停止波・白色化鎮静化演出の状態同期を確実に配信。

@@ -268,7 +268,14 @@ public class UIManager : MonoBehaviour
         {
             MarkerFilter.Red => "<color=#FF4444>RED (赤)</color>",
             MarkerFilter.Blue => "<color=#4488FF>BLUE (青)</color>",
-            MarkerFilter.Purple => "<color=#CC44FF>PURPLE (紫)</color>",
+            MarkerFilter.Purple => "<color=#CC44FF>PURPLE (紫: 赤+青)</color>",
+            MarkerFilter.Yellow => "<color=#FFDD44>YELLOW (黄)</color>",
+            MarkerFilter.Green => "<color=#44FF88>GREEN (緑)</color>",
+            MarkerFilter.Orange => "<color=#FF8833>ORANGE (橙: 赤+黄)</color>",
+            MarkerFilter.Cyan => "<color=#22DDFF>CYAN (青緑: 青+緑)</color>",
+            MarkerFilter.YellowGreen => "<color=#AAFF33>YELLOW-GREEN (黄緑: 黄+緑)</color>",
+            MarkerFilter.Olive => "<color=#BBAA33>OLIVE (オリーブ: 赤+緑)</color>",
+            MarkerFilter.BlueYellow => "<color=#44DDAA>BLUE-YELLOW (青+黄)</color>",
             _ => "<color=#AAAAAA>NONE (未装着)</color>"
         };
         sb.AppendLine($"Filter State : {filterStr}");
