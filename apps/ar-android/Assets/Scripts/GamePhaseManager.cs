@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using UnityEngine;
 using GameState;
 using Network;
@@ -68,11 +68,12 @@ public class GamePhaseManager : MonoBehaviour
             {
                 deviceToken = secretConfig.deviceToken.Trim();
             }
-            if (!string.IsNullOrWhiteSpace(secretConfig.serverBaseUrl))
+            // Inspector で空の場合のみ secrets.json を適用（Inspector のカスタム入力を優先）
+            if (string.IsNullOrWhiteSpace(serverBaseUrl) && !string.IsNullOrWhiteSpace(secretConfig.serverBaseUrl))
             {
                 serverBaseUrl = secretConfig.serverBaseUrl.Trim();
             }
-            if (!string.IsNullOrWhiteSpace(secretConfig.clientId))
+            if (string.IsNullOrWhiteSpace(clientId) && !string.IsNullOrWhiteSpace(secretConfig.clientId))
             {
                 clientId = secretConfig.clientId.Trim();
             }

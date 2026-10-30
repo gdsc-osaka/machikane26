@@ -50,3 +50,4 @@
 | 2026-10-27 | [本番演出・通信統合版の実機ビルド手順・現場検証・パフォーマンス基準](2026-10-27-production-ready-field-verification-and-performance.md) | PR34/35/36/37新演出（4ノードレールUI、同心円着色、小謎赤発光、スリップゲージ、干渉ノイズ、管理接続、参加QR、度数統一）の実機ビルド手順・検証チェックリスト・性能基準を確立 |
 | 2026-10-29 | [端末移行に伴うパッケージ依存関係復元・コンパイルエラー解消および .gitignore 修正](2026-10-29-environment-migration-package-recovery.md) | ルート .gitignore の除外設定を見直し Packages/ を管理対象化。Newtonsoft.Json、URP、ARCore を復元し全テストPASS |
 | 2026-10-29 | [SampleScene への最新UI・管理クライアント統合とライフサイクル検証](2026-10-29-scene-ui-and-management-integration.md) | AdoptedUISetup で SampleScene.unity に4ノードレールUI・QRモーダル・管理クライアントを生成配置し通しテストPASS確認 |
+| 2026-10-30 | [実サーバー（Cloudflare Workers）結合疎通テストと GamePhaseManager 動作検証](2026-10-30-real-server-connection-and-phase-manager-verification.md) | 本番サーバー（machi26.gdgoc-osaka.jp）へのWebSocket接続、HELLO/RESULT、初回・再同期STATE_SYNCおよびGameManager反映の完全合格を実証 |

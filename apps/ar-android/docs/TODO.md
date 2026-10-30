@@ -66,14 +66,17 @@ PR #34, #36, #37 で確定した最新プロトコルに対応し、現場運用
   - 初回認識速度（1秒以内）、カメラ移動時の安定性、DepthMaskによる床下穴（開口径80cm, 深さ25cm）の立体沈み込み知覚の確認。
 - [ ] **4.3 球座標判定（Yaw/Elevation）とマルチタッチ操作性の現場調整**
   - 人間が立位・手持ちで構えた際のスキャン判定トレランス（Yaw ±15° / Elevation ±12°）および4ノード長押し混色タッチの操作感確認。
-- [ ] **4.4 実サーバー（Cloudflare Workers）との通信結合テスト**
-  - 管理接続（`/ws/device-control`）常時接続、セッション切替、参加QR描画と `READY` 報告、および干渉〜大謎〜停止波のゲーム進行イベント実機疎通。
 - [ ] **4.5 30分連続稼働測定（パフォーマンス・サーマル・メモリ監視）**
   - 体験セッション（約30分）連続稼働での 60fps（最低 30fps）維持、メモリ（450MB以下）、サーマルスロットリング発生有無の測定。
 
 ---
 
 ## 完了済みタスク記録
+- [x] **実サーバー（Cloudflare Workers: machi26.gdgoc-osaka.jp）との通信結合テストおよび GamePhaseManager 動作検証** (完了日: 2026-10-30)
+  - GamePhaseManager.cs: Inspector で設定したカスタムURL（serverBaseUrl）や clientId を secrets.json で無条件上書きしていた不具合を修正し、Inspector設定値を優先適用。
+  - GameServerClient.cs: serverBaseUrl に既にクエリパラメータが含まれている場合の多重クエリ連結防止ガード、および stateVersion のパース処理を追加。
+  - GameManagerScript.cs: サーバーからの Finished 状態復元時に HandleStopWaveState が CompleteStopWave を再帰呼び出ししてスタックオーバーフローになる問題を解消。
+  - RealServerConnectionTest.cs: メニュー「Assets/MachikaneAR/Run Real Server Connection Test」を実装。実サーバーへのWebSocket接続、CLIENT_HELLO送信、CLIENT_HELLO_RESULT受信、初回STATE_SYNC受信、STATE_SYNC_REQUESTED送信、再同期STATE_SYNC受信、およびGameManagerへの状態適用を自動検証し、real-ar-integration.md R-3 形式レポートを出力して合格を確認。
 - [x] **通信異常・現場障害に備えたスタッフ緊急操作モード（隠し連続タップ起動・フェーズ進行・セッションリセット時自動オフ）の実装** (完了日: 2026-10-30)
   - ButtonGamePhaseManager.cs: 本番での誤爆防止とSF世界観維持のため、強制進行ボタンを通常画面から完全に非表示化。画面左上の不可視タップエリアを3秒以内に7回連続タップすることで起動する「スタッフ緊急操作モード（Androidの開発者向けオプション方式）」を実装。4回タップ以降のカウントダウントースト表示、スタッフパネル内でのフェーズ／WebSocket通信状態／セッション情報表示、1ステップ強制進行、サーバー再接続・状態同期要求、閉じるボタンを実装。
   - セッションリセット連動オフ: GameManagerScript に SessionReset イベントを追加し、ResetForNewSession 実行時に OnSessionReset() が連動してスタッフモードを確実に非表示・ロック状態に戻す安全機構を実装（前セッションの操作が次セッションに残る誤爆を防止）。

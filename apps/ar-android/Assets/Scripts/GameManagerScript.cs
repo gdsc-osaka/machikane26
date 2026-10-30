@@ -511,7 +511,10 @@ public class GameManagerScript : MonoBehaviour
                 StopCoroutine(stopWaveWaitCoroutine);
                 stopWaveWaitCoroutine = null;
             }
-            CompleteStopWave();
+            if (state.Phase != GamePhase.Finished)
+            {
+                CompleteStopWave();
+            }
         }
     }
 

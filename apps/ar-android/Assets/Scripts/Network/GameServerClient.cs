@@ -75,8 +75,11 @@ namespace Network
             string wsUrl = serverBaseUrl;
             if (!string.IsNullOrEmpty(sessionId) || !string.IsNullOrEmpty(teamId))
             {
-                string separator = serverBaseUrl.Contains("?") ? "&" : "?";
-                wsUrl = $"{serverBaseUrl}{separator}sessionId={Uri.EscapeDataString(sessionId ?? "")}&teamId={Uri.EscapeDataString(teamId ?? "")}";
+                if (!serverBaseUrl.Contains("sessionId=") && !serverBaseUrl.Contains("teamId="))
+                {
+                    string separator = serverBaseUrl.Contains("?") ? "&" : "?";
+                    wsUrl = $"{serverBaseUrl}{separator}sessionId={Uri.EscapeDataString(sessionId ?? "")}&teamId={Uri.EscapeDataString(teamId ?? "")}";
+                }
             }
 
             SetState(WebSocketConnectionState.Connecting);
@@ -369,7 +372,7 @@ namespace Network
                         var stateSync = JsonConvert.DeserializeObject<StateSyncMessage>(json);
                         if (stateSync?.payload != null)
                         {
-                            int ver = stateSync.stateVersion ?? 0;
+                            int ver = stateSync.stateVersion ?? sVer ?? 0;
                             if (ver >= LastStateVersion)
                             {
                                 LastStateVersion = ver;
