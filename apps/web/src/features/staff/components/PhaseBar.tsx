@@ -2,7 +2,7 @@
 
 import { GameSession } from "@machikane/core";
 import { correctObservationProgress, observationProgress, readyTeamIds } from "@machikane/core";
-import { PHASE_LABEL, PHASE_TONE, retryHint } from "@/features/staff/labels";
+import { PHASE_LABEL, PHASE_TONE } from "@/features/staff/labels";
 import { Badge } from "@/components/ui/Badge";
 
 /**
