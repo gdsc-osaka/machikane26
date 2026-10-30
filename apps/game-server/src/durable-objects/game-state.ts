@@ -21,6 +21,7 @@ import { sha256Hex } from "../auth/tokens";
 import type { GameConnectionNotice } from "./device-manager";
 import { deviceManager } from "./device-manager-stub";
 import { handleParticipantRequest, type ParticipantRequest } from "../application/participant-requests";
+import { handleStaffTeamReset, type StaffTeamResetRequest } from "../application/staff-team-reset";
 import { recordAudit } from "../storage/audit-log";
 import { readParticipantProgress } from "../storage/participant-requests";
 import { findAfterStoryAvailableUntil } from "../storage/game-sessions";
@@ -329,6 +330,9 @@ export class GameState extends DurableObject<RuntimeEnv> {
 				if (result === null) throw new Error("No RESULT message is defined for this AR game action");
 				sendJson(socket, result);
 				return;
+			}
+			if (message.type === "TEAM_RESET_REQUESTED") {
+				return await this.handleStaffTeamReset(socket, attachment, message);
 			}
 			if (message.type === "INTERFERENCE_START_REQUESTED"
 				|| message.type === "INTERFERENCE_CLEAR_OVERRIDE_REQUESTED"
@@ -668,6 +672,31 @@ export class GameState extends DurableObject<RuntimeEnv> {
 			const targetAttachment = getAttachment(target);
 			if (target.readyState === 1 && targetAttachment !== null && await this.connectionActive(target, targetAttachment)) sendJson(target, qr);
 		}
+	}
+
+	/**
+	 * Staff の代理入力と teamリセット。参加者の回答と同じ受け口の形にしてある。
+	 *
+	 * 進行状態だけで済む操作（中謎クリア扱いなど）は applyGameAction の経路を通るが、
+	 * こちらは D1 の正解照合・観測の保存・監査まで要るので、参加者の回答と同じ
+	 * ユースケースの形で扱う。
+	 */
+	private async handleStaffTeamReset(socket: WebSocket, attachment: ConnectionAttachment, message: StaffTeamResetRequest): Promise<void> {
+		const identity = attachment.identity;
+		if (identity?.role !== "STAFF_WEB") {
+			this.sendError(socket, attachment, message.requestId, "FORBIDDEN", "An authenticated Staff connection is required.", false);
+			return;
+		}
+		const outcome = await handleStaffTeamReset({
+			storage: this.ctx.storage, db: this.env.game_server_db, identity, sessionId: attachment.sessionId, now,
+		}, message);
+		if (outcome.kind === "error") {
+			this.sendError(socket, attachment, message.requestId, outcome.code, outcome.message, outcome.retryable, outcome.details);
+		} else {
+			sendJson(socket, outcome.message);
+			this.dispatchGameActionEvents(attachment.sessionId, outcome.deliveries);
+		}
+		await recordAudit(this.env.game_server_db, attachment.sessionId, outcome.audit, now());
 	}
 
 	private async sendStateSync(socket: WebSocket, attachment: ConnectionAttachment): Promise<void> {
