@@ -36,6 +36,7 @@ function setup(identity = null, deadline = Date.now() + 10_000, extraEnv = {}) {
   const sockets = [socket];
   const ctx = {
     getWebSockets: () => sockets,
+    blockConcurrencyWhile: async (callback) => callback(),
     storage: {
       get: async (key) => values.get(key), put: async (key, value) => {
         if (typeof key === "object") for (const [name, item] of Object.entries(key)) values.set(name, item);
@@ -495,6 +496,37 @@ test("参加者が回答すると、Staffの接続へ STATE_SYNC が押し出さ
   assert.equal(participantSocket.sent.at(-1).type, "OBSERVATION_SUBMITTED_RESULT");
   assert.equal(arSocket.sent.length, 0);
   db.close();
+});
+
+test("team リセットは保存後に対象端末と Staff へ配信し、再接続時に初期状態を返す", async () => {
+  const db = migratedDatabase();
+  try {
+    db.prepare("INSERT INTO game_sessions VALUES ('session-01', NULL, NULL, '2099-01-01T00:00:00.000Z', 'now', 'now')").run();
+    db.prepare("INSERT INTO session_teams VALUES ('session-01', 'A', 'now')").run();
+    const { state, socket, sockets, values, ctx } = setup(staff, undefined, { game_server_db: fakeD1(db) });
+    const target = makeSocket(participant);
+    const ar = makeSocket(arIdentity);
+    const otherTeam = makeSocket({ ...participant, teamId: "B" }, undefined, "session-01", "B");
+    const otherSession = makeSocket(staff, undefined, "other", null);
+    sockets.push(target, ar, otherTeam, otherSession);
+    values.set("game_session_state", { sessionId: "session-01", status: "ACTIVE", phase: "OBSERVATION", stateVersion: 3, updatedAt: "2026-10-30T00:00:00.000Z" });
+    values.set("participant_progress:A", { observation: { yaw: 210, correct: true }, coordinatesSubmission: null });
+    await state.webSocketMessage(socket, JSON.stringify(message("TEAM_RESET_REQUESTED", {
+      sessionId: "session-01", teamId: null, payload: { teamId: "A" },
+    })));
+    assert.equal(socket.sent[0].type, "TEAM_RESET_REQUESTED_RESULT");
+    for (const recipient of [socket, target, ar]) assert.equal(recipient.sent.filter(({ type }) => type === "TEAM_RESET").length, 1);
+    assert.deepEqual(otherTeam.sent, []);
+    assert.deepEqual(otherSession.sent, []);
+    assert.equal(values.get("game_session_state").stateVersion, 4);
+    const restored = new GameState(ctx, state.env);
+    const reconnect = makeSocket(participant);
+    sockets.push(reconnect);
+    await restored.webSocketMessage(reconnect, JSON.stringify(message("STATE_SYNC_REQUESTED", {
+      sessionId: "session-01", teamId: "A", payload: {},
+    })));
+    assert.equal(reconnect.sent.at(-1).payload.observation, null);
+  } finally { db.close(); }
 });
 
 test("Staff final transmission is persisted before delivery, scoped to its session, and restored on reconnect", async () => {
