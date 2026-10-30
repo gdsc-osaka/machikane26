@@ -37,7 +37,7 @@ const LATENCY_MS = 250;
 const STOP_WAVE_LEAD_MS = 3_000;
 const STOP_WAVE_DURATION_MS = 15_000;
 /** 未知信号の警告からの制限時間（Server の config/game.ts と同じ） */
-const MISSION_DURATION_MS = 20 * 60 * 1000;
+const MISSION_DURATION_MS = 18 * 60 * 1000;
 /** 「一つ前に戻る」で戻れる段階の数 */
 const HISTORY_LIMIT = 20;
 
@@ -100,6 +100,7 @@ export class MockParticipantClient implements ParticipantGameClient {
     this.later(() => {
       this.state = { ...this.state, connection: "open" };
       this.sendStateSync(snapshot);
+      this.resumeTimeLimit();
       this.resumeStopWave();
     });
   }
@@ -190,6 +191,7 @@ export class MockParticipantClient implements ParticipantGameClient {
             // 本物の Server と同じく、干渉開始の時点で締切を確定して STATE_SYNC で渡す
             const started = this.requireSnapshot();
             this.sendStateSync({ ...started, interferenceEndsAt: new Date(Date.now() + MISSION_DURATION_MS).toISOString() }, { record: false });
+            this.resumeTimeLimit();
           },
         };
       case "INTERFERENCE":
@@ -271,6 +273,22 @@ export class MockParticipantClient implements ParticipantGameClient {
       endsAt: new Date(now + STOP_WAVE_LEAD_MS + STOP_WAVE_DURATION_MS).toISOString(),
     });
     this.resumeStopWave();
+  }
+
+  /**
+   * 制限時間の締切に、全チーム共通で FINAL_TRANSMISSION_STARTED を送る（Server の Durable Object Alarm の代わり）。
+   * 大謎が解けていなくても停止波送信画面へ進む。届くまでに開発用パネルで先へ進めていたら何もしない。
+   */
+  private resumeTimeLimit() {
+    const snapshot = this.state.snapshot;
+    if (snapshot?.phase !== "INTERFERENCE" || !snapshot.interferenceEndsAt) return;
+    const endsAt = snapshot.interferenceEndsAt;
+    const wait = Math.max(Date.parse(endsAt) - Date.now(), 0);
+    this.later(() => {
+      const current = this.state.snapshot;
+      if (current?.phase !== "INTERFERENCE" || current.interferenceEndsAt !== endsAt) return;
+      this.emit("FINAL_TRANSMISSION_STARTED", { phase: "FINAL_TRANSMISSION" });
+    }, wait);
   }
 
   /** 終了時刻に GAME_CLEARED を送る（Server の Durable Object Alarm の代わり） */

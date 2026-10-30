@@ -5,11 +5,11 @@ import { useParticipantState } from "@/features/participant";
 import { ClockIcon } from "./icons";
 
 /**
- * 制限時間（秒）。未知信号の警告（Mission2 の EXTERNAL SIGNAL DETECTED）から20分。
+ * 制限時間（秒）。未知信号の警告（Mission2 の EXTERNAL SIGNAL DETECTED）から18分。
  * 締切は Server が干渉開始時に確定し、STATE_SYNC の interferenceEndsAt で届く。
  * それより前（Mission1）は残り時間を出さない。
  */
-export const MISSION_TOTAL_SECONDS = 20 * 60;
+export const MISSION_TOTAL_SECONDS = 18 * 60;
 
 const DEADLINE_KEY = "machikane26:mission-deadline";
 /** 停止波の送信時点で止めた残り時間（秒） */
@@ -71,6 +71,7 @@ export function formatMinutes(totalSeconds: number) {
  * 未知信号の警告以降の画面にだけ置く。締切は Server の interferenceEndsAt を使うので、遅れて参加しても
  * 再読み込みしても、どの端末でも同じ残り時間になる。締切がまだ届いていないとき（受信直後の一瞬など）だけ、
  * この端末で最初に表示した時点から数える。時間切れのあとも 00:00 のまま数え直さない。
+ * 0 秒になっても画面は進めない。停止波送信画面へは Server が締切で送る FINAL_TRANSMISSION_STARTED で移る。
  * 締切は sessionStorage にも写し、停止波を送るまでにかかった時間（クリアタイム）の計算に使う。
  * `stopped` のときは停止波を送信した時点の残り時間を表示したまま動かさない。
  */

@@ -695,3 +695,67 @@ test("integration preparation creates a fresh active Analysis session and refuse
   assert.equal(refused.response.code, "INVALID_STATE");
   assert.deepEqual(storage.snapshot(), before);
 });
+
+test("the interference time limit moves every team to FINAL_TRANSMISSION once, at the deadline only", async () => {
+  const endsAt = "2026-10-24T00:18:00.000Z";
+  const initial = seed({ phase: "INTERFERENCE" });
+  initial.get("game_session_state").interferenceEndsAt = endsAt;
+  // A is ready, B is still on the middle puzzle, C/D never started: none of it is a condition.
+  Object.assign(initial.get("team_state:A"), { interferenceCleared: true, finalPuzzleUnlocked: true, coordinatesRevealed: true, ready: true });
+  const storage = memoryStorage(initial);
+  const hello = Date.parse(NOW) + 10_000;
+
+  assert.deepEqual(await reconcileGameDeadlines(storage, [hello], NOW), []);
+  assert.equal(storage.alarm(), hello, "the HELLO timeout still comes first");
+  assert.deepEqual(await reconcileGameDeadlines(storage, [], "2026-10-24T00:17:59.999Z"), []);
+  assert.equal(storage.snapshot().get("game_session_state").phase, "INTERFERENCE");
+  assert.equal(storage.alarm(), Date.parse(endsAt));
+
+  const events = await reconcileGameDeadlines(storage, [], "2026-10-24T00:18:00.500Z");
+  const session = storage.snapshot().get("game_session_state");
+  assert.equal(session.phase, "FINAL_TRANSMISSION");
+  assert.equal(session.status, "ACTIVE");
+  assert.equal(session.stateVersion, 5);
+  assert.equal(session.stopWaveEffectStartedAt, undefined);
+  assert.equal(session.gameClearedAt, undefined);
+  for (const teamId of ["A", "B", "C", "D"]) {
+    assert.deepEqual(storage.snapshot().get(`team_state:${teamId}`), initial.get(`team_state:${teamId}`));
+  }
+  assert.equal(events.length, 1);
+  const delivery = createGameActionEventDelivery(events[0]);
+  assert.equal(isMessage(delivery.message), true);
+  assert.equal(delivery.message.type, "FINAL_TRANSMISSION_STARTED");
+  assert.equal(delivery.message.stateVersion, 5);
+  assert.deepEqual(delivery.message.payload, { phase: "FINAL_TRANSMISSION" });
+  assert.deepEqual(delivery.audiences, [{ scope: "session", roles: ["PARTICIPANT_WEB", "STAFF_WEB", "AR"] }]);
+  assert.equal(storage.alarm(), null);
+
+  // A late or repeated Alarm, and a Staff request after the deadline, do not move or notify again.
+  assert.deepEqual(await reconcileGameDeadlines(storage, [], "2026-10-24T00:19:00.000Z"), []);
+  const staff = await executeGameAction(storage, action("startFinalTransmission"), "2026-10-24T00:19:00.000Z");
+  assert.deepEqual(staff.response, { ok: true, stateVersion: 5 });
+  assert.deepEqual(staff.events, []);
+  assert.equal(storage.snapshot().get("game_session_state").stateVersion, 5);
+});
+
+test("the time limit does nothing after Staff started the final transmission or the session ended", async () => {
+  const endsAt = "2026-10-24T00:18:00.000Z";
+  const early = seed({ phase: "INTERFERENCE" });
+  early.get("game_session_state").interferenceEndsAt = endsAt;
+  const storage = memoryStorage(early);
+  const staff = await executeGameAction(storage, action("startFinalTransmission"), NOW);
+  assert.equal(staff.events.length, 1);
+  assert.deepEqual(await reconcileGameDeadlines(storage, [], "2026-10-24T00:18:00.000Z"), []);
+  assert.equal(storage.snapshot().get("game_session_state").stateVersion, 5);
+  assert.equal(storage.alarm(), null);
+
+  for (const changes of [{ status: "FINISHED" }, { gameClearedAt: NOW }, { phase: "FINISHED" }]) {
+    const settled = seed({ phase: "INTERFERENCE" });
+    Object.assign(settled.get("game_session_state"), { interferenceEndsAt: endsAt, ...changes });
+    const before = structuredClone(settled.get("game_session_state"));
+    const ended = memoryStorage(settled);
+    assert.deepEqual(await reconcileGameDeadlines(ended, [], "2026-10-24T00:19:00.000Z"), []);
+    assert.deepEqual(ended.snapshot().get("game_session_state"), before);
+    assert.equal(ended.alarm(), null);
+  }
+});

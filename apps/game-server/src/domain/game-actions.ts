@@ -1,6 +1,7 @@
 import { TEAM_IDS, type TeamId } from "./ids";
 import { createInitialTeamState, type GameSessionState, type StopWaveSchedule, type TeamState } from "./game-state";
 import { planStopWaveStart, type StopWaveTiming } from "./stop-wave";
+import { planFinalTransmissionStart } from "./final-transmission";
 
 export type GameActionActor = {
 	kind: "staff" | "operator" | "ar";
@@ -181,16 +182,7 @@ export function planGameAction(
 	const mutableTeams = teams.map((team) => ({ ...team }));
 	const versionedSession = { ...session, stateVersion: session.stateVersion + 1, updatedAt: timestamp };
 
-	if (action.kind === "startFinalTransmission") {
-		if (session.gameClearedAt !== undefined) return rejected(session, teams);
-		if (session.phase === "FINAL_TRANSMISSION") return accepted(session, teams, [], false);
-		if (session.phase !== "INTERFERENCE") return rejected(session, teams);
-		versionedSession.phase = "FINAL_TRANSMISSION";
-		return accepted(versionedSession, teams, [{
-			kind: "finalTransmissionStarted", sessionId: action.sessionId,
-			stateVersion: versionedSession.stateVersion, occurredAt: timestamp,
-		}], true);
-	}
+	if (action.kind === "startFinalTransmission") return planFinalTransmissionStart(session, teams, timestamp);
 
 	if (action.kind === "startInterference") {
 		if (session.phase === "INTERFERENCE") return accepted(session, teams, [], false);
