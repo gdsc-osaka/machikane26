@@ -2,12 +2,15 @@
 import type { GameState } from "./durable-objects/game-state";
 import type { DeviceManager } from "./durable-objects/device-manager";
 import type { HardwareHub } from "./durable-objects/hardware-hub";
+import type { ReservationDesk } from "./durable-objects/reservation-desk";
 export interface RuntimeEnv {
 	GAME_STATE: DurableObjectNamespace<GameState>;
 	/** The venue's AR device manager (one instance; src/durable-objects/device-manager.ts). */
 	DEVICE_MANAGER: DurableObjectNamespace<DeviceManager>;
 	/** Venue-wide shared Hardware connection and output state. */
 	HARDWARE_HUB: DurableObjectNamespace<HardwareHub>;
+	/** 会場の予約台（1インスタンス; src/durable-objects/reservation-desk.ts）。 */
+	RESERVATION_DESK: DurableObjectNamespace<ReservationDesk>;
 	game_server_db: D1Database;
 	APP_ENV?: string;
 	/** Development only: extra Web Origins such as a phone's LAN URL (comma-separated). */
