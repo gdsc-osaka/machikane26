@@ -205,6 +205,42 @@ test("an uncertain Hub reply is recovered from a saved start intent after DO res
   assert.equal(ready.calls(), 1);
 });
 
+test("a crash after ACTIVE commit still republishes STATE_SYNC on recovery", async () => {
+  const ready = startEnvironment();
+  const { state, socket, values, ctx } = setup(staff, undefined, ready.env);
+  await state.prepareSession("session-01");
+  const action = startAction();
+  state.publishAction = async () => { throw new Error("process stopped before sync"); };
+  await assert.rejects(state.applyGameAction(action), /process stopped before sync/);
+  assert.equal(values.get("game_session_state").status, "ACTIVE");
+  assert.equal(values.has("start_game_intent"), true);
+  await new GameState(ctx, state.env).alarm();
+  assert.equal(socket.sent.at(-1).type, "STATE_SYNC");
+  assert.equal(socket.sent.at(-1).payload.sessionStatus, "ACTIVE");
+  assert.equal(values.has("start_game_intent"), false);
+  assert.equal(ready.calls(), 1);
+});
+
+test("another game action cannot claim a reserved start request ID during Hub I/O", async () => {
+  const ready = startEnvironment();
+  const { state, values } = setup(staff, undefined, ready.env);
+  await state.prepareSession("session-01");
+  let release;
+  let entered;
+  const enteredPromise = new Promise((resolve) => { entered = resolve; });
+  ready.afterNextUpdate(() => { entered(); return new Promise((resolve) => { release = resolve; }); });
+  const action = startAction();
+  const starting = state.applyGameAction(action);
+  await enteredPromise;
+  const collision = await state.applyGameAction({ ...action, kind: "startInterference" });
+  assert.equal(collision.response.code, "CONFLICT");
+  release();
+  assert.equal((await starting).response.ok, true);
+  assert.equal(values.get("game_session_state").status, "ACTIVE");
+  assert.equal(ready.source(), "session-01");
+  assert.equal(values.get(`processed_request:${action.requestId}`).requestType, "startGame");
+});
+
 test("a DO commit failure after Hub update recovers without routing Hardware twice", async () => {
   const ready = startEnvironment();
   const { state, values, ctx } = setup(staff, undefined, ready.env);
