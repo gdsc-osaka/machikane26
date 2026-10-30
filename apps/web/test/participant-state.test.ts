@@ -78,18 +78,18 @@ test("未知信号 → 大謎解放 → 大謎完了 → 座標正解 の順に�
   assert.equal(state.snapshot?.ready, true);
 });
 
-test("停止波を送ったらクリア画面へ進め、全体演出が始まったらクリア画面にそろえる", () => {
+test("停止波の予約時は送信画面に留まり、GAME_CLEARED でクリアへ進む", () => {
   let state = synced({ phase: "INTERFERENCE", finalPuzzleUnlocked: true, coordinatesRevealed: true });
   state = applyServerMessage(state, message("FINAL_TRANSMISSION_STARTED", { phase: "FINAL_TRANSMISSION" }, { teamId: null }));
   assert.equal(resolveStage(state.snapshot), "transmission");
-  assert.deepEqual(allowedRoutes("transmission", state.snapshot), ["mission3StopSignal", "complete"]);
+  assert.deepEqual(allowedRoutes("transmission"), ["mission3StopSignal"]);
 
   state = applyServerMessage(state, message("STOP_WAVE_EFFECT_STARTED", {
     started: true,
     startedAt: "2026-10-16T00:00:03.000Z",
     endsAt: "2026-10-16T00:00:18.000Z",
   }, { teamId: null }));
-  assert.deepEqual(allowedRoutes("transmission", state.snapshot), ["complete"]);
+  assert.deepEqual(allowedRoutes("transmission"), ["mission3StopSignal"]);
 
   state = applyServerMessage(state, message("GAME_CLEARED", { clearedAt: "2026-10-16T00:00:18.000Z" }, { teamId: null }));
   assert.equal(resolveStage(state.snapshot), "clear");
@@ -127,7 +127,7 @@ test("待機中・終了後の段階", () => {
   assert.equal(resolveStage({
     ...base, sessionStatus: "FINISHED", phase: "FINAL_TRANSMISSION", stopWaveEffectStarted: true,
   }), "ended");
-  assert.deepEqual(allowedRoutes("ended", { ...base, sessionStatus: "FINISHED" }), ["complete"]);
+  assert.deepEqual(allowedRoutes("ended"), ["complete"]);
   assert.equal(resolveStage({ ...base, gameClearedAt: "2026-10-30T01:00:00Z" }), "clear");
   assert.equal(resolveStage({ ...base, phase: "FINISHED" }), "clear");
 });

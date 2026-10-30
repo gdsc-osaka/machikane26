@@ -10,6 +10,7 @@ export {
   useParticipantState,
 } from "./provider";
 export { StageGuard } from "./components/stage-guard";
+export { StopWaveOverlay } from "./components/stop-wave-overlay";
 export { ConnectionOverlay } from "./components/connection-overlay";
 export { DevPanel } from "./components/dev-panel";
 export { clearMockProgress } from "./mock/mock-client";
