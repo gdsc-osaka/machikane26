@@ -469,6 +469,13 @@ export type GameStartResultPayload = {
   phase: "OBSERVATION";
 };
 
+export type AnalysisStartPayload = Record<string, never>;
+
+export type AnalysisStartResultPayload = {
+  ok: true;
+  phase: "ANALYSIS";
+};
+
 /** 対象teamの進捗（フラグ・観測）を消す。sessionのphaseは変えない。Envelopeのteam idはnullにする。 */
 export type TeamResetPayload = {
   teamId: TeamId;
@@ -541,6 +548,8 @@ export const MESSAGE_TYPES = [
   "AR_SESSION_SWITCH_STATUS_RESULT",
   "GAME_START_REQUESTED",
   "GAME_START_REQUESTED_RESULT",
+  "ANALYSIS_START_REQUESTED",
+  "ANALYSIS_START_REQUESTED_RESULT",
   "TEAM_RESET_REQUESTED",
   "TEAM_RESET_REQUESTED_RESULT",
   "TEAM_RESET",
@@ -601,6 +610,8 @@ export interface PayloadByType {
   AR_SESSION_SWITCH_STATUS_RESULT: ArSessionSwitchStatusResultPayload;
   GAME_START_REQUESTED: GameStartPayload;
   GAME_START_REQUESTED_RESULT: GameStartResultPayload;
+  ANALYSIS_START_REQUESTED: AnalysisStartPayload;
+  ANALYSIS_START_REQUESTED_RESULT: AnalysisStartResultPayload;
   TEAM_RESET_REQUESTED: TeamResetPayload;
   TEAM_RESET_REQUESTED_RESULT: TeamResetResultPayload;
   TEAM_RESET: TeamResetEventPayload;

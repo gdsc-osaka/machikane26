@@ -313,6 +313,18 @@ export class GameState extends DurableObject<RuntimeEnv> {
 				}
 			}
 		}
+		// State sync must also be retried when the transition was already committed. If a previous
+		// request saved ANALYSIS but failed while publishing STATE_SYNC, a no-op retry still needs
+		// to bring Participant and Staff sockets up to date.
+		if (execution.response.ok && action.kind === "startAnalysis") {
+			for (const socket of this.ctx.getWebSockets()) {
+				const attachment = getAttachment(socket);
+				if (socket.readyState !== 1 || attachment === null) continue;
+				if (receivesSessionEvent(attachment, action.sessionId, ["PARTICIPANT_WEB", "STAFF_WEB"])) {
+					await this.sendStateSync(socket, attachment);
+				}
+			}
+		}
 		if (pendingStart?.action.requestId === action.requestId && execution.response.ok) {
 			await this.ctx.storage.delete(START_GAME_INTENT_KEY);
 		}
@@ -507,7 +519,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 			if (message.type === "TEAM_RESET_REQUESTED") {
 				return await this.withLifecycleLock(() => this.handleStaffTeamReset(socket, attachment, message));
 			}
-			if (message.type === "GAME_START_REQUESTED" || message.type === "INTERFERENCE_START_REQUESTED" || message.type === "FINAL_TRANSMISSION_REQUESTED"
+			if (message.type === "GAME_START_REQUESTED" || message.type === "ANALYSIS_START_REQUESTED" || message.type === "INTERFERENCE_START_REQUESTED" || message.type === "FINAL_TRANSMISSION_REQUESTED"
 				|| message.type === "STOP_WAVE_EFFECT_REQUESTED"
 				|| message.type === "INTERFERENCE_CLEAR_OVERRIDE_REQUESTED"
 				|| message.type === "TEAM_READY_OVERRIDE_REQUESTED"

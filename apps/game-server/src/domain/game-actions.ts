@@ -31,6 +31,7 @@ export interface GameActionFacts {
 
 export type GameAction =
 	| (GameActionBase & { kind: "startGame" })
+	| (GameActionBase & { kind: "startAnalysis" })
 	| (GameActionBase & { kind: "startInterference" })
 	| (GameActionBase & { kind: "startFinalTransmission" })
 	| (GameActionBase & { kind: "startStopWaveEffect" })
@@ -126,6 +127,7 @@ export function planIntegrationSessionPreparation(
 function actionAllowed(action: GameAction): boolean {
 	if (action.actor.sessionId !== action.sessionId) return false;
 	if (action.kind === "startGame") return action.actor.kind === "staff" && action.actor.teamId === null;
+	if (action.kind === "startAnalysis") return action.actor.kind === "staff" && action.actor.teamId === null;
 	if (action.kind === "startInterference") return (action.actor.kind === "staff" || action.actor.kind === "operator") && action.actor.teamId === null;
 	// The original operator clear tests the AR removal round trip; Staff force-clear bypasses it.
 	if (action.kind === "confirmInterferenceCleared") {
@@ -176,6 +178,11 @@ export function planGameAction(
 		return accepted({ ...session, status: "ACTIVE", stateVersion: session.stateVersion + 1, updatedAt: timestamp }, teams, [], true);
 	}
 	if (session.status !== "ACTIVE") return rejected(session, teams);
+	if (action.kind === "startAnalysis") {
+		if (session.phase === "ANALYSIS") return accepted(session, teams, [], false);
+		if (session.phase !== "OBSERVATION") return rejected(session, teams);
+		return accepted({ ...session, phase: "ANALYSIS", stateVersion: session.stateVersion + 1, updatedAt: timestamp }, teams, [], true);
+	}
 	if (action.kind === "startStopWaveEffect") return planStopWaveStart(session, teams, timestamp, stopWaveTiming);
 	if (session.gameClearedAt !== undefined) return rejected(session, teams);
 

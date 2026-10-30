@@ -12,6 +12,7 @@ export type StaffGameActionMessage = Extract<
 	{
 		type: "INTERFERENCE_START_REQUESTED"
 		| "GAME_START_REQUESTED"
+		| "ANALYSIS_START_REQUESTED"
 		| "FINAL_TRANSMISSION_REQUESTED" | "STOP_WAVE_EFFECT_REQUESTED"
 		| "INTERFERENCE_CLEAR_OVERRIDE_REQUESTED"
 		| "TEAM_READY_OVERRIDE_REQUESTED"
@@ -26,6 +27,8 @@ export function createStaffGameAction(message: StaffGameActionMessage, identity:
 	switch (message.type) {
 		case "GAME_START_REQUESTED":
 			return { kind: "startGame", requestId: message.requestId, sessionId, actor };
+		case "ANALYSIS_START_REQUESTED":
+			return { kind: "startAnalysis", requestId: message.requestId, sessionId, actor };
 		case "FINAL_TRANSMISSION_REQUESTED":
 			return { kind: "startFinalTransmission", requestId: message.requestId, sessionId, actor };
 		case "STOP_WAVE_EFFECT_REQUESTED":

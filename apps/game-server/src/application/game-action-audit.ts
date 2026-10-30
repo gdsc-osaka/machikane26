@@ -5,6 +5,7 @@ import { createGameActionEventDelivery } from "./game-action-messages";
 
 const STAFF_REQUEST_TYPES: Partial<Record<GameAction["kind"], string>> = {
 	startGame: "GAME_START_REQUESTED",
+	startAnalysis: "ANALYSIS_START_REQUESTED",
 	startInterference: "INTERFERENCE_START_REQUESTED",
 	forceClearInterference: "INTERFERENCE_CLEAR_OVERRIDE_REQUESTED",
 	markTeamReady: "TEAM_READY_OVERRIDE_REQUESTED",

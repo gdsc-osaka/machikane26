@@ -59,6 +59,10 @@ export const commands = {
   startGame: (sessionId: string) =>
     buildEnvelope("GAME_START_REQUESTED", {}, { sessionId, withRequestId: true }),
 
+  /** ObservationからAnalysisへの遷移をスタッフの判断で開始する */
+  startAnalysis: (sessionId: string) =>
+    buildEnvelope("ANALYSIS_START_REQUESTED", {}, { sessionId, withRequestId: true }),
+
   /** 対象チームの参加QRを発行し、割当済みARへ送る */
   requestParticipantJoinQr: (sessionId: string, teamId: TeamId, requestId = crypto.randomUUID()) => ({
     ...buildEnvelope<ParticipantJoinQrRequestedPayload>(

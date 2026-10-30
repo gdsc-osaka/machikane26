@@ -1191,3 +1191,32 @@ Server → 送信元Staff Web:
 ```
 
 保存後、Serverは対象sessionのParticipant Web・Staff Web・ARへ完全な`STATE_SYNC`を送ります。Participant Webは`sessionStatus=ACTIVE`と`phase=OBSERVATION`を受け、待機画面から観測画面へ進みます。Hardwareにはsession用の開始eventを送らず、共有Hub内部の配信元選択と現在出力のsnapshot更新を行います。
+
+### 10.2 ANALYSIS_START_REQUESTED / ANALYSIS_START_REQUESTED_RESULT
+
+Staff Webが観測フェーズから解析フェーズへ進めると判断したときに送ります。自動開始は行わず、チームの正解数をStaff Webで確認してから操作します。Serverは回答値を書き換えず、`ACTIVE / OBSERVATION`から`ACTIVE / ANALYSIS`へphaseを進めます。4チームすべての正解は必須条件にしません。
+
+同じrequestIdの再送には保存済みRESULTを返します。すでに`ANALYSIS`の場合は状態を再更新せず成功扱いにします。それ以外のphaseや`WAITING`では`INVALID_STATE`を返します。
+
+Staff Web → Server:
+
+```json
+{
+  "type": "ANALYSIS_START_REQUESTED",
+  "payload": {}
+}
+```
+
+Server → 送信元Staff Web:
+
+```json
+{
+  "type": "ANALYSIS_START_REQUESTED_RESULT",
+  "payload": {
+    "ok": true,
+    "phase": "ANALYSIS"
+  }
+}
+```
+
+phase保存後、Serverは対象sessionのParticipant WebとStaff Webへ`STATE_SYNC`を送ります。解析開始専用のHardware演出やAR操作eventは送らず、次にHardware・ARが動くのは既存の干渉開始signalです。

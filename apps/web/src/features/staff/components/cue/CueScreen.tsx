@@ -37,13 +37,13 @@ function cueList(session: GameSession): Cue[] {
   return [
     {
       id: "analysis",
-      label: "Analysis",
+      label: "解析開始",
       // 押す条件にはしないが、全チームが解けたかは見えるようにする。Q02を始めて
       // よいかの判断材料で、揃っていなくても会場を見てStaffが決める
       detail:
         correct === null
-          ? "解析結果を参加者画面へ出す"
-          : `解析結果を参加者画面へ出す（正解 ${correct.done} / ${correct.total}）`,
+          ? "回答状況を確認して、スタッフ操作で解析へ進みます"
+          : `正解 ${correct.done} / ${correct.total}。スタッフ操作で解析へ進みます`,
       ready: canStartAnalysis(session),
       // ready は観測フェーズのあいだ常に true なので、ここは出ない
       waiting: "観測フェーズではありません",

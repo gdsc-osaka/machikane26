@@ -27,6 +27,11 @@ export function createGameActionResultMessage(
 				stateVersion: response.stateVersion,
 				payload: { ok: true, sessionStatus: "ACTIVE", phase: "OBSERVATION" },
 			}, timestamp);
+		case "startAnalysis":
+			return createEnvelope("ANALYSIS_START_REQUESTED_RESULT", {
+				requestId: action.requestId, sessionId: action.sessionId, teamId: null,
+				stateVersion: response.stateVersion, payload: { ok: true, phase: "ANALYSIS" },
+			}, timestamp);
 		case "startStopWaveEffect":
 			if (response.stopWave === undefined) return null;
 			return createEnvelope("STOP_WAVE_EFFECT_REQUESTED_RESULT", {

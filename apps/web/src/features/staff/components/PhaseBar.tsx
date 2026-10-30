@@ -55,9 +55,6 @@ export function PhaseBar({ session, startUnavailable }: { session: GameSession; 
               </button>
             ) : (
               <div className="flex flex-wrap items-center gap-2 rounded border border-signal-amber/40 bg-signal-amber/10 px-3 py-2">
-                <span className="max-w-sm text-xs text-signal-amber">
-                  Serverが現在のAR切替とQR準備完了を確認してから開始します。開始後、参加者Webは観測画面へ進み、Hardwareはこのsessionの演出信号を受け取ります。開始しますか？
-                </span>
                 <button
                   onClick={async () => {
                     await run(() => api.startGame());
