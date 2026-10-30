@@ -14,12 +14,10 @@ import { useAction } from "@/features/staff/hooks/useAction";
  * ゲーム開始と全体の進行状況を表示する。Analysis以降の演出キューは別端末の
  * /staff/cue で操作する。
  */
-export function PhaseBar({ session, stale }: { session: GameSession; stale: boolean }) {
+export function PhaseBar({ session, startUnavailable }: { session: GameSession; startUnavailable: boolean }) {
   const [confirmStart, setConfirmStart] = useState(false);
-  const [confirmReset, setConfirmReset] = useState(false);
   const { run, error, retryable, busy } = useAction();
   const hint = retryHint(retryable);
-
   const globalState = session.global;
   // null は「サーバーから観測が届いていないので件数が分からない」
   const observed = observationProgress(session);
@@ -33,10 +31,10 @@ export function PhaseBar({ session, stale }: { session: GameSession; stale: bool
   return (
     <header className="sticky top-0 z-10 border-b border-base-line bg-base-bg/95 backdrop-blur">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 py-4">
-        <div className="flex items-center gap-3">
+        <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
           <h1 className="text-lg font-semibold tracking-tight text-white">研究室モニター</h1>
-          <span className="font-mono text-xs text-signal-dim">
-            session: {globalState.sessionId.slice(0, 8)}
+          <span className="break-all font-mono text-xs text-signal-dim">
+            session: {globalState.sessionId}
           </span>
         </div>
 
@@ -48,7 +46,7 @@ export function PhaseBar({ session, stale }: { session: GameSession; stale: bool
             !confirmStart ? (
               <button
                 onClick={() => setConfirmStart(true)}
-                disabled={stale || busy}
+                disabled={startUnavailable || busy}
                 className="min-h-11 rounded border border-signal-cyan/50 bg-signal-cyan/15 px-4 py-2 text-sm font-semibold text-signal-cyan transition hover:bg-signal-cyan/25 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 ゲームスタート
@@ -63,7 +61,7 @@ export function PhaseBar({ session, stale }: { session: GameSession; stale: bool
                     await run(() => api.startGame());
                     setConfirmStart(false);
                   }}
-                  disabled={stale || busy}
+                  disabled={startUnavailable || busy}
                   className="min-h-11 rounded bg-signal-cyan px-3 py-2 text-sm font-semibold text-base-bg disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   開始する
@@ -85,6 +83,8 @@ export function PhaseBar({ session, stale }: { session: GameSession; stale: bool
             </span>
           )}
 
+          {error && <p role="alert" className="text-xs text-signal-red">{error}{hint && ` ${hint}`}</p>}
+
           {/* 演出端末が Analysis を出せる条件なので、進行側でも見えるようにしておく */}
           <span className="rounded border border-base-line bg-base-panel2 px-2 py-1 font-mono text-xs text-signal-dim">
             観測データ{" "}
@@ -100,48 +100,8 @@ export function PhaseBar({ session, stale }: { session: GameSession; stale: bool
               {finishedCount} / {session.teams.length}
             </span>
           </span>
-
-
-          {!confirmReset ? (
-            <button
-              onClick={() => setConfirmReset(true)}
-              className="rounded border border-base-line bg-base-panel2 px-3 py-1.5 text-xs font-medium text-signal-dim transition hover:text-white"
-            >
-              この回を最初からやり直す
-            </button>
-          ) : (
-            <div className="flex items-center gap-2 rounded border border-signal-amber/40 bg-signal-amber/10 px-2 py-1">
-              <span className="text-xs text-signal-amber">
-                全チームを参加前に戻します。観測データも消えます。よいですか？
-              </span>
-              <button
-                onClick={async () => {
-                  await run(() => api.resetSession());
-                  setConfirmReset(false);
-                }}
-                disabled={busy}
-                className="rounded bg-signal-amber px-2 py-0.5 text-xs font-semibold text-base-bg disabled:opacity-50"
-              >
-                実行
-              </button>
-              <button
-                onClick={() => setConfirmReset(false)}
-                className="text-xs text-signal-dim transition hover:text-white"
-              >
-                取消
-              </button>
-            </div>
-          )}
         </div>
       </div>
-
-      {/* 押したのに何も起きない、を防ぐ */}
-      {error && (
-        <div className="border-t border-signal-red/40 bg-signal-red/10 px-6 py-2 text-xs text-signal-red">
-          {error}
-          {hint && `（${hint}）`}
-        </div>
-      )}
     </header>
   );
 }

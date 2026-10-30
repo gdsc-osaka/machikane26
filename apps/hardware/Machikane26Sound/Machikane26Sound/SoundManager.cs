@@ -41,11 +41,9 @@ namespace Machikane26Sound
             return userSelectDevice;
         }
 
-        public static void AdjustDeviceVolume(MMDevice mMDevice)
+        public static void AdjustDeviceVolume(MMDevice mMDevice, int volumeParcent)
         {
-            const int VolumePercent = 20;
-
-            mMDevice.AudioEndpointVolume.MasterVolumeLevelScalar = (float)VolumePercent / 100;
+            mMDevice.AudioEndpointVolume.MasterVolumeLevelScalar = (float)volumeParcent / 100;
             mMDevice.AudioEndpointVolume.Mute = false;
         }
     }

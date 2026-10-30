@@ -9,7 +9,7 @@
 
 import { stateSyncRequested } from "./commands";
 import { ProtocolRejection } from "./GameApi";
-import type { StaffStateSyncPayload, StaffTeamState } from "@machikane/ts-contracts";
+import type { StaffStateSyncPayload, StaffTeamState } from "@machikane26/ts-contracts";
 import type {
   ConnectionStatus,
   GameSession,
@@ -53,10 +53,7 @@ function toTeam(t: StaffTeamState, updatedAt: string): Team {
     ready: t.ready,
     result: t.result,
     wavelength: toWavelength(t.wavelength),
-    // protocol の staffTeamState はまだ sync という名前。#26 で sensitivity へ
-    // 改名され4択も確定しているので、マージ後に t.sensitivity へ差し替える。
-    // ts-contracts は手書きで追従していないため、いまは古い名前で読む
-    sensitivity: toSensitivity(t.sync),
+    sensitivity: toSensitivity(t.sensitivity),
     // 参加者が入力した座標は STATE_SYNC に含まれない。
     // coordinatesRevealed が true でも、値そのものは届かない。
     ra: null,
@@ -134,14 +131,13 @@ export interface ProtocolError {
  * 画面が状態待ちのまま止まる。
  *
  * 設定値にすでにクエリが入っていても壊れないように、URLとして組み立て直す。role は
- * こちらが決める値なので常に上書きし、sessionId は設定値にあればそれを優先する
- * （接続先ごとに回を指定したい場合があるため）。
+ * 管理APIが選んだsessionIdを必ず使う。URLに残った旧sessionIdは上書きする。
  */
 export function staffSocketUrl(url: string, sessionId: string): string {
   try {
     const parsed = new URL(url);
     parsed.searchParams.set("role", "STAFF_WEB");
-    if (!parsed.searchParams.has("sessionId")) parsed.searchParams.set("sessionId", sessionId);
+    parsed.searchParams.set("sessionId", sessionId);
     return parsed.toString();
   } catch {
     // URLとして読めない設定値はそのまま渡し、失敗の理由をブラウザ側に出させる
@@ -182,7 +178,7 @@ export function connect(url: string, sessionId: string, handlers: SocketHandlers
     };
 
     ws.onmessage = (e) => {
-      let msg: { type?: string; stateVersion?: number; payload?: unknown };
+      let msg: { type?: string; sessionId?: string; stateVersion?: number; payload?: unknown };
       try {
         msg = JSON.parse(e.data as string);
       } catch {
@@ -190,6 +186,7 @@ export function connect(url: string, sessionId: string, handlers: SocketHandlers
         return;
       }
       if (msg.type === "STATE_SYNC") {
+        if (msg.sessionId !== sessionId || (msg.payload as StaffStateSyncPayload)?.role !== "STAFF_WEB") return;
         const version = msg.stateVersion ?? 0;
         if (version < lastVersion) return; // 古い状態なので無視
         lastVersion = version;
