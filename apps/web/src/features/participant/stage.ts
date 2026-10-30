@@ -51,8 +51,8 @@ const STAGE_ROUTES: Record<Exclude<Stage, "connecting">, readonly TeamRouteKey[]
   mission3: ["mission3", "mission3Guide"],
   // 解析が 100% になったら座標入力へ（参加者用webフロー 7c）。説明とガイドにも戻れる
   target: ["mission3Target", "mission3TargetMismatch", "mission3", "mission3Guide"],
-  // 停止波を送ったら（Web 内だけの操作）、そのままクリア画面へ進める
-  transmission: ["mission3StopSignal", "complete"],
+  // クリア画面へは GAME_CLEARED / 確定 snapshot で進む。
+  transmission: ["mission3StopSignal"],
   clear: ["complete"],
 };
 
@@ -61,9 +61,6 @@ export function allowedRoutes(
   snapshot: ParticipantStateSyncPayload | null,
 ): readonly TeamRouteKey[] {
   if (stage === "connecting") return [];
-  // 全体演出は観測装置の最終演出画面で見せる。始まったら、送信ボタンを押していなくても参加者 Web はクリア画面へそろえる
-  if (stage === "transmission" && snapshot?.stopWaveEffectStarted) {
-    return ["complete"];
-  }
+  void snapshot;
   return STAGE_ROUTES[stage];
 }
