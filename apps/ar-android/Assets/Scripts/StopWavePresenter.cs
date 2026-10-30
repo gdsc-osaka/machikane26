@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -259,7 +259,7 @@ public class StopWavePresenter : MonoBehaviour
         var coords = currentState?.RevealedCoordinates ?? gameManager?.CurrentState?.RevealedCoordinates;
         if (coords.HasValue)
         {
-            return $"RA {coords.Value.ra}° // DEC {coords.Value.dec}°";
+            return $"RA {coords.Value.RightAscension}° // DEC {coords.Value.Declination}°";
         }
         return "RA 217° // DEC -62°";
     }
@@ -394,7 +394,7 @@ public class StopWavePresenter : MonoBehaviour
             // 3. 旋回照準 (0.0s 〜 2.2s) & ベクトルロック (2.2s 〜 2.6s)
             string coordsStr = GetCoordinatesString();
             var revealedCoords = currentState?.RevealedCoordinates ?? gameManager?.CurrentState?.RevealedCoordinates;
-            float targetAz = revealedCoords.HasValue ? revealedCoords.Value.ra : 217.0f;
+            float targetAz = revealedCoords.HasValue ? revealedCoords.Value.RightAscension : 217.0f;
 
             float azDeg;
             if (t < 2.2f)

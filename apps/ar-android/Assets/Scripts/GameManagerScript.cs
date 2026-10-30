@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using UnityEngine;
 using GameState;
@@ -168,7 +168,7 @@ public class GameManagerScript : MonoBehaviour
             {
                 YawDegrees = measurement.AzimuthDeg,
                 ElevationDegrees = measurement.ElevationDeg,
-                DistanceMeters = measurement.DistanceMeters
+                DistanceMeters = measurement.Distance
             };
             IsObservationPoseValid = true;
         }

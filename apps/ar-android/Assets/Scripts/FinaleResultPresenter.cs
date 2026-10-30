@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using UnityEngine;
 using UnityEngine.UI;
@@ -251,7 +251,7 @@ public class FinaleResultPresenter : MonoBehaviour
         var coords = currentState?.RevealedCoordinates ?? gameManager?.CurrentState?.RevealedCoordinates;
         if (coords.HasValue)
         {
-            coordsStr = $"COORDINATES: RA {coords.Value.ra}°, DEC {coords.Value.dec}°";
+            coordsStr = $"COORDINATES: RA {coords.Value.RightAscension}°, DEC {coords.Value.Declination}°";
         }
 
         if (targetDetailText != null)
