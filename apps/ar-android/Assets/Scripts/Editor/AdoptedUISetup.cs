@@ -541,8 +541,8 @@ public static class AdoptedUISetup
         var syncBtnObj = new GameObject("DebugSyncButton");
         syncBtnObj.transform.SetParent(staffPanelObj.transform, false);
         var syncBtnRect = syncBtnObj.AddComponent<RectTransform>();
-        syncBtnRect.anchorMin = new Vector2(0.05f, 0.19f);
-        syncBtnRect.anchorMax = new Vector2(0.95f, 0.33f);
+        syncBtnRect.anchorMin = new Vector2(0.05f, 0.27f);
+        syncBtnRect.anchorMax = new Vector2(0.95f, 0.38f);
         syncBtnRect.offsetMin = Vector2.zero;
         syncBtnRect.offsetMax = Vector2.zero;
         var syncBtnImg = syncBtnObj.AddComponent<Image>();
@@ -561,11 +561,34 @@ public static class AdoptedUISetup
         syncBtnText.alignment = TextAlignmentOptions.Center;
         syncBtnText.text = "[再接続 / 状態同期]";
 
+        var settingsBtnObj = new GameObject("DebugSettingsButton");
+        settingsBtnObj.transform.SetParent(staffPanelObj.transform, false);
+        var settingsBtnRect = settingsBtnObj.AddComponent<RectTransform>();
+        settingsBtnRect.anchorMin = new Vector2(0.05f, 0.15f);
+        settingsBtnRect.anchorMax = new Vector2(0.95f, 0.25f);
+        settingsBtnRect.offsetMin = Vector2.zero;
+        settingsBtnRect.offsetMax = Vector2.zero;
+        var settingsBtnImg = settingsBtnObj.AddComponent<Image>();
+        settingsBtnImg.color = new Color(0.18f, 0.14f, 0.28f, 0.95f);
+        var settingsBtn = settingsBtnObj.AddComponent<Button>();
+
+        var settingsBtnTextObj = new GameObject("Text");
+        settingsBtnTextObj.transform.SetParent(settingsBtnObj.transform, false);
+        var settingsTextRect = settingsBtnTextObj.AddComponent<RectTransform>();
+        settingsTextRect.anchorMin = Vector2.zero;
+        settingsTextRect.anchorMax = Vector2.one;
+        var settingsBtnText = settingsBtnTextObj.AddComponent<TextMeshProUGUI>();
+        if (font != null) settingsBtnText.font = font;
+        settingsBtnText.fontSize = 12;
+        settingsBtnText.color = new Color(0.9f, 0.85f, 1.0f, 0.95f);
+        settingsBtnText.alignment = TextAlignmentOptions.Center;
+        settingsBtnText.text = "[⚙ 接続・端末設定]";
+
         var closeBtnObj = new GameObject("StaffCloseButton");
         closeBtnObj.transform.SetParent(staffPanelObj.transform, false);
         var closeBtnRect = closeBtnObj.AddComponent<RectTransform>();
-        closeBtnRect.anchorMin = new Vector2(0.05f, 0.04f);
-        closeBtnRect.anchorMax = new Vector2(0.95f, 0.17f);
+        closeBtnRect.anchorMin = new Vector2(0.05f, 0.03f);
+        closeBtnRect.anchorMax = new Vector2(0.95f, 0.13f);
         closeBtnRect.offsetMin = Vector2.zero;
         closeBtnRect.offsetMax = Vector2.zero;
         var closeBtnImg = closeBtnObj.AddComponent<Image>();
@@ -952,7 +975,27 @@ public static class AdoptedUISetup
 
         qrModalObj.SetActive(false); // 初期は非表示
 
-        // --- 3.7 管理WebSocketクライアント (DeviceControlClient) ---
+        // --- 3.65 接続・端末設定モーダル (ConnectionSettingsModal) ---
+        var connModalObj = GameObject.Find("ConnectionSettingsModal");
+        if (connModalObj == null)
+        {
+            connModalObj = new GameObject("ConnectionSettingsModal");
+            connModalObj.transform.SetParent(hudRoot.transform, false);
+            var cmRect = connModalObj.AddComponent<RectTransform>();
+            cmRect.anchorMin = Vector2.zero;
+            cmRect.anchorMax = Vector2.one;
+            cmRect.offsetMin = Vector2.zero;
+            cmRect.offsetMax = Vector2.zero;
+            var cmBg = connModalObj.AddComponent<Image>();
+            cmBg.color = new Color(0f, 0f, 0f, 0.75f);
+        }
+
+        var connModal = connModalObj.GetComponent<Network.ConnectionSettingsModal>();
+        if (connModal == null) connModal = connModalObj.AddComponent<Network.ConnectionSettingsModal>();
+        SetFieldValue(typeof(Network.ConnectionSettingsModal), connModal, "modalRoot", connModalObj);
+        connModalObj.SetActive(false);
+
+                // --- 3.7 管理WebSocketクライアント (DeviceControlClient) ---
         var devClient = Object.FindAnyObjectByType<Network.DeviceControlClient>();
         if (devClient == null)
         {
@@ -1000,6 +1043,8 @@ public static class AdoptedUISetup
             SetFieldValue(typeof(ButtonGamePhaseManager), bgm, "secretNoticeText", noticeText);
             SetFieldValue(typeof(ButtonGamePhaseManager), bgm, "nextStepButton", nextBtn);
             SetFieldValue(typeof(ButtonGamePhaseManager), bgm, "syncButton", syncBtn);
+            SetFieldValue(typeof(ButtonGamePhaseManager), bgm, "connectionSettingsButton", settingsBtn);
+            SetFieldValue(typeof(ButtonGamePhaseManager), bgm, "connectionSettingsModal", connModal);
             SetFieldValue(typeof(ButtonGamePhaseManager), bgm, "toggleFilterButton", filterBtn);
             SetFieldValue(typeof(ButtonGamePhaseManager), bgm, "scanButton", scanBtn);
 

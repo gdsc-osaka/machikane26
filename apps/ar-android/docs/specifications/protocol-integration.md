@@ -155,7 +155,7 @@ AR 向け `STATE_SYNC` の項目と、ローカル状態への反映方法です
 | 接続 header | `Origin`・`Cookie` は付けない。URL に `role=AR` も付けない |
 | 認証・初期化 | 管理接続: HELLO で `role: "AR"`, `deviceToken: "<端末固定トークン>"`<br>ゲーム接続: 割当後の HELLO で `role: "AR"`, `clientId`, `sessionId`, `teamId` |
 | スレッド安全 | 受信スレッドから `ConcurrentQueue` に積み、Unity のメインスレッド（`Update`）で安全に `GameManagerScript` へ反映 |
-| セキュリティ | `deviceToken` や生 URL はログ・リポジトリに出さない。<br>ローカル開発時は `secrets.json`（Git除外）および `secrets.example.json` を使用し、`SecretConfigLoader` 経由で自動読み込みを行う。<br>シーンファイル（`.unity`）やスクリプトへの平文ハードコードは行わない。<br>`expiresAt` を過ぎた QR は速やかに破棄する |
+| セキュリティ・設定優先順位 | <b>設定の読み込み優先順位:</b><br>1. <b>手動設定 / PlayerPrefs</b>: 実機初回起動時またはスタッフ緊急操作メニューからいつでも手動変更・保存可能。<br>2. <b>secrets.json</b>: Git管理外のローカル設定ファイル（`SecretConfigLoader`）。<br>3. <b>Inspector / シーン既定値</b>: 本番シーン（`SampleScene.unity`）には固定セッションや固定クライアントIDは含めず、空文字として固定テスト値による競合・上書きを防止。<br>4. <b>動的フォールバック</b>: 未設定時は端末固有ID（UUID）により自動生成。<br>`expiresAt` を過ぎた QR は速やかに破棄する |
 
 ## 8. 既存コードのイベント名との対応
 

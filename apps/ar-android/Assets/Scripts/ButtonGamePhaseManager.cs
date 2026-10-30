@@ -59,6 +59,12 @@ public class ButtonGamePhaseManager : MonoBehaviour
     [SerializeField]
     private Button syncButton;
 
+    [SerializeField]
+    private Button connectionSettingsButton;
+
+    [SerializeField]
+    private Network.ConnectionSettingsModal connectionSettingsModal;
+
     // タップ判定パラメータ
     public const int RequiredTapCount = 7;
     public const float TapTimeoutSeconds = 3.0f;
@@ -146,6 +152,12 @@ public class ButtonGamePhaseManager : MonoBehaviour
         {
             syncButton.onClick.RemoveListener(OnSyncClicked);
             syncButton.onClick.AddListener(OnSyncClicked);
+        }
+
+        if (connectionSettingsButton != null)
+        {
+            connectionSettingsButton.onClick.RemoveListener(OnConnectionSettingsClicked);
+            connectionSettingsButton.onClick.AddListener(OnConnectionSettingsClicked);
         }
 
         // 本番安全設計: 初期状態ではスタッフモード（強制進行メニュー）を必ずオフにする
@@ -344,7 +356,8 @@ public class ButtonGamePhaseManager : MonoBehaviour
             $"<b>[STAFF EMERGENCY OVERRIDE]</b>\n" +
             $"PHASE: <color=#00F0FF>{phaseDisplay}</color>\n" +
             $"NETWORK: <color={wsColor}>{wsState}</color>\n" +
-            $"SESSION: {state.SessionId} (TEAM {state.TeamId})";
+            $"SESSION: {state.SessionId} (TEAM {state.TeamId})\n" +
+            $"CLIENT: <color=#AAAAAA>{gpm?.ClientId ?? "N/A"}</color>";
     }
 
     private void UpdateConnectionIndicator()
@@ -412,6 +425,23 @@ public class ButtonGamePhaseManager : MonoBehaviour
                 gpm.RequestStateSync();
                 ShowNotice("状態同期を要求しました", 2.0f);
             }
+        }
+    }
+
+    public void OnConnectionSettingsClicked()
+    {
+        if (connectionSettingsModal == null)
+        {
+            connectionSettingsModal = FindAnyObjectByType<Network.ConnectionSettingsModal>();
+        }
+
+        if (connectionSettingsModal != null)
+        {
+            connectionSettingsModal.Show();
+        }
+        else
+        {
+            ShowNotice("接続設定モーダルが見つかりません", 2.0f);
         }
     }
 
@@ -638,6 +668,10 @@ public class ButtonGamePhaseManager : MonoBehaviour
         if (syncButton != null)
         {
             syncButton.onClick.RemoveListener(OnSyncClicked);
+        }
+        if (connectionSettingsButton != null)
+        {
+            connectionSettingsButton.onClick.RemoveListener(OnConnectionSettingsClicked);
         }
     }
 }

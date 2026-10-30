@@ -20,6 +20,30 @@ Status: Active (2026-10-27 更新)
 
 ---
 
+## PR #64 レビューコメント対応進捗
+
+PR #64（メイン向け）に寄せられた指摘コメント（計13件）について、1件ずつ確実に改修・実証・コミットを行い進行します。
+
+- [x] **[1] (ID: 4421641862) 実機向け設定優先順位の適正化・シーン固定テスト値排除・手動接続設定モーダルの実装** (完了日: 2026-10-30)
+  - **GamePhaseManager.cs**: Inspector 既定値（固定テスト値）が secrets.json や実行時設定を上書き・無視していた問題を改修。設定読み込み優先度を「1. 手動設定 / PlayerPrefs > 2. secrets.json > 3. Inspector既定値 > 4. 動的自動生成（UUID）」に確立。URLクエリ（`?sessionId=...&teamId=...`）の二重連結防止ガードを追加。
+  - **ConnectionSettingsModal.cs**: iOS版の `DeviceControlSetupSection` および `DebugMenuView` を参考に、初回起動時（未設定時）およびプレイ中いつでも手動で `sessionId` / `clientId` / `teamId` / サーバーURL / トークンを変更・再接続できるモーダルダイアログを新設。新規セッションUUID生成ボタンも配備。
+  - **ButtonGamePhaseManager.cs**: スタッフ緊急操作メニュー内に「⚙ 接続・端末設定」ボタンを追加し、プレイ中いつでも設定モーダルを呼び出し可能に改修。ステータステキストに Client ID 表示を追加。
+  - **SampleScene.unity**: シーン内の固定テスト値（`sessionId="ar-integration-20261028-run-01"`, `clientId="ipad-test-20261030-01"`, 固定クエリ付きURL）を完全排除し、空文字・ベースURLにクリーンアップ。
+- [ ] **[2] (ID: 4421641871) DeviceControlClient: 管理接続起動（Connect/Reconnect呼び出し）の実装**
+- [ ] **[3] (ID: 4421641879) DeviceControlClient: 管理接続CLIENT_HELLO認証メッセージを共通Envelope契約に準拠**
+- [ ] **[4] (ID: 4421641882) DeviceControlClient: 管理接続ステータス通知（CONNECTED / READY / FAILED）のSchema準拠（assignmentVersion, errorCode等）**
+- [ ] **[5] (ID: 4421641893) GameServerClient: 新しい割当（SwitchSessionAsync）でのURLクエリ（session/team）の構造的置換**
+- [ ] **[6] (ID: 4421641898) DeviceControlClient: 参加QR専用通知（PARTICIPANT_JOIN_QR_SET）の購読とREADY報告への連動**
+- [ ] **[7] (ID: 4421641906) QRCodeGenerator: 誤り訂正符号およびバージョンブロック符号化を含む規格準拠QRエンコーダへの置換**
+- [ ] **[8] (ID: 4421641908) DeviceJoinQRModal: モーダル本体と表示対象の分離および初回表示時の自己非表示バグ解消**
+- [ ] **[9] (ID: 4421641917) InterferencePresenter: 解除済み状態からの初回同期・再接続時における除去演出と完了通知の確実な起動**
+- [ ] **[10] (ID: 4421641923) InterferencePresenter: 大謎解放フラグのローカル先行更新廃止とサーバー受理結果（RESULT / STATE_SYNC）待機への適正化**
+- [ ] **[11] (ID: 4421641928) GameManagerScript: Step 3 SCAN成功と座標解禁の分離（FINAL_PUZZLE_COMPLETED_RESULT受理前の先行解禁防止）**
+- [ ] **[12] (ID: 4421641934) GameManagerScript / シーン: 全チーム共通の正解座標設定（RA 217 / DEC -62）との一致・シリアライズ値修正**
+- [ ] **[13] (ID: 4421641938) StopWavePresenter: E37採用版のビーム先端・後端移動およびカメラ追従・画面右見切り演出の再現**
+
+---
+
 ## 実装計画・タスク一覧
 
 ```mermaid

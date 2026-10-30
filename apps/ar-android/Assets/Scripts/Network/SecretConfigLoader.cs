@@ -12,6 +12,8 @@ namespace Network
         public string serverBaseUrl;
         public string clientId;
         public string slot;
+        public string sessionId;
+        public string teamId;
     }
 
     /// <summary>
