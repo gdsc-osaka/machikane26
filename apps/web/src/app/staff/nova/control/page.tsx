@@ -43,6 +43,8 @@ import {
   acquireNovaRoleLock,
   createNovaBroadcastEndpoint,
 } from "@/features/nova/window-channel";
+import { useStaffSession } from "@/features/staff/session-management/StaffSessionProvider";
+import { staffWebSocketEndpoint } from "@/lib/staff-connection";
 
 const LOCAL_GATE_LABELS: Partial<Record<NovaLocalGateKey, string>> = {
   q05TimeLimitRescueConfirmed:
@@ -63,6 +65,8 @@ function formatSeconds(sec: number): string {
 }
 
 export default function NovaControlPage() {
+  const { management, fresh, busy } = useStaffSession();
+  const selectedSessionId = fresh && !busy ? management?.currentSession?.sessionId ?? null : null;
   const [lockDenied, setLockDenied] = useState(false);
   const [playerConnected, setPlayerConnected] = useState(false);
   const [socketStatus, setSocketStatus] =
@@ -70,9 +74,6 @@ export default function NovaControlPage() {
   const [socketDetail, setSocketDetail] = useState<string | null>(null);
   const [lastCommandResult, setLastCommandResult] =
     useState<NovaCommandResult | null>(null);
-  const [sessionInput, setSessionInput] = useState<string>(
-    process.env.NEXT_PUBLIC_SESSION_ID ?? "session-machikane-01"
-  );
   const [recoveryOpen, setRecoveryOpen] = useState(false);
   const [fixtureSeq, setFixtureSeq] = useState(1);
 
@@ -112,16 +113,20 @@ export default function NovaControlPage() {
     typeof createNovaStaffSocketAdapter
   > | null>(null);
   const playerNeedsInitialSyncRef = useRef(true);
+  const switchRequestRef = useRef<{ key: string; commandId: string; attempts: number; sentAt: number } | null>(null);
+  const [switchProblem, setSwitchProblem] = useState<{ key: string; message: string } | null>(null);
 
   const requestPlayerSync = useCallback(() => {
     playerNeedsInitialSyncRef.current = true;
     socketAdapterRef.current?.requestStateSync();
   }, []);
 
-  const sendIntent = useCallback((intent: NovaIntentPayload) => {
+  const sendIntent = useCallback((intent: NovaIntentPayload, commandId?: string) => {
     const current = playerSummaryRef.current;
+    if (intent.kind !== "SWITCH_SESSION" && intent.kind !== "STOP_TO_IDLE" && intent.kind !== "EMERGENCY_ESC"
+      && (!selectedSessionId || current.run.sessionId !== selectedSessionId)) return null;
     const envelope: NovaCommandEnvelope = {
-      commandId: `cmd-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      commandId: commandId ?? `cmd-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       expectedRevision: current.run.revision,
       intent,
     };
@@ -130,7 +135,62 @@ export default function NovaControlPage() {
       role: "CONTROLLER",
       envelope,
     });
-  }, []);
+    return envelope.commandId;
+  }, [selectedSessionId]);
+
+  useEffect(() => {
+    if (!playerConnected) {
+      switchRequestRef.current = null;
+      return;
+    }
+    if (!selectedSessionId) return;
+    if (playerSummary.run.sessionId === selectedSessionId) {
+      switchRequestRef.current = null;
+      return;
+    }
+    const switchKey = `${playerSummary.run.runId}:${selectedSessionId}`;
+    if (switchRequestRef.current?.key !== switchKey) {
+      switchRequestRef.current = null;
+    }
+    const attempt = () => {
+      if (switchProblem?.key === switchKey) return;
+      const previous = switchRequestRef.current;
+      if (previous?.key === switchKey && Date.now() - previous.sentAt < 5_000) return;
+      if (previous && previous.attempts >= 3) {
+        setSwitchProblem({ key: switchKey, message: "セッション切替の応答がありません。上映画面の接続と緊急操作モードを確認し、再試行してください。" });
+        return;
+      }
+      const commandId = sendIntent({
+        kind: "SWITCH_SESSION",
+        sessionId: selectedSessionId,
+        mode: loadNovaRunForSession(selectedSessionId) ? "RESTORE_EXISTING" : "NEW_RUN",
+      }, previous?.key === switchKey ? previous.commandId : undefined);
+      if (commandId) switchRequestRef.current = { key: switchKey, commandId, attempts: (previous?.attempts ?? 0) + 1, sentAt: Date.now() };
+    };
+    const initial = window.setTimeout(attempt, 0);
+    const timer = window.setInterval(attempt, 1_000);
+    return () => { window.clearTimeout(initial); window.clearInterval(timer); };
+  }, [playerConnected, playerSummary.run.runId, playerSummary.run.sessionId, selectedSessionId, sendIntent, switchProblem]);
+
+  useEffect(() => {
+    endpointRef.current?.send({
+      type: "SERVER_HOLD_UPDATE",
+      role: "CONTROLLER",
+      reason: "SESSION_SWITCH_PENDING",
+      active: !selectedSessionId || playerSummary.run.sessionId !== selectedSessionId,
+    });
+  }, [selectedSessionId, playerSummary.run.sessionId, playerConnected]);
+
+  // Output may reject the first snapshot while its own Staff session check is still pending.
+  // Keep requesting a fresh Server state until Output confirms the selected session.
+  useEffect(() => {
+    if (!playerConnected || !selectedSessionId || socketStatus !== "open"
+      || playerSummary.run.sessionId !== selectedSessionId
+      || playerSummary.snapshot?.sessionId === selectedSessionId) return;
+    const timer = window.setInterval(requestPlayerSync, 2_000);
+    return () => window.clearInterval(timer);
+  }, [playerConnected, selectedSessionId, socketStatus, playerSummary.run.sessionId,
+    playerSummary.snapshot?.sessionId, requestPlayerSync]);
 
   // Acquire single-controller lock and connect BroadcastChannel to Output window
   useEffect(() => {
@@ -179,6 +239,10 @@ export default function NovaControlPage() {
           }
           if (msg.type === "COMMAND_RESULT") {
             setLastCommandResult(msg.result);
+            if (msg.result.commandId === switchRequestRef.current?.commandId && !msg.result.accepted
+              && msg.result.reason?.includes("ローカル緊急操作モード")) {
+              setSwitchProblem({ key: switchRequestRef.current.key, message: msg.result.reason });
+            }
             return;
           }
           if (msg.type === "HELLO" && msg.role === "PLAYER") {
@@ -208,12 +272,11 @@ export default function NovaControlPage() {
 
   // Connect to Staff WebSocket if NEXT_PUBLIC_GAME_SERVER_URL is configured
   useEffect(() => {
-    const wsUrl = process.env.NEXT_PUBLIC_GAME_SERVER_URL;
-    if (!wsUrl || lockDenied) return;
+    if (!selectedSessionId || lockDenied) return;
 
     const adapter = createNovaStaffSocketAdapter({
-      url: wsUrl,
-      sessionId: sessionInput,
+      url: staffWebSocketEndpoint(window.location.href),
+      sessionId: selectedSessionId,
       callbacks: {
         onSnapshot: (snapshot, isInitialOrReconnectedSync) => {
           if (!endpointRef.current) return;
@@ -275,7 +338,7 @@ export default function NovaControlPage() {
       adapter.close();
       socketAdapterRef.current = null;
     };
-  }, [lockDenied, sessionInput, requestPlayerSync]);
+  }, [lockDenied, selectedSessionId, requestPlayerSync]);
 
   // Depend on primitive values: PLAYER_STATE clones the run every second.
   // An object dependency would restart this two-second timer before it fires.
@@ -336,6 +399,7 @@ export default function NovaControlPage() {
 
   // Inject test fixture STATE_SYNC snapshot (for manual/offline verification & acceptance testing)
   const handleInjectFixture = (presetId: NovaFixturePresetId) => {
+    if (process.env.NODE_ENV === "production" || socketStatus === "open") return;
     const nextSeq = fixtureSeq + 1;
     setFixtureSeq(nextSeq);
     const snap = buildFixtureSnapshot({
@@ -488,6 +552,9 @@ export default function NovaControlPage() {
               >
                 上映画面 (/staff/nova/output) を別窓で開く ↗
               </a>
+              <Link href="/staff/nova/guide" target="_blank" className="rounded border border-slate-700 bg-slate-800 px-3 py-1 font-medium text-slate-200 hover:bg-slate-700">
+                操作方法 ↗
+              </Link>
               <Link
                 href="/staff/cue"
                 target="_blank"
@@ -497,12 +564,15 @@ export default function NovaControlPage() {
               </Link>
             </div>
           </div>
+          <p className="mt-3 text-xs text-slate-300">この操作画面は上映中ずっと開いてください。上映画面と演出キューは別タブで開きます。上映画面との接続には同じPC・origin・ブラウザプロファイルが必要です。</p>
+          <p className="mt-2 text-xs text-slate-300">Staff Webの対象セッション: <strong data-testid="selected-staff-session">{selectedSessionId ?? "確認中・対象なし"}</strong>。NOVA RunとServer通信が同じ回になるまで操作を保留します。</p>
+          {switchProblem?.key === `${playerSummary.run.runId}:${selectedSessionId}` && <div role="alert" className="mt-2 rounded border border-amber-500 bg-amber-950 p-3 text-xs text-amber-100">{switchProblem.message}<button type="button" className="ml-3 rounded bg-amber-500 px-2 py-1 font-bold text-black" onClick={() => { switchRequestRef.current = null; setSwitchProblem(null); }}>切替を再試行</button></div>}
 
           {/* Alerts for Auth Expiration, Session Mismatch, Recovery, or Blocked */}
           {socketStatus === "auth_expired" && (
             <div className="mt-3 rounded-lg border border-red-500 bg-red-950/80 p-3 text-xs text-red-200">
               <strong>【認証切れ警告】</strong> {socketDetail ?? "Staffセッションが失効しました。"}{" "}
-              上映画面は止めずに、別タブでスタッフログインを更新してから再接続してください。
+              上映画面も認証切れで停止します。Staffに再ログインし、両画面を開き直して対象セッション・再生履歴・音声準備を確認してください。AUTOは確認後に手動で有効化します。
             </div>
           )}
 
@@ -517,36 +587,7 @@ export default function NovaControlPage() {
                   {playerSummary.run.sessionId}) とは異なる sessionId (
                   <strong>{playerSummary.snapshot.sessionId}</strong>) が届きました。誤再生を防ぐため自動切替を保留しています。
                 </div>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      sendIntent({
-                        kind: "SWITCH_SESSION",
-                        sessionId: playerSummary.snapshot!.sessionId,
-                        mode: "NEW_RUN",
-                      })
-                    }
-                    className="rounded bg-amber-500 px-3 py-1 font-bold text-black hover:bg-amber-400"
-                  >
-                    新セッションとして切替 ({playerSummary.snapshot.sessionId})
-                  </button>
-                  {loadNovaRunForSession(playerSummary.snapshot.sessionId) && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        sendIntent({
-                          kind: "SWITCH_SESSION",
-                          sessionId: playerSummary.snapshot!.sessionId,
-                          mode: "RESTORE_EXISTING",
-                        })
-                      }
-                      className="rounded border border-amber-300 bg-amber-900 px-3 py-1 font-semibold text-amber-100"
-                    >
-                      保存済み履歴を復元して切替
-                    </button>
-                  )}
-                </div>
+                <p>Staff Webの対象セッションを確認してください。別セッションの通知だけでは切り替えません。</p>
               </div>
             )}
 
@@ -976,6 +1017,7 @@ export default function NovaControlPage() {
                   <button
                     type="button"
                     data-testid="master-auto-toggle-btn"
+                    disabled={!selectedSessionId || playerSummary.run.sessionId !== selectedSessionId || socketStatus !== "open"}
                     onClick={() =>
                       sendIntent({
                         kind: "SET_MASTER_AUTO",
@@ -994,6 +1036,7 @@ export default function NovaControlPage() {
                   </button>
                 </div>
               </div>
+              <p className="mt-2 text-xs text-slate-400">自動再生にはAUTOマスターと対象台詞の個別AUTOの両方をONにし、通信条件・素材準備・再生順序を満たす必要があります。</p>
             </div>
           </section>
         </div>
@@ -1274,7 +1317,7 @@ export default function NovaControlPage() {
             className="flex w-full items-center justify-between text-left text-xs font-bold tracking-wider text-slate-300 uppercase"
           >
             <span>
-              7. 復旧操作・セッション切替・履歴エクスポート・通信Fixture検証{" "}
+              7. 復旧操作・セッション切替・履歴エクスポート{" "}
               {recoveryOpen ? "▼" : "▶"}
             </span>
             <span className="font-mono text-[11px] text-slate-400">
@@ -1348,28 +1391,22 @@ export default function NovaControlPage() {
                     セッション切替 ＆ 再生履歴エクスポート
                   </div>
                   <div className="mt-2 flex flex-wrap items-center gap-2">
-                    <input
-                      type="text"
-                      value={sessionInput}
-                      onChange={(e) => setSessionInput(e.target.value)}
-                      placeholder="新しい sessionId"
-                      data-testid="switch-session-input"
-                      className="rounded border border-slate-700 bg-slate-900 px-2.5 py-1.5 font-mono text-xs text-white"
-                    />
+                    <span className="font-mono text-xs text-slate-300">対象: {selectedSessionId ?? "未選択"}</span>
                     <button
                       type="button"
                       data-testid="switch-session-new-btn"
+                      disabled={!selectedSessionId || playerSummary.run.sessionId !== selectedSessionId}
                       onClick={() => {
-                        socketAdapterRef.current?.switchSession(sessionInput);
+                        if (!selectedSessionId) return;
                         sendIntent({
                           kind: "SWITCH_SESSION",
-                          sessionId: sessionInput,
+                          sessionId: selectedSessionId,
                           mode: "NEW_RUN",
                         });
                       }}
-                      className="rounded bg-amber-600 px-3 py-1.5 font-semibold text-white hover:bg-amber-500"
+                      className="rounded bg-amber-600 px-3 py-1.5 font-semibold text-white hover:bg-amber-500 disabled:opacity-50"
                     >
-                      新規Runでセッション切替
+                      現在の回の新規Runを作成
                     </button>
                     <button
                       type="button"
@@ -1380,11 +1417,12 @@ export default function NovaControlPage() {
                       履歴JSONを保存 ({playerSummary.run.entries.length}件)
                     </button>
                   </div>
+                  <p className="mt-2 text-xs text-slate-400">新規RunはNOVAの再生履歴だけを作り直します。Serverの進行や回答はリセットしません。</p>
                 </div>
               </div>
 
               {/* Communication Fixture Injector for Offline / Acceptance Testing */}
-              <div className="rounded-lg border border-slate-800 bg-slate-950 p-3.5">
+              {process.env.NODE_ENV !== "production" && socketStatus !== "open" && <div className="rounded-lg border border-slate-800 bg-slate-950 p-3.5">
                 <div className="flex items-center justify-between">
                   <span className="font-bold text-cyan-300">
                     通信Fixture注入（Server未起動時の条件表示・AUTO動作検証用）
@@ -1407,7 +1445,7 @@ export default function NovaControlPage() {
                     </button>
                   ))}
                 </div>
-              </div>
+              </div>}
             </div>
           )}
         </section>

@@ -36,6 +36,15 @@ import {
   shouldPollForQ04Unlock,
 } from "../src/features/nova/server-adapter.ts";
 import { validateNovaChannelMessage } from "../src/features/nova/window-channel.ts";
+import { staffSocketUrl, staffWebSocketEndpoint } from "../src/lib/staff-connection.ts";
+
+test("NOVA接続先はStaffと同じ設定を使い、古いセッションIDを必ず上書きする", () => {
+  const endpoint = staffWebSocketEndpoint("https://example.test/staff/nova/control");
+  assert.equal(endpoint, "wss://example.test/ws");
+  const url = new URL(staffSocketUrl("wss://example.test/ws?sessionId=old&role=PARTICIPANT_WEB", "current"));
+  assert.equal(url.searchParams.get("sessionId"), "current");
+  assert.equal(url.searchParams.get("role"), "STAFF_WEB");
+});
 
 class MemoryStorage implements StorageLike {
   private map = new Map<string, string>();

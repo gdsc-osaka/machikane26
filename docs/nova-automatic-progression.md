@@ -58,24 +58,26 @@ Q4待機中は、Staff接続OPEN・phase=INTERFERENCE・Q4未消化・再生IDLE
 
 初回接続・再接続・Output再接続では最新snapshotを取得するが、マスターを解除して一括発話を防ぐ。再同期は状態復旧であり、再生開始の許可ではない。
 
-## Staff Webへの組み込み作業
+## Staff Webへの組み込み（Issue #68）
 
-| 項目 | 現在の実装 | 担当者にお願いすること |
+| 項目 | 組み込み後の動作 | 運用時の注意 |
 |---|---|---|
-| ページ | `apps/web`内の`/staff/nova/control`・`/staff/nova/output` | Staff Webに「NOVA操作」の入口を追加 |
-| 認証 | ServerのStaff CookieでWebSocket接続 | 既存のログイン導線と統合。Web側のBasic認証を使う場合も、それだけでServerのCookie認証を済ませたことにはならない |
-| 接続先 | NOVAは`NEXT_PUBLIC_GAME_SERVER_URL`、既存Web/開発時HTTP中継は`NEXT_PUBLIC_GAME_SERVER_WS_URL`を参照 | 共通の接続設定へ整理。現在のNOVAにreadonly token入力は不要 |
-| セッション | 初期値は`NEXT_PUBLIC_SESSION_ID`。Controlに手動切替あり | Staff Webで選択したsessionIdを接続とNOVA Runの両方に反映。URLに古いsessionIdを固定しない。「新規Run」はServerのリセットとは区別する |
+| ページ | Staffナビゲーションから`/staff/nova/control`へ移動し、`/staff/nova/output`を別窓で開く | 上映画面にStaffナビゲーションは表示しない |
+| 認証 | 両画面とも既存のStaffログインとServerのStaff Cookieを使う | 失効後の再ログインでは元のNOVA画面へ戻る |
+| 接続先 | CueとNOVAが`NEXT_PUBLIC_GAME_SERVER_WS_URL`、次に`NEXT_PUBLIC_GAME_SERVER_URL`、最後に同一originの`/ws`を使う | readonly tokenの追加入力は不要 |
+| セッション | 管理APIの現在sessionIdを接続URLへ上書きし、NOVA Runも同じIDへ切り替える。保存済み履歴を優先して復元する | 「新規Run」はNOVAの再生履歴のみ作り直す。Serverはリセットしない |
 | 上映画面との連携 | 同一origin・ブラウザプロファイルの`BroadcastChannel`。Web Locksで各画面の重複操作を抑止 | 同じPCの専用タブ/別窓で運用。別PCへの遠隔操作は今回の構成に含めない |
-| 操作画面の寿命 | ControlがStaff WebSocketを保持。閉じる/画面遷移でunmountすると接続を閉じる | 専用タブを維持するか、ナビゲーションでも通信を維持する設計にする。リンク追加だけで上映中の画面遷移を自由にしない |
+| 操作画面の寿命 | ControlがStaff WebSocketを保持する | 上映中は操作タブを維持し、演出キューは別タブで開く |
 | ゲーム進行 | NOVAは`STATE_SYNC_REQUESTED`のみ送信 | 干渉開始・最終送信・停止波は既存の演出キュー操作を使う。統合する場合も再生処理とServerへの進行要求を分離 |
-| ヘルプ | [操作ガイド](nova-operation-guide.md)と本対応表 | マスター付近に「個別AUTOとマスター両方ON」、各台詞に自動開始条件を表示。「操作方法」からガイドを開けるようにする |
+| ヘルプ | 「操作方法」から`/staff/nova/guide`を開く。AUTO条件と待機理由を操作画面に表示 | [操作ガイド](nova-operation-guide.md)も参照 |
 
-組み込み時もQ1の手動待ち、Q5の確認ゲート、カウントダウン無効、停止/再接続時AUTO解除、二重再生抑止を維持する。検証済みの再生エンジンはそのまま利用し、入口・認証・セッション・運営操作との接続を中心に統合する。
+Q1の手動待ち、Q5の確認ゲート、カウントダウン無効、停止/再接続時AUTO解除、二重再生抑止を維持する。
 
 参照実装: [条件判定](../apps/web/src/features/nova/conditions.ts)、[再生エンジン](../apps/web/src/features/nova/engine.ts)、[Staff通信アダプタ](../apps/web/src/features/nova/server-adapter.ts)、[操作画面](../apps/web/src/app/staff/nova/control/page.tsx)、[上映画面](../apps/web/src/app/staff/nova/output/page.tsx)。
 
 ## 検証（2026-10-30）
+
+Issue #68の組み込み後には、ローカル統合WorkerのStaff Cookie・管理API・Staff WebSocketで対象セッションへの同期を確認した。実NOVAの3D表示と音声素材でQ1の手動再生、別窓上映、Esc停止とAUTO解除をブラウザで確認した。会場機材での投影・音声・AR/Hardware連動は別途確認する。
 
 - Web自動テスト41件、typecheck、lint、本番buildが成功。
 - ローカル実Serverとの通し試験13項目成功。新規セッションで実Staffログイン・参加者4チームのQR認証を行い、回答・AR除去完了・大謎完了・停止波は実際のWebSocketメッセージを送信した。再生には既存の高速試験素材を使用。Q3連続再生、一時停止、Q5の確認待ち、Q6連続再生、重複通知、再接続時AUTO解除を確認。

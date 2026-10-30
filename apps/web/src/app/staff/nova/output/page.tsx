@@ -33,6 +33,7 @@ import {
   NOVA_CUE_IDS,
   type NovaAssetInspectionReport,
   type NovaCommandEnvelope,
+  type NovaCommandResult,
   type NovaCueId,
   type NovaIntentPayload,
   type NovaShutdownTimerState,
@@ -46,6 +47,7 @@ import {
   acquireNovaRoleLock,
   createNovaBroadcastEndpoint,
 } from "@/features/nova/window-channel";
+import { useStaffSession } from "@/features/staff/session-management/StaffSessionProvider";
 
 declare global {
   interface Window {
@@ -71,6 +73,10 @@ function formatTimerMMSS(sec: number): string {
 }
 
 export default function NovaOutputPage() {
+  const { management, fresh, busy } = useStaffSession();
+  const selectedSessionId = fresh && !busy ? management?.currentSession?.sessionId ?? null : null;
+  const selectedSessionRef = useRef<string | null>(selectedSessionId);
+  useEffect(() => { selectedSessionRef.current = selectedSessionId; }, [selectedSessionId]);
   const [lockDenied, setLockDenied] = useState(false);
   const [setupDrawerOpen, setSetupDrawerOpen] = useState(false);
   const [emergencyDrawerOpen, setEmergencyDrawerOpen] = useState(false);
@@ -125,6 +131,7 @@ export default function NovaOutputPage() {
   );
 
   const engineStateRef = useRef<NovaEngineState>(engineState);
+  const switchResultsRef = useRef<Map<string, NovaCommandResult>>(new Map());
   const usingTestFixturesRef = useRef(usingTestFixtures);
   const usingLive3dStudioRef = useRef(usingLive3dStudio);
   const rawScenesManifestRef = useRef<LiveStudioSceneData[] | null>(null);
@@ -219,6 +226,19 @@ export default function NovaOutputPage() {
       state: summary,
     });
   }, []);
+
+  useEffect(() => {
+    const current = engineStateRef.current;
+    const next = updateHoldReason(
+      current,
+      "SESSION_SWITCH_PENDING",
+      !selectedSessionId || current.run.sessionId !== selectedSessionId,
+      Date.now()
+    );
+    engineStateRef.current = next;
+    setEngineState(next);
+    broadcastState(next);
+  }, [selectedSessionId, engineState.run.sessionId, broadcastState]);
 
   const handleTimerControlAction = useCallback(
     (
@@ -894,6 +914,11 @@ export default function NovaOutputPage() {
 
   const dispatchLocalIntent = useCallback(
     (intent: NovaIntentPayload) => {
+      if (intent.kind !== "STOP_TO_IDLE" && intent.kind !== "EMERGENCY_ESC"
+        && (!selectedSessionRef.current || engineStateRef.current.run.sessionId !== selectedSessionRef.current)) {
+        setStatusNote("Staff Webの対象セッションとNOVA Runが一致するまで緊急操作できません。");
+        return;
+      }
       if (intent.kind === "TIMER_CONTROL") {
         handleTimerControlAction(intent.action, intent.deltaSec);
         return;
@@ -1012,6 +1037,13 @@ export default function NovaOutputPage() {
           }
 
           if (msg.type === "SERVER_SNAPSHOT") {
+            if (!selectedSessionRef.current || msg.snapshot.sessionId !== selectedSessionRef.current) {
+              const held = updateHoldReason(current, "SESSION_SWITCH_PENDING", true, Date.now());
+              engineStateRef.current = held;
+              setEngineState(held);
+              broadcastState(held);
+              return;
+            }
             const snapRes = applyServerSnapshot(current, msg.snapshot, {
               isInitialOrReconnectedSync: msg.isInitialOrReconnectedSync,
               nowMs: Date.now(),
@@ -1027,7 +1059,9 @@ export default function NovaOutputPage() {
             const held = updateHoldReason(
               current,
               msg.reason,
-              msg.active,
+              msg.reason === "SESSION_SWITCH_PENDING"
+                ? msg.active || !selectedSessionRef.current || current.run.sessionId !== selectedSessionRef.current
+                : msg.active,
               Date.now()
             );
             engineStateRef.current = held;
@@ -1037,6 +1071,23 @@ export default function NovaOutputPage() {
           }
 
           if (msg.type === "INTENT") {
+            const priorSwitch = switchResultsRef.current.get(msg.envelope.commandId);
+            if (priorSwitch) {
+              endpointRef.current?.send({ type: "COMMAND_RESULT", role: "PLAYER", result: priorSwitch });
+              broadcastState(current);
+              return;
+            }
+            if (msg.envelope.intent.kind !== "SWITCH_SESSION"
+              && msg.envelope.intent.kind !== "STOP_TO_IDLE"
+              && msg.envelope.intent.kind !== "EMERGENCY_ESC"
+              && (!selectedSessionRef.current || current.run.sessionId !== selectedSessionRef.current)) {
+              endpointRef.current?.send({
+                type: "COMMAND_RESULT", role: "PLAYER",
+                result: { commandId: msg.envelope.commandId, accepted: false, revision: current.run.revision,
+                  reason: "上映画面のStaff Web対象セッションとNOVA Runが一致しません。" },
+              });
+              return;
+            }
             if (msg.envelope.intent.kind === "TIMER_CONTROL") {
               handleTimerControlAction(
                 msg.envelope.intent.action,
@@ -1071,6 +1122,16 @@ export default function NovaOutputPage() {
 
             if (msg.envelope.intent.kind === "SWITCH_SESSION") {
               const { sessionId, mode } = msg.envelope.intent;
+              if (!selectedSessionRef.current || sessionId !== selectedSessionRef.current) {
+                endpointRef.current?.send({
+                  type: "COMMAND_RESULT", role: "PLAYER",
+                  result: { commandId: msg.envelope.commandId, accepted: false, revision: current.run.revision,
+                    reason: selectedSessionRef.current
+                      ? "上映画面のStaff Web対象セッションと一致しません。状態を確認して再試行してください。"
+                      : "上映画面のStaff Web対象セッションを確認中です。" },
+                });
+                return;
+              }
               const restored =
                 mode === "RESTORE_EXISTING"
                   ? loadNovaRunForSession(sessionId)
@@ -1084,14 +1145,20 @@ export default function NovaOutputPage() {
               engineStateRef.current = switched.state;
               setEngineState(switched.state);
               executeEffectsRef.current(switched.effects, switched.state);
+              const result: NovaCommandResult = {
+                commandId: msg.envelope.commandId,
+                accepted: true,
+                revision: switched.state.run.revision,
+              };
+              switchResultsRef.current.set(msg.envelope.commandId, result);
+              if (switchResultsRef.current.size > 100) {
+                const oldest = switchResultsRef.current.keys().next().value;
+                if (oldest) switchResultsRef.current.delete(oldest);
+              }
               endpointRef.current?.send({
                 type: "COMMAND_RESULT",
                 role: "PLAYER",
-                result: {
-                  commandId: msg.envelope.commandId,
-                  accepted: true,
-                  revision: switched.state.run.revision,
-                },
+                result,
               });
               broadcastState(switched.state);
               return;
@@ -1476,14 +1543,14 @@ export default function NovaOutputPage() {
                 >
                   3Dライブ通信モードで音声ロック解除＆準備完了にする
                 </button>
-                <button
+                {process.env.NODE_ENV !== "production" && <button
                   type="button"
                   onClick={handleEnableTestFixtureMode}
                   data-testid="enable-test-fixture-btn"
                   className="rounded border border-amber-500/60 bg-amber-950/60 px-3 py-1.5 text-xs font-medium text-amber-200 hover:bg-amber-900/60"
                 >
                   試験用素材モードで準備完了にする (高速受入検証用)
-                </button>
+                </button>}
               </div>
             </div>
 

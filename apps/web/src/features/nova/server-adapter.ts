@@ -10,18 +10,10 @@ import type {
   NovaSnapshot,
   NovaTeamSnapshot,
 } from "./model.ts";
+import { staffSocketUrl } from "../../lib/staff-connection.ts";
 
 function buildStaffSocketUrl(url: string, sessionId: string): string {
-  try {
-    const parsed = new URL(url);
-    parsed.searchParams.set("role", "STAFF_WEB");
-    if (!parsed.searchParams.has("sessionId")) {
-      parsed.searchParams.set("sessionId", sessionId);
-    }
-    return parsed.toString();
-  } catch {
-    return url;
-  }
+  return staffSocketUrl(url, sessionId);
 }
 
 function buildStateSyncRequestedEnvelope(sessionId: string): Envelope<"STATE_SYNC_REQUESTED"> {
@@ -36,12 +28,8 @@ function buildStateSyncRequestedEnvelope(sessionId: string): Envelope<"STATE_SYN
   };
 }
 
-export type StaffTeamStateWithOptionalObservation = StaffTeamState & {
-  observation?: {
-    yaw: number;
-    correct: boolean;
-  } | null;
-};
+export type StaffTeamStateWithOptionalObservation = Omit<StaffTeamState, "observation" | "coordinatesSubmission"> &
+  Partial<Pick<StaffTeamState, "observation" | "coordinatesSubmission">>;
 
 /**
  * StaffTeamState から NovaTeamSnapshot へ変換する。

@@ -3,6 +3,7 @@ import type { GameApi } from "./GameApi";
 import { mockGameApi, puzzleConfig } from "./mockApi";
 import { createWsGameApi } from "./wsGameApi";
 import type { TeamId } from "@machikane/core";
+import { staffWebSocketEndpoint } from "./staff-connection";
 
 export const isMock = process.env.NEXT_PUBLIC_STAFF_MODE === "mock";
 let ws: ReturnType<typeof createWsGameApi> | null = null;
@@ -21,11 +22,7 @@ export function setStaffSessionTarget(sessionId: string | null, allowOperations:
   ws = null;
   target = sessionId;
   if (sessionId !== null) {
-    const configured = process.env.NEXT_PUBLIC_GAME_SERVER_WS_URL ?? process.env.NEXT_PUBLIC_GAME_SERVER_URL ?? "/ws";
-    const url = new URL(configured, window.location.href);
-    if (url.protocol === "http:") url.protocol = "ws:";
-    if (url.protocol === "https:") url.protocol = "wss:";
-    ws = createWsGameApi({ url: url.toString(), sessionId, puzzle: { points: puzzleConfig.points, teams: [] }, connections: [] });
+    ws = createWsGameApi({ url: staffWebSocketEndpoint(window.location.href), sessionId, puzzle: { points: puzzleConfig.points, teams: [] }, connections: [] });
     unsubscribe = ws.subscribe(notify);
   }
   notify();

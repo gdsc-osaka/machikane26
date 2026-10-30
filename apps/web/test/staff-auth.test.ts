@@ -141,6 +141,9 @@ test("ログインし直したら、開いていたスタッフ画面に戻す",
   assert.equal(staffLoginPath("/staff"), "/staff/login");
   assert.equal(staffLoginPath("/staff/cue"), "/staff/login?next=%2Fstaff%2Fcue");
   assert.equal(staffReturnPath(new URL(staffLoginPath("/staff/cue"), "https://example.test").search), "/staff/cue");
+  for (const path of ["/staff/nova/control", "/staff/nova/output", "/staff/nova/guide"]) {
+    assert.equal(staffReturnPath(new URL(staffLoginPath(path), "https://example.test").search), path);
+  }
   assert.equal(staffReturnPath(""), "/staff");
 });
 

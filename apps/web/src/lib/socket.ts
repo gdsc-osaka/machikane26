@@ -8,6 +8,8 @@
 //   events       イベントログ。サーバーがD1へ記録し、画面には配信されない
 
 import { stateSyncRequested } from "./commands";
+import { staffSocketUrl } from "./staff-connection";
+export { staffSocketUrl } from "./staff-connection";
 import { ProtocolRejection } from "./GameApi";
 import type { StaffStateSyncPayload, StaffTeamState } from "@machikane26/ts-contracts";
 import type {
@@ -153,18 +155,6 @@ export interface ProtocolError {
  * 設定値にすでにクエリが入っていても壊れないように、URLとして組み立て直す。role は
  * 管理APIが選んだsessionIdを必ず使う。URLに残った旧sessionIdは上書きする。
  */
-export function staffSocketUrl(url: string, sessionId: string): string {
-  try {
-    const parsed = new URL(url);
-    parsed.searchParams.set("role", "STAFF_WEB");
-    parsed.searchParams.set("sessionId", sessionId);
-    return parsed.toString();
-  } catch {
-    // URLとして読めない設定値はそのまま渡し、失敗の理由をブラウザ側に出させる
-    return url;
-  }
-}
-
 export function connect(url: string, sessionId: string, handlers: SocketHandlers) {
   let ws: WebSocket | null = null;
   let retryMs = 1000;
