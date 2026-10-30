@@ -185,6 +185,11 @@ export async function prepareIntegrationSession(
 	const requestKey = processedRequestKey(requestId);
 
 	return storage.transaction(async (transaction) => {
+		const pendingStart = await transaction.get<{ action: { requestId: string } }>("start_game_intent");
+		if (pendingStart?.action.requestId === requestId) {
+			return { response: { ok: false, stateVersion: 0, code: "CONFLICT" },
+				session: null, teams: [], changed: false, replayed: false };
+		}
 		const existingRequest = await transaction.get<ProcessedRequestRecord>(requestKey);
 		if (existingRequest !== undefined) {
 			if (existingRequest.fingerprint !== fingerprint || existingRequest.requestType !== "prepareIntegrationSession") {

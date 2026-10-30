@@ -173,7 +173,11 @@ export class GameState extends DurableObject<RuntimeEnv> {
 					|| action.actor.kind !== "staff" || action.actor.teamId !== null) return "not-ready" as const;
 				return "new" as const;
 			});
-			if (reservation === "processed" || reservation === "not-ready") return this.executeAction(action);
+			if (reservation === "processed") {
+				const pending = await this.ctx.storage.get<StartGameIntent>(START_GAME_INTENT_KEY);
+				return pending?.action.requestId === action.requestId ? this.completeStartGameIntent(pending) : this.executeAction(action);
+			}
+			if (reservation === "not-ready") return this.executeAction(action);
 			if (reservation === "busy") return this.startGameBusy();
 			if (reservation === "new") {
 				if (!await this.currentDeviceSwitchReady(action.sessionId)) {
@@ -206,8 +210,9 @@ export class GameState extends DurableObject<RuntimeEnv> {
 
 	private async completeStartGameIntent(intent: StartGameIntent): Promise<GameActionExecution> {
 		if (await this.ctx.storage.get(processedRequestKey(intent.action.requestId)) !== undefined) {
-			await this.ctx.storage.delete(START_GAME_INTENT_KEY);
-			return this.executeAction(intent.action);
+			const execution = await this.executeAction(intent.action);
+			if (!execution.response.ok) await this.cancelStartGameIntent(intent);
+			return execution;
 		}
 		if (!await this.currentDeviceSwitchReady(intent.action.sessionId)) {
 			await this.cancelStartGameIntent(intent);
@@ -220,7 +225,6 @@ export class GameState extends DurableObject<RuntimeEnv> {
 		}
 		const execution = await this.executeAction(intent.action, { currentDeviceSwitchReady: true });
 		if (!execution.response.ok) throw new Error("Reserved game start could not be committed");
-		await this.ctx.storage.delete(START_GAME_INTENT_KEY);
 		return execution;
 	}
 
@@ -294,7 +298,9 @@ export class GameState extends DurableObject<RuntimeEnv> {
 
 	private async publishAction(action: GameAction, execution: GameActionExecution): Promise<void> {
 		await this.dispatchGameActionEvents(action.sessionId, execution.events.map(createGameActionEventDelivery));
-		if (execution.changed && action.kind === "startGame") {
+		const pendingStart = action.kind === "startGame"
+			? await this.ctx.storage.get<StartGameIntent>(START_GAME_INTENT_KEY) : undefined;
+		if ((execution.changed || pendingStart?.action.requestId === action.requestId) && action.kind === "startGame") {
 			for (const socket of this.ctx.getWebSockets()) {
 				const attachment = getAttachment(socket);
 				if (socket.readyState !== 1 || attachment === null) continue;
@@ -302,6 +308,9 @@ export class GameState extends DurableObject<RuntimeEnv> {
 					await this.sendStateSync(socket, attachment);
 				}
 			}
+		}
+		if (pendingStart?.action.requestId === action.requestId && execution.response.ok) {
+			await this.ctx.storage.delete(START_GAME_INTENT_KEY);
 		}
 		// Game progress is already committed. A transient Hub failure must never reject that game action.
 		try { await this.flushHardwareOutbox(true); }
@@ -461,9 +470,11 @@ export class GameState extends DurableObject<RuntimeEnv> {
 			if (message.type === "OBSERVATION_SUBMITTED" || message.type === "INTERFERENCE_SETTINGS_SUBMITTED"
 				|| message.type === "COORDINATES_SUBMITTED") {
 				await this.recoverGameDeadlines();
-				return await this.handleParticipantRequest(socket, attachment, message);
+				return await this.withLifecycleLock(() => this.handleParticipantRequest(socket, attachment, message));
 			}
-			if (message.type === "PARTICIPANT_JOIN_QR_REQUESTED") return await this.handleJoinQrRequest(socket, attachment, message);
+			if (message.type === "PARTICIPANT_JOIN_QR_REQUESTED") {
+				return await this.withLifecycleLock(() => this.handleJoinQrRequest(socket, attachment, message));
+			}
 			if (message.type === "INTERFERENCE_REMOVAL_PRESENTED" || message.type === "FINAL_PUZZLE_COMPLETED") {
 				const identity = attachment.identity;
 				if (identity?.role !== "AR") {
@@ -555,7 +566,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 				const intent = await this.ctx.storage.get<StartGameIntent>(START_GAME_INTENT_KEY);
 				return intent === undefined ? null : { action: intent.action, execution: await this.completeStartGameIntent(intent) };
 			});
-			if (recovered?.execution.changed) await this.publishAction(recovered.action, recovered.execution);
+			if (recovered !== null) await this.publishAction(recovered.action, recovered.execution);
 		} catch { console.error("Could not recover a pending game start"); }
 		for (const socket of this.ctx.getWebSockets()) {
 			const attachment = getAttachment(socket);

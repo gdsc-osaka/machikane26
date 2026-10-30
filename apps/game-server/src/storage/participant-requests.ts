@@ -72,6 +72,8 @@ function compare(existing: ProcessedRequestBase | undefined, type: string, finge
 export async function findProcessedRequest(
 	storage: DurableObjectStorage, requestId: string, type: string, fingerprint: string,
 ): Promise<ProcessedLookup> {
+	const pendingStart = await storage.get<{ action: { requestId: string } }>("start_game_intent");
+	if (pendingStart?.action.requestId === requestId) return { kind: "conflict", stateVersion: 0 };
 	return compare(await storage.get<ProcessedRequestBase>(processedRequestKey(requestId)), type, fingerprint);
 }
 
@@ -112,6 +114,8 @@ export async function commitParticipantRequest(
 	decide: (session: GameSessionState, team: TeamState) => ParticipantDecision,
 ): Promise<ParticipantCommit> {
 	return storage.transaction(async (transaction) => {
+		const pendingStart = await transaction.get<{ action: { requestId: string } }>("start_game_intent");
+		if (pendingStart?.action.requestId === request.requestId) return { kind: "conflict", stateVersion: 0 };
 		const lookup = compare(await transaction.get<ProcessedRequestBase>(processedRequestKey(request.requestId)), request.type, request.fingerprint);
 		if (lookup.kind !== "new") return lookup;
 		const current = await readParticipantState(transaction, request.sessionId, request.teamId, timestamp);
