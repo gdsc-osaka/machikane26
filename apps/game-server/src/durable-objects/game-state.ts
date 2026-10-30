@@ -175,7 +175,8 @@ export class GameState extends DurableObject<RuntimeEnv> {
 			});
 			if (reservation === "processed") {
 				const pending = await this.ctx.storage.get<StartGameIntent>(START_GAME_INTENT_KEY);
-				return pending?.action.requestId === action.requestId ? this.completeStartGameIntent(pending) : this.executeAction(action);
+				return pending?.action.requestId === action.requestId && pending.fingerprint === fingerprint
+					? this.completeStartGameIntent(pending) : this.executeAction(action);
 			}
 			if (reservation === "not-ready") return this.executeAction(action);
 			if (reservation === "busy") return this.startGameBusy();
@@ -300,7 +301,8 @@ export class GameState extends DurableObject<RuntimeEnv> {
 		await this.dispatchGameActionEvents(action.sessionId, execution.events.map(createGameActionEventDelivery));
 		const pendingStart = action.kind === "startGame"
 			? await this.ctx.storage.get<StartGameIntent>(START_GAME_INTENT_KEY) : undefined;
-		if ((execution.changed || pendingStart?.action.requestId === action.requestId) && action.kind === "startGame") {
+		if (execution.response.ok && (execution.changed || pendingStart?.action.requestId === action.requestId)
+			&& action.kind === "startGame") {
 			for (const socket of this.ctx.getWebSockets()) {
 				const attachment = getAttachment(socket);
 				if (socket.readyState !== 1 || attachment === null) continue;
@@ -755,6 +757,11 @@ export class GameState extends DurableObject<RuntimeEnv> {
 	 */
 	private async handleJoinQrRequest(socket: WebSocket, attachment: ConnectionAttachment, message: StaffRequest): Promise<void> {
 		const { teamId } = message.payload;
+		const pendingStart = await this.ctx.storage.get<StartGameIntent>(START_GAME_INTENT_KEY);
+		if (pendingStart?.action.requestId === message.requestId) {
+			this.sendError(socket, attachment, message.requestId, "CONFLICT", "The requestId is reserved by a game start.", false);
+			return;
+		}
 		const fingerprint = await sha256Fingerprint(JSON.stringify([message.type, attachment.sessionId, null, message.payload]));
 		const processed = await this.ctx.storage.get<ProcessedJoinQrRequest>(processedRequestKey(message.requestId));
 		if (processed !== undefined) {
