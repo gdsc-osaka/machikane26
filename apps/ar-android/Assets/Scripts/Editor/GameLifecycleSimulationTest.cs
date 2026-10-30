@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using UnityEngine;
 using UnityEditor;
 using GameState;
@@ -162,6 +162,27 @@ public static class GameLifecycleSimulationTest
             }
             UnityEngine.Object.DestroyImmediate(substanceObj);
             Debug.Log("[PASS] 7.2 E39 未知物質 鎮静化・白色化（Purified）適用確認");
+
+            // 7.3 E37 停止波演出（ズーム・シェイク・光糸収束・アフターグロー）のタイムライン計算検証
+            Assert(Mathf.Approximately(StopWavePresenter.PreLaunchZoom(2.0f), 1.0f), 7.3 PreLaunchZoom(2.0s) は 1.0 であること);
+            Assert(StopWavePresenter.PreLaunchZoom(4.9f) > 1.05f, 7.3 PreLaunchZoom(4.9s) は 1.05 超でズームインしていること);
+            Assert(Mathf.Approximately(StopWavePresenter.PreLaunchZoom(5.5f), 1.0f), 7.3 PreLaunchZoom(5.5s) は 1.0 にスナップ復帰すること);
+
+            Assert(StopWavePresenter.PreLaunchShake(2.0f).sqrMagnitude < 0.001f, 7.3 PreLaunchShake(2.0s) は 0 であること);
+            Assert(StopWavePresenter.PreLaunchShake(4.95f).sqrMagnitude > 1.0f, 7.3 PreLaunchShake(4.95s) はシェイクしていること);
+            Assert(StopWavePresenter.PreLaunchShake(6.0f).sqrMagnitude < 0.001f, 7.3 PreLaunchShake(6.0s) は 0 であること);
+
+            Assert(StopWavePresenter.BeamThinFactor(4.0f) == 0.0f, 7.3 BeamThinFactor(4.0s) は 0 であること);
+            Assert(Mathf.Approximately(StopWavePresenter.BeamThinFactor(6.0f), 1.0f), 7.3 BeamThinFactor(6.0s) は 1.0 であること);
+            float thin9s = StopWavePresenter.BeamThinFactor(9.0f);
+            Assert(thin9s > 0.35f && thin9s < 0.9f, 7.3 BeamThinFactor(9.0s) は第1段階細線化されていること);
+            float thin11s = StopWavePresenter.BeamThinFactor(11.0f);
+            Assert(thin11s > 0.15f && thin11s < 0.35f, 7.3 BeamThinFactor(11.0s) は第2段階光糸収束されていること);
+            Assert(StopWavePresenter.BeamThinFactor(13.0f) == 0.0f, 7.3 BeamThinFactor(13.0s) は 0 (完全消失) であること);
+
+            Assert(StopWavePresenter.AfterglowFade(5.0f) == 0.0f, 7.3 AfterglowFade(5.0s) は 0 であること);
+            Assert(StopWavePresenter.AfterglowFade(12.0f) > 0.5f, 7.3 AfterglowFade(12.0s) は残光表示中であること);
+            Debug.Log([PASS] 7.3 E37 停止波演出 (ズーム・シェイク・光糸収束・アフターグロー) タイムライン計算確認);
 
             // 8. サーバーイベント: GAME_CLEARED メッセージ解析と SetGameCleared テスト
             string jsonGameCleared = @"{
