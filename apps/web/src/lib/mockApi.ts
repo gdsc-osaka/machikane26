@@ -397,29 +397,17 @@ export async function resetTeam(teamId: TeamId): Promise<void> {
 
 // ---------- エラーリカバリー系（今回の議論で追加した項目） ----------
 
-/**
- * 応急処置：stageを直接書き換える（本来はAR判定代理送信を優先すべき）。
- *
- * 通常の遷移ルールを無視する操作なので、必ず source: "staff-override"
- * として記録する。後から「どこで人が介入したか」を追えるようにするため。
- */
-
-/**
- * 本命：AR端末が送るはずだったイベントをスタッフが代理送信する。
- * ハードウェアへの転送・GameEventログへの記録まで、本来の経路と同じ処理を通す。
- */
-export async function sendArEventOnBehalf(
-  teamId: TeamId,
-  type: Extract<EventType, "STAR_PATTERN_OBSERVED">
-): Promise<void> {
-  events.push(mkEvent(type, teamId, { source: "staff-override" }));
+/** Serverの中謎強制突破をモック内で再現する。ARイベントは代理送信しない。 */
+export async function forceClearInterference(teamId: TeamId): Promise<void> {
+  if (globalState.phase !== "INTERFERENCE") throw new ProtocolRejection("干渉中だけ中謎を強制突破できます。", false);
+  if (teams[teamId].interferenceCleared && teams[teamId].finalPuzzleUnlocked) return;
+  events.push(mkEvent("STAR_PATTERN_OBSERVED", teamId, { source: "staff-override" }));
   teams[teamId] = {
     ...teams[teamId],
     interferenceCleared: true,
     finalPuzzleUnlocked: true,
     updatedAt: nowIso(),
   };
-  // 本物のGame Serverでは、ここで共通ハードウェアへ区画の正常色化を指示する
   emitChange();
 }
 
@@ -451,8 +439,10 @@ export async function setFinalPuzzleStep(teamId: TeamId, step: 1 | 2 | 3): Promi
   emitChange();
 }
 
-/** 座標入力が正解だったことにしてREADYへ進める */
-export async function acceptCoordinates(teamId: TeamId): Promise<void> {
+/** 解答値は変更せず、座標表示済みのteamをREADYへ進める */
+export async function markTeamReady(teamId: TeamId): Promise<void> {
+  if (globalState.phase === "FINISHED" || !teams[teamId].coordinatesRevealed) throw new ProtocolRejection("座標表示の解禁後、ゲーム終了前にREADYを指定してください。", false);
+  if (teams[teamId].ready) return;
   events.push(mkEvent("FINAL_SIGNAL_DECODED", teamId, { source: "staff-override" }));
   // READYになっても cleared ではない。停止波の演出まで行ってはじめて cleared。
   teams[teamId] = { ...teams[teamId], ready: true, updatedAt: nowIso() };
@@ -528,9 +518,9 @@ export const mockGameApi: GameApi = {
   startInterference,
   requestFinalTransmission,
   startStopWaveEffect,
-  sendArEventOnBehalf,
+  forceClearInterference,
   setFinalPuzzleStep,
-  acceptCoordinates,
+  markTeamReady,
   updateSettings,
   resetTeam,
   resetSession,
