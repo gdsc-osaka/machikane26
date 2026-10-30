@@ -20,6 +20,11 @@ export interface GameSessionState {
 	gameClearedAt?: string;
 }
 
+export interface StopWaveSchedule {
+	startedAt: string;
+	endsAt: string;
+}
+
 export interface TeamState {
 	teamId: TeamId;
 	wavelength: WavelengthValue;

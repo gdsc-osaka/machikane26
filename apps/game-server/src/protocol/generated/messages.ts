@@ -681,11 +681,18 @@ export interface UnassignedArStateSyncPayload {
 export interface HardwareStateSyncPayload {
   role: "HARDWARE";
   /**
-   * 現在有効な継続出力のsnapshot。空配列は通常出力を意味し、一度限りの音は含めない。
+   * ????????snapshot?STOP_WAVE?Server???startedAt/endsAt???????????????????????????????????????????????
    */
-  activeEffects: {
-    effectType: "INTERFERENCE_WARNING_LIGHT" | "DIM_LIGHT";
-  }[];
+  activeEffects: (
+    | {
+        effectType: "INTERFERENCE_WARNING_LIGHT" | "DIM_LIGHT";
+      }
+    | {
+        effectType: "STOP_WAVE";
+        startedAt: string;
+        endsAt: string;
+      }
+  )[];
 }
 /**
  * 参加者が観測結果を確定したときに送る。入力するのは水平角だけで、反応色はAR端末が扱う。

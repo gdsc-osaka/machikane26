@@ -82,12 +82,16 @@ export class HardwareHub extends DurableObject<RuntimeEnv> {
 
 	/** Internal Durable Object RPC. The caller is trusted Server code, never a Hardware WebSocket. */
 	async setActiveSourceSession(request: SetHardwareSourceRequest): Promise<HardwareSourceUpdateResult> {
-		return this.routing.setActiveSourceSession(request);
+		const result = await this.routing.setActiveSourceSession(request);
+		await this.scheduleHelloAlarm();
+		return result;
 	}
 
 	/** Internal DO-to-DO event relay. Hardware connections cannot invoke this through fetch(). */
 	async relayHardwareEvent(request: RelayHardwareEventRequest): Promise<HardwareRelayResult> {
-		return this.routing.relayHardwareEvent(request);
+		const result = await this.routing.relayHardwareEvent(request);
+		await this.scheduleHelloAlarm();
+		return result;
 	}
 
 	async webSocketMessage(socket: WebSocket, raw: string | ArrayBuffer): Promise<void> {
@@ -143,6 +147,7 @@ export class HardwareHub extends DurableObject<RuntimeEnv> {
 			this.sendError(socket, undefined, "UNAUTHENTICATED", "CLIENT_HELLO timed out.", false);
 			safeClose(socket, 1008, "HELLO timeout");
 		}
+		await this.routing.reconcileTimedEffects();
 		await this.scheduleHelloAlarm();
 	}
 
@@ -192,6 +197,7 @@ export class HardwareHub extends DurableObject<RuntimeEnv> {
 
 	private async sendStateSync(socket: WebSocket): Promise<void> {
 		const snapshot = await this.routing.readSyncSnapshot();
+		await this.scheduleHelloAlarm();
 		if (socket.readyState !== 1) return;
 		sendJson(socket, this.createHardwareStateSync(snapshot));
 	}
@@ -230,9 +236,11 @@ export class HardwareHub extends DurableObject<RuntimeEnv> {
 				? [attachment.helloDeadline ?? Date.now()]
 				: [];
 		});
-		if (deadlines.length === 0) return;
+		const effectDeadline = await this.routing.nextEffectDeadline();
+		if (effectDeadline !== null) deadlines.push(effectDeadline);
+		if (deadlines.length === 0) { await this.ctx.storage.deleteAlarm(); return; }
 		const next = Math.min(...deadlines);
 		const existing = await this.ctx.storage.getAlarm();
-		if (existing === null || next < existing) await this.ctx.storage.setAlarm(next);
+		if (existing !== next) await this.ctx.storage.setAlarm(next);
 	}
 }
