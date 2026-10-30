@@ -112,6 +112,12 @@ export default function NovaControlPage() {
   const socketAdapterRef = useRef<ReturnType<
     typeof createNovaStaffSocketAdapter
   > | null>(null);
+  const playerNeedsInitialSyncRef = useRef(true);
+
+  const requestPlayerSync = useCallback(() => {
+    playerNeedsInitialSyncRef.current = true;
+    socketAdapterRef.current?.requestStateSync();
+  }, []);
 
   const sendIntent = useCallback((intent: NovaIntentPayload) => {
     const current = playerSummaryRef.current;
@@ -163,6 +169,7 @@ export default function NovaControlPage() {
               type: "ATTACH",
               role: "CONTROLLER",
             });
+            requestPlayerSync();
           }
         },
         onMessage: (msg) => {
@@ -180,6 +187,7 @@ export default function NovaControlPage() {
               type: "ATTACH",
               role: "CONTROLLER",
             });
+            requestPlayerSync();
           }
         },
       });
@@ -189,6 +197,7 @@ export default function NovaControlPage() {
         type: "ATTACH",
         role: "CONTROLLER",
       });
+      requestPlayerSync();
     });
 
     return () => {
@@ -196,7 +205,7 @@ export default function NovaControlPage() {
       endpointRef.current?.close();
       lockRelease?.();
     };
-  }, []);
+  }, [requestPlayerSync]);
 
   // Connect to Staff WebSocket if NEXT_PUBLIC_GAME_SERVER_URL is configured
   useEffect(() => {
@@ -208,12 +217,15 @@ export default function NovaControlPage() {
       sessionId: sessionInput,
       callbacks: {
         onSnapshot: (snapshot, isInitialOrReconnectedSync) => {
-          endpointRef.current?.send({
+          if (!endpointRef.current) return;
+          endpointRef.current.send({
             type: "SERVER_SNAPSHOT",
             role: "CONTROLLER",
             snapshot,
-            isInitialOrReconnectedSync,
+            isInitialOrReconnectedSync:
+              isInitialOrReconnectedSync || playerNeedsInitialSyncRef.current,
           });
+          playerNeedsInitialSyncRef.current = false;
         },
         onStatusChange: (status, detail) => {
           setSocketStatus(status);
@@ -233,6 +245,7 @@ export default function NovaControlPage() {
               active: true,
             });
           } else if (status === "open") {
+            requestPlayerSync();
             endpointRef.current?.send({
               type: "SERVER_HOLD_UPDATE",
               role: "CONTROLLER",
@@ -263,35 +276,31 @@ export default function NovaControlPage() {
       adapter.close();
       socketAdapterRef.current = null;
     };
-  }, [lockDenied, sessionInput]);
+  }, [lockDenied, sessionInput, requestPlayerSync]);
 
-  // Limited STATE_SYNC_REQUESTED polling ONLY while waiting for Q04_TRACE in INTERFERENCE phase (Argon #4, T09)
+  // Depend on primitive values: PLAYER_STATE clones the run every second.
+  // An object dependency would restart this two-second timer before it fires.
+  const q04Consumed = isCueConsumedInRun(
+    playerSummary.run,
+    "Q04_TRACE",
+    DEFAULT_NOVA_MANIFEST
+  );
+  const phase = playerSummary.snapshot?.phase ?? null;
+  const mediaState = playerSummary.mediaState;
   useEffect(() => {
-    const q04Consumed = isCueConsumedInRun(
-      playerSummary.run,
-      "Q04_TRACE",
-      DEFAULT_NOVA_MANIFEST
-    );
     const shouldPoll = shouldPollForQ04Unlock({
       socketOpen: socketStatus === "open",
-      phase: playerSummary.snapshot?.phase ?? null,
+      phase,
       q04Consumed,
-      mediaState: playerSummary.mediaState,
+      mediaState,
     });
-
     if (!shouldPoll) return;
 
     const timer = setInterval(() => {
       socketAdapterRef.current?.requestStateSync();
     }, 2000);
-
     return () => clearInterval(timer);
-  }, [
-    playerSummary.mediaState,
-    playerSummary.run,
-    playerSummary.snapshot?.phase,
-    socketStatus,
-  ]);
+  }, [mediaState, phase, q04Consumed, socketStatus]);
 
   // Keyboard shortcuts on Control screen (§3.4):
   // Space: play primary next cue (only when not focused in input/select/textarea/button)
