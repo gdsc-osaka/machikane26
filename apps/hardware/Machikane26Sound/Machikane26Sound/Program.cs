@@ -1,8 +1,10 @@
 ﻿using NAudio.CoreAudioApi;
-using System.Runtime.InteropServices;
 using System.Net.WebSockets;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
+using System.Security.Cryptography;
+using System.Windows.Forms;
 
 namespace Machikane26Sound
 {
@@ -10,68 +12,83 @@ namespace Machikane26Sound
     {
         private const string warningSoundPath = "warning.wav";
         private const string successSoundPath = "success.wav";
-
-        const int SW_HIDE = 0;
-        const int SW_SHOWNORMAL = 1;
-
-        [DllImport("kernel32.dll")]
-        static extern IntPtr GetConsoleWindow();
-
-        [DllImport("user32.dll")]
-        static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+        private const string stopWave1SoundPath = "stopwave1.wav";
 
         static async Task Main()
         {
             MMDevice userSelectDevice = SoundManager.GetUserSelectDevice();
 
-            /*
-            IntPtr hwnd = GetConsoleWindow();
-            ShowWindow(hwnd, SW_HIDE);
-            */
-
             var ws = new ClientWebSocket();
-            var uri = new Uri("wss://machi26.gdgoc-osaka.jp/ws?sessionId=hardware-integration-001");
+            var uri = new Uri("ws://127.0.0.1:8791/ws/hardware");
             await ws.ConnectAsync(uri, CancellationToken.None);
 
             // WebSocket接続・再接続直後の最初の処理
-            var firstSendMessage = new Dictionary<string, object>
-            {
-                ["type"] = "CLIENT_HELLO",
-                ["payload"] = new Dictionary<string, object>
-                {
-                    ["role"] = "Hardware",
-                    ["clientId"] = "windows-11-pro",
-                    ["clientVersion"] = "0.1.0",
-                    ["deviceToken"] = "AUKQKXtV1lix31bw16eF9pFWOLnEO4UbdPzsLUij96kjEbfeWpSipTrIPbQ"
-                }
-            };
+            await CommunicateHello(ws);
 
-            string firstSendMessageJson = JsonSerializer.Serialize(firstSendMessage);
-            ws.SendAsync(Encoding.UTF8.GetBytes(firstSendMessageJson), WebSocketMessageType.Text, true, CancellationToken.None);
+            // STATE_SYNCイベント受信
+            await GetJsonDictionary(ws);
 
             while (true)
             {
-                var buffer = new byte[1024];
-                var segment = new ArraySegment<byte>(buffer);
-                WebSocketReceiveResult result = await ws.ReceiveAsync(segment, CancellationToken.None);
-                string message = Encoding.UTF8.GetString(buffer, 0, result.Count);
-                var dict = JsonSerializer.Deserialize<Dictionary<string, string>>(message);
+                Task<Dictionary<string, object>> task = GetJsonDictionary(ws);
+                Dictionary<string, object> jsonDict = await task;
 
-                var eventType = Enum.Parse<EventType>(dict["type"]);
-
-                SoundManager.AdjustDeviceVolume(userSelectDevice);
+                var eventType = Enum.Parse<EventType>(jsonDict["type"].ToString());
 
                 switch (eventType)
                 {
                     case EventType.INTERFERENCE_STARTED:
-                        SoundManager.Play(userSelectDevice, warningSoundPath);
+                        SoundManager.AdjustDeviceVolume(userSelectDevice, 25);
+                        await SoundManager.Play(userSelectDevice, warningSoundPath);
                         break;
 
                     case EventType.STOP_WAVE_EFFECT_STARTED:
-                        SoundManager.Play(userSelectDevice, successSoundPath);
+                        SoundManager.AdjustDeviceVolume(userSelectDevice, 50);
+                        await SoundManager.Play(userSelectDevice, stopWave1SoundPath);
+                        for (int i = 0; i < 6; i++)
+                        {
+                            await SoundManager.Play(userSelectDevice, successSoundPath);
+                        }
                         break;
                 }
             }
+        }
+
+        private static async Task CommunicateHello(WebSocket ws)
+        {
+            var firstSendMessage = new Dictionary<string, object?>()
+            {
+                ["protocolVersion"] = "0.1",
+                ["type"] = "CLIENT_HELLO",
+                ["requestId"] = Guid.NewGuid(),
+                ["sessionId"] = null,
+                ["teamId"] = null,
+                ["timestamp"] = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"),
+                ["payload"] = new Dictionary<string, string>
+                {
+                    ["role"] = "HARDWARE",
+                    ["clientId"] = "sound-pc-01",
+                    ["clientVersion"] = "0.1.0",
+                    ["deviceToken"] = "hardware-local-token"
+                }
+            };
+
+            string firstSendMessageJson = JsonSerializer.Serialize(firstSendMessage);
+            await ws.SendAsync(Encoding.UTF8.GetBytes(firstSendMessageJson), WebSocketMessageType.Text, true, CancellationToken.None);
+
+            Task<Dictionary<string, object>> task = GetJsonDictionary(ws);
+            Dictionary<string, object> jsonDict = await task;
+        }
+
+        private static async Task<Dictionary<string, object>> GetJsonDictionary(WebSocket ws)
+        {
+            var buffer = new byte[1024];
+            var segment = new ArraySegment<byte>(buffer);
+            WebSocketReceiveResult result = await ws.ReceiveAsync(segment, CancellationToken.None);
+            string message = Encoding.UTF8.GetString(buffer, 0, result.Count);
+            var dict = JsonSerializer.Deserialize<Dictionary<string, object>>(message);
+
+            return dict;
         }
     }
 
