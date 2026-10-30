@@ -119,10 +119,16 @@ public static class GameLifecycleSimulationTest
             var scanSuccess3 = gm.TryScanFinalPuzzle(cam);
             Assert(scanSuccess3.Success, $"5.3 Step 3 のスキャンが成功すること: {scanSuccess3.Message}");
             Assert(gm.CurrentState.FinalPuzzleStep == 3, "5.3 スキャン成功により Step 3 に前進すること");
-            Assert(gm.CurrentState.CoordinatesRevealed, "5.3 CoordinatesRevealed が true になること");
-            Assert(gm.CurrentState.RevealedCoordinates.HasValue, "5.3 固定座標が解禁されていること");
+            // PR #64 コメント[11]対応: Step 3 SCAN成功直後はサーバー応答前のため先行座標解禁されないこと
+            Assert(!gm.CurrentState.CoordinatesRevealed, "5.3 Step 3 SCAN成功直後はローカルで先行座標解禁されないこと (Server 応答待ち)");
             Assert(completedEventFired, "5.3 FinalPuzzleCompleted イベントが発火すること");
-            Debug.Log($"[PASS] 5.3 Step 3 (紫 / Yaw 210°) TryScanFinalPuzzle 成功確認: RA {gm.CurrentState.RevealedCoordinates.Value.RightAscension}°, DEC {gm.CurrentState.RevealedCoordinates.Value.Declination}° 解禁");
+            Debug.Log("[PASS] 5.3 Step 3 (紫 / Yaw 210°) TryScanFinalPuzzle 成功・完了通知送信確認 (座標先行解禁抑止)");
+
+            // 5.4 サーバーイベント: FINAL_PUZZLE_COMPLETED_RESULT (accepted: true) 受領による座標解禁
+            gm.RevealCoordinates();
+            Assert(gm.CurrentState.CoordinatesRevealed, "5.4 FINAL_PUZZLE_COMPLETED_RESULT 受理により CoordinatesRevealed が true になること");
+            Assert(gm.CurrentState.RevealedCoordinates.HasValue, "5.4 固定座標が解禁されていること");
+            Debug.Log($"[PASS] 5.4 サーバー受理 (FINAL_PUZZLE_COMPLETED_RESULT) による固定座標解禁確認: RA {gm.CurrentState.RevealedCoordinates.Value.RightAscension}°, DEC {gm.CurrentState.RevealedCoordinates.Value.Declination}°");
 
             // 6. サーバーイベント: FINAL_TRANSMISSION_STARTED
             gm.PrepareFinalTransmission();

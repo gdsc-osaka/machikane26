@@ -83,7 +83,16 @@ PR #64（メイン向け）に寄せられた指摘コメント（計13件）に
     - 演出終了時はサーバーへの完了通知（gameManager.NotifyInterferenceRemovalPresented()）のみを送信し、大謎の解放自体はサーバーからの受理応答（INTERFERENCE_REMOVAL_PRESENTED_RESULT）または同期状態（STATE_SYNC）を受信した段階で GamePhaseManager 経由で反映するプロトコル正規フローに適正化。通信エラーや拒否時にローカルだけ先行解放されて不整合が生じる問題を解消。
   - **GameLifecycleSimulationTest.cs**:
     - ステップ 4 の検証を強化。ノイズ除去演出完了通知送信直後は大謎が未解放であることを確認し、その後の Server 受理応答（INTERFERENCE_REMOVAL_PRESENTED_RESULT）を受信して初めて FinalPuzzleUnlocked = true かつ Step 0 になる二段階状態遷移を自動検証（100% PASS）。
-- [ ] **[11] (ID: 4421641928) GameManagerScript: Step 3 SCAN成功と座標解禁の分離（FINAL_PUZZLE_COMPLETED_RESULT受理前の先行解禁防止）**
+- [x] **[11] (ID: 4421641928) GameManagerScript: Step 3 SCAN成功と座標解禁の分離（FINAL_PUZZLE_COMPLETED_RESULT受理前の先行解禁防止）** (完了日: 2026-10-30)
+  - **GameManagerScript.cs**:
+    - SetFinalPuzzleStep() 内で、Step 3 への到達時にローカルで無条件に CoordinatesRevealed = true を設定していた先行解禁処理を廃止。
+    - 通常の SCAN 進行で Step 3 を達成した段階では座標を非解禁（CoordinatesRevealed = false）のまま維持し、hasSentFinalPuzzleCompletion ラッチフラグを用いてサーバーへ一度だけ完了通知（FinalPuzzleCompleted イベント）を送出。
+    - 座標の解禁（CoordinatesRevealed = true）は、サーバーからの受理応答（FINAL_PUZZLE_COMPLETED_RESULT で accepted: true）を受信した段階で GamePhaseManager 経由で RevealCoordinates() を呼び出して反映するプロトコル正規契約に完全準拠。
+    - スタッフ強制進行（FINAL_PUZZLE_STEP_SET）で Step 3 が指定された場合（overrideRequestId 存在時）のみ即時座標解禁を適用。
+  - **ButtonGamePhaseManager.cs**:
+    - スタッフ緊急操作メニューでの手動 Step 進行時にも debugOverrideId を付与して呼び出すよう更新。
+  - **GameLifecycleSimulationTest.cs**:
+    - ステップ 5.3 および 5.4 を改修。Step 3 SCAN 成功直後は CoordinatesRevealed が false（サーバー応答待ち）であることを検証し、その後の Server 受理応答（RevealCoordinates()）によって初めて固定座標が解禁・表示される二段階シーケンスを実証（全21テスト 100% PASS）。
 - [ ] **[12] (ID: 4421641934) GameManagerScript / シーン: 全チーム共通の正解座標設定（RA 217 / DEC -62）との一致・シリアライズ値修正**
 - [ ] **[13] (ID: 4421641938) StopWavePresenter: E37採用版のビーム先端・後端移動およびカメラ追従・画面右見切り演出の再現**
 

@@ -483,8 +483,9 @@ public class ButtonGamePhaseManager : MonoBehaviour
                 else if (state.FinalPuzzleStep < 3)
                 {
                     // 大謎進行中: 通常はフィルターと角度を合わせてSCANすることで進行するが、
-                    // デバッグ・スタッフ用として強制遷移 (FINAL_PUZZLE_STEP_SET)
-                    gameManager.SetFinalPuzzleStep(state.FinalPuzzleStep + 1);
+                    // デバッグ・スタッフ用として強制遷移 (FINAL_PUZZLE_STEP_SET 相当)
+                    string debugOverrideId = "staff-manual-step-" + (state.FinalPuzzleStep + 1);
+                    gameManager.SetFinalPuzzleStep(state.FinalPuzzleStep + 1, debugOverrideId);
                 }
                 else
                 {

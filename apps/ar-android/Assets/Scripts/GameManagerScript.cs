@@ -45,6 +45,7 @@ public class GameManagerScript : MonoBehaviour
 
     private Coroutine stopWaveWaitCoroutine;
     private FinaleResultPresenter finaleResultPresenter;
+    private bool hasSentFinalPuzzleCompletion = false;
 
     private void Awake()
     {
@@ -268,16 +269,20 @@ public class GameManagerScript : MonoBehaviour
         var target = currentState.Clone();
         target.FinalPuzzleStep = Mathf.Clamp(step, 0, 3);
 
-        if (target.FinalPuzzleStep == 3)
+        // スタッフ強制オーバーライドで Step 3 が指定された場合は Server 指示として即時座標解禁
+        if (!string.IsNullOrEmpty(overrideRequestId) && target.FinalPuzzleStep == 3)
         {
             target.CoordinatesRevealed = true;
         }
+        // 通常の SCAN 進行で Step 3 に達した場合は、ローカルで先行解禁しない (PR #64 コメント[11]対応)
+        // Server からの FINAL_PUZZLE_COMPLETED_RESULT または STATE_SYNC を待って RevealCoordinates() で解禁する
 
         ApplyState(target);
 
-        // 通常進行で Step 3 に達した場合に完了イベントを通知
-        if (string.IsNullOrEmpty(overrideRequestId) && target.FinalPuzzleStep == 3)
+        // 通常進行で Step 3 に達した場合に完了イベントを通知 (1度のみ送信)
+        if (string.IsNullOrEmpty(overrideRequestId) && target.FinalPuzzleStep == 3 && !hasSentFinalPuzzleCompletion)
         {
+            hasSentFinalPuzzleCompletion = true;
             FinalPuzzleCompleted?.Invoke();
         }
     }
@@ -557,6 +562,7 @@ public class GameManagerScript : MonoBehaviour
             StopCoroutine(stopWaveWaitCoroutine);
             stopWaveWaitCoroutine = null;
         }
+        hasSentFinalPuzzleCompletion = false;
 
         var target = new ArGameState
         {
