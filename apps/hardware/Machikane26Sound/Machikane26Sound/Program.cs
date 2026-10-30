@@ -25,15 +25,14 @@ namespace Machikane26Sound
             // WebSocket接続・再接続直後の最初の処理
             await CommunicateHello(ws);
 
-            // STATE_SYNCイベント受信
-            await GetJsonDictionary(ws);
-
             while (true)
             {
                 Task<Dictionary<string, object>> task = GetJsonDictionary(ws);
                 Dictionary<string, object> jsonDict = await task;
 
-                var eventType = Enum.Parse<EventType>(jsonDict["type"].ToString());
+                bool isParseSuccess = Enum.TryParse<EventType>(jsonDict["type"].ToString(), out EventType eventType);
+
+                if (!isParseSuccess) continue;
 
                 switch (eventType)
                 {
@@ -76,8 +75,8 @@ namespace Machikane26Sound
             string firstSendMessageJson = JsonSerializer.Serialize(firstSendMessage);
             await ws.SendAsync(Encoding.UTF8.GetBytes(firstSendMessageJson), WebSocketMessageType.Text, true, CancellationToken.None);
 
-            Task<Dictionary<string, object>> task = GetJsonDictionary(ws);
-            Dictionary<string, object> jsonDict = await task;
+            await GetJsonDictionary(ws);
+            
         }
 
         private static async Task<Dictionary<string, object>> GetJsonDictionary(WebSocket ws)
