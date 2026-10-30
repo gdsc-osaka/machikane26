@@ -8,7 +8,7 @@ import {
 import { connectionConfig, HARDWARE_HUB_INSTANCE_NAME, WEBSOCKET_PATH } from "../config/connection";
 import { isId, isTeamId, TEAM_IDS, type TeamId } from "../domain/ids";
 import type { GameAction } from "../domain/game-actions";
-import { createInitialTeamState, type GameSessionState, type TeamState } from "../domain/game-state";
+import { createInitialGameSessionState, createInitialTeamState, type GameSessionState, type TeamState } from "../domain/game-state";
 import type { RuntimeEnv } from "../env";
 import { TRANSPORT_POLICY } from "../config/transport";
 import { createEnvelope } from "../protocol/envelope";
@@ -21,6 +21,7 @@ import { sha256Hex } from "../auth/tokens";
 import type { GameConnectionNotice } from "./device-manager";
 import { deviceManager } from "./device-manager-stub";
 import { handleParticipantRequest, type ParticipantRequest } from "../application/participant-requests";
+import { finishPreviousSessionForSwitch } from "../application/session-switch";
 import { recordAudit } from "../storage/audit-log";
 import { readParticipantProgress } from "../storage/participant-requests";
 import { findAfterStoryAvailableUntil } from "../storage/game-sessions";
@@ -69,7 +70,7 @@ interface ProcessedJoinQrRequest extends ProcessedRequestBase {
 }
 
 function initialSessionState(sessionId: string): GameSessionState {
-	return { sessionId, status: "WAITING", phase: "OBSERVATION", stateVersion: 0, updatedAt: now() };
+	return createInitialGameSessionState(sessionId, now());
 }
 
 export class GameState extends DurableObject<RuntimeEnv> {
@@ -96,6 +97,21 @@ export class GameState extends DurableObject<RuntimeEnv> {
 
 	async getState(): Promise<GameSessionState | null> {
 		return (await this.ctx.storage.get<GameSessionState>("game_session_state")) ?? null;
+	}
+
+	/**
+	 * Internal RPC used by DeviceManager after persisting a switch request and before updating D1
+	 * assignments. The same call can be repeated after a partial failure.
+	 */
+	async finishForSessionSwitch(sessionId: string): Promise<GameSessionState> {
+		const state = await finishPreviousSessionForSwitch(this.ctx.storage, sessionId, now());
+		for (const socket of this.ctx.getWebSockets()) {
+			const attachment = getAttachment(socket);
+			if (socket.readyState !== 1 || attachment === null || attachment.sessionId !== sessionId
+				|| !receivesSessionEvent(attachment, sessionId, ["PARTICIPANT_WEB", "STAFF_WEB", "AR"])) continue;
+			await this.sendStateSync(socket, attachment);
+		}
+		return state;
 	}
 
 	async initializeTeam(teamId: TeamId): Promise<TeamState> {

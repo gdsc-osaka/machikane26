@@ -123,7 +123,13 @@ test("別 session の STATE_SYNC が来たら、前の回の手元情報を捨�
 
 test("待機中・終了後の段階", () => {
   assert.equal(resolveStage({ ...base, sessionStatus: "WAITING" }), "standby");
-  assert.equal(resolveStage({ ...base, sessionStatus: "FINISHED" }), "clear");
+  assert.equal(resolveStage({ ...base, sessionStatus: "FINISHED" }), "ended");
+  assert.equal(resolveStage({
+    ...base, sessionStatus: "FINISHED", phase: "FINAL_TRANSMISSION", stopWaveEffectStarted: true,
+  }), "ended");
+  assert.deepEqual(allowedRoutes("ended", { ...base, sessionStatus: "FINISHED" }), ["complete"]);
+  assert.equal(resolveStage({ ...base, gameClearedAt: "2026-10-30T01:00:00Z" }), "clear");
+  assert.equal(resolveStage({ ...base, phase: "FINISHED" }), "clear");
 });
 
 test("接続先 URL に role=PARTICIPANT_WEB を付け、session・team は付けない", () => {

@@ -471,6 +471,44 @@ test("DO HELLO result echoes requestId; STATE_SYNC has stateVersion but no reque
   assert.equal(socket.sent.at(-1).type, "STATE_SYNC");
 });
 
+test("a session switch finishes the session without setting GAME_CLEARED and is safe to replay", async () => {
+  const database = {
+    prepare(sql) {
+      assert.match(sql, /after_story_available_until/);
+      return { bind: () => ({ first: async () => null }) };
+    },
+  };
+  const { state, socket, values } = setup(participant, undefined, { game_server_db: database });
+  values.set("game_session_state", {
+    sessionId: "session-01", status: "ACTIVE", phase: "INTERFERENCE", stateVersion: 8,
+    updatedAt: "2026-10-30T00:00:00.000Z",
+  });
+
+  const finished = await state.finishForSessionSwitch("session-01");
+  assert.equal(finished.status, "FINISHED");
+  assert.equal(finished.phase, "INTERFERENCE", "the interrupted game phase remains available for diagnostics");
+  assert.equal(finished.stateVersion, 9);
+  assert.equal(Object.hasOwn(finished, "gameClearedAt"), false);
+  assert.equal(socket.sent.at(-1).type, "STATE_SYNC");
+  assert.equal(socket.sent.at(-1).payload.sessionStatus, "FINISHED");
+  assert.equal(socket.sent.at(-1).payload.gameClearedAt, null);
+
+  const replayed = await state.finishForSessionSwitch("session-01");
+  assert.equal(replayed.stateVersion, 9, "replaying does not advance the version again");
+  assert.equal(values.get("game_session_state").stateVersion, 9);
+  assert.equal(socket.sent.at(-1).stateVersion, 9, "replay republishes the durable finished state");
+});
+
+test("switching a session with no initialized state creates a finished state", async () => {
+  const { state, values } = setup();
+  const finished = await state.finishForSessionSwitch("session-01");
+  assert.deepEqual(
+    { status: finished.status, phase: finished.phase, stateVersion: finished.stateVersion },
+    { status: "FINISHED", phase: "OBSERVATION", stateVersion: 1 },
+  );
+  assert.equal(values.get("game_session_state").status, "FINISHED");
+});
+
 test("DO authentication failures and HELLO timeouts close without writing game state", async () => {
   const invalid = setup();
   await invalid.state.webSocketMessage(invalid.socket, JSON.stringify(message(undefined, { payload: { ...message().payload, deviceToken: "wrong" } })));

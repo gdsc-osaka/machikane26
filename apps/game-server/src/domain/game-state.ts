@@ -20,6 +20,21 @@ export interface GameSessionState {
 	gameClearedAt?: string;
 }
 
+/** Finish an operationally ended session without claiming that the game was cleared. */
+export function finishGameSession(session: GameSessionState, timestamp: string): GameSessionState {
+	if (session.status === "FINISHED") return session;
+	return {
+		...session,
+		status: "FINISHED",
+		stateVersion: session.stateVersion + 1,
+		updatedAt: timestamp,
+	};
+}
+
+export function createInitialGameSessionState(sessionId: string, timestamp: string): GameSessionState {
+	return { sessionId, status: "WAITING", phase: "OBSERVATION", stateVersion: 0, updatedAt: timestamp };
+}
+
 export interface TeamState {
 	teamId: TeamId;
 	wavelength: WavelengthValue;
