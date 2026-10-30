@@ -72,6 +72,7 @@ namespace Network
         public bool IsAuthenticated => authenticated;
         public string CurrentSlot => slot;
         public ArSessionAssignmentSetPayload CurrentAssignment => currentAssignment;
+        public string CurrentQrIssueId => currentQrIssueId;
 
         public event Action<ArSessionAssignmentSetPayload> AssignmentReceived;
 
@@ -109,6 +110,7 @@ namespace Network
             if (gameServerClient != null)
             {
                 gameServerClient.StateSyncReceived += OnGameStateSyncReceived;
+                gameServerClient.ParticipantJoinQrReceived += OnParticipantJoinQrReceived;
             }
 
             // 管理接続の自動起動 (コメント [2] 対応)
@@ -130,6 +132,29 @@ namespace Network
             if (gameServerClient != null)
             {
                 gameServerClient.StateSyncReceived -= OnGameStateSyncReceived;
+                gameServerClient.ParticipantJoinQrReceived -= OnParticipantJoinQrReceived;
+            }
+        }
+
+        /// <summary>
+        /// GameServerClient インスタンスを明示的にバインドし、イベントを購読する
+        /// </summary>
+        public void BindGameServerClient(GameServerClient client)
+        {
+            if (gameServerClient == client) return;
+
+            if (gameServerClient != null)
+            {
+                gameServerClient.StateSyncReceived -= OnGameStateSyncReceived;
+                gameServerClient.ParticipantJoinQrReceived -= OnParticipantJoinQrReceived;
+            }
+
+            gameServerClient = client;
+
+            if (gameServerClient != null)
+            {
+                gameServerClient.StateSyncReceived += OnGameStateSyncReceived;
+                gameServerClient.ParticipantJoinQrReceived += OnParticipantJoinQrReceived;
             }
         }
 
@@ -467,17 +492,36 @@ namespace Network
                 ReportSwitchStatus("CONNECTED", null);
             }
 
-            // 2. 参加者用 QR コードの受信確認
+            // 2. 参加者用 QR コードの受信確認 (STATE_SYNC 経由)
             if (stateSync.participantJoinQR != null && !string.IsNullOrEmpty(stateSync.participantJoinQR.joinUrl))
             {
-                var qrData = stateSync.participantJoinQR;
-                currentQrIssueId = qrData.issueRequestId;
+                OnParticipantJoinQrReceived(stateSync.participantJoinQR);
+            }
+        }
 
-                // QR モーダルを表示
-                if (qrModal != null)
-                {
-                    qrModal.ShowQR(qrData.joinUrl, qrData.expiresAt, qrData.issueRequestId, currentAssignment?.teamId ?? slot);
-                }
+        /// <summary>
+        /// ゲーム接続から PARTICIPANT_JOIN_QR_SET または STATE_SYNC 経由で QR 専用通知を受信したときの処理 (PR #64 コメント[6]対応)
+        /// </summary>
+        private void OnParticipantJoinQrReceived(ParticipantJoinQrPayload qrData)
+        {
+            if (qrData == null || string.IsNullOrWhiteSpace(qrData.joinUrl)) return;
+
+            // 既に同一 issueRequestId で表示中の場合は重複処理をスキップ
+            if (currentQrIssueId == qrData.issueRequestId && qrModal != null && qrModal.IsShowing)
+            {
+                return;
+            }
+
+            currentQrIssueId = qrData.issueRequestId;
+            Debug.Log($"[DeviceControlClient] Received PARTICIPANT_JOIN_QR: issueId={qrData.issueRequestId}, team={currentAssignment?.teamId ?? slot}");
+
+            if (qrModal != null)
+            {
+                qrModal.ShowQR(qrData.joinUrl, qrData.expiresAt, qrData.issueRequestId, currentAssignment?.teamId ?? slot);
+            }
+            else
+            {
+                Debug.LogWarning("[DeviceControlClient] qrModal is null, cannot display QR code.");
             }
         }
 

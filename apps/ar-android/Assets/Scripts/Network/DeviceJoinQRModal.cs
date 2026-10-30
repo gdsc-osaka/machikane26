@@ -33,6 +33,8 @@ namespace Network
         public event Action<string, string> FailedReportRequested;
         public event Action ExperienceEntered;
 
+        public bool IsShowing => modalRoot != null && modalRoot.activeSelf;
+
         private string currentIssueId;
         private DateTimeOffset? currentExpiry;
         private Coroutine expiryCoroutine;

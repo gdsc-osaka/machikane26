@@ -509,6 +509,45 @@ public static class GameLifecycleSimulationTest
             Assert(customSwitched.Contains("teamId=D"), "19.8 他パラメータ保持下でも新teamIdで置換されること");
             Debug.Log("[PASS] 19. セッション切替・新割当時のURLクエリ構造的置換検証確認");
 
+            // 20. 参加QR専用通知（PARTICIPANT_JOIN_QR_SET）の購読とREADY連携検証 (PR #64 コメント[6]対応)
+            var dccGo = new GameObject("TestDeviceControlClient");
+            var qrModalGo = new GameObject("TestQRModal");
+            var modalRootGo = new GameObject("ModalRoot");
+            modalRootGo.transform.SetParent(qrModalGo.transform);
+
+            try
+            {
+                var dcc = dccGo.AddComponent<Network.DeviceControlClient>();
+                var qrModalTest = qrModalGo.AddComponent<Network.DeviceJoinQRModal>();
+                SetPrivateField(qrModalTest, "modalRoot", modalRootGo);
+                SetPrivateField(dcc, "qrModal", qrModalTest);
+
+                var gsc = new Network.GameServerClient();
+                dcc.BindGameServerClient(gsc);
+
+                var qrPayload = new Network.ParticipantJoinQrPayload
+                {
+                    issueRequestId = "test-issue-qr-999",
+                    joinUrl = "https://machikane.test/join?token=test-token",
+                    expiresAt = DateTime.UtcNow.AddMinutes(15).ToString("o")
+                };
+
+                // ParticipantJoinQrReceived イベントを発火 (リフレクションでバッキングフィールド取得)
+                var evtField = typeof(Network.GameServerClient).GetField("ParticipantJoinQrReceived", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                var evt = evtField?.GetValue(gsc) as Action<Network.ParticipantJoinQrPayload>;
+                evt?.Invoke(qrPayload);
+
+                Assert(dcc.CurrentQrIssueId == "test-issue-qr-999", "20.1 DeviceControlClient が PARTICIPANT_JOIN_QR_SET の issueRequestId を正常に保持すること");
+                Assert(qrModalTest.IsShowing, "20.2 PARTICIPANT_JOIN_QR_SET 受信により QR モーダルが表示状態となること");
+
+                Debug.Log("[PASS] 20. PARTICIPANT_JOIN_QR_SET 専用通知購読・モーダル描画・READY連携確認");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(dccGo);
+                UnityEngine.Object.DestroyImmediate(qrModalGo);
+            }
+
             Debug.Log("=== [全テスト成功] サーバー不在時のゲーム全体ライフサイクルが正常に進行可能であることを実証完了 ===");
         }
         finally

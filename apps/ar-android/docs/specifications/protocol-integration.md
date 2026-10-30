@@ -138,9 +138,10 @@ AR 向け `STATE_SYNC` の項目と、ローカル状態への反映方法です
    - ゲーム接続が正常に確立したら、管理接続へ `AR_SESSION_SWITCH_STATUS`（`status: "CONNECTED"`）を報告。
 5. **参加QR発行と描画**:
    - Staff 側から QR 発行要求が行われると、ゲーム接続へ `PARTICIPANT_JOIN_QR_SET`（`joinUrl`, `expiresAt`, `issueRequestId`）が届く。
-   - AR 画面（UI Canvas）上に参加用QRコードを描画・表示する。
+   - `GameServerClient` は `PARTICIPANT_JOIN_QR_SET` の受信時（および `STATE_SYNC` の `participantJoinQR` 存在時）に `ParticipantJoinQrReceived` イベントを発火する。
+   - `DeviceControlClient` はこの専用通知を常時購読し、重複描画を防止しつつ AR 画面（`DeviceJoinQRModal`）上に参加用QRコードを描画・表示する（PR #64 コメント[6]対応）。
 6. **READY 報告**:
-   - 画面上に QR が正常に表示されたら、管理接続へ `AR_SESSION_SWITCH_STATUS`（`status: "READY"`, `issueRequestId`）を報告。
+   - 画面上に QR が正常に表示されたら、`DeviceJoinQRModal` の描画完了通知を受けて管理接続へ `AR_SESSION_SWITCH_STATUS`（`status: "READY"`, `issueRequestId`）を報告。
    - Server が 4 台の READY を確認し、Staff 画面に「準備完了 4/4」が表示される。
 7. **参加者による読み取りと待機**:
    - 参加チームの代表者がスマホで QR を読み取ると、Cookie 認証を経て参加者Webの待機画面へ入る。

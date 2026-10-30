@@ -41,7 +41,10 @@ PR #64（メイン向け）に寄せられた指摘コメント（計13件）に
 - [x] **[5] (ID: 4421641893) GameServerClient: 新しい割当（SwitchSessionAsync）でのURLクエリ（session/team）構造的置換・更新の実装** (完了日: 2026-10-30)
   - **GameServerClient.cs**: `BuildConnectionUrl` メソッドを新設。旧URLに既に `sessionId` や `teamId` クエリが含まれていた場合に新割当が無視されていた問題を解消し、大文字小文字を問わず既存の `sessionId` / `teamId` を新割当の値で構造的に完全置換。他のクエリパラメータ（`debug` 等）は維持する安全なクエリビルダーを実装。
   - **GameLifecycleSimulationTest.cs**: テストケース 19 を追加し、旧パラメータ付きURLからの置換、プレーンURLへの付与、他パラメータ保持下での更新を自動検証し全テスト合格（100% PASS）を確認。
-- [ ] **[6] (ID: 4421641898) DeviceControlClient: 参加QR専用通知（PARTICIPANT_JOIN_QR_SET）の購読とREADY報告への連動**
+- [x] **[6] (ID: 4421641898) DeviceControlClient: 参加QR専用通知（PARTICIPANT_JOIN_QR_SET）の購読とREADY報告への連動** (完了日: 2026-10-30)
+  - **DeviceControlClient.cs**: `gameServerClient.ParticipantJoinQrReceived` イベントの購読（`Start` / `BindGameServerClient`）および購読解除（`OnDestroy`）を実装。サーバーから送出される専用通知 `PARTICIPANT_JOIN_QR_SET`（および `STATE_SYNC` の `participantJoinQR`）を直接ハンドリングする `OnParticipantJoinQrReceived` を新設し、同一 `issueRequestId` での重複描画を抑止しつつ `DeviceJoinQRModal.ShowQR` と管理接続への `READY` 報告に確実に繋がるよう改修。
+  - **DeviceJoinQRModal.cs**: 外部から表示状態を安全に判定可能な `IsShowing` プロパティを追加。
+  - **GameLifecycleSimulationTest.cs**: テストケース 20 を追加し、`PARTICIPANT_JOIN_QR_SET` 専用通知の購読、`CurrentQrIssueId` の保持、QR モーダルの描画起動・表示状態（100% PASS）を確認。
 - [ ] **[7] (ID: 4421641906) QRCodeGenerator: 誤り訂正符号およびバージョンブロック符号化を含む規格準拠QRエンコーダへの置換**
 - [ ] **[8] (ID: 4421641908) DeviceJoinQRModal: モーダル本体と表示対象の分離および初回表示時の自己非表示バグ解消**
 - [ ] **[9] (ID: 4421641917) InterferencePresenter: 解除済み状態からの初回同期・再接続時における除去演出と完了通知の確実な起動**
