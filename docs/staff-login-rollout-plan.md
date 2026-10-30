@@ -37,7 +37,7 @@
 順 1〜6 はコードとテストまで完了した。本番 Cloudflare への Secret 登録・deploy・公開後検証（下の「Cloudflare 本番への適用」）は未実施。
 
 - Server: `GET /api/auth/staff/session`（200 `expiresAt`／401／503、`no-store`）を追加し、統合 Worker の router に正確な path で追加した。ログアウトは D1 で失効できないと 503 を返し、Cookie を消さない。
-- Web: `/staff/login`、スタッフ画面共通の `StaffAuthGate`、ログアウトを追加した。ログイン画面とゲートは同じ判定（`apps/web/src/features/staff/auth.ts` の `checkStaffSession`）を使う。期限は応答の `Date`（Server の時計）から測り、端末の時計のずれで早く追い出したり期限後も開いたままにしたりしない。照会は表示時・60秒ごと・focus・タブ再表示時に行う。再ログイン後は開いていた画面（`/staff/cue` など、決まったパスのみ）へ戻る。ログアウトの失敗は「まだログイン中」と示し、ログアウトの再試行を促す。別タブへは `BroadcastChannel` で通知する。
+- Web: `/staff/login`、スタッフ画面共通の `StaffAuthGate`、ログアウトを追加した。ログイン画面とゲートは同じ判定（`apps/web/src/features/staff/auth.ts` の `checkStaffSession`）を使う。期限は応答の `Date`（Server の時計）から測り、端末の時計のずれで早く追い出したり期限後も開いたままにしたりしない。照会は表示時・45秒ごと・focus・タブ再表示時に行い、応答が止まれば10秒で操作を止める。再ログイン後は開いていた画面（`/staff/cue` など、決まったパスのみ）へ戻る。ログアウトの失敗は「まだログイン中」と示し、ログアウトの再試行を促す。別タブへは `BroadcastChannel` で通知する。
 - Web の WebSocket は認証後に初めて作り、失効・ログアウト・照会障害で破棄する。`proxy.ts`（Basic 認証）と `fixture-staff` Cookie の挿入は削除した。
 - hash 作成スクリプトは `--stdin` のみ受け付け、引数の平文を受け付けない。
 - `npm run preview:cloudflare` と統合試験 Worker（8790）は、Wrangler が同じ host の Origin を本番ドメインへ書き換えないよう `--local-upstream` を固定した。ブラウザからのログインにはルート `.dev.vars` の `DEV_ALLOWED_ORIGINS` と `STAFF_PASSWORD_HASH` が要る。
@@ -51,8 +51,8 @@
 | 実 workerd・ローカル D1：ログイン → session → WS → ログアウト → session 401・WS 1008 切断・再接続 401 | `npm run dev:test` ＋ `node tests/staff-login-integration.mjs`（game-server） | PASS |
 | 統合 Worker の経路（session は Server、`/staff/login`・`/staff/cue` は Next） | `npm run test:cloudflare` | PASS |
 | 本番相当ビルドの統合 Worker：`/staff*` に Basic 認証なし、ログイン → session → WS → ログアウト → 拒否 | `npm run build:cloudflare` → `npm run dev:cloudflare:test` ＋ `npm run test:cloudflare:integration` | PASS |
-| Web 単体（session 判定・時計のずれ・戻り先の制限・失敗理由） | `npm test --workspace @machikane26/web` | PASS |
-| ブラウザ E2E（応答を差し替え）：未認証の転送、誤入力・429・503、二重送信、戻り先、再読み込み、アイドル中の期限切れ、別端末での失効（60秒以内）、タブ再表示、照会障害と再試行、別タブへのログアウト、ログアウト失敗、スマホ幅 | `npm run test:staff-auth --workspace @machikane26/web` | PASS |
+| Web 単体（session 判定・時計のずれ・戻り先の制限・失敗理由・照会タイムアウト） | `npm test --workspace @machikane26/web` | PASS |
+| ブラウザ E2E（応答を差し替え）：未認証の転送、誤入力・429・503、二重送信、戻り先、再読み込み、アイドル中の期限切れ、別端末での失効（60秒以内）、タブ再表示、照会障害・応答停止と再試行、別タブへのログアウト、ログアウト失敗、スマホ幅 | `npm run test:staff-auth --workspace @machikane26/web` | PASS（11件） |
 | 実ブラウザ（Chromium）で本番相当ビルドの統合 Worker・`preview:cloudflare` に対し、誤入力 → ログイン → `/staff/cue` へ戻る → 再読み込み → ログアウト。Cookie は HttpOnly で `document.cookie` に出ない | 手動スクリプト（記録のみ） | PASS |
 | 型・lint | `npm run typecheck`、`npm run lint` | PASS |
 
