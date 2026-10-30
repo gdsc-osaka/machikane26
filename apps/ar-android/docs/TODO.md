@@ -32,7 +32,9 @@ PR #64（メイン向け）に寄せられた指摘コメント（計13件）に
 - [x] **[2] (ID: 4421641871) DeviceControlClient: 管理接続自動起動（Start()でのConnect呼び出し・指数バックオフ再接続）の実装** (完了日: 2026-10-30)
   - **DeviceControlClient.cs**: `Start()` において設定ロード（`LoadDeviceSettings`）後に `autoConnect` 条件で `Connect()` を自動実行するよう改修。切断時や起動失敗時に備えた指数バックオフ自動再接続（`ScheduleReconnect`）および `reconnectCts` のクリーンアップ機構を実装。未設定時の端末固有IDフォールバックおよびベースURL自動補完を追加。
   - **AdoptedUISetup.cs**: シーンセットアップ時に `DeviceControlClient` の `autoConnect` および `autoReconnect` を確実に有効化しシーンに保存。
-- [ ] **[3] (ID: 4421641879) DeviceControlClient: 管理接続CLIENT_HELLO認証メッセージを共通Envelope契約に準拠**
+- [x] **[3] (ID: 4421641879) DeviceControlClient: 管理接続CLIENT_HELLO認証メッセージおよびCLIENT_HELLO_RESULT受信を共通契約に準拠** (完了日: 2026-10-30)
+  - **GameServerProtocol.cs**: `ClientHelloEnvelope` の `sessionId` および `teamId` に `NullValueHandling = NullValueHandling.Include` を指定し、管理接続・ハンドシェイクにおいてサーバー要求仕様である `"sessionId": null, "teamId": null` を確実にエンコードするよう改修。
+  - **DeviceControlClient.cs**: `SendHelloAsync()` を共通 `ClientHelloEnvelope` / `ClientHelloPayload`（role: "AR", clientId, clientVersion, deviceToken, sessionId: null, teamId: null）に刷新。さらに受信ハンドラで `CLIENT_HELLO_RESULT` を受信・認証成功判定（accepted: true, role: "AR"）する処理を実装し、古い独自型・非標準イベント（HELLO, HELLO_ACK）を完全排除。
 - [ ] **[4] (ID: 4421641882) DeviceControlClient: 管理接続ステータス通知（CONNECTED / READY / FAILED）のSchema準拠（assignmentVersion, errorCode等）**
 - [ ] **[5] (ID: 4421641893) GameServerClient: 新しい割当（SwitchSessionAsync）でのURLクエリ（session/team）の構造的置換**
 - [ ] **[6] (ID: 4421641898) DeviceControlClient: 参加QR専用通知（PARTICIPANT_JOIN_QR_SET）の購読とREADY報告への連動**

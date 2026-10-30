@@ -153,7 +153,7 @@ AR 向け `STATE_SYNC` の項目と、ローカル状態への反映方法です
 | 接続先 URL | 管理接続: `wss://.../ws/device-control`<br>ゲーム接続: `wss://.../ws?sessionId={sessionId}&teamId={teamId}` |
 | transport | 生 WebSocket、UTF-8 JSON。`System.Net.WebSockets.ClientWebSocket` を使用（Android / IL2CPP で動作可能） |
 | 接続 header | `Origin`・`Cookie` は付けない。URL に `role=AR` も付けない |
-| 認証・初期化 | 管理接続: `Start()` 時に自動起動（`autoConnect`）。HELLO で `role: "AR"`, `deviceToken: "<端末固定トークン>"`。切断時は指数バックオフ（最大30秒）で自動再接続。<br>ゲーム接続: 割当後の HELLO で `role: "AR"`, `clientId`, `sessionId`, `teamId` |
+| 認証・初期化 | 共通 `CLIENT_HELLO` / `CLIENT_HELLO_RESULT` 契約を使用。<br>・<b>管理接続</b>: `Start()` 時に自動起動。Envelope の `sessionId: null, teamId: null`、payload に `role: "AR", clientId, clientVersion, deviceToken` を送出し `CLIENT_HELLO_RESULT` (accepted: true) で認証。切断時は指数バックオフで自動再接続。<br>・<b>ゲーム接続</b>: 割当後に Envelope の `sessionId, teamId` を設定し `CLIENT_HELLO` を送出。初回 `STATE_SYNC` 受信で初期同期完了。 |
 | スレッド安全 | 受信スレッドから `ConcurrentQueue` に積み、Unity のメインスレッド（`Update`）で安全に `GameManagerScript` へ反映 |
 | セキュリティ・設定優先順位 | <b>設定の読み込み優先順位:</b><br>1. <b>手動設定 / PlayerPrefs</b>: 実機初回起動時またはスタッフ緊急操作メニューからいつでも手動変更・保存可能。<br>2. <b>secrets.json</b>: Git管理外のローカル設定ファイル（`SecretConfigLoader`）。<br>3. <b>Inspector / シーン既定値</b>: 本番シーン（`SampleScene.unity`）には固定セッションや固定クライアントIDは含めず、空文字として固定テスト値による競合・上書きを防止。<br>4. <b>動的フォールバック</b>: 未設定時は端末固有ID（UUID）により自動生成。<br>`expiresAt` を過ぎた QR は速やかに破棄する |
 

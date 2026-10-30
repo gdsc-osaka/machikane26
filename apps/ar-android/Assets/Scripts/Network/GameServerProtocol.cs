@@ -19,11 +19,11 @@ namespace Network
         [JsonProperty("requestId")]
         public string requestId;
 
-        // HELLO 本体の sessionId, teamId は両方 null
-        [JsonProperty("sessionId")]
+        // HELLO 本体の sessionId, teamId は両方 null (NullValueHandling.Include で確実に JSON null を出力)
+        [JsonProperty("sessionId", NullValueHandling = NullValueHandling.Include)]
         public string sessionId = null;
 
-        [JsonProperty("teamId")]
+        [JsonProperty("teamId", NullValueHandling = NullValueHandling.Include)]
         public string teamId = null;
 
         [JsonProperty("timestamp")]

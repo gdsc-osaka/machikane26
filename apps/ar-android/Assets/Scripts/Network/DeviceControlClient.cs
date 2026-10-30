@@ -65,7 +65,11 @@ namespace Network
         private bool reportedConnected = false;
         private string currentQrIssueId = null;
 
+        private bool authenticated = false;
+        private string lastHelloRequestId = null;
+
         public bool IsManagementConnected => isConnected;
+        public bool IsAuthenticated => authenticated;
         public string CurrentSlot => slot;
         public ArSessionAssignmentSetPayload CurrentAssignment => currentAssignment;
 
@@ -264,6 +268,7 @@ namespace Network
 
             isConnected = false;
             isConnecting = false;
+            authenticated = false;
         }
 
         public void Reconnect()
@@ -274,18 +279,30 @@ namespace Network
 
         private async Task SendHelloAsync()
         {
-            var hello = new DeviceControlHelloEnvelope
+            lastHelloRequestId = Guid.NewGuid().ToString();
+            var hello = new ClientHelloEnvelope
             {
                 protocolVersion = "0.1",
-                type = "HELLO",
-                deviceToken = deviceToken,
-                clientId = clientId,
-                slot = slot,
-                requestId = Guid.NewGuid().ToString(),
-                timestamp = DateTimeOffset.UtcNow.ToString("o")
+                type = "CLIENT_HELLO",
+                requestId = lastHelloRequestId,
+                sessionId = null,
+                teamId = null,
+                timestamp = DateTimeOffset.UtcNow.ToString("o"),
+                payload = new ClientHelloPayload
+                {
+                    role = "AR",
+                    clientId = clientId,
+                    clientVersion = "0.1.0",
+                    deviceToken = deviceToken
+                }
             };
 
-            string json = JsonConvert.SerializeObject(hello);
+            var settings = new JsonSerializerSettings
+            {
+                NullValueHandling = NullValueHandling.Include
+            };
+            string json = JsonConvert.SerializeObject(hello, settings);
+            Debug.Log($"[DeviceControlClient] Sending CLIENT_HELLO (requestId: {lastHelloRequestId}, clientId: {clientId})");
             await SendRawAsync(json);
         }
 
@@ -386,9 +403,18 @@ namespace Network
                         }
                         break;
 
-                    case "HELLO_ACK":
-                    case "AUTHENTICATED":
-                        Debug.Log($"[DeviceControlClient] Management connection authenticated for slot {slot}.");
+                    case "CLIENT_HELLO_RESULT":
+                        var helloResult = jobj.ToObject<ClientHelloResultMessage>();
+                        if (helloResult != null && helloResult.payload != null && helloResult.payload.accepted)
+                        {
+                            authenticated = true;
+                            reconnectAttempt = 0;
+                            Debug.Log($"[DeviceControlClient] Management connection authenticated for client {clientId}. Awaiting assignment...");
+                        }
+                        else
+                        {
+                            Debug.LogWarning($"[DeviceControlClient] Management authentication rejected for client {clientId}.");
+                        }
                         break;
                 }
             }
