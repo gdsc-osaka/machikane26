@@ -6,10 +6,8 @@ import type { ClientMessage, ErrorCode, WebSocketMessage } from "../protocol/tra
 import type { AuditEntry } from "../storage/audit-log";
 import {
 	commitParticipantRequest, staffFingerprint,
-	findProcessedRequest, readParticipantState,
 	type ParticipantCommit, type ParticipantDecision,
 } from "../storage/participant-requests";
-import { deleteTeamObservations } from "../storage/puzzle";
 import type { GameActionEventDelivery } from "./game-action-messages";
 import type { ParticipantOutcome } from "./participant-requests";
 
@@ -28,7 +26,6 @@ export type StaffTeamResetRequest = Extract<ClientMessage, { type: "TEAM_RESET_R
 
 export interface StaffTeamResetContext {
 	readonly storage: DurableObjectStorage;
-	readonly db: D1Database;
 	readonly identity: StaffIdentity;
 	readonly sessionId: string;
 	readonly now: () => string;
@@ -106,22 +103,14 @@ function commit(request: Request, decide: (session: GameSessionState, team: Team
 /**
  * 1teamの進捗を消す。session の phase は変えない（message-catalog 7.1）。
  *
- * 消すのは TeamState のフラグと観測。参加者セッション（Cookie）は失効させない。
+ * 消すのは TeamState のフラグと、現在の回答を表す DO の progress。
+ * D1 の observations は履歴として残す。参加者セッション（Cookie）は失効させない。
  * 処理済みrequestも残す。消すとリセット前の requestId で再送されたときに二重処理になる。
- *
- * D1 の観測を先に消す。失敗すれば何も変わっていない状態で断れて、どちらも冪等なので
- * Staffが押し直せる。逆順だと「フラグは消えたが観測が残る」が起きる。
  */
 async function resetTeam(
 	request: Request & { message: Extract<StaffTeamResetRequest, { type: "TEAM_RESET_REQUESTED" }> },
 ): Promise<StaffTeamResetOutcome> {
 	const { message, context, teamId } = request;
-	const lookup = await findProcessedRequest(context.storage, message.requestId, message.type, request.fingerprint);
-	if (lookup.kind !== "new") return settle(request, lookup, () => ({ deliveries: [], audit: [] }));
-	const { session } = await readParticipantState(context.storage, context.sessionId, teamId, context.now());
-	if (session.status !== "ACTIVE" || session.phase === "FINISHED") return notAcceptedNow(request);
-	await deleteTeamObservations(context.db, context.sessionId, teamId);
-
 	return settle(request, await commit(request, (session) => {
 		if (session.status !== "ACTIVE" || session.phase === "FINISHED") return { kind: "reject" };
 		const timestamp = context.now();

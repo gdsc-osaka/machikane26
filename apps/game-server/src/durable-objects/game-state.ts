@@ -77,6 +77,13 @@ function initialSessionState(sessionId: string): GameSessionState {
 
 export class GameState extends DurableObject<RuntimeEnv> {
 	private hardwareOutboxFlush: Promise<void> = Promise.resolve();
+	private teamProgressLock: Promise<void> = Promise.resolve();
+
+	private async withTeamProgressLock<T>(operation: () => Promise<T>): Promise<T> {
+		const run = this.teamProgressLock.then(operation);
+		this.teamProgressLock = run.then(() => undefined, () => undefined);
+		return run;
+	}
 
 	constructor(ctx: DurableObjectState, env: RuntimeEnv) {
 		super(ctx, env);
@@ -326,7 +333,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 			if (message.type === "OBSERVATION_SUBMITTED" || message.type === "INTERFERENCE_SETTINGS_SUBMITTED"
 				|| message.type === "COORDINATES_SUBMITTED") {
 				await this.recoverGameDeadlines();
-				return await this.handleParticipantRequest(socket, attachment, message);
+				return await this.withTeamProgressLock(() => this.handleParticipantRequest(socket, attachment, message));
 			}
 			if (message.type === "PARTICIPANT_JOIN_QR_REQUESTED") return await this.handleJoinQrRequest(socket, attachment, message);
 			if (message.type === "INTERFERENCE_REMOVAL_PRESENTED" || message.type === "FINAL_PUZZLE_COMPLETED") {
@@ -351,7 +358,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 				return;
 			}
 			if (message.type === "TEAM_RESET_REQUESTED") {
-				return await this.handleStaffTeamReset(socket, attachment, message);
+				return await this.withTeamProgressLock(() => this.handleStaffTeamReset(socket, attachment, message));
 			}
 			if (message.type === "INTERFERENCE_START_REQUESTED" || message.type === "FINAL_TRANSMISSION_REQUESTED"
 				|| message.type === "STOP_WAVE_EFFECT_REQUESTED"
@@ -709,11 +716,9 @@ export class GameState extends DurableObject<RuntimeEnv> {
 			this.sendError(socket, attachment, message.requestId, "FORBIDDEN", "An authenticated Staff connection is required.", false);
 			return;
 		}
-		// The reset spans D1 and DO storage. Keep other requests out between the replay/state check,
-		// D1 deletion and DO commit so an answer cannot land in the middle of that sequence.
-		const outcome = await this.ctx.blockConcurrencyWhile(() => handleStaffTeamReset({
-			storage: this.ctx.storage, db: this.env.game_server_db, identity, sessionId: attachment.sessionId, now,
-		}, message));
+		const outcome = await handleStaffTeamReset({
+			storage: this.ctx.storage, identity, sessionId: attachment.sessionId, now,
+		}, message);
 		if (outcome.kind === "error") {
 			this.sendError(socket, attachment, message.requestId, outcome.code, outcome.message, outcome.retryable, outcome.details);
 		} else {

@@ -82,16 +82,3 @@ export async function insertObservation(
 		yaw: Number(saved.yaw), submittedAt: saved.submitted_at,
 	};
 }
-
-/**
- * TEAM_RESET。対象teamの観測をすべて消す（message-catalog 7.1）。
- *
- * 消すのはこのteamの観測だけ。ほかのteamの記録と、処理済みrequestは残す。処理済み
- * requestを消すと、リセット前のrequestIdで再送されたときに二重処理になる。
- */
-export async function deleteTeamObservations(db: D1Database, sessionId: string, teamId: TeamId): Promise<number> {
-	const result = await db.prepare(
-		`DELETE FROM observations WHERE session_id = ? AND team_id = ?`,
-	).bind(sessionId, teamId).run();
-	return result.meta.changes ?? 0;
-}
