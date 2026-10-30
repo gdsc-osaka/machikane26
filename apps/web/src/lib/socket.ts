@@ -54,10 +54,9 @@ function toTeam(t: StaffTeamState, updatedAt: string): Team {
     result: t.result,
     wavelength: toWavelength(t.wavelength),
     sensitivity: toSensitivity(t.sensitivity),
-    // 参加者が入力した座標は STATE_SYNC に含まれない。
-    // coordinatesRevealed が true でも、値そのものは届かない。
-    ra: null,
-    dec: null,
+    // 参加者が最後に送った座標。未送信は null のまま
+    ra: t.coordinatesSubmission?.coordinates.ra ?? null,
+    dec: t.coordinatesSubmission?.coordinates.dec ?? null,
     updatedAt,
   };
 }
@@ -78,15 +77,36 @@ export function toGameSession(
   }
 ): GameSession {
   const updatedAt = extras.receivedAt ?? new Date().toISOString();
+  // チームごとの最後の観測を、地点ごとの一覧へ組み直す（1チーム1地点）。
+  // 地点とチームの対応は protocol が持たないので、画面側の設定から引く。
+  const pointOfTeam = new Map(extras.puzzle.points.map((p) => [p.teamId, p.pointId]));
+  const observations = payload.teams.flatMap((t) => {
+    const pointId = pointOfTeam.get(t.teamId);
+    if (t.observation == null || pointId === undefined) return [];
+    return [{
+      // 観測そのもののIDは STATE_SYNC に無い。画面では使わないので地点で代用する
+      observationId: `${t.teamId}-${pointId}`,
+      teamId: t.teamId,
+      pointId,
+      // 小謎の時点では波長・感度はまだ登場しない
+      wavelength: null,
+      sensitivity: null,
+      // 反応色はAR端末が持っていて、こちらへは届かない
+      filter: null,
+      yaw: t.observation.yaw,
+      correct: t.observation.correct,
+      observedAt: updatedAt,
+    }];
+  });
   return {
     global: {
       sessionStatus: payload.sessionStatus,
       phase: payload.phase,
       sessionId: extras.sessionId,
-      // 観測データの中身は STATE_SYNC に無い。件数だけ別途受け取る形になる
-      // サーバーは観測を送ってこない（open-decisions 2.1 で未決）。空配列だと
-      // 「0件だと分かっている」になるので null で「分からない」を表す
-      sharedObservations: null,
+      // 各チームの最後の観測から組み立てる。誰も入力していなければ空配列で、
+      // これは「分からない」ではなく「0件」。STATE_SYNC が毎回全チームぶん
+      // 届くので、ここで「分からない（null）」になることはもう無い
+      sharedObservations: observations,
     },
     teams: payload.teams.map((t) => toTeam(t, updatedAt)),
     events: [],

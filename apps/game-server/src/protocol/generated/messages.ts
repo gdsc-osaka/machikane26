@@ -657,6 +657,9 @@ export interface StaffStateSyncPayload {
   stopWaveEffectEndsAt: string | null;
   gameClearedAt: string | null;
 }
+/**
+ * 参加者が最後に入れた観測・座標も持つ。代理入力の前に何が入っているかを見るため。正解の値は含めない。
+ */
 export interface StaffTeamState {
   teamId: "A" | "B" | "C" | "D";
   /**
@@ -672,6 +675,24 @@ export interface StaffTeamState {
   coordinatesRevealed: boolean;
   ready: boolean;
   result: ("CLEARED" | "NOT_CLEARED") | null;
+  /**
+   * このteamが最後に送った小謎の観測と、その正誤。未送信はnull。他teamの観測は含めない。
+   */
+  observation: {
+    /**
+     * 観測装置が表示する水平角。度。
+     */
+    yaw: number;
+    correct: boolean;
+  } | null;
+  /**
+   * このteamが最後に送った座標と、RA・DECそれぞれの正誤。未送信はnull。正解の値は含めない。
+   */
+  coordinatesSubmission: {
+    coordinates: Coordinates;
+    raCorrect: boolean;
+    decCorrect: boolean;
+  } | null;
 }
 export interface AssignedArStateSyncPayload {
   role: "AR";

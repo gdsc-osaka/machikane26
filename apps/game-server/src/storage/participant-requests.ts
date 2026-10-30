@@ -60,6 +60,18 @@ export function participantFingerprint(request: {
 	]));
 }
 
+/**
+ * Staff の代理操作。操作主体が違うので、同じ requestId を参加者の回答と使い回しても
+ * fingerprint が一致せず CONFLICT になる（database-design 3.3）。
+ */
+export function staffFingerprint(request: {
+	type: string; sessionId: string; teamId: TeamId; payload: unknown; staffSessionId: string;
+}): Promise<string> {
+	return sha256Fingerprint(canonicalJson([
+		request.type, request.sessionId, request.teamId, request.payload, ["staff", request.staffSessionId],
+	]));
+}
+
 function compare(existing: ProcessedRequestBase | undefined, type: string, fingerprint: string): ProcessedLookup {
 	if (existing === undefined) return { kind: "new" };
 	const record = existing as Partial<ParticipantProcessedRequest>;

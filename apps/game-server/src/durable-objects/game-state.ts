@@ -21,6 +21,7 @@ import { sha256Hex } from "../auth/tokens";
 import type { GameConnectionNotice } from "./device-manager";
 import { deviceManager } from "./device-manager-stub";
 import { handleParticipantRequest, type ParticipantRequest } from "../application/participant-requests";
+import { handleStaffTeamReset, type StaffTeamResetRequest } from "../application/staff-team-reset";
 import { finishPreviousSessionForSwitch } from "../application/session-switch";
 import { recordAudit } from "../storage/audit-log";
 import { readParticipantProgress } from "../storage/participant-requests";
@@ -498,6 +499,9 @@ export class GameState extends DurableObject<RuntimeEnv> {
 				sendJson(socket, result);
 				return;
 			}
+			if (message.type === "TEAM_RESET_REQUESTED") {
+				return await this.withLifecycleLock(() => this.handleStaffTeamReset(socket, attachment, message));
+			}
 			if (message.type === "GAME_START_REQUESTED" || message.type === "INTERFERENCE_START_REQUESTED" || message.type === "FINAL_TRANSMISSION_REQUESTED"
 				|| message.type === "STOP_WAVE_EFFECT_REQUESTED"
 				|| message.type === "INTERFERENCE_CLEAR_OVERRIDE_REQUESTED"
@@ -749,6 +753,25 @@ export class GameState extends DurableObject<RuntimeEnv> {
 			await this.dispatchGameActionEvents(attachment.sessionId, outcome.deliveries);
 		}
 		await recordAudit(this.env.game_server_db, attachment.sessionId, outcome.audit, now());
+		if (outcome.kind === "result") await this.pushStateSyncToStaff(attachment.sessionId);
+	}
+
+	/**
+	 * 参加者の回答をStaff Webへ反映する。
+	 *
+	 * 小謎・中謎・座標の結果は送信元の参加者にだけ返すので、Staff宛てには何も飛ばない。
+	 * eventが来なければ取り直しも走らず、Staffの画面は古いまま残る。保存が終わってから
+	 * こちらから STATE_SYNC を送る。受け取る側は接続直後と同じ経路で扱い、古い
+	 * stateVersion は捨てるので、新しい message を足さずに済む。
+	 */
+	private async pushStateSyncToStaff(sessionId: string): Promise<void> {
+		for (const socket of this.ctx.getWebSockets()) {
+			if (socket.readyState !== 1) continue;
+			const attachment = getAttachment(socket);
+			if (attachment === null) continue;
+			if (!receivesSessionEvent(attachment, sessionId, ["STAFF_WEB"])) continue;
+			await this.sendStateSync(socket, attachment);
+		}
 	}
 
 	/**
@@ -840,6 +863,31 @@ export class GameState extends DurableObject<RuntimeEnv> {
 		}
 	}
 
+	/**
+	 * Staff の代理入力と teamリセット。参加者の回答と同じ受け口の形にしてある。
+	 *
+	 * 進行状態だけで済む操作（中謎クリア扱いなど）は applyGameAction の経路を通るが、
+	 * こちらは D1 の正解照合・観測の保存・監査まで要るので、参加者の回答と同じ
+	 * ユースケースの形で扱う。
+	 */
+	private async handleStaffTeamReset(socket: WebSocket, attachment: ConnectionAttachment, message: StaffTeamResetRequest): Promise<void> {
+		const identity = attachment.identity;
+		if (identity?.role !== "STAFF_WEB") {
+			this.sendError(socket, attachment, message.requestId, "FORBIDDEN", "An authenticated Staff connection is required.", false);
+			return;
+		}
+		const outcome = await handleStaffTeamReset({
+			storage: this.ctx.storage, identity, sessionId: attachment.sessionId, now,
+		}, message);
+		if (outcome.kind === "error") {
+			this.sendError(socket, attachment, message.requestId, outcome.code, outcome.message, outcome.retryable, outcome.details);
+		} else {
+			sendJson(socket, outcome.message);
+			await this.dispatchGameActionEvents(attachment.sessionId, outcome.deliveries);
+		}
+		await recordAudit(this.env.game_server_db, attachment.sessionId, outcome.audit, now());
+	}
+
 	private async sendStateSync(socket: WebSocket, attachment: ConnectionAttachment): Promise<void> {
 		if (!await this.connectionActive(socket, attachment)) return;
 		const identity = attachment.identity;
@@ -881,14 +929,23 @@ export class GameState extends DurableObject<RuntimeEnv> {
 				coordinatesSubmission: progress.coordinatesSubmission,
 			};
 		} else if (identity.role === "STAFF_WEB") {
-			const teams = await Promise.all(TEAM_IDS.map((id) => this.getTeamState(id)));
+			// 参加者が最後に入れた値も一緒に返す。代理入力の前に何が入っているかを見るため
+			// （正解は返さない。Staff画面も公開JSから配られる）。
+			const teams = await Promise.all(TEAM_IDS.map(async (id) => ({
+				state: await this.getTeamState(id),
+				progress: await readParticipantProgress(this.ctx.storage, id),
+			})));
 			payload = {
 				role: identity.role, sessionStatus: state.status, phase: state.phase,
 				// Mapping the four fixed IDs can produce only 0..4 entries; runtime Schema
 				// validation also enforces maxItems before sending the snapshot.
 				// The stored field keeps the name `sync` (domain/game-state.ts); the wire field is `sensitivity`.
-				teams: teams.filter((team): team is TeamState => team !== null)
-					.map(({ updatedAt: _, sync, ...team }) => ({ ...team, sensitivity: sync })) as StaffStateSyncPayload["teams"],
+				teams: teams.filter((team): team is typeof team & { state: TeamState } => team.state !== null)
+					.map(({ state: { updatedAt: _, sync, ...team }, progress }) => ({
+						...team, sensitivity: sync,
+						observation: progress.observation,
+						coordinatesSubmission: progress.coordinatesSubmission,
+					})) as StaffStateSyncPayload["teams"],
 				...stopWave,
 			};
 		} else if (identity.assignment === null) {
