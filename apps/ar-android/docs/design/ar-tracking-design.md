@@ -282,7 +282,7 @@ markerRoot.localRotation  = AngleAxis(stepYaw, up) * markerRoot.localRotation
 - ARCore のワールド座標は ARKit よりドリフトや再ローカライズによる跳びが大きい。補正・置き直しはこれを前提にしている。
 - **手持ちフィルターカードスキャンの廃止と固定マーカー単一化**:
   - フィルター適用方式が物理カードのスキャンから「UI上のボタン長押し（2ボタン同時長押し混色）」に変更されたため、手持ちで動く物理フィルターカードの画像認識機能は**削除**された。
-  - トラッキング対象は床に固定設置された観測孔マーカー（`augmented-images-earth`）のみとなり、`ARTrackedImageManager.requestedMaxNumberOfMovingImages` は **0 または 1** で十分となる（Q11）。
+  - トラッキング対象は床に固定設置された観測孔マーカー（本番確定: `image` / `Assets/ARImages/image.png`, 互換: `augmented-images-earth`）のみとなり、`ARTrackedImageManager.requestedMaxNumberOfMovingImages` は **0 または 1** で十分となる（Q11）。物理寸法は実測値 20cm × 20cm（0.20m）。
 - オートフォーカス: 画像認識には `ARCameraManager.autoFocusRequested = true` が有利（既定値を確認する）。
 - カメラ設定: CPU 画像の解像度が高い設定のほうが、遠くの画像を見つけやすい（負荷とのトレードオフ）。
 ## 11. 大謎の角度計測設計（マーカー原点の球座標系）

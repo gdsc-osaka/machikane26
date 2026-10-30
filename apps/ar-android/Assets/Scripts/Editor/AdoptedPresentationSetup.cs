@@ -1,6 +1,7 @@
 using System.IO;
 using UnityEngine;
 using UnityEditor;
+using Tracking;
 
 public static class AdoptedPresentationSetup
 {
@@ -128,9 +129,38 @@ public static class AdoptedPresentationSetup
                 if (contentPrefabField != null)
                 {
                     contentPrefabField.SetValue(contentsManager, prefab);
-                    EditorUtility.SetDirty(contentsManager);
                     Debug.Log($"[AdoptedPresentationSetup] Assigned {prefab.name} to {managerPath}.contentPrefab");
                 }
+
+                // contentEntries の自動構成 (本番 "image" と 互換 "augmented-images-earth")
+                var entriesField = typeof(ARContentsManager).GetField("contentEntries", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                if (entriesField != null)
+                {
+                    var list = entriesField.GetValue(contentsManager) as System.Collections.Generic.List<ARContentsManager.ContentEntry>;
+                    if (list == null)
+                    {
+                        list = new System.Collections.Generic.List<ARContentsManager.ContentEntry>();
+                        entriesField.SetValue(contentsManager, list);
+                    }
+
+                    void EnsureEntry(string name)
+                    {
+                        var entry = list.Find(e => e.imageName == name);
+                        if (entry == null)
+                        {
+                            entry = new ARContentsManager.ContentEntry { imageName = name };
+                            list.Add(entry);
+                        }
+                        entry.defaultPrefab = prefab;
+                        entry.visibilityPolicy = VisibilityPolicy.WhenAnchored;
+                    }
+
+                    EnsureEntry("image");
+                    EnsureEntry("augmented-images-earth");
+                    Debug.Log($"[AdoptedPresentationSetup] Configured contentEntries for 'image' and 'augmented-images-earth'");
+                }
+
+                EditorUtility.SetDirty(contentsManager);
             }
         }
 

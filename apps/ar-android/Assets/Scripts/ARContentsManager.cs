@@ -86,11 +86,16 @@ public class ARContentsManager : ScriptableObject
             }
         }
 
-        // 後方互換性: contentPrefab が設定されている場合の fallback
-        if (contentEntries.Count == 0 && contentPrefab != null)
+        // 観測孔マーカー（本番 "image", 互換 "augmented-images-earth"）へのフォールバック割り当て
+        if (contentPrefab != null)
         {
-            // earth マーカー等に対する既定登録
-            trackingImagesManager.SetContent("augmented-images-earth", contentPrefab, VisibilityPolicy.WhenAnchored);
+            foreach (var markerName in TrackingImagesManager.ObservationHoleImageNames)
+            {
+                if (!entryMap.ContainsKey(markerName))
+                {
+                    trackingImagesManager.SetContent(markerName, contentPrefab, VisibilityPolicy.WhenAnchored);
+                }
+            }
         }
     }
 
@@ -101,18 +106,21 @@ public class ARContentsManager : ScriptableObject
     {
         if (trackingImagesManager == null || state == null) return;
 
-        // 採用演出: 未知物質 Presenter への状態同期
-        trackingImagesManager.WithContent("augmented-images-earth", contentObj =>
+        // 採用演出: 観測孔マーカー上の未知物質 Presenter への状態同期
+        foreach (var markerName in TrackingImagesManager.ObservationHoleImageNames)
         {
-            if (contentObj != null)
+            trackingImagesManager.WithContent(markerName, contentObj =>
             {
-                var presenter = contentObj.GetComponentInChildren<UnknownSubstancePresenter>();
-                if (presenter != null)
+                if (contentObj != null)
                 {
-                    presenter.ApplyState(state);
+                    var presenter = contentObj.GetComponentInChildren<UnknownSubstancePresenter>();
+                    if (presenter != null)
+                    {
+                        presenter.ApplyState(state);
+                    }
                 }
-            }
-        });
+            });
+        }
 
         foreach (var kvp in entryMap)
         {
@@ -140,6 +148,19 @@ public class ARContentsManager : ScriptableObject
             {
                 trackingImagesManager.SetContent(imageName, selectedPrefab, entry.visibilityPolicy);
             }
+
+            // エントリ内のコンテンツに対しても Presenter があれば同期
+            trackingImagesManager.WithContent(imageName, contentObj =>
+            {
+                if (contentObj != null)
+                {
+                    var presenter = contentObj.GetComponentInChildren<UnknownSubstancePresenter>();
+                    if (presenter != null)
+                    {
+                        presenter.ApplyState(state);
+                    }
+                }
+            });
         }
     }
 

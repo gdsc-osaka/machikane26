@@ -1,4 +1,4 @@
-﻿# AR Android 実装計画・残存タスクリスト (TODO)
+# AR Android 実装計画・残存タスクリスト (TODO)
 
 Status: Active (2026-10-27 更新)
 
@@ -74,6 +74,12 @@ PR #34, #36, #37 で確定した最新プロトコルに対応し、現場運用
 ---
 
 ## 完了済みタスク記録
+- [x] **本番用観測孔ARマーカー（image.png / 20cm）の登録および未知物質・全編演出の連携対応** (完了日: 2026-10-30)
+  - TrackingImagesManager.cs: 本番マーカー名 `image`（PrimaryObservationHoleImageName）および互換用 `augmented-images-earth` を統合し、観測孔トラッキング判定（`IsObservationHoleTracked`）と位置取得（`ObservationHoleTransform`）が本番マーカーで確実に動作するよう改修。
+  - ARContentsManager.cs / ARContentsManager.asset: `contentEntries` に `image`（実寸 20cm×20cm, WhenAnchored）を追加し、未知物質プレハブ（`UnknownSubstanceAdopted.prefab`）を割り当て。ゲーム状態変更時（`ApplyPresentation`）に本番マーカー上の `UnknownSubstancePresenter` へノイズ・大謎・停止波・白色化鎮静化演出の状態同期を確実に配信。
+  - AdoptedPresentationSetup.cs: エディタセットアップメニュー（`Setup Unknown Substance Prefab & Materials`）を拡張し、本番マーカー `image` および互換マーカーを自動バインドするよう更新。
+  - SampleScene.unity: シーン上の `GameManagerScript` に `ARContentsManager.asset` および関連マネージャー参照を正しくシリアライズ設定・保存。
+  - GameLifecycleSimulationTest.cs: 本番マーカー `image` によるトラッキング判定・Transform取得の検証テストケースを追加し、全テスト合格を確認。
 - [x] **シークレット設定（Device Token等）のGit除外およびローカル設定ローダー（SecretConfigLoader）の実装** (完了日: 2026-10-30)
   - SecretConfigLoader.cs: プロジェクトルートの secrets.json、実機永続領域、StreamingAssets からローカル設定（deviceToken, managementUrl, serverBaseUrl, clientId, slot）を安全に読み込むユーティリティを実装。
   - DeviceControlClient.cs, GamePhaseManager.cs: 起動時にローカルの secrets.json が存在する場合は優先的にトークンやURLを適用し、Inspectorやシーンファイル（SampleScene.unity）への平文ハードコード・コミットを防止。

@@ -61,8 +61,87 @@ public class TrackingImagesManager : MonoBehaviour
     public TrackingParameters Parameters => parameters;
     public CameraMotionTracker CameraMotion => cameraMotionTracker;
     public IReadOnlyDictionary<string, MarkerTracker> AllTrackers => trackers;
-    public bool IsObservationHoleTracked => trackers.TryGetValue("augmented-images-earth", out var t) && (t.Mode == MarkerMode.Visible || t.Mode == MarkerMode.Holding);
-    public Transform ObservationHoleTransform => trackers.TryGetValue("augmented-images-earth", out var t) ? t.MarkerRoot : null;
+    /// <summary>
+    /// 本番観測孔マーカーの既定画像名 ("image")
+    /// </summary>
+    public const string PrimaryObservationHoleImageName = "image";
+
+    /// <summary>
+    /// 観測孔として認識するマーカー画像名の一覧（本番 "image", 互換 "augmented-images-earth"）
+    /// </summary>
+    public static readonly string[] ObservationHoleImageNames = new[] { PrimaryObservationHoleImageName, "augmented-images-earth" };
+
+    /// <summary>
+    /// 指定された画像名が観測孔マーカーであるかを判定
+    /// </summary>
+    public static bool IsObservationHole(string imageName)
+    {
+        if (string.IsNullOrEmpty(imageName)) return false;
+        for (int i = 0; i < ObservationHoleImageNames.Length; i++)
+        {
+            if (string.Equals(ObservationHoleImageNames[i], imageName, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// 現在トラッキング中（Visible または Holding）の観測孔マーカーが存在するか
+    /// </summary>
+    public bool IsObservationHoleTracked
+    {
+        get
+        {
+            for (int i = 0; i < ObservationHoleImageNames.Length; i++)
+            {
+                if (trackers.TryGetValue(ObservationHoleImageNames[i], out var t) &&
+                    (t.Mode == MarkerMode.Visible || t.Mode == MarkerMode.Holding))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// 現在アクティブな観測孔のマーカールート Transform
+    /// </summary>
+    public Transform ObservationHoleTransform
+    {
+        get
+        {
+            // 1. Visible 状態の観測孔マーカーを最優先
+            for (int i = 0; i < ObservationHoleImageNames.Length; i++)
+            {
+                if (trackers.TryGetValue(ObservationHoleImageNames[i], out var t) &&
+                    t.Mode == MarkerMode.Visible && t.MarkerRoot != null)
+                {
+                    return t.MarkerRoot;
+                }
+            }
+            // 2. Holding 状態の観測孔マーカー
+            for (int i = 0; i < ObservationHoleImageNames.Length; i++)
+            {
+                if (trackers.TryGetValue(ObservationHoleImageNames[i], out var t) &&
+                    t.Mode == MarkerMode.Holding && t.MarkerRoot != null)
+                {
+                    return t.MarkerRoot;
+                }
+            }
+            // 3. ルートが生成済みの観測孔マーカー
+            for (int i = 0; i < ObservationHoleImageNames.Length; i++)
+            {
+                if (trackers.TryGetValue(ObservationHoleImageNames[i], out var t) && t.MarkerRoot != null)
+                {
+                    return t.MarkerRoot;
+                }
+            }
+            return null;
+        }
+    }
 
     public void Init(ARContentsManager arContentsManager)
     {
