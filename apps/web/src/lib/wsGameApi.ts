@@ -31,9 +31,10 @@ export function createWsGameApi(opts: {
   /** STATE_SYNC に含まれないので外から渡す */
   puzzle: PuzzleConfig;
   connections: ConnectionStatus[];
-}): GameApi & { status: () => SocketStatus; dispose: () => void } {
+}): GameApi & { status: () => SocketStatus; ready: () => boolean; dispose: () => void } {
   let session: GameSession | null = null;
   let status: SocketStatus = "connecting";
+  let synced = false;
   const listeners = new Set<() => void>();
 
   const notify = () => listeners.forEach((l) => l());
@@ -45,10 +46,12 @@ export function createWsGameApi(opts: {
         puzzle: opts.puzzle,
         connections: opts.connections,
       });
+      synced = true;
       notify();
     },
     onStatusChange: (s) => {
       status = s;
+      if (s !== "open") synced = false;
       notify();
     },
   });
@@ -132,6 +135,7 @@ export function createWsGameApi(opts: {
     },
 
     status: () => status,
+    ready: () => status === "open" && synced,
     dispose: () => socket.close(),
   };
 }

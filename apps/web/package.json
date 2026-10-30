@@ -13,6 +13,8 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "node --test test/*.test.ts",
+    "test:staff": "node --require ../game-server/tests/register-typescript.cjs --test test/staff-*.test.mjs",
+    "test:staff:browser": "playwright test --config playwright.staff.config.ts",
     "test:coordinates": "playwright test --config playwright.coordinates.config.ts"
   },
   "dependencies": {

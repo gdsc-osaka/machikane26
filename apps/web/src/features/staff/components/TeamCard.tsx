@@ -57,7 +57,7 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
    *
    * あれは接続中のAR端末へ直接送る指示なので、未接続では届かない。ほかの代理操作は
    * サーバーの状態を書き換えるだけなのでARが落ちていても通る。一括で止めると、
-   * AR障害のときにこそ必要な観測の代理登録やリセットまで使えなくなる。
+   * AR障害のときにこそ必要な救済操作まで使えなくなる。
    *
    * 止めるのは切断が分かっているときだけ。接続一覧が STATE_SYNC に無い間は
    * 情報が無いので止めない。押させて、サーバーの INVALID_STATE を画面に出す。
@@ -443,24 +443,6 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
                   </button>
                 </div>
               </div>
-
-
-              {/*
-                上のどれでも直らない時。全部を初期値へ戻すだけなので、途中状態を
-                任意に書き換える操作（進み具合の直接変更）は置かない
-              */}
-              <div className="border-b border-base-line pb-1 text-xs font-medium text-white">
-                応急処置
-              </div>
-
-              {/* 個別リセット */}
-              <button
-                onClick={() => run(() => api.resetTeam(team.teamId))}
-                disabled={busy}
-                className="w-full rounded border border-signal-red/40 bg-signal-red/10 px-2 py-1.5 text-xs text-signal-red hover:bg-signal-red/20 disabled:opacity-50"
-              >
-                このチームだけリセット
-              </button>
             </div>
           )}
         </div>

@@ -8,6 +8,7 @@ function fakeD1(db) {
 		sql, values,
 		bind: (...next) => statement(sql, next),
 		first: async () => db.prepare(sql).get(...values) ?? null,
+		all: async () => ({ results: db.prepare(sql).all(...values) }),
 		run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...values).changes) } }),
 	});
 	return {

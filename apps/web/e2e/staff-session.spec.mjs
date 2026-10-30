@@ -1,0 +1,96 @@
+import { test, expect } from "@playwright/test";
+
+const origin = "http://localhost:3000";
+async function login(page) {
+  await page.goto("/staff");
+  await page.getByLabel("パスワード", { exact: true }).fill("local-staff-password");
+  await page.getByRole("button", { name: "ログイン", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "セッション管理", exact: true })).toBeVisible();
+}
+async function post(context, path, data) {
+  const response = await context.request.post(`${origin}${path}`, { headers: { Origin: origin }, data });
+  expect(response.ok(), `${path} status ${response.status()}`).toBeTruthy();
+  return response.json();
+}
+async function management(context) {
+  const response = await context.request.get(`${origin}/api/admin/session-management`);
+  expect(response.ok()).toBeTruthy();
+  return response.json();
+}
+
+test("Staff login, shared preparation, confirmed switching, cue following and reload recovery", async ({ browser, page, context }, testInfo) => {
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const other = await browser.newContext({ baseURL: origin, viewport: { width: 393, height: 759 } });
+  try {
+    await page.goto("/staff");
+    await page.getByLabel("パスワード", { exact: true }).fill("wrong-password");
+    await page.getByRole("button", { name: "ログイン", exact: true }).click();
+    await expect(page.getByRole("alert").filter({ hasText: "パスワード" })).toBeVisible();
+    await login(page);
+    // Dedicated local D1 only: register four fresh offline devices to make PENDING visible.
+    const run = Date.now().toString(36);
+    for (const team of ["A", "B", "C", "D"]) await post(context, "/api/admin/devices", { clientId: `browser-${run}-${team}`, teamSlot: team });
+    const panel = page.getByRole("region", { name: "セッション管理" });
+    const initialCurrent = (await management(context)).currentSession?.sessionId ?? null;
+    await expect(panel.getByRole("heading", { name: "現在のセッション", exact: true })).toBeVisible();
+    await panel.getByRole("button", { name: "次のセッションを準備", exact: true }).click();
+    await expect(panel.getByRole("button", { name: "このセッションへ切り替える", exact: true })).toBeEnabled();
+    const prepared = (await management(context)).nextSession.sessionId;
+    await page.reload();
+    await expect(panel.getByText(prepared, { exact: true })).toBeVisible();
+    const cuePage = await other.newPage();
+    cuePage.on("pageerror", (error) => errors.push(error.message));
+    await login(cuePage);
+    await expect(cuePage.getByText(prepared, { exact: true })).toBeVisible();
+    await page.route("**/api/admin/session-management", (route) => route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "UNAVAILABLE" }) }));
+    await expect(panel.getByRole("button", { name: "このセッションへ切り替える", exact: true })).toBeDisabled();
+    await page.unroute("**/api/admin/session-management");
+    await expect(panel.getByRole("button", { name: "このセッションへ切り替える", exact: true })).toBeEnabled();
+    await page.screenshot({ path: testInfo.outputPath("staff-desktop.png"), fullPage: true });
+    await panel.getByRole("button", { name: "このセッションへ切り替える", exact: true }).click();
+    await expect(page.getByRole("alertdialog")).toBeVisible();
+    await page.getByRole("button", { name: "キャンセル", exact: true }).click();
+    expect((await management(context)).currentSession?.sessionId ?? null).toBe(initialCurrent);
+    await panel.getByRole("button", { name: "このセッションへ切り替える", exact: true }).click();
+    await page.getByRole("button", { name: "終了して切り替える", exact: true }).click();
+    await expect(panel.getByText("準備完了 0/4", { exact: true })).toBeVisible();
+    await expect.poll(async () => (await management(context)).currentSession?.sessionId).toBe(prepared);
+    await cuePage.goto("/staff/cue");
+    await expect(cuePage.getByText(prepared, { exact: true })).toBeVisible();
+
+    // Make this local session active, so preparing the next one must leave it active.
+    const activated = await context.request.post(`http://127.0.0.1:8788/_test/sessions/${prepared}/state`, {
+      headers: { "X-Test-Signal-Token": "local-test-signal" }, data: { status: "ACTIVE", phase: "ANALYSIS" },
+    });
+    expect(activated.ok()).toBeTruthy();
+    await cuePage.reload();
+    await panel.getByRole("button", { name: "次のセッションを準備", exact: true }).click();
+    await expect(panel.getByRole("button", { name: "このセッションへ切り替える", exact: true })).toBeEnabled();
+    const next = (await management(context)).nextSession.sessionId;
+    expect(next).not.toBe(prepared);
+    expect((await management(context)).currentSession.status).toBe("ACTIVE");
+    await panel.getByRole("button", { name: "このセッションへ切り替える", exact: true }).click();
+    await expect(page.getByRole("alertdialog").getByText("未完了の切替を打ち切り", { exact: false })).toBeVisible();
+    await page.getByRole("button", { name: "終了して切り替える", exact: true }).click();
+    await expect(cuePage.getByText(next, { exact: true })).toBeVisible();
+    await expect(cuePage.getByText(prepared, { exact: true })).toHaveCount(0);
+    await page.reload();
+    await expect(panel.getByText("準備完了 0/4", { exact: true })).toBeVisible();
+
+    for (const viewport of [{ width: 412, height: 915 }, { width: 393, height: 759 }]) {
+      await page.setViewportSize(viewport);
+      await expect(panel.getByRole("heading", { name: "セッション管理", exact: true })).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+      await page.screenshot({ path: testInfo.outputPath(`staff-${viewport.width}.png`), fullPage: true });
+    }
+    const cookies = await context.cookies();
+    expect(cookies.find((cookie) => cookie.name === "machikane26_staff_session")?.httpOnly).toBe(true);
+    await page.getByRole("button", { name: "ログアウト", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "スタッフログイン" })).toBeVisible();
+    await expect(page.getByRole("alert").filter({ hasText: "Serverに接続できません" })).toHaveCount(0);
+    expect((await context.request.get(`${origin}/api/admin/session-management`)).status()).toBe(401);
+    expect((await other.request.get(`${origin}/api/admin/session-management`)).status()).toBe(200);
+    expect(errors).toEqual([]);
+  } finally { await other.close(); }
+});

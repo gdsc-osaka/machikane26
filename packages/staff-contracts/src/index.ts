@@ -14,3 +14,5 @@
 
 export * from "./common";
 export * from "./state-sync";
+// Staff HTTP API contracts, maintained separately from the WebSocket schemas.
+export * from "./session-management";
