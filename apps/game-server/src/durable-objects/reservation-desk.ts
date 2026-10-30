@@ -239,9 +239,3 @@ export class ReservationDesk extends DurableObject<RuntimeEnv> {
 		});
 	}
 }
-
-export const RESERVATION_DESK_INSTANCE_NAME = "desk";
-
-export function reservationDesk(env: RuntimeEnv) {
-	return env.RESERVATION_DESK.getByName(RESERVATION_DESK_INSTANCE_NAME);
-}

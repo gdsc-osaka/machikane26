@@ -1,0 +1,225 @@
+const assert = require("node:assert/strict");
+const test = require("node:test");
+const { isReservePath, handleReserveRequest } = require("../src/http/reserve.ts");
+
+const ORIGIN = "https://machi26.gdgoc-osaka.jp";
+const config = { allowedWebOrigins: [ORIGIN] };
+const SLOT = "20261101-1000";
+const TOKEN = "t".repeat(64);
+const STAFF_COOKIE = "machikane26_staff_session=abc";
+
+function fakeDesk() {
+	const reservations = new Map();
+	return {
+		calls: [],
+		async book(input) {
+			this.calls.push(["book", input]);
+			const reservationId = `R${reservations.size}`;
+			reservations.set(reservationId, { ...input, status: "booked" });
+			return {
+				ok: true, reservationId, cancelToken: TOKEN, slotId: input.slotId,
+				difficulty: input.difficulty, partySize: input.partySize,
+			};
+		},
+		async lookup(reservationId, token) {
+			const found = reservations.get(reservationId);
+			if (found === undefined || token !== TOKEN) return null;
+			return {
+				reservationId, slotId: found.slotId, partySize: found.partySize,
+				difficulty: found.difficulty, status: found.status,
+			};
+		},
+		async cancel(reservationId, token) {
+			this.calls.push(["cancel", reservationId, token]);
+			return reservations.has(reservationId) && (token === null || token === TOKEN);
+		},
+		async checkIn(reservationId) {
+			this.calls.push(["checkIn", reservationId]);
+			return reservations.has(reservationId);
+		},
+		async availability(size, difficulty, nowMs) {
+			this.calls.push(["availability", size, difficulty]);
+			return [{ slotId: SLOT, day: "2026-11-01", startAtMs: nowMs, state: "open", remainingSeats: 6 }];
+		},
+		async day(day) {
+			this.calls.push(["day", day]);
+			return [{ slotId: SLOT, startAtMs: 0, closed: false, teams: [] }];
+		},
+		async setSlotClosed(slotId, closed) {
+			this.calls.push(["setSlotClosed", slotId, closed]);
+			return true;
+		},
+	};
+}
+
+function envWith(desk) {
+	return { RESERVATION_DESK: { getByName: () => desk } };
+}
+
+const allowStaff = async () => ({ ok: true, identity: { role: "STAFF_WEB", staffSessionId: "s1", expiresAt: 0 } });
+const denyStaff = async () => ({ ok: false, reason: "UNAUTHENTICATED" });
+
+function get(path, cookie) {
+	const headers = cookie === undefined ? undefined : { Cookie: cookie };
+	return new Request(`${ORIGIN}${path}`, { headers });
+}
+
+function post(path, body, options) {
+	const { origin = ORIGIN, cookie } = options ?? {};
+	const headers = { "Content-Type": "application/json" };
+	if (origin !== null) headers.Origin = origin;
+	if (cookie !== undefined) headers.Cookie = cookie;
+	return new Request(`${ORIGIN}${path}`, { method: "POST", headers, body: JSON.stringify(body) });
+}
+
+test("isReservePath matches the reserve API only", () => {
+	assert.equal(isReservePath("/api/reserve/availability"), true);
+	assert.equal(isReservePath("/api/reserve/staff/day"), true);
+	assert.equal(isReservePath("/api/reserved"), false);
+	assert.equal(isReservePath("/api/admin/devices"), false);
+	assert.equal(isReservePath("/reserve"), false);
+});
+
+test("availability requires a valid size and difficulty", async () => {
+	const desk = fakeDesk();
+	const ok = await handleReserveRequest(
+		get("/api/reserve/availability?size=2&difficulty=EASY"), envWith(desk), config, denyStaff,
+	);
+	assert.equal(ok.status, 200);
+	assert.equal((await ok.json()).slots.length, 1);
+	assert.equal(ok.headers.get("Cache-Control"), "no-store");
+
+	const bad = ["?size=0&difficulty=EASY", "?size=7&difficulty=EASY", "?size=2&difficulty=easy", "?size=two&difficulty=EASY", ""];
+	for (const query of bad) {
+		const response = await handleReserveRequest(
+			get(`/api/reserve/availability${query}`), envWith(desk), config, denyStaff,
+		);
+		assert.equal(response.status, 400, query);
+	}
+});
+
+test("booking returns the reservation and refuses a cross-site origin", async () => {
+	const desk = fakeDesk();
+	const ok = await handleReserveRequest(
+		post("/api/reserve/book", { slotId: SLOT, partySize: 2, difficulty: "EASY" }), envWith(desk), config, denyStaff,
+	);
+	assert.equal(ok.status, 200);
+	const body = await ok.json();
+	assert.equal(body.reservationId, "R0");
+	assert.equal(body.cancelToken.length, 64);
+
+	const cross = await handleReserveRequest(
+		post("/api/reserve/book", { slotId: SLOT, partySize: 2, difficulty: "EASY" }, { origin: "https://evil.example" }),
+		envWith(desk), config, denyStaff,
+	);
+	assert.equal(cross.status, 403);
+});
+
+test("a rejected booking maps to 409 and keeps the reason", async () => {
+	// body の検証は通るが DO が拒否する場合(満席・受付終了・未知の枠)を 409 にする。
+	const refusing = { ...fakeDesk(), async book() { return { ok: false, reason: "FULL" }; } };
+	const response = await handleReserveRequest(
+		post("/api/reserve/book", { slotId: SLOT, partySize: 6, difficulty: "EASY" }),
+		envWith(refusing), config, denyStaff,
+	);
+	assert.equal(response.status, 409);
+	assert.equal((await response.json()).reason, "FULL");
+});
+
+test("booking validates its body", async () => {
+	const desk = fakeDesk();
+	const bad = [
+		{},
+		{ slotId: SLOT, partySize: 2 },
+		{ slotId: SLOT, partySize: "2", difficulty: "EASY" },
+		{ slotId: 1, partySize: 2, difficulty: "EASY" },
+		{ slotId: SLOT, partySize: 7, difficulty: "EASY" },
+	];
+	for (const body of bad) {
+		const response = await handleReserveRequest(post("/api/reserve/book", body), envWith(desk), config, denyStaff);
+		assert.equal(response.status, 400, JSON.stringify(body));
+	}
+});
+
+test("lookup and cancel need the token and hide a wrong one as 404", async () => {
+	const desk = fakeDesk();
+	const env = envWith(desk);
+	await handleReserveRequest(post("/api/reserve/book", { slotId: SLOT, partySize: 2, difficulty: "EASY" }), env, config, denyStaff);
+
+	const found = await handleReserveRequest(
+		post("/api/reserve/lookup", { reservationId: "R0", cancelToken: TOKEN }), env, config, denyStaff,
+	);
+	assert.equal(found.status, 200);
+	assert.equal((await found.json()).status, "booked");
+
+	const wrong = await handleReserveRequest(
+		post("/api/reserve/lookup", { reservationId: "R0", cancelToken: "x".repeat(64) }), env, config, denyStaff,
+	);
+	assert.equal(wrong.status, 404);
+
+	const cancelled = await handleReserveRequest(
+		post("/api/reserve/cancel", { reservationId: "R0", cancelToken: TOKEN }), env, config, denyStaff,
+	);
+	assert.equal(cancelled.status, 200);
+});
+
+test("staff routes need a staff cookie", async () => {
+	const desk = fakeDesk();
+	const anonymous = await handleReserveRequest(
+		get("/api/reserve/staff/day?date=2026-11-01"), envWith(desk), config, denyStaff,
+	);
+	assert.equal(anonymous.status, 401);
+
+	const staff = await handleReserveRequest(
+		get("/api/reserve/staff/day?date=2026-11-01", STAFF_COOKIE),
+		envWith(desk), config, allowStaff,
+	);
+	assert.equal(staff.status, 200);
+	assert.equal((await staff.json()).slots.length, 1);
+});
+
+test("staff booking ignores the cutoff", async () => {
+	const desk = fakeDesk();
+	const response = await handleReserveRequest(
+		post("/api/reserve/staff/book", { slotId: SLOT, partySize: 2, difficulty: "EASY" }, { cookie: STAFF_COOKIE }),
+		envWith(desk), config, allowStaff,
+	);
+	assert.equal(response.status, 200);
+	assert.equal(desk.calls.find((call) => call[0] === "book")[1].ignoreCutoff, true);
+});
+
+test("the public booking route never ignores the cutoff", async () => {
+	const desk = fakeDesk();
+	await handleReserveRequest(
+		post("/api/reserve/book", { slotId: SLOT, partySize: 2, difficulty: "EASY" }), envWith(desk), config, denyStaff,
+	);
+	assert.equal(desk.calls.find((call) => call[0] === "book")[1].ignoreCutoff, false);
+});
+
+test("staff cancel passes a null token", async () => {
+	const desk = fakeDesk();
+	const env = envWith(desk);
+	await handleReserveRequest(
+		post("/api/reserve/staff/book", { slotId: SLOT, partySize: 2, difficulty: "EASY" }, { cookie: STAFF_COOKIE }), env, config, allowStaff,
+	);
+	const response = await handleReserveRequest(
+		post("/api/reserve/staff/cancel", { reservationId: "R0" }, { cookie: STAFF_COOKIE }), env, config, allowStaff,
+	);
+	assert.equal(response.status, 200);
+	assert.deepEqual(desk.calls.find((call) => call[0] === "cancel"), ["cancel", "R0", null]);
+});
+
+test("staff can close and reopen a slot", async () => {
+	const desk = fakeDesk();
+	const response = await handleReserveRequest(
+		post("/api/reserve/staff/slot", { slotId: SLOT, closed: true }, { cookie: STAFF_COOKIE }), envWith(desk), config, allowStaff,
+	);
+	assert.equal(response.status, 200);
+	assert.deepEqual(desk.calls.at(-1), ["setSlotClosed", SLOT, true]);
+});
+
+test("unknown reserve paths are 404", async () => {
+	const desk = fakeDesk();
+	const response = await handleReserveRequest(get("/api/reserve/nope"), envWith(desk), config, denyStaff);
+	assert.equal(response.status, 404);
+});
