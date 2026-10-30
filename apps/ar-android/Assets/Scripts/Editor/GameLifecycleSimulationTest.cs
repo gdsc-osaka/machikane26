@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using UnityEngine;
 using UnityEditor;
 using GameState;
@@ -385,6 +385,37 @@ public static class GameLifecycleSimulationTest
             Assert(gm.CurrentState.CurrentFilter == MarkerFilter.None, "14.3 全巡回後に MarkerFilter.None に戻ること");
 
             Debug.Log("[PASS] 14. 拡張フィルター（黄・緑および2色混色全パターン）の選択・適用・色検証確認");
+
+            // 15. スタッフ緊急操作モード（隠し連続タップ起動・フェーズ進行・セッションリセット時自動オフ）の検証
+            // 15.1 初期状態ではスタッフモードが無効（非表示）であること
+            Assert(!bgm.IsStaffModeActive, "15.1 初期状態でスタッフ緊急操作モードがオフであること");
+
+            // 15.2 6回タップ時点では未起動であること
+            for (int t = 1; t <= 6; t++)
+            {
+                bgm.OnSecretTapAreaClicked();
+                Assert(!bgm.IsStaffModeActive, $"15.2 タップ {t} 回目ではまだスタッフモードがオフであること");
+            }
+
+            // 15.3 7回目のタップでスタッフ緊急操作モードが起動すること
+            bgm.OnSecretTapAreaClicked();
+            Assert(bgm.IsStaffModeActive, "15.3 7回目のタップでスタッフ緊急操作モードがオンになること");
+
+            // 15.4 手動で閉じた際にオフになること
+            bgm.OnCloseStaffMenuClicked();
+            Assert(!bgm.IsStaffModeActive, "15.4 スタッフメニューの閉じるボタンでオフに戻ること");
+
+            // 15.5 再起動後にセッションリセットが走ると自動でオフに戻ること
+            for (int t = 1; t <= 7; t++)
+            {
+                bgm.OnSecretTapAreaClicked();
+            }
+            Assert(bgm.IsStaffModeActive, "15.5 再度7回タップでスタッフモードがオンになること");
+
+            // セッションリセット実行
+            gm.ResetForNewSession("test-reset-session", "A");
+            Assert(!bgm.IsStaffModeActive, "15.5 セッションリセット時にスタッフモードが自動的にオフ（非表示・ロック）に戻ること");
+            Debug.Log("[PASS] 15. スタッフ緊急操作モード（隠しタップ起動・セッションリセット時自動オフ）検証確認");
 
             Debug.Log("=== [全テスト成功] サーバー不在時のゲーム全体ライフサイクルが正常に進行可能であることを実証完了 ===");
         }

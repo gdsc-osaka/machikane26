@@ -1,4 +1,4 @@
-# AR Android 実装計画・残存タスクリスト (TODO)
+﻿# AR Android 実装計画・残存タスクリスト (TODO)
 
 Status: Active (2026-10-27 更新)
 
@@ -74,6 +74,12 @@ PR #34, #36, #37 で確定した最新プロトコルに対応し、現場運用
 ---
 
 ## 完了済みタスク記録
+- [x] **通信異常・現場障害に備えたスタッフ緊急操作モード（隠し連続タップ起動・フェーズ進行・セッションリセット時自動オフ）の実装** (完了日: 2026-10-30)
+  - ButtonGamePhaseManager.cs: 本番での誤爆防止とSF世界観維持のため、強制進行ボタンを通常画面から完全に非表示化。画面左上の不可視タップエリアを3秒以内に7回連続タップすることで起動する「スタッフ緊急操作モード（Androidの開発者向けオプション方式）」を実装。4回タップ以降のカウントダウントースト表示、スタッフパネル内でのフェーズ／WebSocket通信状態／セッション情報表示、1ステップ強制進行、サーバー再接続・状態同期要求、閉じるボタンを実装。
+  - セッションリセット連動オフ: GameManagerScript に SessionReset イベントを追加し、ResetForNewSession 実行時に OnSessionReset() が連動してスタッフモードを確実に非表示・ロック状態に戻す安全機構を実装（前セッションの操作が次セッションに残る誤爆を防止）。
+  - 通信状態インジケーター: 通常画面の右上端に控えめなランプ（正常時は目立たない極薄緑、切断時は赤点灯および OFFLINE 表示）を配置し、スタッフが外から一目で通信断を検知可能に改修。
+  - AdoptedUISetup.cs: スタッフ緊急操作パネル（StaffEmergencyPanel）、隠しタップエリア（StaffSecretTapArea）、通信切断インジケーター（ConnectionIndicator）、トースト（StaffSecretNotice）の自動構築および ButtonGamePhaseManager へのバインドを実装し、SampleScene.unity を更新。
+  - GameLifecycleSimulationTest.cs: テストケース 15 を追加し、隠しタップによる起動・手動終了・セッションリセット時の自動強制オフ（非表示・ロック）を自動検証し全テスト合格を確認。
 - [x] **多彩なフィルター対応（黄・緑の単色選択および赤＋青以外の2色混色全パターン適用・全画面色反映）の実装** (完了日: 2026-10-30)
   - ArGameState.cs: `MarkerFilter` enum を拡張し、単色 `Yellow`, `Green` および 2色混色の全組み合わせ（`Orange` [Red+Yellow], `Cyan` [Blue+Green], `YellowGreen` [Yellow+Green], `Olive` [Red+Green], `BlueYellow` [Blue+Yellow]）を定義。
   - ResonanceInjectorPresenter.cs: iOS先行実装（OpticalColorant 減法混色スペクトル）準拠の混色カラー定義を追加。4ノード長押しチャージ時の2色混色判定（6通り全組み合わせ）および動的減法混色計算を実装。フィルター適用時に赤・青・紫だけでなく全フィルター固有色で全画面ティント（screenTintOverlay）が着色されるよう `UpdateScreenTint` を改修。エディタ用キーボードデバッグ（数字キー 1〜9, 0）も拡張。

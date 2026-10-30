@@ -5,6 +5,14 @@ using TMPro;
 
 public static class AdoptedUISetup
 {
+    [MenuItem("Assets/MachikaneAR/Force Recompile Scripts")]
+    public static void ForceRecompile()
+    {
+        AssetDatabase.Refresh(ImportAssetOptions.ForceUpdate);
+        UnityEditor.Compilation.CompilationPipeline.RequestScriptCompilation();
+        Debug.Log("[AdoptedUISetup] Force requested script compilation!");
+    }
+
     [MenuItem("Assets/MachikaneAR/Setup SF HUD & Control Buttons")]
     public static void SetupUI()
     {
@@ -414,17 +422,108 @@ public static class AdoptedUISetup
         SetFieldValue(tPresenter, injectorPresenter, "prismFlashImage", prismImg);
         SetFieldValue(tPresenter, injectorPresenter, "screenTintOverlay", tintImg);
 
-        // (C) 画面右上: サーバーなし進行用デバッグボタン
+        // (C) 画面左上: スタッフモード呼び出し用隠しタップエリア (3秒以内7回タップ)
+        var secretTapObj = new GameObject("StaffSecretTapArea");
+        secretTapObj.transform.SetParent(hudRoot.transform, false);
+        var secretTapRect = secretTapObj.AddComponent<RectTransform>();
+        secretTapRect.anchorMin = new Vector2(0.0f, 0.88f);
+        secretTapRect.anchorMax = new Vector2(0.35f, 1.0f);
+        secretTapRect.offsetMin = Vector2.zero;
+        secretTapRect.offsetMax = Vector2.zero;
+        var secretTapImg = secretTapObj.AddComponent<Image>();
+        secretTapImg.color = new Color(0, 0, 0, 0.005f);
+        var secretTapBtn = secretTapObj.AddComponent<Button>();
+
+        // (D) 画面右上端: 控えめな通信切断インジケーター
+        var indObj = new GameObject("ConnectionIndicator");
+        indObj.transform.SetParent(hudRoot.transform, false);
+        var indRect = indObj.AddComponent<RectTransform>();
+        indRect.anchorMin = new Vector2(0.75f, 0.94f);
+        indRect.anchorMax = new Vector2(0.98f, 0.99f);
+        indRect.offsetMin = Vector2.zero;
+        indRect.offsetMax = Vector2.zero;
+
+        var indDotObj = new GameObject("Dot");
+        indDotObj.transform.SetParent(indObj.transform, false);
+        var indDotRect = indDotObj.AddComponent<RectTransform>();
+        indDotRect.anchorMin = new Vector2(0, 0.5f);
+        indDotRect.anchorMax = new Vector2(0, 0.5f);
+        indDotRect.anchoredPosition = new Vector2(10, 0);
+        indDotRect.sizeDelta = new Vector2(8, 8);
+        var indDotImg = indDotObj.AddComponent<Image>();
+        indDotImg.color = new Color(0.0f, 0.9f, 0.5f, 0.15f);
+        indDotImg.raycastTarget = false;
+
+        var indTextObj = new GameObject("Text");
+        indTextObj.transform.SetParent(indObj.transform, false);
+        var indTextRect = indTextObj.AddComponent<RectTransform>();
+        indTextRect.anchorMin = Vector2.zero;
+        indTextRect.anchorMax = Vector2.one;
+        indTextRect.offsetMin = new Vector2(22, 0);
+        indTextRect.offsetMax = Vector2.zero;
+        var indText = indTextObj.AddComponent<TextMeshProUGUI>();
+        if (font != null) indText.font = font;
+        indText.fontSize = 11;
+        indText.color = new Color(1.0f, 0.35f, 0.35f, 0.9f);
+        indText.text = "OFFLINE";
+        indTextObj.SetActive(false);
+
+        // (E) スタッフモード起動カウントダウン通知トースト
+        var noticeObj = new GameObject("StaffSecretNotice");
+        noticeObj.transform.SetParent(hudRoot.transform, false);
+        var noticeRect = noticeObj.AddComponent<RectTransform>();
+        noticeRect.anchorMin = new Vector2(0.15f, 0.78f);
+        noticeRect.anchorMax = new Vector2(0.85f, 0.84f);
+        noticeRect.offsetMin = Vector2.zero;
+        noticeRect.offsetMax = Vector2.zero;
+        var noticeImg = noticeObj.AddComponent<Image>();
+        noticeImg.color = new Color(0.04f, 0.08f, 0.12f, 0.92f);
+        noticeImg.raycastTarget = false;
+        var noticeTextObj = new GameObject("Text");
+        noticeTextObj.transform.SetParent(noticeObj.transform, false);
+        var ntRect = noticeTextObj.AddComponent<RectTransform>();
+        ntRect.anchorMin = Vector2.zero;
+        ntRect.anchorMax = Vector2.one;
+        var noticeText = noticeTextObj.AddComponent<TextMeshProUGUI>();
+        if (font != null) noticeText.font = font;
+        noticeText.fontSize = 13;
+        noticeText.color = new Color(0.0f, 0.95f, 1.0f, 0.95f);
+        noticeText.alignment = TextAlignmentOptions.Center;
+        noticeObj.SetActive(false);
+
+        // (F) スタッフ緊急操作パネル（StaffEmergencyPanel: 初期非表示）
+        var staffPanelObj = new GameObject("StaffEmergencyPanel");
+        staffPanelObj.transform.SetParent(hudRoot.transform, false);
+        var staffPanelRect = staffPanelObj.AddComponent<RectTransform>();
+        staffPanelRect.anchorMin = new Vector2(0.50f, 0.35f);
+        staffPanelRect.anchorMax = new Vector2(0.97f, 0.97f);
+        staffPanelRect.offsetMin = Vector2.zero;
+        staffPanelRect.offsetMax = Vector2.zero;
+        var staffPanelImg = staffPanelObj.AddComponent<Image>();
+        staffPanelImg.color = new Color(0.04f, 0.07f, 0.11f, 0.96f);
+
+        var pStatusObj = new GameObject("StatusText");
+        pStatusObj.transform.SetParent(staffPanelObj.transform, false);
+        var psRect = pStatusObj.AddComponent<RectTransform>();
+        psRect.anchorMin = new Vector2(0.05f, 0.52f);
+        psRect.anchorMax = new Vector2(0.95f, 0.96f);
+        psRect.offsetMin = Vector2.zero;
+        psRect.offsetMax = Vector2.zero;
+        var psTxt = pStatusObj.AddComponent<TextMeshProUGUI>();
+        if (font != null) psTxt.font = font;
+        psTxt.fontSize = 11;
+        psTxt.color = Color.white;
+        psTxt.text = "<b>[STAFF EMERGENCY OVERRIDE]</b>\nPHASE: ---\nNETWORK: ---";
+
         var nextBtnObj = new GameObject("DebugNextStepButton");
-        nextBtnObj.transform.SetParent(hudRoot.transform, false);
+        nextBtnObj.transform.SetParent(staffPanelObj.transform, false);
         var nextBtnRect = nextBtnObj.AddComponent<RectTransform>();
-        nextBtnRect.anchorMin = new Vector2(0.60f, 0.91f);
-        nextBtnRect.anchorMax = new Vector2(0.96f, 0.97f);
+        nextBtnRect.anchorMin = new Vector2(0.05f, 0.35f);
+        nextBtnRect.anchorMax = new Vector2(0.95f, 0.50f);
         nextBtnRect.offsetMin = Vector2.zero;
         nextBtnRect.offsetMax = Vector2.zero;
-
         var nextBtnImg = nextBtnObj.AddComponent<Image>();
-        nextBtnImg.color = new Color(0.12f, 0.18f, 0.24f, 0.85f);
+        nextBtnImg.color = new Color(0.12f, 0.22f, 0.32f, 0.95f);
         var nextBtn = nextBtnObj.AddComponent<Button>();
 
         var nextBtnTextObj = new GameObject("Text");
@@ -434,10 +533,58 @@ public static class AdoptedUISetup
         nextTextRect.anchorMax = Vector2.one;
         var nextBtnText = nextBtnTextObj.AddComponent<TextMeshProUGUI>();
         if (font != null) nextBtnText.font = font;
-        nextBtnText.fontSize = 16;
-        nextBtnText.color = new Color(0.85f, 0.95f, 1.0f, 0.9f);
+        nextBtnText.fontSize = 13;
+        nextBtnText.color = new Color(0.85f, 0.95f, 1.0f, 0.95f);
         nextBtnText.alignment = TextAlignmentOptions.Center;
         nextBtnText.text = "[次へ] 観測開始";
+
+        var syncBtnObj = new GameObject("DebugSyncButton");
+        syncBtnObj.transform.SetParent(staffPanelObj.transform, false);
+        var syncBtnRect = syncBtnObj.AddComponent<RectTransform>();
+        syncBtnRect.anchorMin = new Vector2(0.05f, 0.19f);
+        syncBtnRect.anchorMax = new Vector2(0.95f, 0.33f);
+        syncBtnRect.offsetMin = Vector2.zero;
+        syncBtnRect.offsetMax = Vector2.zero;
+        var syncBtnImg = syncBtnObj.AddComponent<Image>();
+        syncBtnImg.color = new Color(0.12f, 0.18f, 0.24f, 0.95f);
+        var syncBtn = syncBtnObj.AddComponent<Button>();
+
+        var syncBtnTextObj = new GameObject("Text");
+        syncBtnTextObj.transform.SetParent(syncBtnObj.transform, false);
+        var syncTextRect = syncBtnTextObj.AddComponent<RectTransform>();
+        syncTextRect.anchorMin = Vector2.zero;
+        syncTextRect.anchorMax = Vector2.one;
+        var syncBtnText = syncBtnTextObj.AddComponent<TextMeshProUGUI>();
+        if (font != null) syncBtnText.font = font;
+        syncBtnText.fontSize = 12;
+        syncBtnText.color = new Color(0.75f, 0.9f, 1.0f, 0.9f);
+        syncBtnText.alignment = TextAlignmentOptions.Center;
+        syncBtnText.text = "[再接続 / 状態同期]";
+
+        var closeBtnObj = new GameObject("StaffCloseButton");
+        closeBtnObj.transform.SetParent(staffPanelObj.transform, false);
+        var closeBtnRect = closeBtnObj.AddComponent<RectTransform>();
+        closeBtnRect.anchorMin = new Vector2(0.05f, 0.04f);
+        closeBtnRect.anchorMax = new Vector2(0.95f, 0.17f);
+        closeBtnRect.offsetMin = Vector2.zero;
+        closeBtnRect.offsetMax = Vector2.zero;
+        var closeBtnImg = closeBtnObj.AddComponent<Image>();
+        closeBtnImg.color = new Color(0.24f, 0.10f, 0.12f, 0.95f);
+        var closeStaffBtn = closeBtnObj.AddComponent<Button>();
+
+        var closeBtnTextObj = new GameObject("Text");
+        closeBtnTextObj.transform.SetParent(closeBtnObj.transform, false);
+        var closeTextRect = closeBtnTextObj.AddComponent<RectTransform>();
+        closeTextRect.anchorMin = Vector2.zero;
+        closeTextRect.anchorMax = Vector2.one;
+        var closeBtnText = closeBtnTextObj.AddComponent<TextMeshProUGUI>();
+        if (font != null) closeBtnText.font = font;
+        closeBtnText.fontSize = 12;
+        closeBtnText.color = new Color(1.0f, 0.8f, 0.8f, 0.9f);
+        closeBtnText.alignment = TextAlignmentOptions.Center;
+        closeBtnText.text = "[閉じる (スタッフ終了)]";
+
+        staffPanelObj.SetActive(false);
 
         // --- 3.5 E37 停止波・水平スリットオーバーレイ ---
         var slitObj = new GameObject("StopWaveOverlay");
@@ -639,13 +786,17 @@ public static class AdoptedUISetup
         var bgm = Object.FindAnyObjectByType<ButtonGamePhaseManager>();
         if (bgm != null)
         {
-            var nextField = typeof(ButtonGamePhaseManager).GetField("nextStepButton", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-            var filterField = typeof(ButtonGamePhaseManager).GetField("toggleFilterButton", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-            var scanField = typeof(ButtonGamePhaseManager).GetField("scanButton", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-
-            if (nextField != null) nextField.SetValue(bgm, nextBtn);
-            if (filterField != null) filterField.SetValue(bgm, filterBtn);
-            if (scanField != null) scanField.SetValue(bgm, scanBtn);
+            SetFieldValue(typeof(ButtonGamePhaseManager), bgm, "staffMenuRoot", staffPanelObj);
+            SetFieldValue(typeof(ButtonGamePhaseManager), bgm, "secretTapAreaButton", secretTapBtn);
+            SetFieldValue(typeof(ButtonGamePhaseManager), bgm, "closeStaffMenuButton", closeStaffBtn);
+            SetFieldValue(typeof(ButtonGamePhaseManager), bgm, "staffStatusText", psTxt);
+            SetFieldValue(typeof(ButtonGamePhaseManager), bgm, "connectionIndicatorDot", indDotImg);
+            SetFieldValue(typeof(ButtonGamePhaseManager), bgm, "connectionIndicatorText", indText);
+            SetFieldValue(typeof(ButtonGamePhaseManager), bgm, "secretNoticeText", noticeText);
+            SetFieldValue(typeof(ButtonGamePhaseManager), bgm, "nextStepButton", nextBtn);
+            SetFieldValue(typeof(ButtonGamePhaseManager), bgm, "syncButton", syncBtn);
+            SetFieldValue(typeof(ButtonGamePhaseManager), bgm, "toggleFilterButton", filterBtn);
+            SetFieldValue(typeof(ButtonGamePhaseManager), bgm, "scanButton", scanBtn);
 
             EditorUtility.SetDirty(bgm);
         }

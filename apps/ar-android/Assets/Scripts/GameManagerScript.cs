@@ -41,6 +41,7 @@ public class GameManagerScript : MonoBehaviour
     public event Action<string, MarkerMode, MarkerEventType> MarkerStateChanged;
     public event Action<ArGameState> StateChanged;
     public event Action<ScanResult> ScanEvaluated;
+    public event Action SessionReset;
 
     private Coroutine stopWaveWaitCoroutine;
     private FinaleResultPresenter finaleResultPresenter;
@@ -562,6 +563,9 @@ public class GameManagerScript : MonoBehaviour
             Phase = GamePhase.None
         };
         ApplyState(target);
+        buttonGamePhaseManager?.OnSessionReset();
+        SessionReset?.Invoke();
+
     }
 
     #endregion
