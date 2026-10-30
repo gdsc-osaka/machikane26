@@ -11,8 +11,9 @@
 | `src/storage/sessions.ts` | session 準備の D1 記録（`session_preparations` で requestId ごとに冪等） |
 | `src/storage/devices.ts` | AR 端末の登録・credential 照合・D1 割当（接続許可の正本） |
 | `src/domain/device-switch.ts` | 切替の判定（CONNECTED / READY の条件、古い報告の拒否、現在の 4/4） |
+| `src/application/session-switch.ts` / `src/domain/game-state.ts` | 旧sessionを`FINISHED`にする冪等な状態遷移（`gameClearedAt`は設定しない） |
 | `src/durable-objects/device-manager.ts` | 会場に1つの `DeviceManager` DO。管理 WebSocket `/ws/device-control`、切替操作と進捗 |
-| `src/durable-objects/game-state.ts` | 登録端末のゲーム接続を D1 割当で認証し、接続・切断を `DeviceManager` へ知らせる。#34 の QR 発行前に `DeviceManager` に確認する |
+| `src/durable-objects/game-state.ts` | session終了RPC、登録端末の認証、接続通知、#34 QR発行前の`DeviceManager`照合 |
 
 ## 2. Staff 用 HTTP
 
@@ -65,20 +66,20 @@ POST /api/admin/devices/{clientId}/revoke → 200 { "clientId", "revoked": true 
 
 ```http
 POST /api/admin/device-switches
-{ "requestId": "<uuid>", "targetSessionId": "...", "replaceIncomplete"?: false, "allowActivePreviousSession"?: false }
+{ "requestId": "<uuid>", "targetSessionId": "...", "replaceIncomplete"?: false }
 → 202 { "requestId", "replayed", "deviceSwitch": {...} }   受付。完了ではない
 → 404 SESSION_NOT_PREPARED
-→ 409 DEVICES_NOT_READY { missingTeams } / SWITCH_IN_PROGRESS { switchId } / PREVIOUS_SESSION_ACTIVE { sessionIds } / CONFLICT
+→ 409 DEVICES_NOT_READY { missingTeams } / SWITCH_IN_PROGRESS { switchId } / CONFLICT
 
 GET /api/admin/device-switches/current
 GET /api/admin/device-switches/{switchId}
 → 200 { "deviceSwitch": { switchId, targetSessionId, current, completedAt, replacedAt, readyCount, deviceCount, devices: [...] } }
 ```
 
-- 順序: 切替と希望割当を DO に保存 → D1 の割当（session・version・switchId）を更新 → 旧 session の AR ゲーム接続を close code `4001` で閉じる（AR だけに送る。参加者の `4001` は Access 失効で、別の意味） → 各端末の管理接続へ `AR_SESSION_ASSIGNMENT_SET`。
-- 同じ requestId の再送は同じ切替を返し、途中で止まった D1 更新・指示だけを続ける（version は増えない）。
+- 順序: 切替記録をDOに永続化 → 割当中の全旧sessionを`FINISHED`に更新してSTATE_SYNCを送信 → D1の割当（session・version・switchId）を更新 → 旧sessionのARゲーム接続をclose code `4001`で閉じる → 各端末へ`AR_SESSION_ASSIGNMENT_SET`。
+- クリア前のsessionも切替時に終了する。`status`を`FINISHED`にするが、`gameClearedAt`は設定しないため、参加者Webは成功クリアと区別できる。
+- 同じrequestIdの再送は同じ切替を続行する。旧session終了後に失敗しても再度終了処理を安全に実行し、D1更新・指示を再開する（sessionのstateVersionや端末assignmentVersionを重複して増やさない）。
 - まだ 4/4 になっていない切替があるときは `SWITCH_IN_PROGRESS`。置き換えるときだけ `replaceIncomplete: true`。
-- 旧 session が `ACTIVE` なら `PREVIOUS_SESSION_ACTIVE`。**session を終わらせる操作がまだ無いため**、それまでは `allowActivePreviousSession: true` で進められる（暫定）。
 
 `devices[]` の項目:
 
@@ -119,6 +120,5 @@ D1 に繋がらないときや migration が未適用のとき、ゲーム接続
 |---|---|
 | Staff Web の画面（ログイン、準備・切替ボタン、CONNECTED 後の QR 自動要求、進捗・再試行表示） | Staff Web |
 | AR の管理接続・切替・QR 描画・報告 | AR 班 |
-| 旧 session を終わらせる操作（`allowActivePreviousSession` を外すため） | ゲーム進行仕様と合わせて |
 | ログイン試行の回数制限 | 未定 |
 | 本番の問題設定（観測地点・RA/DEC） | open-decisions 2.5 |

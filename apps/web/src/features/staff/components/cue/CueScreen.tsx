@@ -117,10 +117,10 @@ export function CueScreen({ session, stale }: { session: GameSession; stale: boo
     // 進行画面と同じ暗い配色。見やすさは明暗の差で出す
     <div className="flex min-h-screen flex-col bg-base-bg text-signal-dim">
       <header className="border-b border-base-line bg-base-panel px-5 py-3">
-        <div className="flex items-baseline justify-between">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h1 className="text-sm font-semibold tracking-tight text-white">演出キュー</h1>
-          <span className="font-mono text-[11px] text-signal-dim">
-            {session.global.sessionId.slice(0, 8)}
+          <span className="break-all font-mono text-[11px] text-signal-dim">
+            {session.global.sessionId}
           </span>
         </div>
 
@@ -140,7 +140,7 @@ export function CueScreen({ session, stale }: { session: GameSession; stale: boo
 
       {stale && (
         <p className="mx-5 mt-4 rounded-lg border border-signal-red/40 bg-signal-red/10 px-3 py-2 text-center text-xs text-signal-red">
-          接続が切れています。画面の状態が古い可能性があるため、送信を止めています
+          現在は送信できません。接続状態と、ゲームが開始前・終了後ではないか確認してください。
         </p>
       )}
 

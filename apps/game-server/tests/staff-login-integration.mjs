@@ -6,6 +6,7 @@ const baseUrl = "http://127.0.0.1:8788";
 const origin = "http://localhost:3000";
 const sessionId = `staff-login-${Date.now()}`;
 const endpoint = `${baseUrl}/api/auth/staff`;
+assert.equal((await fetch(`${endpoint}/session`)).status, 401);
 const login = (password) => fetch(`${endpoint}/login`, {
 	method: "POST", headers: { Origin: origin, "Content-Type": "application/json" },
 	body: JSON.stringify({ password }),

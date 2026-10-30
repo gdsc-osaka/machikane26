@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { isMock } from "@/lib/api";
 import { checkStaffSession, LOGIN_FAILURE_MESSAGES, loginStaff, staffReturnPath } from "@/features/staff/auth";
 
 type LoginState = "idle" | "submitting";
@@ -14,6 +15,7 @@ export default function StaffLoginPage() {
 
   // すでにログイン中なら入力させない。判定はスタッフ画面と同じ checkStaffSession に揃える
   useEffect(() => {
+    if (isMock) { router.replace("/staff"); return; }
     void checkStaffSession().then((check) => {
       if (check.status === "active") router.replace(staffReturnPath(window.location.search));
     });

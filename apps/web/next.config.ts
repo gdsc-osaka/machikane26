@@ -24,7 +24,7 @@ const allowedDevOrigins = (process.env.NEXT_DEV_ORIGINS ?? "")
  * /api/auth/ のほかのパスは中継しない。
  */
 function gameServerHttpOrigin(): string | null {
-  const ws = process.env.NEXT_PUBLIC_GAME_SERVER_WS_URL;
+  const ws = process.env.NEXT_PUBLIC_GAME_SERVER_WS_URL ?? process.env.NEXT_PUBLIC_GAME_SERVER_URL;
   if (process.env.NODE_ENV !== "development" || !ws || !/^wss?:\/\//.test(ws)) return null;
   const url = new URL(ws);
   url.protocol = url.protocol === "wss:" ? "https:" : "http:";

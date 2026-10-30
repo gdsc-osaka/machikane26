@@ -2,11 +2,15 @@
 
 作成日: 2026-10-30。対象: 統合 Worker `machikane26` と `/staff`。この文書は実装・公開の手順であり、パスワードや Secret の値は記録しない。
 
+## 実装・統合状況
+
+#52の認証実装をStaffセッション管理へ統合済み。`/staff/login`、session確認API、`StaffAuthGate`によるログアウト・失効検出を共通で使い、認証確認後にセッション準備・切替の管理APIとゲームWebSocketを起動する。管理APIで401を受けた場合も同じ認証ガードへ戻す。旧Basic認証とfixture Cookieは削除済み。本番のSecret登録・D1適用・公開後確認は実装とは別に実施する。
+
 ## 決まったことと現状
 
 - スタッフは**新しい共通パスワード**へ切り替える。個人別アカウントは今回作らない。新パスワードの値と配布方法は運営が安全な経路で決める。
 - Server の `POST /api/auth/staff/login` と `/logout` は実装済み。ログインは PBKDF2 hash の `STAFF_PASSWORD_HASH` を照合し、D1 の `staff_sessions` に10時間有効なセッションを作り、`HttpOnly` Cookie `machikane26_staff_session` を返す。スタッフ用 WebSocket と管理 API はその Cookie を検証する。
-- 計画作成時点では、Web の `/staff` と `/staff/cue` にログイン画面がなく、`apps/web/src/proxy.ts` が `/staff/*` を旧 `STAFF_PASSWORD` の Basic 認証で保護していた（開発時は省略）。`apps/web/src/lib/api.ts` はローカル接続用の `fixture-staff` Cookie を挿入していた。コード側の置き換えは下の「実装状況」を参照。
+- Web の `/staff` と `/staff/cue` は、共通の`StaffAuthGate`で認証を確認する。未認証時は`/staff/login`へ進む。旧`STAFF_PASSWORD`によるBasic認証と`fixture-staff` Cookie挿入は撤去済み。
 - 2026-10-30 の Cloudflare Secret 名の確認では `STAFF_PASSWORD` はあり、`STAFF_PASSWORD_HASH` はない。`wrangler.jsonc` に `STAFF_LOGIN_LIMITER` の binding はある。Secret の値や本番 D1 の migration 適用状況は確認していない。
 - `STAFF_PASSWORD_HASH` がないとログイン API は 503 を返す。旧 Basic 認証だけでは D1 のスタッフ Cookie は発行されない。
 
@@ -72,7 +76,7 @@
 
 - 実際のブラウザでログイン、再読み込み、別タブ、ログアウト、ネットワーク切断・復帰を操作し、表示とフォーカス、エラー文言、スマホ幅の崩れを確認する。
 - `npm run typecheck`、`npm run lint`、Web/統合 Worker ビルドを通す。Secret 未設定のローカル環境ではログインが 503 で閉じることも確認する。
-- スタッフ画面の既存 `GameApi` は本番用 `NEXT_PUBLIC_GAME_SERVER_URL` がなければモックになり、session ID も `test-session` を既定値に持つ。ログイン成功と実運用のセッション準備・端末切替 UI の完成を同一視しない。ログイン後も本番 session が未選択なら操作できないことを明示し、実 session への接続は別の実装・結合確認として扱う。
+- スタッフ画面は既定で同一originの実Serverへ接続する。モックは`NEXT_PUBLIC_STAFF_MODE=mock`の明示時だけ使用する。ログイン後は管理APIが返す現在sessionへ接続し、未設定・開始前・終了後・状態取得失敗中にはゲーム操作を止める。QR自動要求とAR実機確認は別の結合範囲とする。
 
 ## Cloudflare 本番への適用
 
@@ -88,5 +92,5 @@
 
 - **決定済み:** 新しい共通パスワードに切り替える。実値と配布先は運営が管理する。
 - **実装前に確認:** 本番 D1 migration の適用状況と Worker version。未適用なら migration を先に適用する。
-- **別タスク:** 本番 session の選択、Server への接続設定、セッション準備、4台の AR 端末切替、QR 発行・進捗を操作するスタッフ UI。ログインだけでこれらが操作可能になるわけではない。
+- **実装済み・実機結合待ち:** 現在sessionへの接続、次sessionの準備・切替、4台のAR切替進捗を操作するスタッフUI。**別タスク:** QR自動要求・再発行とAR実機確認。ログイン成功だけでは全体の実機結合完了とはならない。
 - **別タスク:** 個人別アカウント、権限分離、監査用の操作主体識別。今回は既存仕様の共通パスワードを維持する。

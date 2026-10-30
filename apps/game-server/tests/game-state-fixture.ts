@@ -12,6 +12,10 @@ export class GameState extends ProductionGameState {
 			await this.ctx.storage.put("test_close_fail_once", true);
 			return new Response(null, { status: 204 });
 		}
+		if (url.pathname === "/internal/test/finish-switch-fail-once") {
+			await this.ctx.storage.put("test_finish_switch_fail_once", true);
+			return new Response(null, { status: 204 });
+		}
 		if (url.pathname === "/internal/test/state") return this.setTestState(request, url);
 
 		if (url.pathname === "/internal/test/interference/clear") {
@@ -64,6 +68,15 @@ export class GameState extends ProductionGameState {
 			throw new Error("Simulated close failure");
 		}
 		await super.closeDeviceSockets(clientIds);
+	}
+
+	async finishForSessionSwitch(sessionId: string) {
+		const state = await super.finishForSessionSwitch(sessionId);
+		if (await this.ctx.storage.get<boolean>("test_finish_switch_fail_once")) {
+			await this.ctx.storage.put("test_finish_switch_fail_once", false);
+			throw new Error("Simulated failure after finishing the previous session");
+		}
+		return state;
 	}
 
 	/**
