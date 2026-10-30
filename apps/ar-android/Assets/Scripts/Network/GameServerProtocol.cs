@@ -229,8 +229,18 @@ namespace Network
     [Serializable]
     public class InterferenceRemovalPresentedResultPayload
     {
+        [JsonProperty("ok")]
+        public bool ok;
+
         [JsonProperty("accepted")]
         public bool accepted;
+
+        /// <summary>
+        /// サーバー側が ok または accepted のどちらを返してきても安全に受理できるようにする
+        /// （Schema では ok: true が必須定義）
+        /// </summary>
+        [JsonIgnore]
+        public bool IsSuccess => ok || accepted;
 
         [JsonProperty("finalPuzzleUnlocked")]
         public bool finalPuzzleUnlocked;

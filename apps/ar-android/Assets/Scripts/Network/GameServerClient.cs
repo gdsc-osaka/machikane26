@@ -351,6 +351,19 @@ namespace Network
 
                 Debug.Log($"[GameServerClient] Received: {type} (req: {reqId}, ses: {sId}, team: {tId}, ver: {sVer})");
 
+                // 古い通知で表示を巻き戻さない（protocol-integration.md §3）
+                // stateVersion を持つメッセージで手元より古いものは無視する
+                if (sVer.HasValue && LastStateVersion >= 0 && sVer.Value < LastStateVersion)
+                {
+                    Debug.LogWarning($"[GameServerClient] Stale message ignored: type={type}, msgVer={sVer.Value}, currentVer={LastStateVersion}");
+                    return;
+                }
+
+                if (sVer.HasValue && sVer.Value > LastStateVersion)
+                {
+                    LastStateVersion = sVer.Value;
+                }
+
                 switch (type)
                 {
                     case "CLIENT_HELLO_RESULT":
@@ -406,7 +419,8 @@ namespace Network
                         var irResult = JsonConvert.DeserializeObject<InterferenceRemovalPresentedResultMessage>(json);
                         if (irResult?.payload != null)
                         {
-                            mainThreadActions.Enqueue(() => InterferenceRemovalPresentedResultReceived?.Invoke(irResult.payload.accepted, irResult.payload.finalPuzzleUnlocked));
+                            // サーバーが ok または accepted のどちらを返してきても安全に判定
+                            mainThreadActions.Enqueue(() => InterferenceRemovalPresentedResultReceived?.Invoke(irResult.payload.IsSuccess, irResult.payload.finalPuzzleUnlocked));
                         }
                         break;
 

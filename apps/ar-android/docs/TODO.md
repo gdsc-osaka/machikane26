@@ -72,6 +72,10 @@ PR #34, #36, #37 で確定した最新プロトコルに対応し、現場運用
 ---
 
 ## 完了済みタスク記録
+- [x] **実サーバープロトコル整合性不一致の修正（中謎除去完了 INTERFERENCE_REMOVAL_PRESENTED_RESULT の ok/accepted プロパティ互換性および個別イベント stateVersion 管理）** (完了日: 2026-10-30)
+  - GameServerProtocol.cs: Schema (interference.schema.json) およびサーバー実装で定義されている `ok: true` と後方互換性 `accepted` の両方を受理する `IsSuccess` プロパティを `InterferenceRemovalPresentedResultPayload` に追加。サーバーからの `ok: true` 応答で `accepted` が false 扱いとなり大謎解放フラグ（finalPuzzleUnlocked）がセットされない不具合を解消。
+  - GameServerClient.cs: `INTERFERENCE_REMOVAL_PRESENTED_RESULT` 受信時に `IsSuccess` を渡すよう改修。さらに `stateVersion` を持つ個別イベント受信時において手元より古い通知を安全に無視するプロトコルルール（protocol-integration.md §3）を徹底し、最新バージョンのウォーターマーク更新を適用。
+  - GameLifecycleSimulationTest.cs: テストケース 18 を追加し、実サーバーの JSON 応答（ok: true / accepted: true）の両パターンから正常に大謎解放が認識されることを自動検証し全テスト合格（100% PASS）を確認。
 - [x] **停止波演出中のスタッフ緊急操作モードの最前面維持・Raycast入力透過（操作ブロック防止）の実装** (完了日: 2026-10-30)
   - ButtonGamePhaseManager.cs: スタッフ緊急操作モード起動時（SetStaffMode）および毎フレームの Update() において、staffMenuRoot を常に最前面（SetAsLastSibling）に引き上げる制御を追加。停止波等の全画面演出が後からアクティブになってもスタッフパネルが背後に隠れないよう改修。
   - StopWavePresenter.cs: Init() において CanvasGroup を自動付与し、blocksRaycasts = false, interactable = false を設定。配下の全 Graphic の raycastTarget を明示的に無効化し、演出画面が背後のボタンやスタッフパネルのタッチ入力を一切遮断しないよう修正。
