@@ -8,10 +8,8 @@ namespace Machikane26Sound
 {
     internal class Program
     {
-        private const string isSoundPath = "star-pattern-observed.wav";
-        private const string icSoundPath = "unknown-signal-received.wav";
-        private const string ftsSoundPath = "final-transmission.wav";
-        private const string swesSoundPath = "star-pattern-observed.wav";
+        private const string warningSoundPath = "warning.wav";
+        private const string successSoundPath = "success.wav";
 
         const int SW_HIDE = 0;
         const int SW_SHOWNORMAL = 1;
@@ -66,19 +64,11 @@ namespace Machikane26Sound
                 switch (eventType)
                 {
                     case EventType.INTERFERENCE_STARTED:
-                        SoundManager.Play(userSelectDevice, isSoundPath);
-                        break;
-
-                    case EventType.INTERFERENCE_COMPLETED:
-                        SoundManager.Play(userSelectDevice, icSoundPath);
-                        break;
-
-                    case EventType.FINAL_TRANSMISSION_STARTED:
-                        SoundManager.Play(userSelectDevice, ftsSoundPath);
+                        SoundManager.Play(userSelectDevice, warningSoundPath);
                         break;
 
                     case EventType.STOP_WAVE_EFFECT_STARTED:
-                        SoundManager.Play(userSelectDevice, swesSoundPath);
+                        SoundManager.Play(userSelectDevice, successSoundPath);
                         break;
                 }
             }
