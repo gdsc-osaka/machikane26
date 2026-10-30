@@ -100,6 +100,19 @@ public class ButtonGamePhaseManager : MonoBehaviour
             }
         }
 
+        if (secretTapAreaButton == null)
+        {
+            var allButtons = FindObjectsByType<Button>(FindObjectsInactive.Include);
+            foreach (var b in allButtons)
+            {
+                if (b.name == "StaffSecretTapArea")
+                {
+                    secretTapAreaButton = b;
+                    break;
+                }
+            }
+        }
+
         if (nextStepButton != null)
         {
             nextStepButton.onClick.RemoveListener(OnNextStepClicked);
@@ -108,6 +121,10 @@ public class ButtonGamePhaseManager : MonoBehaviour
 
         if (secretTapAreaButton != null)
         {
+            var cr = secretTapAreaButton.GetComponent<CanvasRenderer>();
+            if (cr != null) cr.cullTransparentMesh = false;
+            secretTapAreaButton.transform.SetAsLastSibling();
+
             secretTapAreaButton.onClick.RemoveListener(OnSecretTapAreaClicked);
             secretTapAreaButton.onClick.AddListener(OnSecretTapAreaClicked);
         }
@@ -202,13 +219,24 @@ public class ButtonGamePhaseManager : MonoBehaviour
         }
 
 #if UNITY_EDITOR
-        // エディタ開発用ショートカット: F1 キーでスタッフモード切り替え
+        // エディタ開発用ショートカット: F1 キーまたはバッククォート/チルダキーでスタッフモード切り替え
+        bool f1Pressed = false;
+#if ENABLE_INPUT_SYSTEM
         if (UnityEngine.InputSystem.Keyboard.current != null)
         {
-            if (UnityEngine.InputSystem.Keyboard.current.f1Key.wasPressedThisFrame)
-            {
-                SetStaffMode(!isStaffModeActive);
-            }
+            f1Pressed = UnityEngine.InputSystem.Keyboard.current.f1Key.wasPressedThisFrame ||
+                        UnityEngine.InputSystem.Keyboard.current.backquoteKey.wasPressedThisFrame;
+        }
+#endif
+#if ENABLE_LEGACY_INPUT_MANAGER
+        if (!f1Pressed)
+        {
+            f1Pressed = Input.GetKeyDown(KeyCode.F1) || Input.GetKeyDown(KeyCode.BackQuote);
+        }
+#endif
+        if (f1Pressed)
+        {
+            ToggleStaffMode();
         }
 #endif
 
@@ -240,6 +268,15 @@ public class ButtonGamePhaseManager : MonoBehaviour
     #region Staff Emergency Mode Logic
 
     /// <summary>
+    /// スタッフ緊急モードのトグル切り替え（インスペクターメニューおよびエディタショートカット共用）
+    /// </summary>
+    [ContextMenu("Toggle Staff Emergency Mode")]
+    public void ToggleStaffMode()
+    {
+        SetStaffMode(!isStaffModeActive);
+    }
+
+    /// <summary>
     /// 画面特定エリアを短時間（3秒以内）に7回連続タップしたかを判定
     /// Androidの開発者向けオプション有効化と同じUX
     /// </summary>
@@ -253,16 +290,18 @@ public class ButtonGamePhaseManager : MonoBehaviour
         lastTapTime = now;
         secretTapCount++;
 
+        Debug.Log($"[StaffMode] 隠しタップ検出: {secretTapCount} / {RequiredTapCount}");
+
         if (secretTapCount >= RequiredTapCount)
         {
             secretTapCount = 0;
             SetStaffMode(true);
             ShowNotice("【スタッフ緊急操作モード起動】", 3.0f);
         }
-        else if (secretTapCount >= 4)
+        else
         {
             int remaining = RequiredTapCount - secretTapCount;
-            ShowNotice($"スタッフモード起動まで あと {remaining} 回", 1.5f);
+            ShowNotice($"スタッフモード起動まで あと {remaining} 回タップ", 1.5f);
         }
     }
 

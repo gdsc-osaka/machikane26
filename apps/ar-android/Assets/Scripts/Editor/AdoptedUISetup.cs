@@ -137,6 +137,7 @@ public static class AdoptedUISetup
         headerText.color = new Color(0.52f, 0.91f, 0.90f, 1.0f); // #86e8e7
         headerText.text = "<b>MACHIKANE AR // ANOMALY ANALYSIS</b>\n<size=16><color=#88c6c5>SYSTEM ACTIVE · DIRECTORS SPECIFICATION</color></size>";
         headerText.alignment = TextAlignmentOptions.TopLeft;
+        headerText.raycastTarget = false; // 背後・前面のタップ操作を遮断しない
 
         // --- メインステータスパネル (中央〜上部情報) ---
         var statusObj = new GameObject("StatusTextPanel");
@@ -153,6 +154,7 @@ public static class AdoptedUISetup
         statusText.color = new Color(0.85f, 0.95f, 1.0f, 1.0f);
         statusText.text = "Initializing System Telemetry...";
         statusText.alignment = TextAlignmentOptions.TopLeft;
+        statusText.raycastTarget = false; // 背後・前面のタップ操作を遮断しない
 
         // --- 進捗ゲージバー (画面下部) ---
         var progressObj = new GameObject("ProgressHUD");
@@ -201,6 +203,7 @@ public static class AdoptedUISetup
         progressLabel.color = Color.white;
         progressLabel.alignment = TextAlignmentOptions.Center;
         progressLabel.text = "ANALYSIS PROGRESS: 0%";
+        progressLabel.raycastTarget = false;
 
         // --- 画面中央の観測レティクル ---
         var reticleObj = new GameObject("CenterReticle");
@@ -215,6 +218,7 @@ public static class AdoptedUISetup
         reticleText.color = new Color(0.0f, 0.94f, 1.0f, 0.35f);
         reticleText.text = "┼";
         reticleText.alignment = TextAlignmentOptions.Center;
+        reticleText.raycastTarget = false;
 
         // --- 3. コントロールボタン群 ---
 
@@ -242,31 +246,10 @@ public static class AdoptedUISetup
         scanBtnText.color = Color.white;
         scanBtnText.alignment = TextAlignmentOptions.Center;
         scanBtnText.text = "<b>[SCAN] 観測実行</b>";
+        scanBtnText.raycastTarget = false;
 
-        // (B) 画面左下: 開発・デバッグ用フィルター切り替えボタン (小型配置)
-        var filterBtnObj = new GameObject("FilterToggleButton");
-        filterBtnObj.transform.SetParent(hudRoot.transform, false);
-        var filterBtnRect = filterBtnObj.AddComponent<RectTransform>();
-        filterBtnRect.anchorMin = new Vector2(0.04f, 0.14f);
-        filterBtnRect.anchorMax = new Vector2(0.38f, 0.20f);
-        filterBtnRect.offsetMin = Vector2.zero;
-        filterBtnRect.offsetMax = Vector2.zero;
-
-        var filterBtnImg = filterBtnObj.AddComponent<Image>();
-        filterBtnImg.color = new Color(0.07f, 0.17f, 0.24f, 0.90f);
-        var filterBtn = filterBtnObj.AddComponent<Button>();
-
-        var filterBtnTextObj = new GameObject("Text");
-        filterBtnTextObj.transform.SetParent(filterBtnObj.transform, false);
-        var filterTextRect = filterBtnTextObj.AddComponent<RectTransform>();
-        filterTextRect.anchorMin = Vector2.zero;
-        filterTextRect.anchorMax = Vector2.one;
-        var filterBtnText = filterBtnTextObj.AddComponent<TextMeshProUGUI>();
-        if (font != null) filterBtnText.font = font;
-        filterBtnText.fontSize = 16;
-        filterBtnText.color = new Color(0.0f, 0.94f, 1.0f, 1.0f);
-        filterBtnText.alignment = TextAlignmentOptions.Center;
-        filterBtnText.text = "FILTER: NONE";
+        // (B) 本番用ビルド仕様: 画面左下のデバッグ用単一フィルター切り替えボタンは削除
+        // フィルター操作は画面中央の ResonanceNodeRail (4色ノードレールUI) で行う
 
         // --- 3.6 PR #35 正式フィルターUI (ResonanceInjectorView: 4ノードレール & 中央膜フレーム & 全画面ティント) ---
         var tintOverlayObj = new GameObject("ScreenTintOverlay");
@@ -442,7 +425,10 @@ public static class AdoptedUISetup
         secretTapRect.offsetMin = Vector2.zero;
         secretTapRect.offsetMax = Vector2.zero;
         var secretTapImg = secretTapObj.AddComponent<Image>();
-        secretTapImg.color = new Color(0, 0, 0, 0.005f);
+        secretTapImg.color = new Color(0, 0, 0, 0.01f);
+        secretTapImg.raycastTarget = true;
+        var secretTapCr = secretTapObj.GetComponent<CanvasRenderer>();
+        if (secretTapCr != null) secretTapCr.cullTransparentMesh = false;
         var secretTapBtn = secretTapObj.AddComponent<Button>();
 
         // (D) 画面右上端: 控えめな通信切断インジケーター
@@ -593,7 +579,7 @@ public static class AdoptedUISetup
         settingsBtnText.fontSize = 12;
         settingsBtnText.color = new Color(0.9f, 0.85f, 1.0f, 0.95f);
         settingsBtnText.alignment = TextAlignmentOptions.Center;
-        settingsBtnText.text = "[⚙ 接続・端末設定]";
+        settingsBtnText.text = "[SETTING 接続・端末設定]";
 
         var closeBtnObj = new GameObject("StaffCloseButton");
         closeBtnObj.transform.SetParent(staffPanelObj.transform, false);
@@ -1069,7 +1055,7 @@ public static class AdoptedUISetup
             SetFieldValue(typeof(ButtonGamePhaseManager), bgm, "syncButton", syncBtn);
             SetFieldValue(typeof(ButtonGamePhaseManager), bgm, "connectionSettingsButton", settingsBtn);
             SetFieldValue(typeof(ButtonGamePhaseManager), bgm, "connectionSettingsModal", connModal);
-            SetFieldValue(typeof(ButtonGamePhaseManager), bgm, "toggleFilterButton", filterBtn);
+            SetFieldValue(typeof(ButtonGamePhaseManager), bgm, "toggleFilterButton", null);
             SetFieldValue(typeof(ButtonGamePhaseManager), bgm, "scanButton", scanBtn);
 
             EditorUtility.SetDirty(bgm);
@@ -1112,5 +1098,6 @@ public static class AdoptedUISetup
         txt.color = new Color(0.0f, 0.94f, 1.0f, 0.65f); // #00f0ff
         txt.text = (anchor.x < 0.5f) ? (anchor.y > 0.5f ? "┌" : "└") : (anchor.y > 0.5f ? "┐" : "┘");
         txt.alignment = TextAlignmentOptions.Center;
+        txt.raycastTarget = false; // 四隅の演出記号がUI操作を遮断しないよう無効化
     }
 }

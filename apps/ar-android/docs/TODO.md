@@ -20,6 +20,28 @@ Status: Active (2026-10-27 更新)
 
 ---
 
+## 直近の追加対応・本番品質改善進捗
+
+- [x] **シェーダープロパティ予約名衝突エラー（unity_ProjectorDistance）の完全根絶** (完了日: 2026-10-30)
+  - `Assets/Shaders/BlackBismuth.shader` および `Assets/UnknownSubstance/BlackBismuth.mat` 内のプロパティ名 `unity_ProjectorDistance` を `_ProjectorDistance` に変更し、Unity Editor へのマテリアル・シェーダー Reimport を実施。
+  - プロジェクト全体の全アセット・パッケージ・プロジェクト設定から `unity_` 接頭辞のカスタム定義が存在しないことを徹底確認し、PlayMode 実行時の Assert/Error が完全に 0 件となったことを実証。
+- [x] **スタッフ緊急操作モードの有効化確実化（隠し7回タップフィードバック・エディタメニュー・ショートカット・Raycast透過改善）** (完了日: 2026-10-30)
+  - **ButtonGamePhaseManager.cs**:
+    - 隠しタップ（画面左上 35% x 12% 領域）の受付時に、1回目のタップから画面トースト（「スタッフモード起動まで あと 6 回タップ」等）およびコンソールログ（`[StaffMode] 隠しタップ検出: n / 7`）を出力するように改修。タップが認識されているかを即座に目視可能に。
+    - `Start()` において `secretTapAreaButton` が null の場合の自動探索・フォールバックバインドを実装。
+    - `CanvasRenderer.cullTransparentMesh = false` および `SetAsLastSibling()` を保証し、透明領域でも Raycast 判定がカリングされず最前面で確実に受け取れるよう改善。
+    - エディタ開発用として、新旧 Input System 両対応の F1 キーおよび Backquote/Tilde キーによるトグル、インスペクター用 `[ContextMenu]` を実装。
+  - **StaffModeEditorMenu.cs**:
+    - Unity エディタメニューバー `MachikaneAR > Toggle Staff Emergency Mode _F1` を新設し、Game ビューのフォーカス状態やタップ速度に依存せずワンクリックで確実にスタッフモードを ON/OFF できる仕組みを追加。
+  - **AdoptedUISetup.cs**:
+    - `HeaderPanel`、`StatusTextPanel`、`ProgressLabel`、四隅コーナーブラケットの各 TextMeshProUGUI に `raycastTarget = false` を設定し、背後や隠しタップエリアへのタッチ判定遮断を完全防止。
+- [x] **本番用ビルドに向けた単一フィルター切り替えボタン（FilterToggleButton）の完全削除** (完了日: 2026-10-30)
+  - **AdoptedUISetup.cs**: 開発・デバッグ初期の暫定 UI であった画面左下の単一巡回ボタン（`FilterToggleButton`）の生成コードを完全に削除。
+  - **SampleScene.unity**: シーンヒエラルキーから `FilterToggleButton` を完全消去。本番仕様である画面中央の 4ノードレール UI（`ResonanceNodeRail`）による赤・青・黄・緑の直接選択・混色操作に完全移行。
+  - **ButtonGamePhaseManager.cs**: `toggleFilterButton` がシーンに存在しない場合でも安全にスキップ・動作するよう null 安全性を保証（内部ロジックおよび `GameLifecycleSimulationTest` のテスト互換性を維持）。
+
+---
+
 ## PR #64 レビューコメント対応進捗
 
 PR #64（メイン向け）に寄せられた指摘コメント（計13件）について、1件ずつ確実に改修・実証・コミットを行い進行します。
