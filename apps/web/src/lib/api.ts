@@ -65,3 +65,6 @@ export function isConnected(): boolean {
 }
 
 export function pauseStaffOperations(): void { writable = false; notify(); }
+
+/** #52's authentication gate owns logout, expiry and invalidation. */
+export function disposeStaffApi(): void { setStaffSessionTarget(null, false); }

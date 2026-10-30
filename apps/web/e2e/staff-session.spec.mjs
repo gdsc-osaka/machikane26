@@ -3,7 +3,7 @@ import { test, expect } from "@playwright/test";
 const origin = "http://localhost:3000";
 async function login(page) {
   await page.goto("/staff");
-  await page.getByLabel("パスワード", { exact: true }).fill("local-staff-password");
+  await page.getByLabel("共通パスワード", { exact: true }).fill("local-staff-password");
   await page.getByRole("button", { name: "ログイン", exact: true }).click();
   await expect(page.getByRole("heading", { name: "セッション管理", exact: true })).toBeVisible();
 }
@@ -20,14 +20,21 @@ async function management(context) {
 
 test("Staff login, shared preparation, confirmed switching, cue following and reload recovery", async ({ browser, page, context }, testInfo) => {
   const errors = [];
+  const unauthenticatedAdminRequests = [];
   page.on("pageerror", (error) => errors.push(error.message));
+  const recordUnauthenticated = (request) => { if (new URL(request.url()).pathname.startsWith("/api/admin/")) unauthenticatedAdminRequests.push(request.url()); };
+  page.on("request", recordUnauthenticated);
   const other = await browser.newContext({ baseURL: origin, viewport: { width: 393, height: 759 } });
   try {
     await page.goto("/staff");
-    await page.getByLabel("パスワード", { exact: true }).fill("wrong-password");
+    await expect(page).toHaveURL(/\/staff\/login$/);
+    await page.getByLabel("共通パスワード", { exact: true }).fill("wrong-password");
     await page.getByRole("button", { name: "ログイン", exact: true }).click();
     await expect(page.getByRole("alert").filter({ hasText: "パスワード" })).toBeVisible();
+    expect(unauthenticatedAdminRequests).toEqual([]);
+    page.off("request", recordUnauthenticated);
     await login(page);
+    await expect(page.getByRole("button", { name: "ログアウト", exact: true })).toHaveCount(1);
     // Dedicated local D1 only: register four fresh offline devices to make PENDING visible.
     const run = Date.now().toString(36);
     for (const team of ["A", "B", "C", "D"]) await post(context, "/api/admin/devices", { clientId: `browser-${run}-${team}`, teamSlot: team });
@@ -93,4 +100,38 @@ test("Staff login, shared preparation, confirmed switching, cue following and re
     expect((await other.request.get(`${origin}/api/admin/session-management`)).status()).toBe(200);
     expect(errors).toEqual([]);
   } finally { await other.close(); }
+});
+
+test("Staff authentication logout also stops another tab", async ({ page, context }) => {
+  await login(page);
+  const otherTab = await context.newPage();
+  await otherTab.goto("/staff/cue");
+  await expect(otherTab.getByRole("button", { name: "ログアウト", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "ログアウト", exact: true }).click();
+  await expect(page).toHaveURL(/\/staff\/login$/);
+  await expect(otherTab).toHaveURL(/\/staff\/login$/);
+  expect((await context.request.get(`${origin}/api/auth/staff/session`)).status()).toBe(401);
+});
+
+test("Staff authentication expiry and management API revocation return to the shared login", async ({ page, context }) => {
+  await login(page);
+  const expiry = Date.now() + 1_500;
+  await page.route("**/api/auth/staff/session", (route) => route.fulfill({
+    status: Date.now() >= expiry ? 401 : 200,
+    contentType: "application/json",
+    body: JSON.stringify(Date.now() >= expiry ? { error: "UNAUTHENTICATED" } : { expiresAt: new Date(expiry).toISOString() }),
+  }));
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(page).toHaveURL(/\/staff\/login$/);
+  await expect(page.getByRole("heading", { name: "セッション管理", exact: true })).toHaveCount(0);
+  // The browser-only expiry simulation leaves the real Cookie valid; clear it before a new login.
+  expect((await context.request.post(`${origin}/api/auth/staff/logout`, { headers: { Origin: origin } })).status()).toBe(204);
+  await page.unroute("**/api/auth/staff/session");
+
+  await login(page);
+  // A logout performed outside this tab revokes the actual D1 cookie.
+  const logout = await context.request.post(`${origin}/api/auth/staff/logout`, { headers: { Origin: origin } });
+  expect(logout.status()).toBe(204);
+  await expect(page).toHaveURL(/\/staff\/login$/);
+  await expect(page.getByRole("heading", { name: "セッション管理", exact: true })).toHaveCount(0);
 });

@@ -4,7 +4,8 @@
 
 ## 接続と認証
 
-- 既定は同一originの実Server。`/staff`または`/staff/cue`で運営用パスワードを入力する。CookieはServerがHttpOnlyで発行し、フロントにtokenを保存しない。
+- 既定は同一originの実Server。未認証で`/staff`または`/staff/cue`を開くと、#52の`/staff/login`へ進む。CookieはServerがHttpOnlyで発行し、フロントにtokenを保存しない。
+- 認証・ログアウト・期限切れ・失効検出は#52の`StaffAuthGate`へ統一する。認証確認に成功してから`StaffSessionProvider`を起動し、管理APIの401も同じログイン画面へ戻す。旧Basic認証と開発用fixture Cookieは使わない。
 - ローカルでは`NEXT_PUBLIC_GAME_SERVER_WS_URL=ws://localhost:8788/ws`を設定すると、`next dev`がStaffのHTTP APIも同じServerへ中継する。旧名`NEXT_PUBLIC_GAME_SERVER_URL`も読み取る。`NEXT_PUBLIC_SESSION_ID`はStaffでは使わない。
 - モック画面を使うときだけ`NEXT_PUBLIC_STAFF_MODE=mock`を明示する。モックから実Serverの準備・切替操作は行わない。ローカルの固定fixture Cookie自動発行は廃止した。
 

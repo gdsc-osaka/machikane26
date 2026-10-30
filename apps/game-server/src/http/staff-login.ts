@@ -2,10 +2,11 @@ import { isRecord } from "../auth/identity";
 import { verifyStaffPassword } from "../auth/staff-password";
 import { cookieValue, sessionCookieAttributes, WEB_COOKIE_NAMES, type ConnectionConfig } from "../config/connection";
 import type { RuntimeEnv } from "../env";
-import { createStaffSession, revokeStaffSession } from "../storage/staff-session";
+import { createStaffSession, revokeStaffSession, verifyStaffSession } from "../storage/staff-session";
 
 export const STAFF_LOGIN_PATH = "/api/auth/staff/login";
 export const STAFF_LOGOUT_PATH = "/api/auth/staff/logout";
+export const STAFF_SESSION_PATH = "/api/auth/staff/session";
 
 const MAX_BODY_BYTES = 1024;
 
@@ -132,4 +133,20 @@ export async function handleStaffLogout(request: Request, env: RuntimeEnv, confi
 		"Max-Age=0",
 	].join("; ");
 	return new Response(null, { status: 204, headers: { "Cache-Control": "no-store", "Set-Cookie": cookie } });
+}
+
+/** Returns only the expiry of the current D1-backed Staff Cookie. */
+export async function handleStaffSession(request: Request, env: RuntimeEnv): Promise<Response> {
+	if (request.method !== "GET") return json({ error: "METHOD_NOT_ALLOWED" }, 405, { Allow: "GET" });
+	const token = cookieValue(request.headers.get("Cookie"), WEB_COOKIE_NAMES.STAFF_WEB);
+	if (token === null) return json({ error: "UNAUTHENTICATED" }, 401);
+	try {
+		const result = await verifyStaffSession(env.game_server_db, token);
+		return result.ok
+			? json({ expiresAt: result.identity.expiresAt }, 200)
+			: json({ error: "UNAUTHENTICATED" }, 401);
+	} catch {
+		console.error("Staff session check failed while accessing D1");
+		return json({ error: "UNAVAILABLE" }, 503);
+	}
 }

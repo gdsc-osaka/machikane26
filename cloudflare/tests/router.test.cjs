@@ -23,7 +23,7 @@ test("/ws and the Participant QR join stay at the Game Server boundary, includin
     ["/ws?sessionId=test", "GET"], ["/ws?sessionId=test", "POST"], ["/ws?sessionId=test", "OPTIONS"],
     ["/api/auth/participant/join", "POST"], ["/api/auth/participant/join", "GET"],
     ["/api/auth/participant/session", "GET"],
-    ["/api/auth/staff/login", "POST"], ["/api/auth/staff/logout", "POST"],
+    ["/api/auth/staff/login", "POST"], ["/api/auth/staff/logout", "POST"], ["/api/auth/staff/session", "GET"],
     ["/api/admin/sessions", "POST"], ["/api/admin/device-switches/current", "GET"],
     ["/ws/device-control", "GET"],
   ]) {

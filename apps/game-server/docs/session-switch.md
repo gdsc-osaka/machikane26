@@ -103,7 +103,7 @@ GET /api/admin/device-switches/{switchId}
 1. D1 の migration を本番に適用する（Worker のデプロイでは自動で適用されない）。
    `npx wrangler d1 migrations apply game-server-db --remote --config ../../wrangler.jsonc`
 2. Staff の共通パスワードの hash を Secret に入れる。
-   `npm run staff:hash-password -- "<password>"` → `npx wrangler secret put STAFF_PASSWORD_HASH --config ../../wrangler.jsonc`
+   [統合 Worker の運用手順](../../../cloudflare/README.md)にある非表示入力から `npm run staff:hash-password -- --stdin` へ渡し、生成した hash を `STAFF_PASSWORD_HASH` Secret に登録する。平文をコマンド引数へ渡さない。
 3. デプロイ（`DeviceManager` の DO migration `v2` はデプロイ時に入る）。
 4. AR 4台を `POST /api/admin/devices` で登録し、各端末に credential を入れる。
 

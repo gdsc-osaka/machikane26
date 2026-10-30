@@ -3,7 +3,7 @@ import { DEVICE_CONTROL_PATH } from "../apps/game-server/src/durable-objects/dev
 import { isAdminPath } from "../apps/game-server/src/http/admin";
 import { PARTICIPANT_JOIN_PATH } from "../apps/game-server/src/http/participant-join";
 import { PARTICIPANT_SESSION_PATH } from "../apps/game-server/src/http/participant-session";
-import { STAFF_LOGIN_PATH, STAFF_LOGOUT_PATH } from "../apps/game-server/src/http/staff-login";
+import { STAFF_LOGIN_PATH, STAFF_LOGOUT_PATH, STAFF_SESSION_PATH } from "../apps/game-server/src/http/staff-login";
 import type { RuntimeEnv } from "../apps/game-server/src/env";
 import { isArIntegrationOpsPath } from "../apps/game-server/src/ops/ar-integration";
 
@@ -24,6 +24,7 @@ export function createUnifiedWorker<Env extends RuntimeEnv>(
       const { pathname } = new URL(request.url);
       if (pathname === WEBSOCKET_PATH || pathname === DEVICE_CONTROL_PATH || pathname === PARTICIPANT_JOIN_PATH
         || pathname === PARTICIPANT_SESSION_PATH || pathname === STAFF_LOGIN_PATH || pathname === STAFF_LOGOUT_PATH
+        || pathname === STAFF_SESSION_PATH
         || isAdminPath(pathname) || isArIntegrationOpsPath(pathname)) {
         return game.fetch(request, env, ctx);
       }
