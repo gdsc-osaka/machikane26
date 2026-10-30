@@ -65,7 +65,18 @@ PR #64（メイン向け）に寄せられた指摘コメント（計13件）に
     - UI構築時に、コントローラー本体 GameObject（`DeviceJoinQRModal`、常時アクティブ）と、その配下の表示対象パネル GameObject（`ModalRoot`、初期非アクティブ）に階層を分離し、`modalRoot` に子要素パネルを明示的に紐付け。
   - **SampleScene.unity**:
     - シーン上の階層を再構築・保存し、コントローラー常時アクティブ・表示パネル初期非アクティブの構成を反映。全20件のライフサイクルシミュレーションテスト合格を確認。
-- [ ] **[9] (ID: 4421641917) InterferencePresenter: 解除済み状態からの初回同期・再接続時における除去演出と完了通知の確実な起動**
+- [x] **[9] (ID: 4421641917) InterferencePresenter: 解除済み状態からの初回同期・再接続時における除去演出と完了通知の確実な起動** (完了日: 2026-10-30)
+  - **InterferencePresenter.cs**:
+    - Awake() および EnsureOverlayReference() を追加し、子要素からの overlayImage 自動解決とマテリアル取得を保証。
+    - ApplyState() において、干渉ノイズフェーズ（!InterferenceCleared）だけでなく、解除済み・大謎未解放のスナップショット（InterferenceCleared && !FinalPuzzleUnlocked）からの初回同期・再接続時にも、自身が非アクティブであれば gameObject.SetActive(true) を実行してコルーチン起動を保証。非アクティブ GameObject での StartCoroutine 例外による進行ブロックを完全排除。
+    - フェーズ外や演出完了時にはコントローラー自身（gameObject）は常時アクティブを維持し、オーバーレイ表示パネル（overlayImage）のみを非表示にするよう制御を適正化。
+    - 外部・テスト用プロパティ CurrentMode および IsClearing を追加。
+  - **AdoptedUISetup.cs**:
+    - 常時アクティブなコントローラー GameObject（InterferencePresenter）と、初期非アクティブな表示オーバーレイ GameObject（InterferenceOverlay / RawImage）に階層を分離して構築するよう改修。
+  - **SampleScene.unity**:
+    - シーン階層を再生成・保存し、コントローラー常時アクティブ・表示オーバーレイ初期非アクティブの構造を反映。
+  - **GameLifecycleSimulationTest.cs**:
+    - テストケース 21 を新設。初期非アクティブ状態の Presenter に対して解除済み・大謎未解放スナップショット（STATE_SYNC 初回同期/再接続）を適用し、自己アクティブ化、Mode 2（Clearing）遷移、コルーチン起動、オーバーレイ表示が例外なく実行されることを自動実証（全21テスト 100% PASS）。
 - [ ] **[10] (ID: 4421641923) InterferencePresenter: 大謎解放フラグのローカル先行更新廃止とサーバー受理結果（RESULT / STATE_SYNC）待機への適正化**
 - [ ] **[11] (ID: 4421641928) GameManagerScript: Step 3 SCAN成功と座標解禁の分離（FINAL_PUZZLE_COMPLETED_RESULT受理前の先行解禁防止）**
 - [ ] **[12] (ID: 4421641934) GameManagerScript / シーン: 全チーム共通の正解座標設定（RA 217 / DEC -62）との一致・シリアライズ値修正**

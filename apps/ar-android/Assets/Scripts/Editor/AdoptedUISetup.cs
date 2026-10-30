@@ -85,8 +85,18 @@ public static class AdoptedUISetup
             }
         }
 
+        // --- 2.1 干渉ノイズ／除去演出 (InterferencePresenter) ---
+        // コントローラー本体 (常時アクティブ) と表示オーバーレイ (初期非アクティブ) を分離 (PR #64 コメント[9]対応)
+        var interferencePresenterObj = new GameObject("InterferencePresenter");
+        interferencePresenterObj.transform.SetParent(hudRoot.transform, false);
+        var presenterRect = interferencePresenterObj.AddComponent<RectTransform>();
+        presenterRect.anchorMin = Vector2.zero;
+        presenterRect.anchorMax = Vector2.one;
+        presenterRect.offsetMin = Vector2.zero;
+        presenterRect.offsetMax = Vector2.zero;
+
         var interferenceOverlayObj = new GameObject("InterferenceOverlay");
-        interferenceOverlayObj.transform.SetParent(hudRoot.transform, false);
+        interferenceOverlayObj.transform.SetParent(interferencePresenterObj.transform, false);
         var overlayRect = interferenceOverlayObj.AddComponent<RectTransform>();
         overlayRect.anchorMin = Vector2.zero;
         overlayRect.anchorMax = Vector2.one;
@@ -97,13 +107,14 @@ public static class AdoptedUISetup
         if (interferenceMat != null) rawImg.material = interferenceMat;
         rawImg.raycastTarget = false; // タッチ入力を妨げない
 
-        var interferencePresenter = interferenceOverlayObj.AddComponent<InterferencePresenter>();
+        var interferencePresenter = interferencePresenterObj.AddComponent<InterferencePresenter>();
         var overlayField = typeof(InterferencePresenter).GetField("overlayImage", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
         var matField = typeof(InterferencePresenter).GetField("interferenceMaterial", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
         if (overlayField != null) overlayField.SetValue(interferencePresenter, rawImg);
         if (matField != null) matField.SetValue(interferencePresenter, interferenceMat);
 
-        interferenceOverlayObj.SetActive(false); // 初期は非アクティブ
+        interferencePresenterObj.SetActive(true); // コントローラー本体は常時アクティブ (コルーチン起動保証)
+        interferenceOverlayObj.SetActive(false);  // 表示オーバーレイのみ初期非アクティブ
 
         // --- コーナーブラケット (四隅の [ ] マーク) ---
         CreateCornerBracket(hudRoot.transform, "TopLeft", new Vector2(0, 1), new Vector2(40, -40), font);

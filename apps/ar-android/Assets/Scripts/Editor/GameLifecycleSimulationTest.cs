@@ -580,6 +580,46 @@ public static class GameLifecycleSimulationTest
                 UnityEngine.Object.DestroyImmediate(qrModalGo);
             }
 
+            // 21. PR #64 コメント[9]検証: 解除済み状態からの初回同期・再接続時の除去演出起動
+            var testPresenterGo = new GameObject("TestInterferencePresenter");
+            var testOverlayGo = new GameObject("TestOverlay");
+            testOverlayGo.transform.SetParent(testPresenterGo.transform, false);
+            var testRawImg = testOverlayGo.AddComponent<UnityEngine.UI.RawImage>();
+            var interferenceShader = Shader.Find("Hidden/InternalErrorShader") ?? Shader.Find("UI/Default") ?? Shader.Find("Sprites/Default");
+            testRawImg.material = new Material(interferenceShader);
+            var testPresenter = testPresenterGo.AddComponent<InterferencePresenter>();
+            SetPrivateField(testPresenter, "overlayImage", testRawImg);
+            SetPrivateField(testPresenter, "interferenceMaterial", testRawImg.material);
+
+            // シーンの初期状態（初期非アクティブ）を再現
+            testPresenterGo.SetActive(false);
+            testOverlayGo.SetActive(false);
+
+            try
+            {
+                // 解除済み・大謎未解放のスナップショット状態 (STATE_SYNC 初回同期/再接続)
+                var snapshotState = new ArGameState
+                {
+                    Phase = GamePhase.Interference,
+                    InterferenceCleared = true,
+                    FinalPuzzleUnlocked = false
+                };
+
+                // 非アクティブ状態の Presenter に対して直接 ApplyState を実行
+                testPresenter.ApplyState(snapshotState);
+
+                Assert(testPresenterGo.activeSelf, "21.1 解除済み初回同期時に Presenter GameObject が自己アクティブ化されること");
+                Assert(testPresenter.CurrentMode == 2, "21.2 解除済み初回同期時に除去演出モード (Mode 2) に遷移すること");
+                Assert(testPresenter.IsClearing, "21.3 解除済み初回同期時に除去コルーチンが正常に起動すること");
+                Assert(testOverlayGo.activeSelf, "21.4 解除済み初回同期時に表示オーバーレイがアクティブ化されること");
+
+                Debug.Log("[PASS] 21. 解除済み状態からの初回同期・再接続時の除去演出・コルーチン起動確認");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(testPresenterGo);
+            }
+
             Debug.Log("=== [全テスト成功] サーバー不在時のゲーム全体ライフサイクルが正常に進行可能であることを実証完了 ===");
         }
         finally

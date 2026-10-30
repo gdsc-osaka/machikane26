@@ -18,24 +18,40 @@ public class InterferencePresenter : MonoBehaviour
     private float interferenceElapsed = 0f;
     private int currentMode = 0; // 0: Off, 1: Active, 2: Clearing
 
+    public int CurrentMode => currentMode;
+    public bool IsClearing => currentMode == 2 || clearingCoroutine != null;
+
     private static readonly int ModeProp = Shader.PropertyToID("_Mode");
     private static readonly int ElapsedProp = Shader.PropertyToID("_Elapsed");
     private static readonly int CenterProp = Shader.PropertyToID("_Center");
     private static readonly int IntensityProp = Shader.PropertyToID("_Intensity");
 
-    public void Init(GameManagerScript gm)
+    private void Awake()
     {
-        gameManager = gm;
+        EnsureOverlayReference();
+    }
 
+    private void EnsureOverlayReference()
+    {
         if (overlayImage == null)
         {
-            overlayImage = GetComponent<RawImage>();
+            overlayImage = GetComponentInChildren<RawImage>(true);
+            if (overlayImage == null)
+            {
+                overlayImage = GetComponent<RawImage>();
+            }
         }
 
         if (interferenceMaterial == null && overlayImage != null)
         {
             interferenceMaterial = overlayImage.material;
         }
+    }
+
+    public void Init(GameManagerScript gm)
+    {
+        gameManager = gm;
+        EnsureOverlayReference();
 
         if (gameManager != null)
         {
@@ -80,11 +96,19 @@ public class InterferencePresenter : MonoBehaviour
 
     public void ApplyState(ArGameState state)
     {
-        if (state == null || interferenceMaterial == null) return;
+        if (state == null) return;
+        EnsureOverlayReference();
+        if (interferenceMaterial == null) return;
 
         if (state.Phase == GamePhase.Interference && !state.InterferenceCleared)
         {
             // 干渉ノイズ妨害フェーズ
+            // コントローラー本体が非アクティブならアクティブ化
+            if (!gameObject.activeSelf)
+            {
+                gameObject.SetActive(true);
+            }
+
             if (currentMode != 1)
             {
                 if (clearingCoroutine != null)
@@ -96,12 +120,21 @@ public class InterferencePresenter : MonoBehaviour
                 interferenceElapsed = 0f;
                 interferenceMaterial.SetFloat(ModeProp, 1.0f);
                 interferenceMaterial.SetFloat(ElapsedProp, 0f);
-                if (overlayImage != null) overlayImage.gameObject.SetActive(true);
+                if (overlayImage != null && !overlayImage.gameObject.activeSelf)
+                {
+                    overlayImage.gameObject.SetActive(true);
+                }
             }
         }
         else if (state.Phase == GamePhase.Interference && state.InterferenceCleared && !state.FinalPuzzleUnlocked)
         {
-            // 中謎正解直後: 清掃波除去アニメーション
+            // 中謎正解直後、または解除済みスナップショットからの初回同期・再接続: 清掃波除去アニメーション
+            // コントローラー本体が非アクティブならアクティブ化してコルーチン起動を保証 (PR #64 コメント[9]対応)
+            if (!gameObject.activeSelf)
+            {
+                gameObject.SetActive(true);
+            }
+
             if (currentMode != 2 && clearingCoroutine == null)
             {
                 clearingCoroutine = StartCoroutine(CoClearingWave());
@@ -117,7 +150,16 @@ public class InterferencePresenter : MonoBehaviour
             }
             currentMode = 0;
             interferenceMaterial.SetFloat(ModeProp, 0.0f);
-            if (overlayImage != null) overlayImage.gameObject.SetActive(false);
+            // コントローラー自身は生存させ、表示オーバーレイのみ非表示にする
+            if (overlayImage != null && overlayImage.gameObject != gameObject)
+            {
+                overlayImage.gameObject.SetActive(false);
+            }
+            else if (overlayImage != null && overlayImage.gameObject == gameObject)
+            {
+                // 同一オブジェクトの場合は Enabled を切るか、フェーズ外なので非表示化
+                overlayImage.enabled = false;
+            }
         }
     }
 
@@ -127,7 +169,14 @@ public class InterferencePresenter : MonoBehaviour
     private IEnumerator CoClearingWave()
     {
         currentMode = 2;
-        if (overlayImage != null) overlayImage.gameObject.SetActive(true);
+        if (overlayImage != null)
+        {
+            overlayImage.enabled = true;
+            if (!overlayImage.gameObject.activeSelf)
+            {
+                overlayImage.gameObject.SetActive(true);
+            }
+        }
 
         float duration = 3.6f;
         float elapsed = 0f;
@@ -157,7 +206,14 @@ public class InterferencePresenter : MonoBehaviour
         // 清掃完了
         currentMode = 0;
         interferenceMaterial.SetFloat(ModeProp, 0.0f);
-        if (overlayImage != null) overlayImage.gameObject.SetActive(false);
+        if (overlayImage != null && overlayImage.gameObject != gameObject)
+        {
+            overlayImage.gameObject.SetActive(false);
+        }
+        else if (overlayImage != null)
+        {
+            overlayImage.enabled = false;
+        }
         clearingCoroutine = null;
 
         // ノイズ除去完了通知 (AR -> Server) および大謎アンロック
