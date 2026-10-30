@@ -42,6 +42,7 @@ try {
   staff.socket.send(JSON.stringify(request));
   const result = await staff.wait("STOP_WAVE_EFFECT_REQUESTED_RESULT");
   const { startedAt, endsAt } = result.payload;
+  console.log(`Stop wave reserved: startedAt=${startedAt}, endsAt=${endsAt}`);
   for (const client of [sound, led]) {
     const event = await client.wait("STOP_WAVE_EFFECT_STARTED");
     assert.deepEqual(event.payload, { started: true, startedAt, endsAt });

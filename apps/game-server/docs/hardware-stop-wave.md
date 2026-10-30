@@ -13,6 +13,8 @@
 
 ## 機器側の対応
 
+Hardware担当が実機で確認する際は[停止波の接続・テスト手順](../../hardware/docs/stop-wave-test.md)を参照する。
+
 通信の正本は[メッセージカタログ](../../../packages/protocol/docs/message-catalog.md)。音PC・LEDは同じSTATE_SYNCを受け、不要な出力を省略できる。
 
 1. `/ws/hardware`へsession/teamなしで接続し、完全なEnvelopeと `role: HARDWARE` で認証する。
