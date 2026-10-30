@@ -5,7 +5,7 @@ const { createUnifiedWorker } = require("../router.ts");
 test("pages, assets and HTTP APIs go to Next.js with the original request/env/context", async () => {
   const env = {};
   const ctx = {};
-  for (const path of ["/", "/staff", "/api/auth/login", "/_next/static/test.js", "/ws-other"]) {
+  for (const path of ["/", "/staff", "/staff/login", "/staff/cue", "/api/auth/login", "/_next/static/test.js", "/ws-other"]) {
     const request = new Request(`https://example.test${path}`);
     const expected = new Response("web");
     const worker = createUnifiedWorker({ fetch: (actual, actualEnv, actualCtx) => {
@@ -23,7 +23,8 @@ test("/ws and the Participant QR join stay at the Game Server boundary, includin
     ["/ws?sessionId=test", "GET"], ["/ws?sessionId=test", "POST"], ["/ws?sessionId=test", "OPTIONS"],
     ["/api/auth/participant/join", "POST"], ["/api/auth/participant/join", "GET"],
     ["/api/auth/participant/session", "GET"],
-    ["/api/auth/staff/login", "POST"], ["/api/auth/staff/logout", "POST"], ["/api/auth/staff/session", "GET"],
+    ["/api/auth/staff/login", "POST"], ["/api/auth/staff/logout", "POST"],
+    ["/api/auth/staff/session", "GET"], ["/api/auth/staff/session", "POST"],
     ["/api/admin/sessions", "POST"], ["/api/admin/device-switches/current", "GET"],
     ["/ws/device-control", "GET"],
   ]) {
@@ -50,6 +51,7 @@ test("only the bounded operator API prefix goes to Game Server; other APIs still
     ["/api/ops/ar-integrations/sessions/session-1/prepare", "web"],
     ["/api/auth/session", "web"],
     ["/api/auth/staff", "web"],
+    ["/api/auth/staff/session/extra", "web"],
     ["/api/administrator", "web"],
     ["/ws/device-control/extra", "web"],
   ];

@@ -3,8 +3,10 @@
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useContext, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { disposeStaffApi, isMock } from "@/lib/api";
+import { checkStaffSession, logoutStaff, staffLoginPath } from "../auth";
 
-type Status = "checking" | "ready" | "unavailable";
+/** logoutFailed: Server で失効できず、この端末はまだログイン中。操作は止めたまま、ログアウトの再試行を促す */
+type Status = "checking" | "ready" | "unavailable" | "logoutFailed";
 const LOGOUT_CHANNEL = "machikane26-staff-auth";
 const StaffAuthContext = createContext<{ requireLogin: () => void } | null>(null);
 
@@ -25,35 +27,31 @@ export function StaffAuthGate({ children }: { children: ReactNode }) {
   const manualRetryOnly = useRef(false);
   const isLoginPage = pathname === "/staff/login";
   const bypass = isMock || isLoginPage;
+  // 戻り先のためだけに読む。依存に入れると画面の移動ごとに確認と接続が作り直される
+  const pathnameRef = useRef(pathname);
+  useEffect(() => { pathnameRef.current = pathname; }, [pathname]);
 
   const requireLogin = useCallback(() => {
     generation.current++;
     disposeStaffApi();
     setStatus("checking");
     setExpiresAt(null);
-    router.replace("/staff/login");
+    router.replace(staffLoginPath(pathnameRef.current));
   }, [router]);
 
   const checkSession = useCallback(async () => {
     if (signingOutRef.current || manualRetryOnly.current) return;
     const requestGeneration = ++generation.current;
-    try {
-      const response = await fetch("/api/auth/staff/session", { credentials: "same-origin", cache: "no-store" });
-      if (generation.current !== requestGeneration) return;
-      if (response.status === 401) { requireLogin(); return; }
-      if (!response.ok) throw new Error("Session unavailable");
-      const body: unknown = await response.json();
-      if (generation.current !== requestGeneration) return;
-      const expiry = typeof body === "object" && body !== null && "expiresAt" in body
-        ? Date.parse(String(body.expiresAt)) : NaN;
-      if (!Number.isFinite(expiry) || expiry <= Date.now()) { requireLogin(); return; }
-      setExpiresAt(expiry);
-      setStatus("ready");
-    } catch {
-      if (generation.current !== requestGeneration) return;
+    const check = await checkStaffSession();
+    if (generation.current !== requestGeneration) return;
+    if (check.status === "unauthenticated") { requireLogin(); return; }
+    if (check.status === "unavailable") {
       disposeStaffApi();
       setStatus("unavailable");
+      return;
     }
+    setExpiresAt(Date.now() + check.expiresInMs);
+    setStatus("ready");
   }, [requireLogin]);
 
   useEffect(() => {
@@ -64,9 +62,13 @@ export function StaffAuthGate({ children }: { children: ReactNode }) {
     }
     const generationRef = generation;
     const initial = window.setTimeout(() => { void checkSession(); }, 0);
-    const interval = window.setInterval(() => { void checkSession(); }, 60_000);
+    const interval = window.setInterval(() => { void checkSession(); }, 45_000);
+    // 裏にある間はタイマーが間引かれる。スリープ明けのタブレットは focus が来ないこともあるので、
+    // 表示に戻ったときにも確かめる
     const onFocus = () => { void checkSession(); };
+    const onVisible = () => { if (document.visibilityState === "visible") void checkSession(); };
     window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisible);
     const channel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(LOGOUT_CHANNEL);
     if (channel) channel.onmessage = (event) => { if (event.data === "logout") requireLogin(); };
     return () => {
@@ -74,6 +76,7 @@ export function StaffAuthGate({ children }: { children: ReactNode }) {
       window.clearInterval(interval);
       window.clearTimeout(initial);
       window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisible);
       channel?.close();
       disposeStaffApi();
     };
@@ -93,34 +96,38 @@ export function StaffAuthGate({ children }: { children: ReactNode }) {
     setSigningOut(true);
     setStatus("checking");
     disposeStaffApi();
-    try {
-      const response = await fetch("/api/auth/staff/logout", {
-        method: "POST", credentials: "same-origin", cache: "no-store",
-      });
-      if (!response.ok) throw new Error("Logout unavailable");
+    if (await logoutStaff()) {
       if (typeof BroadcastChannel !== "undefined") {
         const channel = new BroadcastChannel(LOGOUT_CHANNEL);
         channel.postMessage("logout");
         channel.close();
       }
       requireLogin();
-    } catch {
+    } else {
       manualRetryOnly.current = true;
-      setStatus("unavailable");
-    } finally {
-      signingOutRef.current = false;
-      setSigningOut(false);
+      setStatus("logoutFailed");
     }
+    signingOutRef.current = false;
+    setSigningOut(false);
   }
 
   if (bypass) return <StaffAuthContext.Provider value={{ requireLogin }}>{children}</StaffAuthContext.Provider>;
+  const retryCheck = () => { manualRetryOnly.current = false; setStatus("checking"); void checkSession(); };
   if (status !== "ready") {
+    const heading = signingOut ? "ログアウト中" : status === "checking" ? "ログイン状態を確認中"
+      : status === "logoutFailed" ? "ログアウトできませんでした" : "ログイン状態を確認できません";
     return <main className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center gap-4 px-6 text-center">
-      <h1 className="text-xl font-semibold">{status === "checking" ? "ログイン状態を確認中" : "ログイン状態を確認できません"}</h1>
+      <h1 className="text-xl font-semibold">{heading}</h1>
       {status === "unavailable" && <>
         <p className="text-sm text-signal-dim">通信状態を確認してから、もう一度お試しください。</p>
-        <button type="button" onClick={() => { manualRetryOnly.current = false; setStatus("checking"); void checkSession(); }}
-          className="min-h-11 rounded bg-white px-5 text-base-bg">再試行</button>
+        <button type="button" onClick={retryCheck} className="min-h-11 rounded bg-white px-5 text-base-bg">再試行</button>
+      </>}
+      {status === "logoutFailed" && <>
+        <p className="text-sm text-signal-dim">この端末はまだログイン中です。通信状態を確認してから、もう一度ログアウトしてください。</p>
+        <button type="button" onClick={() => { void logout(); }} disabled={signingOut}
+          className="min-h-11 rounded bg-white px-5 text-base-bg disabled:opacity-50">ログアウトを再試行</button>
+        <button type="button" onClick={retryCheck} disabled={signingOut}
+          className="min-h-11 rounded border border-white/30 px-5 text-sm disabled:opacity-50">スタッフ画面に戻る</button>
       </>}
     </main>;
   }

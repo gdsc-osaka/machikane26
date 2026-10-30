@@ -20,7 +20,7 @@ npm ci
 npm run build:cloudflare
 ```
 
-`.dev.vars.example` をルートの `.dev.vars` にコピーし、ローカル用tokenを設定して起動します。`apps/game-server/.dev.vars` は統合Workerでは使いません。
+`.dev.vars.example` をルートの `.dev.vars` にコピーし、ローカル用tokenを設定して起動します。ブラウザからスタッフログインを試すには `STAFF_PASSWORD_HASH` も設定します。`DEV_ALLOWED_ORIGINS=http://localhost:8787` がないと、ログインはOrigin確認で403になります（Wranglerは同じhostのOriginを `--local-upstream` に書き換えるため、previewはそれを `localhost:8787` に固定しています）。`apps/game-server/.dev.vars` は統合Workerでは使いません。
 
 ```powershell
 npm run preview:cloudflare
@@ -39,7 +39,7 @@ npm run typecheck
 npm run lint
 ```
 
-ビルド後、ターミナル1で `npm run dev:cloudflare:test`、ターミナル2で `npm run test:cloudflare:integration` を実行します。8790番の統合WorkerでHTML・静的ファイル・運営APIの認証／対象制限・prepare/start/clear・AR/Hardwareへの配信・AR完了通知と再同期、Participantの参加登録（ローカルD1に `dev-issue-join-codes.mjs` で回とjoin codeを登録し、Cookieで `/ws` に接続）を検証します。起動時に新しいローカルsessionを発行し、IDを `.wrangler/unified-tests/ar-integration-session-id` に保存します。試験tokenは起動スクリプトのローカル引数にだけ含め、本番configには入りません。状態は `.wrangler/unified-tests` に保存します。終了時はCtrl+Cで停止します。これは模擬クライアントの結合試験であり、実ARの合格判定とは別です。
+ビルド後、ターミナル1で `npm run dev:cloudflare:test`、ターミナル2で `npm run test:cloudflare:integration` を実行します。8790番の統合WorkerでHTML・静的ファイル・運営APIの認証／対象制限・prepare/start/clear・AR/Hardwareへの配信・AR完了通知と再同期、Participantの参加登録（ローカルD1に `dev-issue-join-codes.mjs` で回とjoin codeを登録し、Cookieで `/ws` に接続）、Staffのログイン画面（Basic認証なし）とログイン・session確認・Staff WebSocket・ログアウト後の拒否を検証します。起動時に新しいローカルsessionを発行し、IDを `.wrangler/unified-tests/ar-integration-session-id` に保存します。試験tokenは起動スクリプトのローカル引数にだけ含め、本番configには入りません。状態は `.wrangler/unified-tests` に保存します。終了時はCtrl+Cで停止します。これは模擬クライアントの結合試験であり、実ARの合格判定とは別です。
 
 ローカル手動操作にはServer担当用CLIを使えます。別ターミナルでWorkerを起動した後、PowerShellでsession IDと試験tokenを環境変数へ設定します。
 
