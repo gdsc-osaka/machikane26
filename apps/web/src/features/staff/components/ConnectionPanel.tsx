@@ -9,13 +9,14 @@ export function ConnectionPanel({ connections }: { connections: ConnectionStatus
     <div className="rounded-lg border border-base-line bg-base-panel">
       <div className="flex items-center justify-between border-b border-base-line px-4 py-3">
         <h2 className="text-sm font-medium text-white">接続状態</h2>
-        {disconnected.length > 0 ? (
+        {connections.length === 0 ? <Badge tone="dim">情報未取得</Badge> : disconnected.length > 0 ? (
           <Badge tone="red">未接続 {disconnected.length}件</Badge>
         ) : (
           <Badge tone="green">全接続OK</Badge>
         )}
       </div>
       <div className="max-h-72 overflow-y-auto px-4 py-3">
+        {connections.length === 0 && <p className="py-2 text-xs text-signal-dim">接続一覧は取得できていません。AR端末の切替状態はセッション管理欄で確認してください。</p>}
         <table className="w-full text-left text-xs">
           <thead>
             <tr className="text-signal-dim">

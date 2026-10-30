@@ -3,25 +3,27 @@ import { sha256Hex } from "../auth/tokens";
 import { cookieValue, WEB_COOKIE_NAMES, type ConnectionConfig } from "../config/connection";
 import type { StartSwitchResult } from "../durable-objects/device-manager";
 import { deviceManager } from "../durable-objects/device-manager-stub";
-import type { GameState } from "../durable-objects/game-state";
 import { isId, isTeamId } from "../domain/ids";
 import type { RuntimeEnv } from "../env";
 import { validateRequestId } from "../protocol/generated/validator.cjs";
 import { findArDevice, listActiveArDevices, registerArDevice, revokeArDevice, type ArDevice } from "../storage/devices";
-import { findGamePuzzleConfig } from "../storage/puzzle";
-import { createSessionRecords, markSessionPrepared } from "../storage/sessions";
+import { prepareGameSession } from "../application/session-preparation";
+import type { PrepareNextSessionResult } from "../application/next-session";
 import { hasAllowedOrigin, json, readJsonObject } from "./common";
 
 // Staff HTTP API for preparing sessions and switching the AR devices
 // (docs/qr-session-ar-spec.md 5.1, docs/session-preparation-web-be-guide.md 4-8).
 //
 //   POST /api/admin/sessions                       { requestId }
+//   POST /api/admin/sessions/next                  { requestId } (shared pending session)
+//   GET  /api/admin/session-management
 //   GET  /api/admin/devices
 //   POST /api/admin/devices                        { clientId, teamSlot }   → credential (shown once)
 //   POST /api/admin/devices/{clientId}/revoke
-//   POST /api/admin/device-switches                { requestId, targetSessionId, replaceIncomplete? }
+//   POST /api/admin/device-switches                { requestId, targetSessionId, replaceIncomplete?, expectedCurrentSwitchId? }
 //   GET  /api/admin/device-switches/current
 //   GET  /api/admin/device-switches/{switchId}
+//   POST /api/admin/device-switches/{switchId}/retry
 //
 // Every route needs a Staff Cookie; a POST also needs an allowed Origin. Join codes and URLs are never returned.
 
@@ -69,10 +71,23 @@ export async function handleAdminRequest(
 	if (denied !== null) return denied;
 
 	try {
+		if (route.join("/") === "session-management" && method === "GET") return json(await deviceManager(env).getSessionManagement());
+		if (route.join("/") === "sessions/next" && method === "POST") {
+			const body = await readJsonObject(request, MAX_BODY_BYTES);
+			if (body === null || typeof body.requestId !== "string" || !validateRequestId(body.requestId) || Object.keys(body).length !== 1) return json({ error: "INVALID_REQUEST" }, 400);
+			const result = await deviceManager(env).prepareNextSession(body.requestId) as PrepareNextSessionResult;
+			if (!result.ok) return json({ error: result.code }, 409);
+			return json({ preparation: result.preparation });
+		}
 		if (route[0] === "sessions" && route.length === 1 && method === "POST") return await prepareSession(request, env);
 		if (route[0] === "devices" && route.length === 1) return method === "GET" ? await listDevices(env) : await registerDevice(request, env);
 		if (route[0] === "devices" && route.length === 3 && route[2] === "revoke" && method === "POST") return await revokeDevice(route[1], env);
 		if (route[0] === "device-switches" && route.length === 1 && method === "POST") return await startSwitch(request, env);
+		if (route[0] === "device-switches" && route.length === 3 && route[2] === "retry" && method === "POST") {
+			if (!isId(route[1])) return json({ error: "INVALID_REQUEST" }, 400);
+			const result = await deviceManager(env).retrySwitch(route[1]) as StartSwitchResult;
+			return result.ok ? json(result, 202) : json({ error: result.code }, 409);
+		}
 		if (route[0] === "device-switches" && route.length === 2 && method === "GET") return await getSwitch(route[1], env);
 	} catch {
 		console.error("Admin request failed");
@@ -91,15 +106,10 @@ async function prepareSession(request: Request, env: RuntimeEnv): Promise<Respon
 		|| Object.keys(body).length !== 1) {
 		return json({ error: "INVALID_REQUEST" }, 400);
 	}
-	if (await findGamePuzzleConfig(env.game_server_db) === null) return json({ error: "PUZZLE_CONFIG_MISSING" }, 409);
-	const requestHash = await sha256Hex("session-preparation-v2");
-	const records = await createSessionRecords(env.game_server_db, body.requestId, requestHash);
-	if (!records.ok) return json({ error: "CONFLICT" }, 409);
-	if (records.status !== "PREPARED") {
-		await (env.GAME_STATE.getByName(records.sessionId) as unknown as DurableObjectStub<GameState>).prepareSession(records.sessionId);
-		await markSessionPrepared(env.game_server_db, records.sessionId);
-	}
-	return json({ requestId: body.requestId, sessionId: records.sessionId, status: "PREPARED", created: records.created });
+	const result = await prepareGameSession(env, body.requestId);
+	if (!result.ok) return json({ error: result.code }, 409);
+	const { ok: _, ...response } = result;
+	return json(response);
 }
 
 async function listDevices(env: RuntimeEnv): Promise<Response> {
@@ -152,14 +162,18 @@ async function closeAffectedSockets(env: RuntimeEnv, clientIds: readonly string[
 
 async function startSwitch(request: Request, env: RuntimeEnv): Promise<Response> {
 	const body = await readJsonObject(request, MAX_BODY_BYTES);
-	const allowed = ["requestId", "targetSessionId", "replaceIncomplete", "allowActivePreviousSession"];
+	const allowed = ["requestId", "targetSessionId", "replaceIncomplete", "allowActivePreviousSession", "expectedCurrentSwitchId"];
 	if (body === null || typeof body.requestId !== "string" || !validateRequestId(body.requestId) || !isId(body.targetSessionId)
 		|| Object.keys(body).some((key) => !allowed.includes(key))
 		|| (body.replaceIncomplete !== undefined && typeof body.replaceIncomplete !== "boolean")
-		|| (body.allowActivePreviousSession !== undefined && typeof body.allowActivePreviousSession !== "boolean")) {
+		|| (body.allowActivePreviousSession !== undefined && typeof body.allowActivePreviousSession !== "boolean")
+		|| (body.expectedCurrentSwitchId !== undefined && body.expectedCurrentSwitchId !== null && !isId(body.expectedCurrentSwitchId))) {
 		return json({ error: "INVALID_REQUEST" }, 400);
 	}
-	const options = { replaceIncomplete: body.replaceIncomplete === true };
+	const options = {
+		replaceIncomplete: body.replaceIncomplete === true,
+		...(body.expectedCurrentSwitchId === undefined ? {} : { expectedCurrentSwitchId: body.expectedCurrentSwitchId as string | null }),
+	};
 	// Keep the original hash format so persisted requests can be retried across deployments.
 	// This deprecated field identifies the old request only; every switch still finishes prior sessions.
 	const fingerprint = {

@@ -24,10 +24,15 @@
 ```http
 POST /api/auth/staff/login     { "password": "..." }
 → 200 { "expiresAt": "..." } + Set-Cookie: machikane26_staff_session=...（10時間）
-→ 401 UNAUTHENTICATED / 400 INVALID_REQUEST / 403 FORBIDDEN（Origin） / 503 UNAVAILABLE（hash 未設定）
+→ 401 UNAUTHENTICATED / 400 INVALID_REQUEST / 403 FORBIDDEN（Origin） / 429 RATE_LIMITED（Retry-After: 60） / 503 UNAVAILABLE（hash 未設定・D1 障害）
 
-POST /api/auth/staff/logout    → 200 { "ok": true }（session を失効し Cookie を消す）
+POST /api/auth/staff/logout    → 204 + Set-Cookie（Max-Age=0。session を失効し Cookie を消す）
+                               → 503 UNAVAILABLE（D1 で失効できない。Cookie は消さないので再試行できる）
+
+GET  /api/auth/staff/session   → 200 { "expiresAt": "..." } / 401 UNAUTHENTICATED（Cookie なし・失効・期限切れ） / 503 UNAVAILABLE（D1 障害）
 ```
+
+`GET /api/auth/staff/session` は Web のスタッフ画面が表示前と定期的（最大60秒）に呼び、期限切れや別端末での失効を検出する。権限の正本は Server の Cookie 検証で、画面の認証状態ではない。
 
 このログインで Staff 用 WebSocket（`/ws?role=STAFF_WEB&sessionId=...`）にも入れます（`d1WebSessionVerifier` が D1 で照合）。
 
@@ -103,7 +108,7 @@ GET /api/admin/device-switches/{switchId}
 1. D1 の migration を本番に適用する（Worker のデプロイでは自動で適用されない）。
    `npx wrangler d1 migrations apply game-server-db --remote --config ../../wrangler.jsonc`
 2. Staff の共通パスワードの hash を Secret に入れる。
-   `npm run staff:hash-password -- "<password>"` → `npx wrangler secret put STAFF_PASSWORD_HASH --config ../../wrangler.jsonc`
+   [統合 Worker の運用手順](../../../cloudflare/README.md)にある非表示入力から `npm run staff:hash-password -- --stdin` へ渡し、生成した hash を `STAFF_PASSWORD_HASH` Secret に登録する。平文をコマンド引数へ渡さない。
 3. デプロイ（`DeviceManager` の DO migration `v2` はデプロイ時に入る）。
 4. AR 4台を `POST /api/admin/devices` で登録し、各端末に credential を入れる。
 

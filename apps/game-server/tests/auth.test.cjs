@@ -141,7 +141,7 @@ test("Staff password: the hash script's format verifies; wrong, malformed or mis
 	const { execFileSync } = require("node:child_process");
 	const { resolve } = require("node:path");
 	const { verifyStaffPassword } = require("../src/auth/staff-password.ts");
-	const hash = execFileSync(process.execPath, [resolve(__dirname, "../scripts/hash-staff-password.mjs"), "correct horse"], { encoding: "utf8" }).trim();
+	const hash = execFileSync(process.execPath, [resolve(__dirname, "../scripts/hash-staff-password.mjs"), "--stdin"], { encoding: "utf8", input: "correct horse" }).trim();
 	assert.equal(await verifyStaffPassword("correct horse", hash), true);
 	assert.equal(await verifyStaffPassword("correct horsE", hash), false);
 	assert.equal(await verifyStaffPassword("", hash), false);

@@ -21,7 +21,7 @@ npm ci
 npm run build:cloudflare
 ```
 
-`.dev.vars.example` をルートの `.dev.vars` にコピーし、ローカル用tokenを設定して起動します。`apps/game-server/.dev.vars` は統合Workerでは使いません。
+`.dev.vars.example` をルートの `.dev.vars` にコピーし、ローカル用tokenを設定して起動します。ブラウザからスタッフログインを試すには `STAFF_PASSWORD_HASH` も設定します。`DEV_ALLOWED_ORIGINS=http://localhost:8787` がないと、ログインはOrigin確認で403になります（Wranglerは同じhostのOriginを `--local-upstream` に書き換えるため、previewはそれを `localhost:8787` に固定しています）。`apps/game-server/.dev.vars` は統合Workerでは使いません。
 
 ```powershell
 npm run preview:cloudflare
@@ -40,7 +40,7 @@ npm run typecheck
 npm run lint
 ```
 
-ビルド後、ターミナル1で `npm run dev:cloudflare:test`、ターミナル2で `npm run test:cloudflare:integration` を実行します。8790番の統合WorkerでHTML・静的ファイル・運営APIの認証／対象制限・prepare/start/clear・AR/Hardwareへの配信・AR完了通知と再同期、Participantの参加登録（ローカルD1に `dev-issue-join-codes.mjs` で回とjoin codeを登録し、Cookieで `/ws` に接続）を検証します。なお現行スクリプトのHardwareはsession単位のGameStateへ接続する旧経路を使うため、新しい `/ws/hardware` の結合確認には使えません。起動時に新しいローカルsessionを発行し、IDを `.wrangler/unified-tests/ar-integration-session-id` に保存します。試験tokenは起動スクリプトのローカル引数にだけ含め、本番configには入りません。状態は `.wrangler/unified-tests` に保存します。終了時はCtrl+Cで停止します。これは模擬クライアントの結合試験であり、実ARの合格判定とは別です。
+ビルド後、ターミナル1で `npm run dev:cloudflare:test`、ターミナル2で `npm run test:cloudflare:integration` を実行します。8790番の統合WorkerでHTML・静的ファイル・運営APIの認証／対象制限・prepare/start/clear/final/stop-wave・AR/Hardwareへの配信と予約再送・AR完了通知と再同期、Participantの参加登録（ローカルD1に `dev-issue-join-codes.mjs` で回とjoin codeを登録し、Cookieで `/ws` に接続）、Staffのログイン画面（Basic認証なし）とログイン・session確認・Staff WebSocket・ログアウト後の拒否を検証します。なお現行スクリプトのHardwareはsession単位のGameStateへ接続する旧経路を使うため、新しい `/ws/hardware` の結合確認には使えません。起動時に新しいローカルsessionを発行し、IDを `.wrangler/unified-tests/ar-integration-session-id` に保存します。試験tokenは起動スクリプトのローカル引数にだけ含め、本番configには入りません。状態は `.wrangler/unified-tests` に保存します。終了時はCtrl+Cで停止します。これは模擬クライアントの結合試験であり、実ARの合格判定とは別です。
 
 ローカル手動操作にはServer担当用CLIを使えます。別ターミナルでWorkerを起動した後、PowerShellでsession IDと試験tokenを環境変数へ設定します。
 
@@ -81,13 +81,16 @@ Next.js / eslint-config-nextはOpenNextの依存条件に合わせて16.4.1で�
 ## 手動で行うCloudflare設定
 
 このコード変更だけでは公開環境は更新されません。以下を担当者が設定します。
+スタッフの新しいログイン画面への切り替えと Secret 登録の順序は、[スタッフログイン導入計画](../docs/staff-login-rollout-plan.md)を参照してください。
 
 1. `machikane26` の「設定 → 変数とシークレット」で `AR_DEVICE_TOKEN` と `AR_INTEGRATION_OPERATOR_TOKEN` をSecretとして登録する。Hardwareを接続する場合は `HARDWARE_DEVICE_TOKEN` も登録する。`AR_INTEGRATION_SESSION_ID` は今回専用のsession IDを通常のWorker変数として登録する。確認完了後はoperator Secretとsession変数を削除する。既存tokenを使うなら安全な経路で引き継ぎ、Git・PR・ビルド変数・ログに書かない。旧WorkerのSecretは自動では引き継がれない。
 2. 同じ画面で `STAFF_PASSWORD_HASH` をSecretとして登録する。値はスタッフ共通パスワードのPBKDF2ハッシュで、パスワード自体は登録しない（database-design 4.10）。未登録のあいだスタッフのログインは常に503で、開いたままにはならない。ハッシュは次で作る。ログインはWorkerの `STAFF_LOGIN_LIMITER` で接続元IPごとに30回/分に制限する（Cloudflare拠点ごとの概算値）。
 
    ```sh
-   npm run staff:hash-password --workspace machikane26-game-server -- 'ここにパスワード'
+   python3 -c 'import getpass, subprocess; subprocess.run(["npm", "run", "staff:hash-password", "--workspace", "machikane26-game-server", "--", "--stdin"], input=getpass.getpass("Staff password: "), text=True, check=True)'
    ```
+
+   パスワードは非表示入力から標準入力へ渡す。コマンド引数、シェル履歴、Git、ビルド変数に平文を置かない。
 
    パスワードを変えるときはこのSecretを更新し、発行済みのStaffSessionを失効させる。Secretを変えるだけでは、すでに配られたCookieは期限（10時間）まで有効なままで、旧パスワードを知っている人が入れる。
 
