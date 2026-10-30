@@ -136,10 +136,9 @@ export interface GlobalState {
    * 「全チームの観測結果共有」用の集約データ。
    *
    * 分からないときは null。空配列は「0件だと分かっている」の意味で、別物。
-   * STATE_SYNC に観測が含まれず、OBSERVATION_RECORDED もStaff Webへは配信され
-   * ないため（open-decisions 2.1 で未決）、本物に繋いだときは null になる。
-   * 空配列を入れると「まだ誰も入力していない」と断定することになり、Analysisの
-   * 開始条件と進捗表示が実際と無関係に止まる。
+   * Staff向けの STATE_SYNC がチームごとの最後の観測を持つようになったので、
+   * 本物に繋いだときもここは埋まる。まだ誰も入力していなければ空配列になり、
+   * これは「分からない」ではなく「0件」として正しい。
    */
   sharedObservations: Observation[] | null;
 }
@@ -186,6 +185,12 @@ export interface Observation {
   filter: FilterColor;
   /** 参加者が入力した水平角（0〜360）。未入力は null */
   yaw: number | null;
+  /**
+   * Serverの判定結果。分からないときは null。
+   *
+   * 保存されたことと正解したことは別。不正解でも観測は保存される。
+   */
+  correct: boolean | null;
   observedAt: string; // ISO timestamp
 }
 

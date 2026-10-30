@@ -94,17 +94,8 @@ export type ParticipantStateSyncPayload = {
   afterStoryAvailableUntil: Timestamp;
   /** 未知信号の警告からの制限時間が切れる時刻（Serverが干渉開始時に確定）。干渉開始前はnull。 */
   interferenceEndsAt: NullableTimestamp;
-  /** このteamが最後に送った小謎の観測と、その正誤。未送信はnull。他teamの観測は含めない。 */
-  observation: {
-    yaw: Yaw;
-    correct: boolean;
-  } | null;
-  /** このteamが最後に送った座標と、RA・DECそれぞれの正誤。未送信はnull。正解の値は含めない。 */
-  coordinatesSubmission: {
-    coordinates: Coordinates;
-    raCorrect: boolean;
-    decCorrect: boolean;
-  } | null;
+  observation: LastObservation;
+  coordinatesSubmission: LastCoordinatesSubmission;
 };
 
 export type StaffStateSyncPayload = {
@@ -152,6 +143,7 @@ export type HardwareStateSyncPayload = {
   }>;
 };
 
+/** 参加者が最後に入れた観測・座標も持つ。代理入力の前に何が入っているかを見るため。正解の値は含めない。 */
 export type StaffTeamState = {
   teamId: TeamId;
   wavelength: WavelengthValue;
@@ -161,7 +153,22 @@ export type StaffTeamState = {
   coordinatesRevealed: boolean;
   ready: boolean;
   result: TeamResult;
+  observation: LastObservation;
+  coordinatesSubmission: LastCoordinatesSubmission;
 };
+
+/** このteamが最後に送った小謎の観測と、その正誤。未送信はnull。他teamの観測は含めない。 */
+export type LastObservation = {
+  yaw: Yaw;
+  correct: boolean;
+} | null;
+
+/** このteamが最後に送った座標と、RA・DECそれぞれの正誤。未送信はnull。正解の値は含めない。 */
+export type LastCoordinatesSubmission = {
+  coordinates: Coordinates;
+  raCorrect: boolean;
+  decCorrect: boolean;
+} | null;
 
 // ---------- observation.schema.json ----------
 

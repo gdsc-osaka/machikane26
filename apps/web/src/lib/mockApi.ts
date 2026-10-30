@@ -101,6 +101,7 @@ function mkInitialObservations(): Observation[] {
     observationId: uid(),
     teamId: pointId as TeamId,
     pointId: pointId as Observation["pointId"],
+    correct: yaw === MOCK_CORRECT_OBSERVATION_YAW,
     wavelength,
     sensitivity,
     filter,
@@ -483,6 +484,8 @@ export async function submitObservation(input: {
     observationId: uid(),
     teamId,
     pointId: input.pointId,
+    // 本物と同じで、正誤はサーバー側が決める。モックはここで判定する
+    correct: input.yaw === MOCK_CORRECT_OBSERVATION_YAW,
     // 小謎の時点では波長・感度はまだ登場しない
     wavelength: null,
     sensitivity: null,

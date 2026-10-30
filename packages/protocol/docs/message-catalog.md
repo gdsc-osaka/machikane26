@@ -158,7 +158,13 @@ Staff Web向け:
         "finalPuzzleUnlocked": false,
         "coordinatesRevealed": false,
         "ready": false,
-        "result": null
+        "result": null,
+        "observation": { "yaw": 210, "correct": true },
+        "coordinatesSubmission": {
+          "coordinates": { "ra": 200, "dec": -25 },
+          "raCorrect": true,
+          "decCorrect": false
+        }
       }
     ],
     "stopWaveEffectStarted": false,
@@ -1098,13 +1104,13 @@ ARは `joinUrl` の中身を解釈せず、そのままQRコードにして表�
 
 ### 8.1 TEAM_RESET_REQUESTED / RESULT / TEAM_RESET
 
-1teamの進捗（TeamStateのフラグとObservation）を消します。**sessionの `phase` は変えません。** そのteamは現在のphaseから再開します。
+1teamの現在の進捗（TeamStateのフラグと、最後に送ったObservation・座標）を消します。D1の観測履歴は残します。**sessionの `phase` は変えません。** そのteamは現在のphaseから再開します。
 
 公演中に1teamだけ時間を巻き戻すことはできないため、「参加前へ戻す」ではなく「進捗を消す」操作として定義します。回ごとのやり直しはsession全体の切り替えで扱います（[open-decisions 2.4](./open-decisions.md)）。
 
 参加者セッション（Cookie）は失効させません。端末ごと配り直す場合は、QRの再発行で別途行います。
 
-ServerはそのteamのTeamStateとObservationを初期化し、保存後に対象teamのParticipant Web・割り当て済みAR・Staff Webへ `TEAM_RESET` を送ります。
+ServerはそのteamのTeamStateと現在の回答を初期化し、保存後に対象teamのParticipant Web・割り当て済みAR・Staff Webへ `TEAM_RESET` を送ります。
 
 `TEAM_RESET` はそれ自体がローカル状態の破棄の指示です。`STATE_SYNC` にObservationは含まれないため、取り直すだけでは各clientが持つ古い観測が消えません。受け取ったclientは次を行います。
 

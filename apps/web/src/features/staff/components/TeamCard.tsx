@@ -118,7 +118,22 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
                 <span className="w-10 text-signal-dim">入力</span>
                 {observation ? (
                   <>
-                    <span className="text-signal-green">入力済み</span>
+                    {/* 保存されたことと正解したことは別。不正解でも観測は残る */}
+                    <span
+                      className={
+                        observation.correct === true
+                          ? "text-signal-green"
+                          : observation.correct === false
+                            ? "text-signal-red"
+                            : "text-signal-dim"
+                      }
+                    >
+                      {observation.correct === true
+                        ? "正解"
+                        : observation.correct === false
+                          ? "不正解"
+                          : "入力済み"}
+                    </span>
                     <span className="text-white">
                       {observation.yaw !== null ? `${observation.yaw}°` : "—"}
                     </span>

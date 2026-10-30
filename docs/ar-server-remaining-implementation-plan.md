@@ -26,7 +26,7 @@
 - D-1のAR実装は[Issue #39](https://github.com/gdsc-osaka/machikane26/issues/39)に起票済み。Staff開始操作の既存Issue #30と関連付け、共通契約の確定後に受信・画面切替・復元を実装する。
 - D-2: GAME_CLEAREDとStaffによる正式session終了を分離し、Staffの「次のセッションへ切り替える」1操作に旧sessionの正式終了を組み込む。通常運用で専用終了ボタンを別途押すことは要求しない。正式終了後は旧ゲーム操作を拒否し、ARは管理接続を維持して次割当を待つ。終了API・状態項目の更新境界・途中失敗からの再開を定義する。
 - D-3: 通常切替は#36どおり、Staff画面の1操作から新session準備とA〜Dの一括割当を順に行う。これに加え、旧端末の割当解除・失効と、代替端末だけを同じsession・teamへ割り当てる交換機能を実装する。Serverの進捗、他team、既存参加者Cookieを維持し、新端末はHELLO・STATE_SYNCで同期する。未完了のローカルStepは必要なら既存Step指定で救済する。
-- D-4: チームリセットの定義は#29を正として採用する。対象teamの進捗・観測を初期化し、sessionのphase・他team・参加者Cookieは維持する。独自のリセットmessageへ置き換えない。
+- D-4: チームリセットの定義は#29を正として採用する。対象teamの進捗・現在の回答を初期化し、D1の観測履歴とsessionのphase・他team・参加者Cookieは維持する。独自のリセットmessageへ置き換えない。
 - D-5: 停止波は初期値15秒、試験用準備猶予2秒とし、[game-timing.ts](../apps/game-server/src/config/game-timing.ts)で変更できる。終了時はreadyに関係なく全teamをCLEAREDとし、クリア画面・後日談は区別しない。クライアントは保存済みstartedAt／endsAtを使用し、再送や設定変更で既存演出の終了時刻を動かさない。Serverの開始受付・配信・Alarm終了・再同期を第2段階で実装した。
 - D-6: ANALYSIS開始でARの特別な動作は不要。AR専用通知は追加せず、ノイズ開始は既存のINTERFERENCE_STARTEDで行う。
 - D-7: 現場目視で演出の不具合を確認するため、演出状況の追加報告・専用監視画面・そのためのheartbeatは実装しない。管理切替のACKとゲーム進行に必要な既存通知は維持する。
