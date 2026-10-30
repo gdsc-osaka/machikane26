@@ -455,8 +455,17 @@ test("force clear sends RESULT before ordered effects and syncs the unlocked AR/
   assert.equal(hw.sent.length, count);
   await state.webSocketMessage(socket, JSON.stringify(input));
   assert.equal(hw.sent.length, count);
+});
+
 test("参加者が回答すると、Staffの接続へ STATE_SYNC が押し出される", async () => {
-  const { state, socket: participantSocket, sockets, values } = setup(participant);
+  // 参加者の回答は D1 の正解設定を読むので、migration 済みのDBを用意する
+  const db = migratedDatabase();
+  db.prepare("INSERT INTO game_sessions VALUES ('session-01', NULL, NULL, '2099-01-01T00:00:00.000Z', 'now', 'now')").run();
+  db.prepare("INSERT INTO session_teams VALUES ('session-01', 'A', 'now')").run();
+  db.prepare("INSERT INTO observation_point_configs VALUES ('A-1', 'DEV', 'DEV', 'DEV')").run();
+  db.prepare(`INSERT INTO game_puzzle_configs (id, correct_observation_yaw, correct_wavelength, correct_sensitivity, correct_ra, correct_dec)
+    VALUES (1, 210, 590, 'High', 200, -25)`).run();
+  const { state, socket: participantSocket, sockets, values } = setup(participant, undefined, { game_server_db: fakeD1(db) });
   const staffSocket = makeSocket(staff, undefined, "session-01", null);
   const arSocket = makeSocket(arIdentity, undefined, "session-01", null);
   sockets.push(staffSocket, arSocket);
@@ -480,6 +489,7 @@ test("参加者が回答すると、Staffの接続へ STATE_SYNC が押し出さ
   // 参加者には結果が返り、ARには何も行かない
   assert.equal(participantSocket.sent.at(-1).type, "OBSERVATION_SUBMITTED_RESULT");
   assert.equal(arSocket.sent.length, 0);
+  db.close();
 });
 
 test("DO HELLO result echoes requestId; STATE_SYNC has stateVersion but no requestId", async () => {
