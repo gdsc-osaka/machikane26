@@ -109,7 +109,7 @@ test("Staff authentication logout also stops another tab", async ({ page, contex
   await expect(otherTab.getByRole("button", { name: "ログアウト", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "ログアウト", exact: true }).click();
   await expect(page).toHaveURL(/\/staff\/login$/);
-  await expect(otherTab).toHaveURL(/\/staff\/login$/);
+  await expect(otherTab).toHaveURL(/\/staff\/login\?next=%2Fstaff%2Fcue$/);
   expect((await context.request.get(`${origin}/api/auth/staff/session`)).status()).toBe(401);
 });
 
