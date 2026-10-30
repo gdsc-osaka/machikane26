@@ -565,6 +565,25 @@ export class GameState extends DurableObject<RuntimeEnv> {
 			await this.dispatchGameActionEvents(attachment.sessionId, outcome.deliveries);
 		}
 		await recordAudit(this.env.game_server_db, attachment.sessionId, outcome.audit, now());
+		if (outcome.kind === "result") await this.pushStateSyncToStaff(attachment.sessionId);
+	}
+
+	/**
+	 * 参加者の回答をStaff Webへ反映する。
+	 *
+	 * 小謎・中謎・座標の結果は送信元の参加者にだけ返すので、Staff宛てには何も飛ばない。
+	 * eventが来なければ取り直しも走らず、Staffの画面は古いまま残る。保存が終わってから
+	 * こちらから STATE_SYNC を送る。受け取る側は接続直後と同じ経路で扱い、古い
+	 * stateVersion は捨てるので、新しい message を足さずに済む。
+	 */
+	private async pushStateSyncToStaff(sessionId: string): Promise<void> {
+		for (const socket of this.ctx.getWebSockets()) {
+			if (socket.readyState !== 1) continue;
+			const attachment = getAttachment(socket);
+			if (attachment === null) continue;
+			if (!receivesSessionEvent(attachment, sessionId, ["STAFF_WEB"])) continue;
+			await this.sendStateSync(socket, attachment);
+		}
 	}
 
 	/**

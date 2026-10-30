@@ -455,6 +455,31 @@ test("force clear sends RESULT before ordered effects and syncs the unlocked AR/
   assert.equal(hw.sent.length, count);
   await state.webSocketMessage(socket, JSON.stringify(input));
   assert.equal(hw.sent.length, count);
+test("参加者が回答すると、Staffの接続へ STATE_SYNC が押し出される", async () => {
+  const { state, socket: participantSocket, sockets, values } = setup(participant);
+  const staffSocket = makeSocket(staff, undefined, "session-01", null);
+  const arSocket = makeSocket(arIdentity, undefined, "session-01", null);
+  sockets.push(staffSocket, arSocket);
+  values.set("game_session_state", {
+    sessionId: "session-01", status: "ACTIVE", phase: "OBSERVATION", stateVersion: 3,
+    updatedAt: "2026-10-30T00:00:00.000Z",
+  });
+
+  await state.webSocketMessage(participantSocket, JSON.stringify({
+    protocolVersion: "0.1", type: "OBSERVATION_SUBMITTED", requestId: randomUUID(),
+    sessionId: "session-01", teamId: "A", timestamp: "2026-10-30T00:00:00.000Z",
+    payload: { pointId: "A-1", yaw: 210 },
+  }));
+
+  // 小謎の結果は送信元にだけ返るので、Staffには RESULT もeventも飛ばない。
+  // 画面を更新させるのは押し出した STATE_SYNC だけ
+  const pushed = staffSocket.sent.filter(({ type }) => type === "STATE_SYNC");
+  assert.equal(pushed.length, 1);
+  assert.equal(pushed[0].payload.role, "STAFF_WEB");
+  assert.equal(pushed[0].requestId, undefined);
+  // 参加者には結果が返り、ARには何も行かない
+  assert.equal(participantSocket.sent.at(-1).type, "OBSERVATION_SUBMITTED_RESULT");
+  assert.equal(arSocket.sent.length, 0);
 });
 
 test("DO HELLO result echoes requestId; STATE_SYNC has stateVersion but no requestId", async () => {

@@ -34,10 +34,19 @@ import {
  * は open-decisions 2.2 で未決なので、サーバーが拒否するならその理由が画面に出る。
  */
 export function canStartAnalysis(s: GameSession): boolean {
-  if (s.global.phase !== "OBSERVATION") return false;
+  return s.global.phase === "OBSERVATION";
+}
+
+/** 正解した観測の数。観測が分からないときは null */
+export function correctObservationProgress(
+  s: GameSession
+): { done: number; total: number } | null {
   const observations = s.global.sharedObservations;
-  if (observations === null) return true;
-  return observations.length >= OBSERVATION_POINT_IDS.length;
+  if (observations === null) return null;
+  return {
+    done: observations.filter((o) => o.correct === true).length,
+    total: OBSERVATION_POINT_IDS.length,
+  };
 }
 
 /** 未知信号を発生させてよいか。protocol の INTERFERENCE_START_REQUESTED にあたる */

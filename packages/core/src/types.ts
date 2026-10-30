@@ -186,6 +186,12 @@ export interface Observation {
   filter: FilterColor;
   /** 参加者が入力した水平角（0〜360）。未入力は null */
   yaw: number | null;
+  /**
+   * Serverの判定結果。分からないときは null。
+   *
+   * 保存されたことと正解したことは別。不正解でも観測は保存される。
+   */
+  correct: boolean | null;
   observedAt: string; // ISO timestamp
 }
 

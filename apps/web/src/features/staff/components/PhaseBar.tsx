@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { GameSession } from "@machikane/core";
-import { observationProgress, readyTeamIds } from "@machikane/core";
+import { correctObservationProgress, observationProgress, readyTeamIds } from "@machikane/core";
 import { PHASE_LABEL, PHASE_TONE, retryHint } from "@/features/staff/labels";
 import { Badge } from "@/components/ui/Badge";
 import { api } from "@/lib/api";
@@ -23,6 +23,8 @@ export function PhaseBar({ session }: { session: GameSession }) {
   // null は「サーバーから観測が届いていないので件数が分からない」
   const observed = observationProgress(session);
   const observationComplete = observed !== null && observed.done >= observed.total;
+  // 回答が来たことと正解したことは別。不正解でも観測は保存される
+  const correct = correctObservationProgress(session);
 
   // クリア済みも READY を通過しているので、停止信号を出せる側として数える
   const finishedCount =
@@ -48,6 +50,20 @@ export function PhaseBar({ session }: { session: GameSession }) {
             観測データ{" "}
             <span className={observationComplete ? "text-signal-green" : "text-signal-amber"}>
               {observed === null ? "—" : `${observed.done} / ${observed.total}`}
+            </span>
+          </span>
+
+          {/* 回答が来たことと正解したことは別。待つのか代理で入れるのかが変わる */}
+          <span className="rounded border border-base-line bg-base-panel2 px-2 py-1 font-mono text-xs text-signal-dim">
+            正解{" "}
+            <span
+              className={
+                correct !== null && correct.done >= correct.total
+                  ? "text-signal-green"
+                  : "text-signal-amber"
+              }
+            >
+              {correct === null ? "—" : `${correct.done} / ${correct.total}`}
             </span>
           </span>
 

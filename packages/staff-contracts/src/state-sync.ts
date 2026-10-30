@@ -15,12 +15,20 @@ import type {
 export interface StaffTeamState {
   teamId: TeamId;
   wavelength: MeasurementValue;
-  sync: MeasurementValue;
+  sensitivity: MeasurementValue;
   interferenceCleared: boolean;
   finalPuzzleUnlocked: boolean;
   coordinatesRevealed: boolean;
   ready: boolean;
   result: TeamResult;
+  /** 参加者が最後に送った小謎の観測と正誤。未送信は null */
+  observation: { yaw: number; correct: boolean } | null;
+  /** 参加者が最後に送った座標と、RA・DECそれぞれの正誤。未送信は null */
+  coordinatesSubmission: {
+    coordinates: { ra: number; dec: number };
+    raCorrect: boolean;
+    decCorrect: boolean;
+  } | null;
 }
 
 /**
