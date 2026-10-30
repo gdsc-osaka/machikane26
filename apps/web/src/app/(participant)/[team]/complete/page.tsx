@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { parseTeamSegment } from "@/content/participant/routes";
+import { AfterStoryLink } from "./after-story-link";
 import { ClearTime } from "./clear-time";
 import { CompletionState } from "./completion-state";
 import { BalancedContent, Card, PageHeading, SunkenPanel } from "@/app/(participant)/_components/ui";
@@ -81,6 +82,8 @@ export default async function MissionCompletePage({
             </p>
           ))}
         </div>
+
+        <AfterStoryLink />
        </BalancedContent>
       </CompletionState>
     </div>
