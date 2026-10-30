@@ -7345,20 +7345,20 @@ MonoBehaviour:
   preloadedCoordinates:
   - teamId: A
     coordinates:
-      RightAscension: 210
-      Declination: -60
+      RightAscension: 217
+      Declination: -62
   - teamId: B
     coordinates:
       RightAscension: 217
       Declination: -62
   - teamId: C
     coordinates:
-      RightAscension: 200
-      Declination: -50
+      RightAscension: 217
+      Declination: -62
   - teamId: D
     coordinates:
-      RightAscension: 225
-      Declination: -45
+      RightAscension: 217
+      Declination: -62
 --- !u!114 &1059514407
 MonoBehaviour:
   m_ObjectHideFlags: 0

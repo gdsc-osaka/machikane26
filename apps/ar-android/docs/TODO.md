@@ -93,7 +93,14 @@ PR #64（メイン向け）に寄せられた指摘コメント（計13件）に
     - スタッフ緊急操作メニューでの手動 Step 進行時にも debugOverrideId を付与して呼び出すよう更新。
   - **GameLifecycleSimulationTest.cs**:
     - ステップ 5.3 および 5.4 を改修。Step 3 SCAN 成功直後は CoordinatesRevealed が false（サーバー応答待ち）であることを検証し、その後の Server 受理応答（RevealCoordinates()）によって初めて固定座標が解禁・表示される二段階シーケンスを実証（全21テスト 100% PASS）。
-- [ ] **[12] (ID: 4421641934) GameManagerScript / シーン: 全チーム共通の正解座標設定（RA 217 / DEC -62）との一致・シリアライズ値修正**
+- [x] **[12] (ID: 4421641934) GameManagerScript / シーン: 全チーム共通の正解座標設定（RA 217 / DEC -62）との一致・シリアライズ値修正** (完了日: 2026-10-30)
+  - **GameManagerScript.cs**:
+    - `preloadedCoordinates` の初期値において、チーム B（217, -62）以外のチーム（A: 210, -60 / C: 200, -50 / D: 225, -45）で異なっていた固定座標を、iOS 先行実装（`ProductionCoordinateStore`）と同一の全チーム共通正解天球座標（RA 217°, DEC -62°）に完全統一。
+    - `GetPreloadedCoordinates` において、リスト未設定や空リスト時にも安全に正解座標（217, -62）を返す安全フォールバックを実装。
+  - **SampleScene.unity**:
+    - シーン上にシリアライズされていた `GameManagerScript` の `preloadedCoordinates` 値（A, B, C, D）をすべて `RightAscension: 217, Declination: -62` に統一・保存。他チーム端末で大謎解禁時に誤った座標が表示され入力不正解になる事故を防止。
+  - **GameLifecycleSimulationTest.cs**:
+    - ステップ 5.4（大謎解禁後の座標検証）およびステップ 12（全チーム度数座標検証）において、チーム A, B, C, D すべての固定座標が正解設定（RA 217°, DEC -62°）に一致することを厳密にアサート・自動検証（全21テスト 100% PASS）。
 - [ ] **[13] (ID: 4421641938) StopWavePresenter: E37採用版のビーム先端・後端移動およびカメラ追従・画面右見切り演出の再現**
 
 ---

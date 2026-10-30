@@ -132,15 +132,15 @@ public class GameManagerScript : MonoBehaviour
         ApplyState(currentState);
     }
 
-    [Header("Preloaded Coordinates (Fixed RA/DEC in Degrees per Team - PR #37)")]
-    [Tooltip("チームごとの固定座標（PR #37: RA 0〜359°, DEC -90〜+90°）")]
+    [Header("Preloaded Coordinates (Fixed RA/DEC in Degrees per Team - PR #37, PR #64)")]
+    [Tooltip("チームごとの固定座標（正解座標 RA 217°, DEC -62° に全チーム統一）")]
     [SerializeField]
     private List<TeamCoordinateEntry> preloadedCoordinates = new()
     {
-        new() { teamId = "A", coordinates = new Coordinates(210, -60) },
+        new() { teamId = "A", coordinates = new Coordinates(217, -62) },
         new() { teamId = "B", coordinates = new Coordinates(217, -62) },
-        new() { teamId = "C", coordinates = new Coordinates(200, -50) },
-        new() { teamId = "D", coordinates = new Coordinates(225, -45) },
+        new() { teamId = "C", coordinates = new Coordinates(217, -62) },
+        new() { teamId = "D", coordinates = new Coordinates(217, -62) },
     };
 
     [Serializable]
@@ -152,6 +152,8 @@ public class GameManagerScript : MonoBehaviour
 
     public Coordinates GetPreloadedCoordinates(string teamId)
     {
+        var defaultCoords = new Coordinates(217, -62);
+        if (preloadedCoordinates == null || preloadedCoordinates.Count == 0) return defaultCoords;
         if (string.IsNullOrEmpty(teamId)) return preloadedCoordinates[0].coordinates;
 
         for (int i = 0; i < preloadedCoordinates.Count; i++)

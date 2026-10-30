@@ -128,6 +128,8 @@ public static class GameLifecycleSimulationTest
             gm.RevealCoordinates();
             Assert(gm.CurrentState.CoordinatesRevealed, "5.4 FINAL_PUZZLE_COMPLETED_RESULT 受理により CoordinatesRevealed が true になること");
             Assert(gm.CurrentState.RevealedCoordinates.HasValue, "5.4 固定座標が解禁されていること");
+            Assert(gm.CurrentState.RevealedCoordinates.Value.RightAscension == 217 && gm.CurrentState.RevealedCoordinates.Value.Declination == -62,
+                $"5.4 解禁座標が全チーム共通の正解座標 (RA 217°, DEC -62°) であること (実際: RA {gm.CurrentState.RevealedCoordinates.Value.RightAscension}°, DEC {gm.CurrentState.RevealedCoordinates.Value.Declination}°)");
             Debug.Log($"[PASS] 5.4 サーバー受理 (FINAL_PUZZLE_COMPLETED_RESULT) による固定座標解禁確認: RA {gm.CurrentState.RevealedCoordinates.Value.RightAscension}°, DEC {gm.CurrentState.RevealedCoordinates.Value.Declination}°");
 
             // 6. サーバーイベント: FINAL_TRANSMISSION_STARTED
@@ -352,10 +354,15 @@ public static class GameLifecycleSimulationTest
             UnityEngine.Object.DestroyImmediate(qrTex);
             Debug.Log("[PASS] 11. 参加QRメッセージパース & 純粋C# QRコードテクスチャ生成確認");
 
-            // 12. PR #37: 度数統一座標の検証
-            var testCoords = new Coordinates { RightAscension = 284, Declination = 14 };
-            Assert(testCoords.RightAscension == 284 && testCoords.Declination == 14, "12. 度数表記が整数形式であること");
-            Debug.Log("[PASS] 12. 度数統一座標 (RA 284°, DEC 14°) 検証確認");
+            // 12. PR #37 / PR #64 コメント[12]: 全チーム共通の正解天球座標 (RA 217°, DEC -62°) の検証
+            string[] teams = { "A", "B", "C", "D" };
+            foreach (var team in teams)
+            {
+                var coords = gm.GetPreloadedCoordinates(team);
+                Assert(coords.RightAscension == 217 && coords.Declination == -62,
+                    $"12. チーム {team} の固定座標が正解設定 (RA 217°, DEC -62°) と一致すること (実際: RA {coords.RightAscension}°, DEC {coords.Declination}°)");
+            }
+            Debug.Log("[PASS] 12. 全チーム共通の正解天球座標 (RA 217°, DEC -62°) 検証確認");
 
             // 13. ローカルシークレット設定 (SecretConfigLoader) の読み込み検証
             Network.SecretConfigLoader.ClearCache();
