@@ -46,7 +46,7 @@ Material:
     - _YawA: 90
     - _YawB: 135
     - _YawC: 210
-    - unity_ProjectorDistance: 1.1
+    - _ProjectorDistance: 1.1
     m_Colors:
     - _ScreenCenterUV: {r: 0.5, g: 0.5, b: 0, a: 0}
   m_BuildTextureStacks: []
