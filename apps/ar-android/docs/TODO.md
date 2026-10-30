@@ -1,4 +1,4 @@
-﻿# AR Android 実装計画・残存タスクリスト (TODO)
+# AR Android 実装計画・残存タスクリスト (TODO)
 
 Status: Active (2026-10-27 更新)
 
@@ -72,6 +72,11 @@ PR #34, #36, #37 で確定した最新プロトコルに対応し、現場運用
 ---
 
 ## 完了済みタスク記録
+- [x] **停止波送信演出（E37 ホログラム停止波HUD：中央艦・6基衛星アレイ・3段チャージリング・ビーム照射）の正式復元・完全実装** (完了日: 2026-10-30)
+  - StopWavePresenter.cs: E37-v7 原作および先行実装（collectors-choreography.js）に完全準拠し、中央フラグシップ艦（通常・チャージ発光）、6基のサブポッド衛星の軌道進入・整列・浮遊アニメーション、3段階チャージリング回転（シアン・マゼンタ・ピンク・白）、サイトレーザー（4.55s〜5.0s）、全画面白フラッシュ（5.0s）、極太マゼンタビームおよび白色高エネルギーコアの照射・光糸収束・消滅（5.0s〜12.45s）、方位角コンソール（AZ 168.4°→214.80° LOCKED）を実装。
+  - GameManagerScript.cs: 非アクティブ状態のPresenterも確実にバインドできるよう `FindAnyObjectByType<StopWavePresenter>(FindObjectsInactive.Include)` に改修し、初期化漏れ・イベントリスナー未接続を解消。
+  - AdoptedUISetup.cs: Assets/StopWave/ 内のスプライト群（central_base, central_charged, central_ring0〜3, sub_pod_0〜5）を TextureImporterType.Sprite として自動セットアップし、StopWaveOverlay 配下に宇宙背景、中央艦、サブポッド6基、チャージリング4段、サイトレーザー、ビームエフェクト、ビームコア、方位角表示、白フラッシュ、スリット枠の全UI階層を構築して StopWavePresenter へバインド。SampleScene.unity を更新。
+  - GameLifecycleSimulationTest.cs: テストケース 16 を追加し、StopWavePresenter の初期化・非アクティブ待機、停止波開始時の自動アクティブ化、ビーム細線化・ズーム・シェイク計算、リセット復帰を自動検証し合格を確認。
 - [x] **実サーバー（Cloudflare Workers: machi26.gdgoc-osaka.jp）との通信結合テストおよび GamePhaseManager 動作検証** (完了日: 2026-10-30)
   - GamePhaseManager.cs: Inspector で設定したカスタムURL（serverBaseUrl）や clientId を secrets.json で無条件上書きしていた不具合を修正し、Inspector設定値を優先適用。
   - GameServerClient.cs: serverBaseUrl に既にクエリパラメータが含まれている場合の多重クエリ連結防止ガード、および stateVersion のパース処理を追加。

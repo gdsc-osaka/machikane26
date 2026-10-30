@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using GameState;
@@ -103,25 +103,25 @@ public class GameManagerScript : MonoBehaviour
             buttonGamePhaseManager.Init(this);
         }
 
-        var stopWavePresenter = FindAnyObjectByType<StopWavePresenter>();
+        var stopWavePresenter = FindAnyObjectByType<StopWavePresenter>(FindObjectsInactive.Include);
         if (stopWavePresenter != null)
         {
             stopWavePresenter.Init(this);
         }
 
-        var interferencePresenter = FindAnyObjectByType<InterferencePresenter>();
+        var interferencePresenter = FindAnyObjectByType<InterferencePresenter>(FindObjectsInactive.Include);
         if (interferencePresenter != null)
         {
             interferencePresenter.Init(this);
         }
 
-        var injectorPresenter = FindAnyObjectByType<ResonanceInjectorPresenter>();
+        var injectorPresenter = FindAnyObjectByType<ResonanceInjectorPresenter>(FindObjectsInactive.Include);
         if (injectorPresenter != null)
         {
             injectorPresenter.Init(this);
         }
 
-        finaleResultPresenter = FindAnyObjectByType<FinaleResultPresenter>();
+        finaleResultPresenter = FindAnyObjectByType<FinaleResultPresenter>(FindObjectsInactive.Include);
         if (finaleResultPresenter != null)
         {
             finaleResultPresenter.Init(this);

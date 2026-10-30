@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 using UnityEngine.UI;
 using UnityEditor;
 using TMPro;
@@ -586,7 +586,33 @@ public static class AdoptedUISetup
 
         staffPanelObj.SetActive(false);
 
-        // --- 3.5 E37 停止波・水平スリットオーバーレイ ---
+        // --- 3.5 E37 停止波・水平スリット＆ホログラムHUDオーバーレイ ---
+        // StopWave アセットの Sprite インポート設定の自動確認・更新
+        string[] stopWaveFiles = new string[]
+        {
+            "central_base.png", "central_charged.png",
+            "central_ring0.png", "central_ring1.png", "central_ring2.png", "central_ring3.png",
+            "sub_pod_0.png", "sub_pod_1.png", "sub_pod_2.png", "sub_pod_3.png", "sub_pod_4.png", "sub_pod_5.png"
+        };
+        foreach (var fname in stopWaveFiles)
+        {
+            string p = $"Assets/StopWave/{fname}";
+            var importer = AssetImporter.GetAtPath(p) as TextureImporter;
+            if (importer != null && importer.textureType != TextureImporterType.Sprite)
+            {
+                importer.textureType = TextureImporterType.Sprite;
+                importer.spriteImportMode = SpriteImportMode.Single;
+                importer.mipmapEnabled = false;
+                importer.alphaIsTransparency = true;
+                importer.SaveAndReimport();
+            }
+        }
+
+        Sprite LoadStopWaveSprite(string fname)
+        {
+            return AssetDatabase.LoadAssetAtPath<Sprite>($"Assets/StopWave/{fname}");
+        }
+
         var slitObj = new GameObject("StopWaveOverlay");
         slitObj.transform.SetParent(hudRoot.transform, false);
         var slitRect = slitObj.AddComponent<RectTransform>();
@@ -595,6 +621,167 @@ public static class AdoptedUISetup
         slitRect.offsetMin = Vector2.zero;
         slitRect.offsetMax = Vector2.zero;
 
+        // 1. PresentationRoot (シェイク＆ズームのルート)
+        var presentationRootObj = new GameObject("PresentationRoot");
+        presentationRootObj.transform.SetParent(slitObj.transform, false);
+        var presRootRect = presentationRootObj.AddComponent<RectTransform>();
+        presRootRect.anchorMin = Vector2.zero;
+        presRootRect.anchorMax = Vector2.one;
+        presRootRect.offsetMin = Vector2.zero;
+        presRootRect.offsetMax = Vector2.zero;
+
+        // 宇宙背景 (半透明・暗色宇宙空間)
+        var spaceBgObj = new GameObject("SpaceBackground");
+        spaceBgObj.transform.SetParent(presentationRootObj.transform, false);
+        var spaceBgRect = spaceBgObj.AddComponent<RectTransform>();
+        spaceBgRect.anchorMin = Vector2.zero;
+        spaceBgRect.anchorMax = Vector2.one;
+        spaceBgRect.offsetMin = Vector2.zero;
+        spaceBgRect.offsetMax = Vector2.zero;
+        var spaceBgImg = spaceBgObj.AddComponent<Image>();
+        spaceBgImg.color = new Color(0.01f, 0.02f, 0.05f, 0.92f);
+
+        // 2. 衛星＆中央艦コンテナ (画面左側中央寄り、アンカー (0.28, 0.5))
+        var satContainerObj = new GameObject("SatelliteContainer");
+        satContainerObj.transform.SetParent(presentationRootObj.transform, false);
+        var satContRect = satContainerObj.AddComponent<RectTransform>();
+        satContRect.anchorMin = new Vector2(0.28f, 0.5f);
+        satContRect.anchorMax = new Vector2(0.28f, 0.5f);
+        satContRect.anchoredPosition = Vector2.zero;
+        satContRect.sizeDelta = new Vector2(240f, 240f);
+
+        // 2-1. サブポッド衛星 6基
+        var subPodImages = new Image[6];
+        for (int i = 0; i < 6; i++)
+        {
+            var podObj = new GameObject($"SubPod_{i}");
+            podObj.transform.SetParent(satContainerObj.transform, false);
+            var podRect = podObj.AddComponent<RectTransform>();
+            podRect.sizeDelta = new Vector2(72f, 72f);
+            podRect.anchoredPosition = Vector2.zero;
+            var podImg = podObj.AddComponent<Image>();
+            podImg.sprite = LoadStopWaveSprite($"sub_pod_{i}.png");
+            podImg.preserveAspect = true;
+            subPodImages[i] = podImg;
+        }
+
+        // 2-2. チャージリング 4段
+        var ringStageContainerObj = new GameObject("RingStageContainer");
+        ringStageContainerObj.transform.SetParent(satContainerObj.transform, false);
+        var ringContRect = ringStageContainerObj.AddComponent<RectTransform>();
+        ringContRect.anchorMin = new Vector2(0.5f, 0.5f);
+        ringContRect.anchorMax = new Vector2(0.5f, 0.5f);
+        ringContRect.anchoredPosition = Vector2.zero;
+        ringContRect.sizeDelta = new Vector2(160f, 160f);
+
+        var chargeRingImages = new Image[4];
+        for (int i = 0; i < 4; i++)
+        {
+            var ringObj = new GameObject($"ChargeRing_{i}");
+            ringObj.transform.SetParent(ringStageContainerObj.transform, false);
+            var ringRect = ringObj.AddComponent<RectTransform>();
+            ringRect.anchorMin = Vector2.zero;
+            ringRect.anchorMax = Vector2.one;
+            ringRect.offsetMin = Vector2.zero;
+            ringRect.offsetMax = Vector2.zero;
+            var ringImg = ringObj.AddComponent<Image>();
+            ringImg.sprite = LoadStopWaveSprite($"central_ring{i}.png");
+            ringImg.preserveAspect = true;
+            ringObj.SetActive(false);
+            chargeRingImages[i] = ringImg;
+        }
+
+        // 2-3. 中央艦ベース
+        var flagshipObj = new GameObject("CentralFlagship");
+        flagshipObj.transform.SetParent(satContainerObj.transform, false);
+        var flagshipRect = flagshipObj.AddComponent<RectTransform>();
+        flagshipRect.anchorMin = new Vector2(0.5f, 0.5f);
+        flagshipRect.anchorMax = new Vector2(0.5f, 0.5f);
+        flagshipRect.anchoredPosition = Vector2.zero;
+        flagshipRect.sizeDelta = new Vector2(150f, 150f);
+        var flagshipImg = flagshipObj.AddComponent<Image>();
+        flagshipImg.sprite = LoadStopWaveSprite("central_base.png");
+        flagshipImg.preserveAspect = true;
+
+        // 2-4. 中央艦チャージ励起レイヤー
+        var flagshipChargedObj = new GameObject("CentralCharged");
+        flagshipChargedObj.transform.SetParent(flagshipObj.transform, false);
+        var chargedRect = flagshipChargedObj.AddComponent<RectTransform>();
+        chargedRect.anchorMin = Vector2.zero;
+        chargedRect.anchorMax = Vector2.one;
+        chargedRect.offsetMin = Vector2.zero;
+        chargedRect.offsetMax = Vector2.zero;
+        var chargedImg = flagshipChargedObj.AddComponent<Image>();
+        chargedImg.sprite = LoadStopWaveSprite("central_charged.png");
+        chargedImg.preserveAspect = true;
+        chargedImg.color = new Color(1, 1, 1, 0);
+
+        // 3. サイトレーザー (中央艦から右端へ向かう照準レーザー)
+        var sightLaserObj = new GameObject("SightLaser");
+        sightLaserObj.transform.SetParent(presentationRootObj.transform, false);
+        var sightLaserRect = sightLaserObj.AddComponent<RectTransform>();
+        sightLaserRect.anchorMin = new Vector2(0.28f, 0.5f);
+        sightLaserRect.anchorMax = new Vector2(1.05f, 0.5f);
+        sightLaserRect.pivot = new Vector2(0f, 0.5f);
+        sightLaserRect.anchoredPosition = Vector2.zero;
+        sightLaserRect.sizeDelta = new Vector2(0, 3f);
+        var sightLaserImg = sightLaserObj.AddComponent<Image>();
+        sightLaserImg.color = new Color(0.0f, 0.94f, 1.0f, 0.85f);
+        sightLaserObj.SetActive(false);
+
+        // 4. マゼンタビーム (中央艦マズルから右画面外へ向かう停止波ビーム)
+        var beamObj = new GameObject("BeamEffect");
+        beamObj.transform.SetParent(presentationRootObj.transform, false);
+        var beamRect = beamObj.AddComponent<RectTransform>();
+        beamRect.anchorMin = new Vector2(0.28f, 0.5f);
+        beamRect.anchorMax = new Vector2(1.15f, 0.5f);
+        beamRect.pivot = new Vector2(0f, 0.5f);
+        beamRect.anchoredPosition = Vector2.zero;
+        beamRect.sizeDelta = new Vector2(0, 56f);
+        var beamImg = beamObj.AddComponent<Image>();
+        beamImg.color = new Color(1.0f, 0.0f, 0.6f, 0.95f);
+        beamObj.SetActive(false);
+
+        // 4-1. ビームコア (高輝度白色コア)
+        var beamCoreObj = new GameObject("BeamCore");
+        beamCoreObj.transform.SetParent(beamObj.transform, false);
+        var coreRect = beamCoreObj.AddComponent<RectTransform>();
+        coreRect.anchorMin = Vector2.zero;
+        coreRect.anchorMax = Vector2.one;
+        coreRect.offsetMin = Vector2.zero;
+        coreRect.offsetMax = Vector2.zero;
+        var coreImg = beamCoreObj.AddComponent<Image>();
+        coreImg.color = new Color(1.0f, 0.95f, 1.0f, 1.0f);
+        beamCoreObj.SetActive(false);
+
+        // 5. 方位角コンソール (AzimuthReadout)
+        var azObj = new GameObject("AzimuthReadout");
+        azObj.transform.SetParent(presentationRootObj.transform, false);
+        var azRect = azObj.AddComponent<RectTransform>();
+        azRect.anchorMin = new Vector2(0.5f, 0.5f);
+        azRect.anchorMax = new Vector2(0.95f, 0.5f);
+        azRect.anchoredPosition = new Vector2(0, -65f);
+        azRect.sizeDelta = new Vector2(0, 40f);
+        var azText = azObj.AddComponent<TextMeshProUGUI>();
+        azText.font = font;
+        azText.fontSize = 18;
+        azText.alignment = TextAlignmentOptions.Right;
+        azText.color = new Color(0.0f, 0.94f, 1.0f, 1.0f);
+        azText.text = "AZ 168.40° (SLEWING...)";
+
+        // 6. 全画面白フラッシュ (WhiteFlashOverlay)
+        var flashObj = new GameObject("WhiteFlashOverlay");
+        flashObj.transform.SetParent(presentationRootObj.transform, false);
+        var flashRect = flashObj.AddComponent<RectTransform>();
+        flashRect.anchorMin = Vector2.zero;
+        flashRect.anchorMax = Vector2.one;
+        flashRect.offsetMin = Vector2.zero;
+        flashRect.offsetMax = Vector2.zero;
+        var flashImg = flashObj.AddComponent<Image>();
+        flashImg.color = new Color(1, 1, 1, 0);
+        flashObj.SetActive(false);
+
+        // 7. スリット枠 (HUD展開フレーム: SlitTop, SlitBottom, SlitGlowLine)
         var topObj = new GameObject("SlitTop");
         topObj.transform.SetParent(slitObj.transform, false);
         var topRect = topObj.AddComponent<RectTransform>();
@@ -603,7 +790,7 @@ public static class AdoptedUISetup
         topRect.offsetMin = Vector2.zero;
         topRect.offsetMax = Vector2.zero;
         var topImg = topObj.AddComponent<Image>();
-        topImg.color = new Color(0.02f, 0.05f, 0.08f, 0.95f);
+        topImg.color = new Color(0.02f, 0.05f, 0.08f, 0.98f);
 
         var bottomObj = new GameObject("SlitBottom");
         bottomObj.transform.SetParent(slitObj.transform, false);
@@ -613,7 +800,7 @@ public static class AdoptedUISetup
         bottomRect.offsetMin = Vector2.zero;
         bottomRect.offsetMax = Vector2.zero;
         var bottomImg = bottomObj.AddComponent<Image>();
-        bottomImg.color = new Color(0.02f, 0.05f, 0.08f, 0.95f);
+        bottomImg.color = new Color(0.02f, 0.05f, 0.08f, 0.98f);
 
         var glowLineObj = new GameObject("SlitGlowLine");
         glowLineObj.transform.SetParent(slitObj.transform, false);
@@ -623,33 +810,36 @@ public static class AdoptedUISetup
         glowRect.offsetMin = Vector2.zero;
         glowRect.offsetMax = Vector2.zero;
         var glowImg = glowLineObj.AddComponent<Image>();
-        glowImg.color = new Color(0.0f, 0.94f, 1.0f, 0.85f);
+        glowImg.color = new Color(0.0f, 0.94f, 1.0f, 0.9f);
 
-        var beamObj = new GameObject("BeamEffect");
-        beamObj.transform.SetParent(slitObj.transform, false);
-        var beamRect = beamObj.AddComponent<RectTransform>();
-        beamRect.anchorMin = new Vector2(0.2f, 0.45f);
-        beamRect.anchorMax = new Vector2(0.8f, 0.55f);
-        beamRect.offsetMin = Vector2.zero;
-        beamRect.offsetMax = Vector2.zero;
-        var beamImg = beamObj.AddComponent<Image>();
-        beamImg.color = new Color(1.0f, 0.0f, 0.6f, 0.85f);
-        beamObj.SetActive(false);
-
+        // StopWavePresenter のアタッチとフィールド設定
         var stopWavePresenter = slitObj.AddComponent<StopWavePresenter>();
-        var slitTopField = typeof(StopWavePresenter).GetField("slitTop", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-        var slitBottomField = typeof(StopWavePresenter).GetField("slitBottom", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-        var glowField = typeof(StopWavePresenter).GetField("slitGlowLine", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-        var beamField = typeof(StopWavePresenter).GetField("beamEffect", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-        var telemField = typeof(StopWavePresenter).GetField("telemetryText", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
 
-        if (slitTopField != null) slitTopField.SetValue(stopWavePresenter, topRect);
-        if (slitBottomField != null) slitBottomField.SetValue(stopWavePresenter, bottomRect);
-        if (glowField != null) glowField.SetValue(stopWavePresenter, glowImg);
-        if (beamField != null) beamField.SetValue(stopWavePresenter, beamImg);
-        if (telemField != null) telemField.SetValue(stopWavePresenter, statusText);
+        void SetField(string fieldName, object val)
+        {
+            var f = typeof(StopWavePresenter).GetField(fieldName, flags);
+            if (f != null) f.SetValue(stopWavePresenter, val);
+        }
 
-        slitObj.SetActive(false); // 初期状態は非アクティブ
+        SetField("slitTop", topRect);
+        SetField("slitBottom", bottomRect);
+        SetField("slitGlowLine", glowImg);
+        SetField("presentationRoot", presRootRect);
+        SetField("whiteFlashOverlay", flashImg);
+        SetField("beamEffect", beamImg);
+        SetField("beamCore", coreImg);
+        SetField("sightLaser", sightLaserImg);
+        SetField("satelliteContainer", satContainerObj);
+        SetField("centralFlagship", flagshipImg);
+        SetField("centralCharged", chargedImg);
+        SetField("subPods", subPodImages);
+        SetField("ringStageContainer", ringStageContainerObj);
+        SetField("chargeRings", chargeRingImages);
+        SetField("telemetryText", statusText);
+        SetField("azimuthReadout", azText);
+
+        slitObj.SetActive(false); // 通常待機時は非アクティブ
 
         // --- 3.6 PR #34 / #36 参加者用 QR コード表示モーダル (DeviceJoinQRModal) ---
         var qrModalObj = new GameObject("DeviceJoinQRModal");

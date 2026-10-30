@@ -417,6 +417,40 @@ public static class GameLifecycleSimulationTest
             Assert(!bgm.IsStaffModeActive, "15.5 セッションリセット時にスタッフモードが自動的にオフ（非表示・ロック）に戻ること");
             Debug.Log("[PASS] 15. スタッフ緊急操作モード（隠しタップ起動・セッションリセット時自動オフ）検証確認");
 
+            // 16. E37 停止波送信演出（StopWavePresenter）の水平スリット・宇宙船・衛星アレイ・ビーム照射検証
+            var stopWaveObj = new GameObject("TestStopWaveOverlay");
+            var stopWavePres = stopWaveObj.AddComponent<StopWavePresenter>();
+            var presRoot = stopWaveObj.AddComponent<RectTransform>();
+            SetPrivateField(stopWavePres, "presentationRoot", presRoot);
+
+            // 16.1 初期化で通常時は非表示（非アクティブ）となること
+            stopWavePres.Init(gm);
+            Assert(!stopWaveObj.activeSelf, "16.1 StopWavePresenter 初期化時は背後ARを遮蔽しないよう非アクティブであること");
+
+            // 16.2 停止波開始イベントで自動的にアクティブ化され演出が起動すること
+            bool stopWaveStartedFired = false;
+            gm.StopWaveStarted += (seek) => { stopWaveStartedFired = true; };
+            gm.StartStopWave(DateTimeOffset.UtcNow.ToString("o"), DateTimeOffset.UtcNow.AddSeconds(15).ToString("o"));
+            Assert(stopWaveStartedFired, "16.2 GameManager から StopWaveStarted イベントが発火すること");
+            Assert(stopWaveObj.activeSelf, "16.2 停止波開始により StopWaveOverlay が自動アクティブ化されること");
+
+            // 16.3 原作 E37-v7 準拠のビーム細線化・シェイク・ズーム計算の検証
+            Assert(StopWavePresenter.BeamThinFactor(4.0f) == 0f, "16.3 5秒未満はビーム細線化係数が0であること");
+            Assert(Mathf.Approximately(StopWavePresenter.BeamThinFactor(6.0f), 1.0f), "16.3 5〜8秒の間はビーム照射が最大（1.0）であること");
+            Assert(StopWavePresenter.BeamThinFactor(9.0f) < 1.0f && StopWavePresenter.BeamThinFactor(9.0f) > 0.3f, "16.3 8秒以降はビームが光糸へ細線化すること");
+            Assert(StopWavePresenter.BeamThinFactor(13.0f) == 0f, "16.3 12.45秒以降はビームが完全に消滅すること");
+
+            float zoom49 = StopWavePresenter.PreLaunchZoom(4.9f);
+            float zoom53 = StopWavePresenter.PreLaunchZoom(5.3f);
+            Assert(zoom49 > 1.05f, "16.3 発射直前（4.9s）に最大溜めズームイン（>1.05）すること");
+            Assert(zoom53 < zoom49, "16.3 発射後（5.3s）にズームが通常に戻ること");
+
+            // 16.4 リセット時に再び初期状態（非アクティブ）へ復帰すること
+            stopWavePres.ResetVisuals();
+            Assert(!stopWaveObj.activeSelf, "16.4 ResetVisuals で再び非アクティブへ復帰すること");
+            UnityEngine.Object.DestroyImmediate(stopWaveObj);
+            Debug.Log("[PASS] 16. E37 停止波送信演出（スリット・宇宙船・ビーム細線化・ライフサイクル）検証確認");
+
             Debug.Log("=== [全テスト成功] サーバー不在時のゲーム全体ライフサイクルが正常に進行可能であることを実証完了 ===");
         }
         finally

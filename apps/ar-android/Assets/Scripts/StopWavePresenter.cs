@@ -6,6 +6,13 @@ using UnityEngine.UI;
 using GameState;
 using TMPro;
 
+/// <summary>
+/// E37 ホログラム停止波HUDプレゼンター
+/// PR31 採用版演出および E37-v7 原作に準拠し、水平固定HUDの展開、
+/// 宇宙船（中央フラグシップ艦＋6基の衛星サブポッド）の集結・旋回照準、
+/// 3段リングチャージ、サイトレーザー、白フラッシュ、および
+/// マゼンタ停止波ビーム照射と光糸収束アニメーションを統括する。
+/// </summary>
 public class StopWavePresenter : MonoBehaviour
 {
     [Header("Slit & Frame HUD")]
@@ -43,10 +50,16 @@ public class StopWavePresenter : MonoBehaviour
     private Image centralFlagship;
 
     [SerializeField]
+    private Image centralCharged;
+
+    [SerializeField]
+    private Image[] subPods; // 6基の衛星サブポッド (0〜5)
+
+    [SerializeField]
     private GameObject ringStageContainer;
 
     [SerializeField]
-    private Image[] chargeRings; // 3段階のリング (Stage 1, 2, 3)
+    private Image[] chargeRings; // 4段階のリング (central_ring0〜3)
 
     [Header("Telemetry & Readout")]
     [SerializeField]
@@ -61,6 +74,29 @@ public class StopWavePresenter : MonoBehaviour
     private Vector2 defaultRootAnchoredPos = Vector2.zero;
     private Vector3 defaultRootScale = Vector3.one;
     private Vector2 defaultBeamSize = new Vector2(0, 48f);
+
+    // E37 collectors-choreography 原作準拠のサブポッド相対配置
+    // 中央艦マズルを中心とした相対オフセット (X, Y)
+    private static readonly Vector2[] SubPodTargetOffsets = new Vector2[]
+    {
+        new Vector2(30f, 130f),   // pod 0: 上奥・左
+        new Vector2(170f, 130f),  // pod 1: 上奥・右
+        new Vector2(-60f, 20f),   // pod 2: 中段・左
+        new Vector2(250f, 20f),   // pod 3: 中段・右
+        new Vector2(-30f, -110f), // pod 4: 手前・左
+        new Vector2(210f, -110f)  // pod 5: 手前・右
+    };
+
+    // サブポッドの飛来開始オフセット (画面外からの進入)
+    private static readonly Vector2[] SubPodStartOffsets = new Vector2[]
+    {
+        new Vector2(-300f, 400f),
+        new Vector2(450f, 400f),
+        new Vector2(-450f, 60f),
+        new Vector2(550f, 60f),
+        new Vector2(-350f, -380f),
+        new Vector2(400f, -380f)
+    };
 
     public void Init(GameManagerScript gm)
     {
@@ -105,6 +141,11 @@ public class StopWavePresenter : MonoBehaviour
         if (beamEffect != null) beamEffect.gameObject.SetActive(false);
         if (beamCore != null) beamCore.gameObject.SetActive(false);
 
+        if (centralCharged != null)
+        {
+            centralCharged.color = new Color(1, 1, 1, 0);
+        }
+
         if (ringStageContainer != null) ringStageContainer.SetActive(false);
         if (chargeRings != null)
         {
@@ -114,15 +155,30 @@ public class StopWavePresenter : MonoBehaviour
             }
         }
 
+        if (subPods != null)
+        {
+            for (int i = 0; i < subPods.Length; i++)
+            {
+                if (subPods[i] != null)
+                {
+                    subPods[i].gameObject.SetActive(false);
+                }
+            }
+        }
+
         if (presentationRoot != null)
         {
             presentationRoot.anchoredPosition = defaultRootAnchoredPos;
             presentationRoot.localScale = defaultRootScale;
         }
+
+        // 通常時はHUDルート全体を非アクティブ化して背後のARを遮蔽しない
+        gameObject.SetActive(false);
     }
 
     private void OnStopWaveStarted(double seekSeconds)
     {
+        gameObject.SetActive(true);
         if (activeStopWaveCoroutine != null) StopCoroutine(activeStopWaveCoroutine);
         activeStopWaveCoroutine = StartCoroutine(CoPlayStopWave(seekSeconds));
     }
@@ -170,6 +226,14 @@ public class StopWavePresenter : MonoBehaviour
         if (slitGlowLine != null) slitGlowLine.gameObject.SetActive(true);
         if (ringStageContainer != null) ringStageContainer.SetActive(true);
 
+        if (subPods != null)
+        {
+            foreach (var pod in subPods)
+            {
+                if (pod != null) pod.gameObject.SetActive(true);
+            }
+        }
+
         const float totalDuration = 15.0f;
         bool flashTriggered = t >= 5.0f;
 
@@ -197,7 +261,10 @@ public class StopWavePresenter : MonoBehaviour
                 if (slitGlowLine != null) slitGlowLine.gameObject.SetActive(false);
             }
 
-            // 2. 旋回照準 (0.0s 〜 2.2s) & ベクトルロック (2.2s 〜 2.6s)
+            // 2. 衛星サブポッドの集結軌道アニメーション (0.0s 〜 2.4s)
+            UpdateSubPodsChoreography(t);
+
+            // 3. 旋回照準 (0.0s 〜 2.2s) & ベクトルロック (2.2s 〜 2.6s)
             float azDeg;
             if (t < 2.2f)
             {
@@ -234,13 +301,19 @@ public class StopWavePresenter : MonoBehaviour
                 }
             }
 
-            // 3. 3段リングチャージ (2.6s 〜 4.35s)
+            // 4. 3段リングチャージ & 中央艦励起 (2.6s 〜 4.35s)
             int ringStage = t < 2.6f ? 0 : t < 3.18f ? 1 : t < 3.76f ? 2 : 3;
             UpdateChargeRings(ringStage, t);
 
             if (t >= 2.6f && t < 4.35f)
             {
                 float chargeRatio = Mathf.Clamp01((t - 2.6f) / 1.75f);
+                if (centralCharged != null)
+                {
+                    float pulse = 0.85f + 0.15f * Mathf.Sin(t * 18f);
+                    centralCharged.color = new Color(1, 1, 1, chargeRatio * pulse);
+                }
+
                 if (telemetryText != null)
                 {
                     string overMsg = t >= 3.5f ? " <color=#FF0055>[OVERFLOW WARNING]</color>" : "";
@@ -249,13 +322,17 @@ public class StopWavePresenter : MonoBehaviour
             }
             else if (t >= 4.35f && t < 5.0f)
             {
+                if (centralCharged != null)
+                {
+                    centralCharged.color = Color.white;
+                }
                 if (telemetryText != null)
                 {
                     telemetryText.text = "<b><color=#FF0055>[APERTURE CRITICAL]</color></b> SIGHT LASER LOCKED\n<color=#FFFFFF>TRANSMISSION READY // T-MINUS 0.5s</color>";
                 }
             }
 
-            // 4. サイトレーザー (4.55s 〜 5.0s)
+            // 5. サイトレーザー (4.55s 〜 5.0s)
             if (sightLaser != null)
             {
                 bool sightActive = t >= 4.55f && t < 5.0f;
@@ -267,7 +344,7 @@ public class StopWavePresenter : MonoBehaviour
                 }
             }
 
-            // 5. 溜めズームイン & スクリーンシェイク (3.6s 〜 5.25s)
+            // 6. 溜めズームイン & スクリーンシェイク (3.6s 〜 5.25s)
             if (presentationRoot != null)
             {
                 Vector2 shake = PreLaunchShake(t);
@@ -276,7 +353,7 @@ public class StopWavePresenter : MonoBehaviour
                 presentationRoot.localScale = defaultRootScale * zoom;
             }
 
-            // 6. 発射瞬間の白フラッシュ (5.0s)
+            // 7. 発射瞬間の白フラッシュ (5.0s)
             if (t >= 5.0f && !flashTriggered)
             {
                 flashTriggered = true;
@@ -301,7 +378,7 @@ public class StopWavePresenter : MonoBehaviour
                 }
             }
 
-            // 7. ビーム照射 & 光糸収束 (5.0s 〜 12.45s)
+            // 8. ビーム照射 & 光糸収束 (5.0s 〜 12.45s)
             float thin = BeamThinFactor(t);
             if (thin > 0.001f)
             {
@@ -344,7 +421,7 @@ public class StopWavePresenter : MonoBehaviour
                 if (beamCore != null && beamCore.gameObject.activeSelf) beamCore.gameObject.SetActive(false);
             }
 
-            // 8. 余韻・アフターグロー (11.5s 〜 15.0s)
+            // 9. 余韻・アフターグロー (11.5s 〜 15.0s)
             if (t >= 11.5f && t < 15.0f)
             {
                 float afterglow = AfterglowFade(t);
@@ -369,13 +446,62 @@ public class StopWavePresenter : MonoBehaviour
         }
     }
 
+    private void UpdateSubPodsChoreography(float time)
+    {
+        if (subPods == null) return;
+
+        // 0.0s 〜 2.36s の間で各衛星が画面外から目標スロットへ進入・整列
+        for (int k = 0; k < subPods.Length && k < SubPodTargetOffsets.Length; k++)
+        {
+            if (subPods[k] == null) continue;
+
+            float startTime = 0.12f * k;
+            float lockTime = 2.0f + 0.06f * k;
+            float rawU = Mathf.Clamp01((time - startTime) / (lockTime - startTime));
+            float smoothU = Smooth(rawU);
+
+            Vector2 start = SubPodStartOffsets[k];
+            Vector2 target = SubPodTargetOffsets[k];
+            Vector2 currentPos = Vector2.Lerp(start, target, smoothU);
+
+            // 目標地点到達後は微細な浮遊（フロート）揺らぎ
+            if (rawU >= 1.0f)
+            {
+                float floatY = Mathf.Sin(time * 3f + k * 1.2f) * 4f;
+                float floatX = Mathf.Cos(time * 2.5f + k * 0.9f) * 2f;
+                currentPos += new Vector2(floatX, floatY);
+            }
+
+            subPods[k].rectTransform.anchoredPosition = currentPos;
+
+            // 姿勢制御: 中央艦方向への向き調整
+            Vector2 toCenter = -currentPos;
+            float angleDeg = Mathf.Atan2(toCenter.y, toCenter.x) * Mathf.Rad2Deg;
+            // 初期角度から中央向きへのピボット回転
+            float rotU = Mathf.Clamp01((rawU - 0.5f) / 0.5f);
+            float currentAngle = Mathf.Lerp(0f, angleDeg, Smooth(rotU));
+            subPods[k].rectTransform.localEulerAngles = new Vector3(0, 0, currentAngle);
+
+            // チャージ時の微発光ティント
+            if (time >= 2.6f && time < 5.0f)
+            {
+                float pulse = 0.8f + 0.2f * Mathf.Sin(time * 12f + k);
+                subPods[k].color = new Color(pulse, pulse, 1.0f, 1.0f);
+            }
+            else
+            {
+                subPods[k].color = Color.white;
+            }
+        }
+    }
+
     private void UpdateChargeRings(int stage, float time)
     {
         if (chargeRings == null) return;
         for (int i = 0; i < chargeRings.Length; i++)
         {
             if (chargeRings[i] == null) continue;
-            bool active = (i < stage);
+            bool active = (i <= stage && stage > 0);
             chargeRings[i].gameObject.SetActive(active);
             if (active)
             {
@@ -388,7 +514,8 @@ public class StopWavePresenter : MonoBehaviour
                 float pulse = 0.7f + 0.3f * Mathf.Sin(time * 10f + i);
                 Color ringColor = i == 0 ? new Color(0.0f, 0.94f, 1.0f, pulse) // シアン
                                 : i == 1 ? new Color(0.8f, 0.1f, 1.0f, pulse) // マゼンタ
-                                         : new Color(1.0f, 0.9f, 1.0f, pulse); // 白色コア
+                                : i == 2 ? new Color(1.0f, 0.6f, 0.9f, pulse) // ピンク
+                                         : new Color(1.0f, 0.95f, 1.0f, pulse); // 白色コア
                 chargeRings[i].color = ringColor;
             }
         }
