@@ -10873,6 +10873,7 @@ MonoBehaviour:
   bottomCloseButton: {fileID: 1507414661}
   statusMessageText: {fileID: 1815440281}
   showOnStartupIfUnconfigured: 0
+  deviceControlClient: {fileID: 2035544688}
 --- !u!114 &1306582241
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -16226,8 +16227,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 5cf14e448eb6d584493e91c84b85f7b7, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Network.DeviceControlClient
-  managementUrl: wss://machikane-server.internal/ws/device-control
-  clientId: ar-android-device-1
+  managementUrl: 
+  clientId: 
   slot: A
   deviceToken: 
   autoConnect: 1

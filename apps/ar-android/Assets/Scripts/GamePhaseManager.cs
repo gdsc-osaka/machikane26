@@ -171,14 +171,9 @@ public class GamePhaseManager : MonoBehaviour
 
         if (reconnect)
         {
-            if (client.State == WebSocketConnectionState.Connected)
-            {
-                _ = client.SwitchSessionAsync(sessionId, teamId);
-            }
-            else
-            {
-                Connect();
-            }
+            // PR #64 指摘1対応: 通常の完了状態 Authenticated や既存接続が残っている場合でも、
+            // 既存ソケットを切断し、更新された全設定（URL, clientId, token, session, team）で完全再接続を行う
+            _ = client.ReconnectWithSettingsAsync(serverBaseUrl, sessionId, teamId, clientId, clientVersion, deviceToken);
         }
     }
 
@@ -280,7 +275,23 @@ public class GamePhaseManager : MonoBehaviour
     {
         if (ok && gameManager != null)
         {
-            gameManager.ResetForNewSession(assignedSessionId, assignedTeamId);
+            var current = gameManager.CurrentState;
+            bool isSameSessionAndTeam = current != null &&
+                                        current.Assigned &&
+                                        current.SessionId == assignedSessionId &&
+                                        current.TeamId == assignedTeamId;
+
+            if (isSameSessionAndTeam)
+            {
+                // PR #64 指摘4対応: 同じセッション・チームへの再接続・復帰時は、ローカルの途中進捗（Step 1/2等）をリセットせず保持
+                Debug.Log($"[GamePhaseManager] Reconnected to same session ({assignedSessionId}) and team ({assignedTeamId}). Preserving local progress (Step: {current.FinalPuzzleStep}). Requesting StateSync...");
+                _ = client.SendStateSyncRequestedAsync();
+            }
+            else
+            {
+                // 新しいセッションまたはチーム変更時のみリセット
+                gameManager.ResetForNewSession(assignedSessionId, assignedTeamId);
+            }
         }
     }
 
@@ -352,6 +363,11 @@ public class GamePhaseManager : MonoBehaviour
         if (accepted)
         {
             gameManager?.RevealCoordinates();
+        }
+        else
+        {
+            Debug.LogWarning("[GamePhaseManager] FINAL_PUZZLE_COMPLETED rejected by server. Resetting completion lock for retry.");
+            gameManager?.OnFinalPuzzleCompletionRejected();
         }
     }
 

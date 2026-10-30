@@ -29,6 +29,8 @@ namespace Network
         public WebSocketConnectionState State { get; private set; } = WebSocketConnectionState.Disconnected;
         public string AssignedSessionId { get; private set; }
         public string AssignedTeamId { get; private set; }
+        public string SessionId => AssignedSessionId ?? currentSessionId;
+        public string TeamId => AssignedTeamId ?? currentTeamId;
         public int LastStateVersion { get; private set; } = -1;
 
         // イベント（メインスレッドで発火）
@@ -46,16 +48,28 @@ namespace Network
         public event Action<string> GameClearedReceived;
         public event Action<string, string, bool> ErrorReceived;
 
+        private string currentSessionId;
+        private string currentTeamId;
         private string clientId;
         private string clientVersion;
         private string deviceToken;
         private string currentServerBaseUrl;
+
+        private class PendingNotice
+        {
+            public string requestId;
+            public string sessionId;
+            public string teamId;
+        }
+        private PendingNotice pendingFinalPuzzleNotice;
 
         /// <summary>
         /// Game Server に WebSocket 接続し、CLIENT_HELLO を送信する
         /// </summary>
         public async Task ConnectAsync(string serverBaseUrl, string sessionId, string teamId, string clientId, string clientVersion, string deviceToken)
         {
+            currentSessionId = sessionId;
+            currentTeamId = teamId;
             if (State == WebSocketConnectionState.Connecting || State == WebSocketConnectionState.Connected || State == WebSocketConnectionState.Authenticated)
             {
                 Debug.LogWarning("[GameServerClient] Already connected or connecting.");
@@ -184,6 +198,8 @@ namespace Network
         public async Task SwitchSessionAsync(string newSessionId, string newTeamId)
         {
             Debug.Log($"[GameServerClient] Switching Session to: {newSessionId}, Team: {newTeamId}");
+            currentSessionId = newSessionId;
+            currentTeamId = newTeamId;
             await DisconnectAsync();
 
             LastStateVersion = -1;
@@ -191,6 +207,20 @@ namespace Network
             {
                 await ConnectAsync(currentServerBaseUrl, newSessionId, newTeamId, clientId, clientVersion, deviceToken);
             }
+        }
+
+        public async Task ReconnectWithSettingsAsync(string serverBaseUrl, string newSessionId, string newTeamId, string newClientId, string newClientVersion, string newDeviceToken)
+        {
+            Debug.Log($"[GameServerClient] Reconnecting with manual settings: Session={newSessionId}, Team={newTeamId}, Client={newClientId}, Url={serverBaseUrl}");
+            await DisconnectAsync();
+
+            LastStateVersion = -1;
+            clientId = newClientId;
+            clientVersion = newClientVersion;
+            deviceToken = newDeviceToken;
+            currentServerBaseUrl = serverBaseUrl;
+
+            await ConnectAsync(serverBaseUrl, newSessionId, newTeamId, newClientId, newClientVersion, newDeviceToken);
         }
 
         public async Task DisconnectAsync()
@@ -323,25 +353,64 @@ namespace Network
             await SendRawStringAsync(json);
         }
 
-        public async Task SendFinalPuzzleCompletedAsync()
+        public async Task SendFinalPuzzleCompletedAsync(string existingRequestId = null)
         {
-            if (State != WebSocketConnectionState.Authenticated) return;
+            string sesId = AssignedSessionId ?? SessionId;
+            string tId = AssignedTeamId ?? TeamId;
 
-            string reqId = Guid.NewGuid().ToString();
+            string reqId = existingRequestId ?? pendingFinalPuzzleNotice?.requestId ?? Guid.NewGuid().ToString();
+            pendingFinalPuzzleNotice = new PendingNotice
+            {
+                requestId = reqId,
+                sessionId = sesId,
+                teamId = tId
+            };
+
+            if (State != WebSocketConnectionState.Authenticated)
+            {
+                Debug.LogWarning($"[GameServerClient] Cannot send FINAL_PUZZLE_COMPLETED right now (state={State}). Notice is pending (reqId: {reqId}).");
+                return;
+            }
+
             var req = new StandardEnvelope<EmptyPayload>
             {
                 protocolVersion = "0.1",
                 type = "FINAL_PUZZLE_COMPLETED",
                 requestId = reqId,
-                sessionId = AssignedSessionId,
-                teamId = AssignedTeamId,
+                sessionId = sesId,
+                teamId = tId,
                 timestamp = DateTime.UtcNow.ToString("o"),
                 payload = new EmptyPayload()
             };
 
             string json = JsonConvert.SerializeObject(req);
             Debug.Log($"[GameServerClient] Sending FINAL_PUZZLE_COMPLETED (reqId: {reqId})");
-            await SendRawStringAsync(json);
+            try
+            {
+                await SendRawStringAsync(json);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[GameServerClient] Failed to send FINAL_PUZZLE_COMPLETED: {ex.Message}. Notice remains pending.");
+            }
+        }
+
+        public async Task FlushPendingNoticesAsync()
+        {
+            if (pendingFinalPuzzleNotice != null && State == WebSocketConnectionState.Authenticated)
+            {
+                string sesId = AssignedSessionId ?? SessionId;
+                string tId = AssignedTeamId ?? TeamId;
+                if (pendingFinalPuzzleNotice.sessionId == sesId && pendingFinalPuzzleNotice.teamId == tId)
+                {
+                    Debug.Log($"[GameServerClient] Flushing pending FINAL_PUZZLE_COMPLETED notice (reqId: {pendingFinalPuzzleNotice.requestId})");
+                    await SendFinalPuzzleCompletedAsync(pendingFinalPuzzleNotice.requestId);
+                }
+                else
+                {
+                    pendingFinalPuzzleNotice = null;
+                }
+            }
         }
 
         private async Task SendRawStringAsync(string json)
@@ -444,6 +513,7 @@ namespace Network
                                 AssignedSessionId = helloResult.payload.assignedSessionId ?? sId;
                                 AssignedTeamId = helloResult.payload.assignedTeamId ?? tId;
                                 SetState(WebSocketConnectionState.Authenticated);
+                                _ = FlushPendingNoticesAsync();
                             }
                             mainThreadActions.Enqueue(() => ClientHelloResultReceived?.Invoke(accepted, AssignedSessionId, AssignedTeamId));
                         }
@@ -462,6 +532,15 @@ namespace Network
                                 if (stateSync.payload.participantJoinQR != null)
                                 {
                                     mainThreadActions.Enqueue(() => ParticipantJoinQrReceived?.Invoke(stateSync.payload.participantJoinQR));
+                                }
+
+                                if (stateSync.payload.coordinatesRevealed)
+                                {
+                                    pendingFinalPuzzleNotice = null;
+                                }
+                                else if (stateSync.payload.finalPuzzleUnlocked)
+                                {
+                                    _ = FlushPendingNoticesAsync();
                                 }
                             }
                         }
@@ -504,7 +583,17 @@ namespace Network
                         var compResult = JsonConvert.DeserializeObject<FinalPuzzleCompletedResultMessage>(json);
                         if (compResult?.payload != null)
                         {
-                            mainThreadActions.Enqueue(() => FinalPuzzleCompletedResultReceived?.Invoke(compResult.payload.accepted));
+                            bool accepted = compResult.payload.accepted;
+                            if (accepted)
+                            {
+                                pendingFinalPuzzleNotice = null;
+                            }
+                            else
+                            {
+                                Debug.LogWarning("[GameServerClient] FINAL_PUZZLE_COMPLETED was rejected by server. Clearing pending notice for retry.");
+                                pendingFinalPuzzleNotice = null;
+                            }
+                            mainThreadActions.Enqueue(() => FinalPuzzleCompletedResultReceived?.Invoke(accepted));
                         }
                         break;
 

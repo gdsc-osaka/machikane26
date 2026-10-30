@@ -22,6 +22,28 @@ Status: Active (2026-10-27 更新)
 
 ## 直近の追加対応・本番品質改善進捗
 
+- [x] **PR #64 再レビュー指摘（全5件）の完全対応と堅牢化** (完了日: 2026-10-31)
+  - **1. [P1] 設定保存後の通常接続完了状態での確実な再接続保証 (`GamePhaseManager.cs`, `GameServerClient.cs`)**:
+    - `GameServerClient.cs` に `ReconnectWithSettingsAsync()` を新設。ソケット状態が `Authenticated` や `Connected` であっても、既存ソケットを切断・リセットした上で、更新された全接続情報（URL, Client ID, Token, Session ID, Team ID）を用いて完全な新規ハンドシェイク・再接続を実行。
+    - `GamePhaseManager.cs` の `ApplyManualSettings()` から `ReconnectWithSettingsAsync()` を呼び出すよう改修し、設定モーダル保存後の再接続漏れを解消。
+  - **2. [P1] 設定UIからの管理接続自動導出・設定反映およびゲーム接続との設定一致 (`ConnectionSettingsModal.cs`, `DeviceControlClient.cs`, `SampleScene.unity`)**:
+    - `DeviceControlClient.cs` に `BuildManagementUrl()` 静的メソッドを新設。入力されたベースURLやゲームURL（クエリ付きを含む）から、管理接続エンドポイント（`/ws/device-control`）を正規導出。未設定時にもゲーム設定（`gameServer.serverUrl` / `gpm.ServerBaseUrl`）からフォールバック導出。
+    - `ConnectionSettingsModal.cs` に `DeviceControlClient` の参照と連携を追加し、モーダル保存時に `deviceControlClient.Configure()` を実行して管理接続とゲーム接続の URL・Client ID・Team・Token を常に完全同期。
+    - `SampleScene.unity` 内の `DeviceControlClient` インスペクタ既定値（固定の内部URL・端末ID）を空文字にクリーンアップし、`ConnectionSettingsModal` の `deviceControlClient` 参照をバインド。
+  - **3. [P1] 大謎完了通知の未受理保留・自動再送・サーバー拒否時復旧機構 (`GameServerClient.cs`, `GameManagerScript.cs`, `GamePhaseManager.cs`)**:
+    - `GameServerClient.cs` に `PendingNotice` 機構を実装。`SendFinalPuzzleCompletedAsync()` 実行時に未接続・送信例外が発生した場合でも未受理通知（同一 `requestId`）を保持し、再接続完了時（`CLIENT_HELLO_RESULT`）や大謎解禁同期時（`STATE_SYNC`）に `FlushPendingNoticesAsync()` で同一 `requestId` による自動再送を実行。
+    - `GameManagerScript.cs` において、Step 3 達成済みかつ座標未解禁（サーバー未承認）の状態で再スキャンが試行された場合に完了通知を再送トリガーする復旧パスを追加。
+    - サーバーから拒否（`FINAL_PUZZLE_COMPLETED_RESULT accepted: false`）された場合は、`OnFinalPuzzleCompletionRejected()` で送信ロックフラグを解除し、再スキャンによる再試行を可能に改善。
+  - **4. [P1] 同一セッション・チーム再接続時の途中進捗初期化防止・維持 (`GamePhaseManager.cs`, `DeviceControlClient.cs`)**:
+    - `GamePhaseManager.cs` の `OnClientHelloResult()` において、復帰先のセッションIDおよびチームIDが現在のゲームセッションと同一である場合は `ResetForNewSession()` を呼ばず、手元の途中進捗（Step 1/2）を保持したまま `SendStateSyncRequestedAsync()` を送出して同期するよう改修。
+    - `DeviceControlClient.cs` の `OnSessionAssignmentReceived()` において、同一世代・同一セッション割当の重複受信時、および既にゲーム接続済みの同一セッションへの割当時は、無用なゲーム切断・リセットを回避して接続を維持し、管理接続へ `CONNECTED` 報告を行うガードを追加。
+  - **5. [P2] 管理接続での Server Close 受信時における自動再接続確実化 (`DeviceControlClient.cs`)**:
+    - `ReceiveLoopAsync()` において、サーバーからの Close フレーム受信時に即時 `return;` していたため `ScheduleReconnect()` が呼ばれなかった問題を改修。`break;` でループを抜けて共通クリーンアップおよび指数バックオフ自動再接続へ合流。
+    - 認証拒否（CloseCode: 4000番台 / PolicyViolation、`CLIENT_HELLO_RESULT accepted: false`）時のみ `autoReconnect = false` に設定して不要な再接続ループを防止。
+  - **GameLifecycleSimulationTest.cs**:
+    - テストケース 23 を新設。正規管理URL導出、Step 3 未承認状態での再スキャン完了通知再送、サーバー拒否時ロック解除復旧、同一セッション割当時の進捗保護を自動検証し、全23ケース 100% PASS を達成。
+
+
 - [x] **停止波演出完了後およびセッションリセット時における宇宙船オブジェクト・オーバーレイ残留不具合の完全解消** (完了日: 2026-10-30)
   - **StopWavePresenter.cs**:
     - `OnStopWaveCompleted()` において、ビーム発射後のカメラ追従により画面外（左後方）へ退出した宇宙船群（中央旗艦 `centralFlagship`、6基の衛星サブポッド `subPods`、チャージリング `ringStageContainer`）が画面中央に再出現して居座る不具合を解消。演出完了時にこれらを明示的に `SetActive(false)` し、HUD全体も速やかに非アクティブ化して次フェーズ（`Finished` / リザルト画面）へ画面を譲る構造に改善。

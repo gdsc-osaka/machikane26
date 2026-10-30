@@ -288,8 +288,8 @@ public class GameManagerScript : MonoBehaviour
 
         ApplyState(target);
 
-        // 通常進行で Step 3 に達した場合に完了イベントを通知 (1度のみ送信)
-        if (string.IsNullOrEmpty(overrideRequestId) && target.FinalPuzzleStep == 3 && !hasSentFinalPuzzleCompletion)
+        // 通常進行で Step 3 に達した場合に完了イベントを通知
+        if (string.IsNullOrEmpty(overrideRequestId) && target.FinalPuzzleStep == 3 && (!hasSentFinalPuzzleCompletion || !target.CoordinatesRevealed))
         {
             hasSentFinalPuzzleCompletion = true;
             FinalPuzzleCompleted?.Invoke();
@@ -365,8 +365,18 @@ public class GameManagerScript : MonoBehaviour
 
         if (currentState.FinalPuzzleStep >= 3)
         {
-            result.Message = "大謎はすでに完了しています（Step 3 達成済み）。";
-            result.Success = true;
+            if (!currentState.CoordinatesRevealed)
+            {
+                result.Message = "Step 3 完了通知をサーバーへ再送信しています。承認をお待ちください...";
+                result.Success = true;
+                // 指摘3対応: 未受理通知を再送
+                FinalPuzzleCompleted?.Invoke();
+            }
+            else
+            {
+                result.Message = "大謎はすでに完了しています（Step 3 達成・座標解禁済み）。";
+                result.Success = true;
+            }
             ScanEvaluated?.Invoke(result);
             return result;
         }
@@ -446,9 +456,18 @@ public class GameManagerScript : MonoBehaviour
     /// </summary>
     public void RevealCoordinates()
     {
+        hasSentFinalPuzzleCompletion = true;
         var target = currentState.Clone();
         target.CoordinatesRevealed = true;
         ApplyState(target);
+    }
+
+    /// <summary>
+    /// サーバーから大謎完了が拒否された場合、送信フラグを解除して再スキャン・再送を可能にする
+    /// </summary>
+    public void OnFinalPuzzleCompletionRejected()
+    {
+        hasSentFinalPuzzleCompletion = false;
     }
 
     // 後方互換性オーバーロード

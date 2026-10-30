@@ -20,11 +20,11 @@ namespace Network
         [Header("Device Configuration")]
         [Tooltip("管理用WebSocket URL (例: wss://example.com/ws/device-control)")]
         [SerializeField]
-        private string managementUrl = "wss://machikane-server.internal/ws/device-control";
+        private string managementUrl = "";
 
         [Tooltip("登録済み端末ClientId")]
         [SerializeField]
-        private string clientId = "ar-android-device-1";
+        private string clientId = "";
 
         [Tooltip("端末固定スロット (A〜D)")]
         [SerializeField]
@@ -158,9 +158,42 @@ namespace Network
             }
         }
 
+        /// <summary>
+        /// ベースURLまたはゲームURLから、管理接続用のエンドポイントURL (wss://.../ws/device-control) を導出する
+        /// </summary>
+        public static string BuildManagementUrl(string baseOrGameUrl)
+        {
+            if (string.IsNullOrWhiteSpace(baseOrGameUrl)) return "";
+            string url = baseOrGameUrl.Trim();
+
+            // クエリパラメータがあれば除去
+            int queryIdx = url.IndexOf('?');
+            if (queryIdx >= 0)
+            {
+                url = url.Substring(0, queryIdx);
+            }
+            url = url.TrimEnd('/');
+
+            // すでに /ws/device-control で終わっていればそのまま返す
+            if (url.EndsWith("/ws/device-control", StringComparison.OrdinalIgnoreCase))
+            {
+                return url;
+            }
+
+            // /ws で終わっている場合は /ws/device-control にする
+            if (url.EndsWith("/ws", StringComparison.OrdinalIgnoreCase))
+            {
+                return $"{url}/device-control";
+            }
+
+            // それ以外（ホストのみ等）は末尾に /ws/device-control を付加
+            return $"{url}/ws/device-control";
+        }
+
         public void Configure(string url, string id, string teamSlot, string token)
         {
-            managementUrl = url;
+            autoReconnect = true;
+            managementUrl = BuildManagementUrl(url);
             clientId = id;
             slot = teamSlot;
             deviceToken = token;
@@ -222,7 +255,23 @@ namespace Network
 
             if (string.IsNullOrWhiteSpace(managementUrl))
             {
-                managementUrl = "wss://machikane26-game-server.gdsc-osaka.workers.dev/ws/device-control";
+                var gpm = FindAnyObjectByType<GamePhaseManager>();
+                if (gpm != null && !string.IsNullOrWhiteSpace(gpm.ServerBaseUrl))
+                {
+                    managementUrl = BuildManagementUrl(gpm.ServerBaseUrl);
+                }
+                else
+                {
+                    string savedGameUrl = PlayerPrefs.GetString("gameServer.serverUrl", "");
+                    if (!string.IsNullOrWhiteSpace(savedGameUrl))
+                    {
+                        managementUrl = BuildManagementUrl(savedGameUrl);
+                    }
+                    else
+                    {
+                        managementUrl = "wss://machikane26-game-server.gdsc-osaka.workers.dev/ws/device-control";
+                    }
+                }
             }
         }
 
@@ -355,13 +404,29 @@ namespace Network
                         result = await webSocket.ReceiveAsync(new ArraySegment<byte>(buffer), token);
                         if (result.MessageType == WebSocketMessageType.Close)
                         {
-                            await webSocket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Closing", token);
+                            try
+                            {
+                                await webSocket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Closing", token);
+                            }
+                            catch { }
+
+                            int closeCode = (int)(result.CloseStatus ?? WebSocketCloseStatus.NormalClosure);
+                            if (result.CloseStatus == WebSocketCloseStatus.PolicyViolation || closeCode == 4000 || closeCode == 4001 || closeCode == 4003)
+                            {
+                                Debug.LogWarning($"[DeviceControlClient] Closed permanently by server (code={closeCode}). Disabling autoReconnect.");
+                                autoReconnect = false;
+                            }
                             isConnected = false;
-                            return;
+                            break;
                         }
                         ms.Write(buffer, 0, result.Count);
                     }
                     while (!result.EndOfMessage);
+
+                    if (result.MessageType == WebSocketMessageType.Close)
+                    {
+                        break;
+                    }
 
                     string text = Encoding.UTF8.GetString(ms.ToArray());
                     HandleIncomingMessage(text);
@@ -438,7 +503,9 @@ namespace Network
                         }
                         else
                         {
-                            Debug.LogWarning($"[DeviceControlClient] Management authentication rejected for client {clientId}.");
+                            authenticated = false;
+                            autoReconnect = false;
+                            Debug.LogWarning($"[DeviceControlClient] Management authentication rejected for client {clientId}. Stopping autoReconnect.");
                         }
                         break;
 
@@ -466,17 +533,62 @@ namespace Network
         /// </summary>
         private void OnSessionAssignmentReceived(ArSessionAssignmentSetPayload payload)
         {
-            Debug.Log($"[DeviceControlClient] New Assignment: Session={payload.sessionId}, Team={payload.teamId}, SwitchId={payload.switchId}");
+            Debug.Log($"[DeviceControlClient] Assignment received: Session={payload.sessionId}, Team={payload.teamId}, SwitchId={payload.switchId}, Version={payload.assignmentVersion}");
+
+            // 1. バージョン検証（古い世代は破棄）
+            if (currentAssignment != null)
+            {
+                if (payload.assignmentVersion < currentAssignment.assignmentVersion)
+                {
+                    Debug.LogWarning($"[DeviceControlClient] Stale assignment received (v{payload.assignmentVersion} < v{currentAssignment.assignmentVersion}), ignoring.");
+                    return;
+                }
+                if (payload.assignmentVersion == currentAssignment.assignmentVersion)
+                {
+                    if (payload.switchId == currentAssignment.switchId &&
+                        payload.sessionId == currentAssignment.sessionId &&
+                        payload.teamId == currentAssignment.teamId)
+                    {
+                        Debug.Log("[DeviceControlClient] Duplicate identical assignment received.");
+                        // 同一割当の再送: 既にゲーム接続済みまたは同期済みなら切断・再接続せず状態維持
+                        if (gameServerClient != null && (gameServerClient.State == WebSocketConnectionState.Connected || gameServerClient.State == WebSocketConnectionState.Authenticated))
+                        {
+                            if (!reportedConnected)
+                            {
+                                ReportSwitchStatus("CONNECTED", currentQrIssueId);
+                                reportedConnected = true;
+                            }
+                            return;
+                        }
+                    }
+                }
+            }
+
+            // 2. 現在のゲーム接続セッション・チームと比較
+            bool isSameSessionAndTeam = (gameServerClient != null &&
+                gameServerClient.SessionId == payload.sessionId &&
+                gameServerClient.TeamId == payload.teamId);
+
             currentAssignment = payload;
             reportedConnected = false;
             currentQrIssueId = null;
 
             AssignmentReceived?.Invoke(payload);
 
-            // ゲーム接続を新セッションへ切り替える
             if (gameServerClient != null)
             {
-                gameServerClient.SwitchSession(payload.sessionId, payload.teamId);
+                if (isSameSessionAndTeam && (gameServerClient.State == WebSocketConnectionState.Connected || gameServerClient.State == WebSocketConnectionState.Authenticated))
+                {
+                    // 同一セッション・チームで既に接続中であれば、ゲームを切断・進捗リセットせず接続維持
+                    Debug.Log($"[DeviceControlClient] Already connected to assigned session {payload.sessionId} / team {payload.teamId}. Maintaining connection.");
+                    ReportSwitchStatus("CONNECTED", null);
+                    reportedConnected = true;
+                }
+                else
+                {
+                    // 異なるセッション/チーム、または未接続の場合は新セッションへ切り替え
+                    gameServerClient.SwitchSession(payload.sessionId, payload.teamId);
+                }
             }
         }
 

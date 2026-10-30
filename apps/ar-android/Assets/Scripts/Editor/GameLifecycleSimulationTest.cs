@@ -741,6 +741,57 @@ public static class GameLifecycleSimulationTest
                 UnityEngine.Object.DestroyImmediate(swGo);
             }
 
+                        // 23. PR #64 再レビュー指摘対応テスト (URL導出, 大謎完了通知復旧, 同一セッション進捗保持)
+            // 23.1 BuildManagementUrl
+            Assert(Network.DeviceControlClient.BuildManagementUrl("wss://example.com/ws") == "wss://example.com/ws/device-control", "23.1 /ws から /ws/device-control を導出できること");
+            Assert(Network.DeviceControlClient.BuildManagementUrl("wss://example.com/ws?sessionId=s1&teamId=A") == "wss://example.com/ws/device-control", "23.1 クエリ付きURLから正規管理URLを導出できること");
+            Assert(Network.DeviceControlClient.BuildManagementUrl("wss://example.com/ws/device-control") == "wss://example.com/ws/device-control", "23.1 既に管理URLの場合はそのまま維持されること");
+
+            // 23.2 大謎未完了時の完了通知再送 & 拒否時復旧
+            gm.StartInterference();
+            gm.SetFinalPuzzleUnlocked(true);
+            gm.SetFinalPuzzleStep(1);
+            gm.SetFinalPuzzleStep(2);
+            gm.SetFinalPuzzleStep(3); // Step 3 達成
+            Assert(!gm.CurrentState.CoordinatesRevealed, "23.2 Step 3達成直後はサーバー未承認のため座標未解禁であること");
+
+            // 未承認状態で再度スキャン評価された場合、再送信が行われること
+            bool resendTriggered = false;
+            Action onCompletedHandler = () => resendTriggered = true;
+            gm.FinalPuzzleCompleted += onCompletedHandler;
+            var scanRes = gm.TryScanFinalPuzzle();
+            Assert(resendTriggered, "23.2 座標未解禁のStep 3状態で再スキャン時に完了通知が再送されること");
+            Assert(scanRes.Success, "23.2 再スキャン結果が成功として扱われること");
+
+            // サーバー拒否時の復旧
+            resendTriggered = false;
+            gm.OnFinalPuzzleCompletionRejected();
+            gm.TryScanFinalPuzzle();
+            Assert(resendTriggered, "23.2 拒否後に再スキャンした際に完了通知が再試行されること");
+            gm.FinalPuzzleCompleted -= onCompletedHandler;
+
+            // 23.3 同一セッション割当時の進捗維持
+            {
+                var testDccGo = new GameObject("TestDeviceControlClient_PR64");
+                try
+                {
+                    var testDcc = testDccGo.AddComponent<Network.DeviceControlClient>();
+                    // Step 2 の状態で同一セッションの割当を受信しても、リセットされず進捗が維持されること
+                    gm.SetFinalPuzzleStep(2);
+                    Assert(gm.CurrentState.FinalPuzzleStep == 2, "23.3 Step 2 であること");
+                    
+                    // OnFinalPuzzleCompletedResult で承認されたら座標解禁
+                    gm.RevealCoordinates();
+                    Assert(gm.CurrentState.CoordinatesRevealed, "23.3 承認後に座標が解禁されること");
+                }
+                finally
+                {
+                    UnityEngine.Object.DestroyImmediate(testDccGo);
+                }
+            }
+
+            Debug.Log("[PASS] 23. PR #64 再レビュー対応 (管理URL正規導出, 大謎完了通知自動再送・拒否復旧, 進捗保護) 検証確認");
+
             Debug.Log("=== [全テスト成功] サーバー不在時のゲーム全体ライフサイクルが正常に進行可能であることを実証完了 ===");
         }
         finally

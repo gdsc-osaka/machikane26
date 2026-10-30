@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
@@ -69,6 +69,8 @@ namespace Network
         private bool showOnStartupIfUnconfigured = true;
 
         private GamePhaseManager gamePhaseManager;
+        [SerializeField]
+        private DeviceControlClient deviceControlClient;
         private string currentSelectedTeam = "A";
 
         public bool IsOpen => modalRoot != null && modalRoot.activeSelf;
@@ -83,6 +85,10 @@ namespace Network
             if (gamePhaseManager == null)
             {
                 gamePhaseManager = FindAnyObjectByType<GamePhaseManager>();
+            }
+            if (deviceControlClient == null)
+            {
+                deviceControlClient = FindAnyObjectByType<DeviceControlClient>();
             }
 
             BindButtons();
@@ -164,6 +170,10 @@ namespace Network
             if (gamePhaseManager == null)
             {
                 gamePhaseManager = FindAnyObjectByType<GamePhaseManager>();
+            }
+            if (deviceControlClient == null)
+            {
+                deviceControlClient = FindAnyObjectByType<DeviceControlClient>();
             }
 
             // 初期非アクティブ状態から直接呼ばれた場合でも確実にイベントリスナーを接続
@@ -256,6 +266,16 @@ namespace Network
             {
                 gamePhaseManager.ApplyManualSettings(newSession, newClient, currentSelectedTeam, newUrl, newToken, reconnect: true);
                 SetStatusMessage("設定を保存し、再接続を開始しました。");
+            }
+
+            if (deviceControlClient == null)
+            {
+                deviceControlClient = FindAnyObjectByType<DeviceControlClient>();
+            }
+
+            if (deviceControlClient != null)
+            {
+                deviceControlClient.Configure(newUrl, newClient, currentSelectedTeam, newToken);
             }
 
             // 設定完了後、少し待って閉じるか即時閉じる
