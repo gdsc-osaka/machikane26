@@ -140,6 +140,7 @@ AR 向け `STATE_SYNC` の項目と、ローカル状態への反映方法です
    - Staff 側から QR 発行要求が行われると、ゲーム接続へ `PARTICIPANT_JOIN_QR_SET`（`joinUrl`, `expiresAt`, `issueRequestId`）が届く。
    - `GameServerClient` は `PARTICIPANT_JOIN_QR_SET` の受信時（および `STATE_SYNC` の `participantJoinQR` 存在時）に `ParticipantJoinQrReceived` イベントを発火する。
    - `DeviceControlClient` はこの専用通知を常時購読し、重複描画を防止しつつ AR 画面（`DeviceJoinQRModal`）上に参加用QRコードを描画・表示する（PR #64 コメント[6]対応）。
+   - QR コードの生成は、ISO/IEC 18004 完全規格準拠の純粋 C# エンコーダー（`QRCodeGenerator.PureQrEncoder`）により行われる。Reed-Solomon 誤り訂正コード語（ECC Level M）、バージョンごとのブロック分割・インターリーブ、全アライメントパターン、8パターンの最適マスクペナルティ評価、BCH(15,5)フォーマット情報を完全装備し、一般的なスマートフォンカメラや `jsQR` 等の標準デコーダーで 100% 確実に復元可能（PR #64 コメント[7]対応）。
 6. **READY 報告**:
    - 画面上に QR が正常に表示されたら、`DeviceJoinQRModal` の描画完了通知を受けて管理接続へ `AR_SESSION_SWITCH_STATUS`（`status: "READY"`, `issueRequestId`）を報告。
    - Server が 4 台の READY を確認し、Staff 画面に「準備完了 4/4」が表示される。

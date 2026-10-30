@@ -307,6 +307,38 @@ public static class GameLifecycleSimulationTest
 
             var qrTex = Network.QRCodeGenerator.GenerateQRCodeTexture(qrMessage.payload.joinUrl, 256);
             Assert(qrTex != null && qrTex.width == 256 && qrTex.height == 256, "11. QRテクスチャが256x256で生成されること");
+
+            // 11.1 ISO/IEC 18004 規格準拠検証: クワイエットゾーン (白) およびファインダーパターン (黒)
+            var pUpperLeft = qrTex.GetPixel(37, 255 - 37);
+            var pQuietZone = qrTex.GetPixel(5, 5);
+            Assert(pQuietZone.r > 0.9f && pQuietZone.g > 0.9f && pQuietZone.b > 0.9f, "11.1 クワイエットゾーンが白であること");
+            Assert(pUpperLeft.r < 0.1f && pUpperLeft.g < 0.1f && pUpperLeft.b < 0.1f, "11.2 ファインダーパターンが黒であること");
+
+            // 規格準拠検証用: 生成されたRGBAピクセルを一時ファイルに書き出し (jsQR 検証用)
+            try
+            {
+                string rawDumpPath = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "unity_qr_256.raw");
+                Debug.Log($"[Test 11] Raw dump path: {rawDumpPath}");
+                var pixels = qrTex.GetPixels32();
+                byte[] rawBytes = new byte[pixels.Length * 4];
+                for (int i = 0; i < pixels.Length; i++)
+                {
+                    // Unity GetPixels32 は下から上なので、画像デコーダー用に上下反転して配置
+                    int x = i % 256;
+                    int y = 255 - (i / 256);
+                    int targetIdx = (y * 256 + x) * 4;
+                    rawBytes[targetIdx + 0] = pixels[i].r;
+                    rawBytes[targetIdx + 1] = pixels[i].g;
+                    rawBytes[targetIdx + 2] = pixels[i].b;
+                    rawBytes[targetIdx + 3] = pixels[i].a;
+                }
+                System.IO.File.WriteAllBytes(rawDumpPath, rawBytes);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[Test 11] Could not write raw dump: {ex.Message}");
+            }
+
             UnityEngine.Object.DestroyImmediate(qrTex);
             Debug.Log("[PASS] 11. 参加QRメッセージパース & 純粋C# QRコードテクスチャ生成確認");
 

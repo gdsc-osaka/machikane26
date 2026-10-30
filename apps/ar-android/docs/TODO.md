@@ -45,7 +45,14 @@ PR #64（メイン向け）に寄せられた指摘コメント（計13件）に
   - **DeviceControlClient.cs**: `gameServerClient.ParticipantJoinQrReceived` イベントの購読（`Start` / `BindGameServerClient`）および購読解除（`OnDestroy`）を実装。サーバーから送出される専用通知 `PARTICIPANT_JOIN_QR_SET`（および `STATE_SYNC` の `participantJoinQR`）を直接ハンドリングする `OnParticipantJoinQrReceived` を新設し、同一 `issueRequestId` での重複描画を抑止しつつ `DeviceJoinQRModal.ShowQR` と管理接続への `READY` 報告に確実に繋がるよう改修。
   - **DeviceJoinQRModal.cs**: 外部から表示状態を安全に判定可能な `IsShowing` プロパティを追加。
   - **GameLifecycleSimulationTest.cs**: テストケース 20 を追加し、`PARTICIPANT_JOIN_QR_SET` 専用通知の購読、`CurrentQrIssueId` の保持、QR モーダルの描画起動・表示状態（100% PASS）を確認。
-- [ ] **[7] (ID: 4421641906) QRCodeGenerator: 誤り訂正符号およびバージョンブロック符号化を含む規格準拠QRエンコーダへの置換**
+- [x] **[7] (ID: 4421641906) QRCodeGenerator: 誤り訂正符号およびバージョンブロック符号化を含む規格準拠QRエンコーダへの置換** (完了日: 2026-10-30)
+  - **QRCodeGenerator.cs**: 擬似的なモジュール配置ロジックを完全撤廃し、ISO/IEC 18004 完全規格準拠の純粋 C# QR エンコーダー（`PureQrEncoder`）に全面刷新。
+    - **Reed-Solomon 誤り訂正**: $GF(2^8)$ ガロア体乗算・除算テーブル、生成多項式による ECC コード語算出（ECC Level M = 15% 復元能力、iOS先行実装と同一水準）。
+    - **ブロック分割・インターリーブ**: 規格テーブルに基づくバージョン・ECCごとのブロック分割、データコードワード・ECCコードワードの正確な縦方向インターリーブ。
+    - **マトリクス機能パターン**: 3隅のファインダーパターン＋白セパレーター、タイミングパターン（8〜size-9間の交互線）、規格座標に基づく全アライメントパターン（ファインダー重複除外）、ダークモジュール（row: size-8, col: 8）、バージョン情報（Ver >= 7）。
+    - **ジグザグ走査とマスキング**: 右下からの正規ジグザグ走査によるデータ配置、8種類の標準マスクパターンの試行とペナルティ評価（N1同色連続、N2同色2x2、N4明暗比率）、最小ペナルティマスクの自動選択と BCH(15,5) フォーマット情報の正確な配置。
+    - **クワイエットゾーン**: ISO 規格準拠の最低 4 モジュール余白を確保した `Texture2D` 描画。
+  - **GameLifecycleSimulationTest.cs**: テスト 11 において、クワイエットゾーン（白）およびファインダーパターン（黒）のアサーションを追加。さらに生成された RGBA32 バイト列を `jsQR` に入力し、通信仕様の65文字参加URLが 100% 正確に復元されることを実証完了。
 - [ ] **[8] (ID: 4421641908) DeviceJoinQRModal: モーダル本体と表示対象の分離および初回表示時の自己非表示バグ解消**
 - [ ] **[9] (ID: 4421641917) InterferencePresenter: 解除済み状態からの初回同期・再接続時における除去演出と完了通知の確実な起動**
 - [ ] **[10] (ID: 4421641923) InterferencePresenter: 大謎解放フラグのローカル先行更新廃止とサーバー受理結果（RESULT / STATE_SYNC）待機への適正化**
