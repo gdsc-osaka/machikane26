@@ -112,6 +112,10 @@ public class StopWavePresenter : MonoBehaviour
             gameManager.StopWaveStarted += OnStopWaveStarted;
             gameManager.StopWaveCompleted -= OnStopWaveCompleted;
             gameManager.StopWaveCompleted += OnStopWaveCompleted;
+            gameManager.SessionReset -= OnSessionReset;
+            gameManager.SessionReset += OnSessionReset;
+            gameManager.StateChanged -= OnGameStateChanged;
+            gameManager.StateChanged += OnGameStateChanged;
         }
 
         // 停止波HUDは演出専用であり、背後のスタッフ緊急操作やAR操作を遮断しないようRaycastを完全に透過
@@ -155,6 +159,12 @@ public class StopWavePresenter : MonoBehaviour
 
     public void ResetVisuals()
     {
+        if (activeStopWaveCoroutine != null)
+        {
+            StopCoroutine(activeStopWaveCoroutine);
+            activeStopWaveCoroutine = null;
+        }
+
         if (satelliteContainer != null)
         {
             satelliteContainer.SetActive(false);
@@ -206,6 +216,15 @@ public class StopWavePresenter : MonoBehaviour
             }
         }
 
+        if (telemetryText != null)
+        {
+            telemetryText.text = "";
+        }
+        if (azimuthReadout != null)
+        {
+            azimuthReadout.text = "";
+        }
+
         if (presentationRoot != null)
         {
             presentationRoot.anchoredPosition = defaultRootAnchoredPos;
@@ -214,6 +233,22 @@ public class StopWavePresenter : MonoBehaviour
 
         // 通常時はHUDルート全体を非アクティブ化して背後のARを遮蔽しない
         gameObject.SetActive(false);
+    }
+
+    private void OnSessionReset()
+    {
+        ResetVisuals();
+    }
+
+    private void OnGameStateChanged(ArGameState state)
+    {
+        if (state == null) return;
+        // 停止波演出中（StopWaveEffectStarted かつ Finished以外）以外は、ビジュアルを確実にリセット・非表示化
+        bool isStopWaveActive = state.StopWaveEffectStarted && state.Phase != GamePhase.Finished;
+        if (!isStopWaveActive && gameObject.activeSelf)
+        {
+            ResetVisuals();
+        }
     }
 
     private void OnStopWaveStarted(double seekSeconds)
@@ -229,6 +264,36 @@ public class StopWavePresenter : MonoBehaviour
         {
             StopCoroutine(activeStopWaveCoroutine);
             activeStopWaveCoroutine = null;
+        }
+
+        // 演出完了: 画面外へ退出した宇宙船群（中央旗艦・6基サブポッド・リング等）は非表示化し、再出現させない
+        if (satelliteContainer != null)
+        {
+            satelliteContainer.SetActive(false);
+            var satRect = satelliteContainer.GetComponent<RectTransform>();
+            if (satRect != null) satRect.anchoredPosition = defaultSatelliteAnchoredPos;
+        }
+
+        if (subPods != null)
+        {
+            foreach (var pod in subPods)
+            {
+                if (pod != null) pod.gameObject.SetActive(false);
+            }
+        }
+
+        if (ringStageContainer != null) ringStageContainer.SetActive(false);
+        if (chargeRings != null)
+        {
+            foreach (var r in chargeRings)
+            {
+                if (r != null) r.gameObject.SetActive(false);
+            }
+        }
+
+        if (centralCharged != null)
+        {
+            centralCharged.color = new Color(1, 1, 1, 0);
         }
 
         // スリット全開固定
@@ -248,28 +313,23 @@ public class StopWavePresenter : MonoBehaviour
         }
         if (beamCore != null) beamCore.gameObject.SetActive(false);
 
-        if (satelliteContainer != null)
-        {
-            var satRect = satelliteContainer.GetComponent<RectTransform>();
-            if (satRect != null) satRect.anchoredPosition = defaultSatelliteAnchoredPos;
-        }
-
         if (presentationRoot != null)
         {
             presentationRoot.anchoredPosition = defaultRootAnchoredPos;
             presentationRoot.localScale = defaultRootScale;
         }
 
-        if (ringStageContainer != null) ringStageContainer.SetActive(false);
-
         if (telemetryText != null)
         {
-            telemetryText.text = "<color=#44FF44><b>STOP WAVE TRANSMISSION COMPLETED</b></color>\n<size=85%><color=#44FFFF>SYSTEM STABILIZED // MISSION ACCOMPLISHED</color></size>";
+            telemetryText.text = "";
         }
         if (azimuthReadout != null)
         {
-            azimuthReadout.text = "AZ 214.80° // LOCKED";
+            azimuthReadout.text = "";
         }
+
+        // 演出完了時はHUD全体を非アクティブ化して次フェーズ（Finished/リザルト）へ画面を譲る
+        gameObject.SetActive(false);
     }
 
     private IEnumerator CoPlayStopWave(double seekSeconds)
@@ -758,6 +818,8 @@ public class StopWavePresenter : MonoBehaviour
         {
             gameManager.StopWaveStarted -= OnStopWaveStarted;
             gameManager.StopWaveCompleted -= OnStopWaveCompleted;
+            gameManager.SessionReset -= OnSessionReset;
+            gameManager.StateChanged -= OnGameStateChanged;
         }
     }
 }

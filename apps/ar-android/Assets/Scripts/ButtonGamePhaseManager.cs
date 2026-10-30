@@ -559,7 +559,9 @@ public class ButtonGamePhaseManager : MonoBehaviour
                 break;
 
             case GamePhase.Finished:
-                gameManager.ResetForNewSession("test-session", "A");
+                string newSessionFinished = $"session-{System.Guid.NewGuid():N}".Substring(0, 16);
+                string currentTeamFinished = gameManager != null && gameManager.CurrentState != null ? gameManager.CurrentState.TeamId : "A";
+                gameManager.ResetForNewSession(newSessionFinished, string.IsNullOrEmpty(currentTeamFinished) ? "A" : currentTeamFinished);
                 break;
         }
 
@@ -611,7 +613,9 @@ public class ButtonGamePhaseManager : MonoBehaviour
 
     public void OnResetClicked()
     {
-        gameManager?.ResetForNewSession("test-session", "A");
+        string newSession = $"session-{System.Guid.NewGuid():N}".Substring(0, 16);
+        string currentTeam = gameManager != null && gameManager.CurrentState != null ? gameManager.CurrentState.TeamId : "A";
+        gameManager?.ResetForNewSession(newSession, string.IsNullOrEmpty(currentTeam) ? "A" : currentTeam);
         UpdateButtonLabel();
         UpdateFilterButtonLabel();
     }

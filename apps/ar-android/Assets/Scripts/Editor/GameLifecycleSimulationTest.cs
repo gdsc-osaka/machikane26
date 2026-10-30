@@ -552,6 +552,7 @@ public static class GameLifecycleSimulationTest
             // 17.3 停止波演出中にスタッフ強制ボタン（NextStep）でゲームを完了フェーズ（Finished）へ強制進行できること
             bgm.OnNextStepClicked();
             Assert(gm.CurrentState.Phase == GamePhase.Finished, "17.3 停止波演出中であってもスタッフ操作でFinishedへ強制進行できること");
+            Assert(!stopWaveObj.activeSelf, "17.3 Finished遷移時に停止波演出HUDが自動的に非アクティブ化されていること");
 
             // 17.4 手動で閉じるボタンを押して正常にスタッフモードを終了できること
             bgm.OnCloseStaffMenuClicked();
@@ -676,6 +677,68 @@ public static class GameLifecycleSimulationTest
             finally
             {
                 UnityEngine.Object.DestroyImmediate(testPresenterGo);
+            }
+
+            // 22. 停止波演出完了後およびセッションリセット時の宇宙船オブジェクト・オーバーレイ完全消去検証
+            var swGo = new GameObject("TestStopWavePresenter22", typeof(RectTransform));
+            var swPresenter = swGo.AddComponent<StopWavePresenter>();
+            var satContainer = new GameObject("SatContainer", typeof(RectTransform));
+            satContainer.transform.SetParent(swGo.transform);
+            var flagshipGo = new GameObject("CentralFlagship", typeof(RectTransform));
+            flagshipGo.transform.SetParent(satContainer.transform);
+            var flagshipImg = flagshipGo.AddComponent<UnityEngine.UI.Image>();
+
+            var pods = new UnityEngine.UI.Image[6];
+            for (int k = 0; k < 6; k++)
+            {
+                var podGo = new GameObject($"SubPod_{k}", typeof(RectTransform));
+                podGo.transform.SetParent(satContainer.transform);
+                pods[k] = podGo.AddComponent<UnityEngine.UI.Image>();
+            }
+
+            SetPrivateField(swPresenter, "satelliteContainer", satContainer);
+            SetPrivateField(swPresenter, "centralFlagship", flagshipImg);
+            SetPrivateField(swPresenter, "subPods", pods);
+            swPresenter.Init(gm);
+
+            try
+            {
+                // 初期状態: 完全非アクティブ
+                Assert(!swGo.activeSelf, "22.1 初期化直後は StopWavePresenter が非アクティブであること");
+                Assert(!satContainer.activeSelf, "22.1 初期化直後は 宇宙船コンテナが非アクティブであること");
+
+                // 演出開始
+                gm.PrepareFinalTransmission();
+                gm.StartStopWave(DateTimeOffset.UtcNow.ToString("o"), DateTimeOffset.UtcNow.AddSeconds(15).ToString("o"));
+                Assert(swGo.activeSelf, "22.2 演出開始時は StopWavePresenter がアクティブ化されること");
+                Assert(satContainer.activeSelf, "22.2 演出開始時は 宇宙船コンテナがアクティブ化されること");
+                for (int k = 0; k < 6; k++)
+                {
+                    Assert(pods[k].gameObject.activeSelf, $"22.2 演出開始時は サブポッド{k}がアクティブ化されること");
+                }
+
+                // 演出完了: CompleteStopWave
+                gm.CompleteStopWave();
+                Assert(!satContainer.activeSelf, "22.3 演出完了時は 宇宙船コンテナが非アクティブ化（非表示）されること");
+                for (int k = 0; k < 6; k++)
+                {
+                    Assert(!pods[k].gameObject.activeSelf, $"22.3 演出完了時は サブポッド{k}が非アクティブ化されること");
+                }
+                Assert(!swGo.activeSelf, "22.3 演出完了時は StopWavePresenter 全体が非アクティブ化され画面に残留しないこと");
+
+                // セッションリセット実行
+                string prevSessionId = gm.CurrentState.SessionId;
+                bgm.OnResetClicked();
+                Assert(gm.CurrentState.SessionId != prevSessionId, "22.4 セッションリセット時に新しい一意なSessionIdが生成・割り当てられること");
+                Assert(gm.CurrentState.Phase == GamePhase.None, "22.4 セッションリセット時にフェーズがNoneにリセットされること");
+                Assert(!swGo.activeSelf, "22.4 セッションリセット後も StopWavePresenter は非アクティブのままであること");
+                Assert(!satContainer.activeSelf, "22.4 セッションリセット後も 宇宙船コンテナは非表示を維持すること");
+
+                Debug.Log("[PASS] 22. 停止波演出完了後およびセッションリセット時の宇宙船オブジェクト・オーバーレイ完全消去確認");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(swGo);
             }
 
             Debug.Log("=== [全テスト成功] サーバー不在時のゲーム全体ライフサイクルが正常に進行可能であることを実証完了 ===");

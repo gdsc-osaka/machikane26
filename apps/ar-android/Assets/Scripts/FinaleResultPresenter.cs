@@ -56,6 +56,10 @@ public class FinaleResultPresenter : MonoBehaviour
         {
             gameManager.GameCleared -= OnGameCleared;
             gameManager.GameCleared += OnGameCleared;
+            gameManager.SessionReset -= OnSessionReset;
+            gameManager.SessionReset += OnSessionReset;
+            gameManager.StateChanged -= OnGameStateChanged;
+            gameManager.StateChanged += OnGameStateChanged;
         }
 
         if (closeButton != null)
@@ -77,6 +81,16 @@ public class FinaleResultPresenter : MonoBehaviour
         {
             ApplyState(gameManager.CurrentState);
         }
+    }
+
+    private void OnSessionReset()
+    {
+        ResetVisuals();
+    }
+
+    private void OnGameStateChanged(ArGameState state)
+    {
+        ApplyState(state);
     }
 
     public void ResetVisuals()
@@ -282,6 +296,8 @@ public class FinaleResultPresenter : MonoBehaviour
         if (gameManager != null)
         {
             gameManager.GameCleared -= OnGameCleared;
+            gameManager.SessionReset -= OnSessionReset;
+            gameManager.StateChanged -= OnGameStateChanged;
         }
     }
 

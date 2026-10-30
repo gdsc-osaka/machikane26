@@ -44,6 +44,7 @@ public class GameManagerScript : MonoBehaviour
     public event Action SessionReset;
 
     private Coroutine stopWaveWaitCoroutine;
+    private StopWavePresenter stopWavePresenter;
     private FinaleResultPresenter finaleResultPresenter;
     private bool hasSentFinalPuzzleCompletion = false;
 
@@ -104,7 +105,7 @@ public class GameManagerScript : MonoBehaviour
             buttonGamePhaseManager.Init(this);
         }
 
-        var stopWavePresenter = FindAnyObjectByType<StopWavePresenter>(FindObjectsInactive.Include);
+        stopWavePresenter = FindAnyObjectByType<StopWavePresenter>(FindObjectsInactive.Include);
         if (stopWavePresenter != null)
         {
             stopWavePresenter.Init(this);
@@ -194,6 +195,8 @@ public class GameManagerScript : MonoBehaviour
             {
                 trackingImagesManager.ResetAll();
             }
+            stopWavePresenter?.ResetVisuals();
+            finaleResultPresenter?.ResetVisuals();
         }
 
         // 表示の反映
@@ -207,10 +210,14 @@ public class GameManagerScript : MonoBehaviour
         {
             HandleStopWaveState(currentState);
         }
-        else if (stopWaveWaitCoroutine != null)
+        else
         {
-            StopCoroutine(stopWaveWaitCoroutine);
-            stopWaveWaitCoroutine = null;
+            if (stopWaveWaitCoroutine != null)
+            {
+                StopCoroutine(stopWaveWaitCoroutine);
+                stopWaveWaitCoroutine = null;
+            }
+            stopWavePresenter?.ResetVisuals();
         }
 
         if (finaleResultPresenter != null)
@@ -566,6 +573,9 @@ public class GameManagerScript : MonoBehaviour
         }
         hasSentFinalPuzzleCompletion = false;
 
+        stopWavePresenter?.ResetVisuals();
+        finaleResultPresenter?.ResetVisuals();
+
         var target = new ArGameState
         {
             Assigned = true,
@@ -576,7 +586,6 @@ public class GameManagerScript : MonoBehaviour
         ApplyState(target);
         buttonGamePhaseManager?.OnSessionReset();
         SessionReset?.Invoke();
-
     }
 
     #endregion

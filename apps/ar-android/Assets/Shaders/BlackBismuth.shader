@@ -9,7 +9,7 @@ Shader "Machikane/BlackBismuth"
         _PeelA ("Peel A Progress", Range(0, 1)) = 0.0
         _PeelB ("Peel B Progress", Range(0, 1)) = 0.0
         _PeelGlow ("Peel Glow", Float) = 0.0
-        _ProjectorDistance ("Projector Distance (m)", Float) = 1.1
+        _SubstanceProjectorDistance ("Projector Distance (m)", Float) = 1.1
         _YawA ("Projector Yaw A (deg)", Float) = 90.0
         _YawB ("Projector Yaw B (deg)", Float) = 135.0
         _YawC ("Projector Yaw C (deg)", Float) = 210.0
@@ -77,7 +77,7 @@ Shader "Machikane/BlackBismuth"
                 float _PeelA;
                 float _PeelB;
                 float _PeelGlow;
-                float _ProjectorDistance;
+                float _SubstanceProjectorDistance;
                 float _YawA;
                 float _YawB;
                 float _YawC;
@@ -349,19 +349,19 @@ Shader "Machikane/BlackBismuth"
                 // 3. アナモルフォーシス投影パターン
                 float3 rA, uA, fA;
                 getProjectorFrame(_YawA, _ElevationDeg, rA, uA, fA);
-                float2 uvA = projectPoint(input.objectPos, rA, uA, fA, _ProjectorDistance);
+                float2 uvA = projectPoint(input.objectPos, rA, uA, fA, _SubstanceProjectorDistance);
                 float frontGlowA;
                 float patternValA = evaluatePatternA(uvA, _PeelA, frontGlowA);
 
                 float3 rB, uB, fB;
                 getProjectorFrame(_YawB, _ElevationDeg, rB, uB, fB);
-                float2 uvB = projectPoint(input.objectPos, rB, uB, fB, _ProjectorDistance);
+                float2 uvB = projectPoint(input.objectPos, rB, uB, fB, _SubstanceProjectorDistance);
                 float frontGlowB;
                 float patternValB = evaluatePatternB(uvB, _PeelB, frontGlowB);
 
                 float3 rC, uC, fC;
                 getProjectorFrame(_YawC, _ElevationDeg, rC, uC, fC);
-                float2 uvC = projectPoint(input.objectPos, rC, uC, fC, _ProjectorDistance);
+                float2 uvC = projectPoint(input.objectPos, rC, uC, fC, _SubstanceProjectorDistance);
                 float starCoreC;
                 float patternValC = evaluatePatternC(uvC, starCoreC);
 

@@ -22,6 +22,22 @@ Status: Active (2026-10-27 更新)
 
 ## 直近の追加対応・本番品質改善進捗
 
+- [x] **停止波演出完了後およびセッションリセット時における宇宙船オブジェクト・オーバーレイ残留不具合の完全解消** (完了日: 2026-10-30)
+  - **StopWavePresenter.cs**:
+    - `OnStopWaveCompleted()` において、ビーム発射後のカメラ追従により画面外（左後方）へ退出した宇宙船群（中央旗艦 `centralFlagship`、6基の衛星サブポッド `subPods`、チャージリング `ringStageContainer`）が画面中央に再出現して居座る不具合を解消。演出完了時にこれらを明示的に `SetActive(false)` し、HUD全体も速やかに非アクティブ化して次フェーズ（`Finished` / リザルト画面）へ画面を譲る構造に改善。
+    - `ResetVisuals()` を強化し、アクティブなコルーチンの停止、全ビジュアル（宇宙船群、スリット、レーザー、ビーム、リング、テレメトリテキスト等）の完全初期化を保証。
+    - `GameManagerScript` の `SessionReset` イベントおよび `StateChanged` イベントを購読し、セッションリセット時や他フェーズ遷移時に停止波演出が残留せず即座にクリーンアップされるよう連携。
+  - **GameManagerScript.cs**:
+    - `stopWavePresenter` 参照をキャッシュ・保持し、`ResetForNewSession()` および `ApplyState()` において、セッション変更・リセット時に `stopWavePresenter?.ResetVisuals()` および `finaleResultPresenter?.ResetVisuals()` を確実に呼ぶ多層防御を構築。
+  - **FinaleResultPresenter.cs**:
+    - `SessionReset` および `StateChanged` イベントを購読し、セッションリセット時やクリアフェーズ以外への移行時にリザルト画面を確実に初期化・閉じるよう改修。
+  - **ButtonGamePhaseManager.cs**:
+    - スタッフ緊急操作メニューの `[リセット]` ボタン実行時およびクリア時のリセットにおいて、固定文字列 `"test-session"` ではなく、一意なセッションID（UUID）を自動生成して渡すように改善。サーバー側の旧セッション完了状態の引きずり（キャッシュ・STATE_SYNC）を完全防止。
+  - **Shaders / Materials**:
+    - `Assets/Shaders/BlackBismuth.shader` および `Assets/UnknownSubstance/BlackBismuth.mat` 内のプロパティ名 `_ProjectorDistance` が Unity 組み込みの予約名 `unity_ProjectorDistance` と内部マッピングで衝突して発生していたエディタエラーを、`_SubstanceProjectorDistance` にリネームして根本解決。
+  - **GameLifecycleSimulationTest.cs**:
+    - テストケース 22 を新設。停止波演出の起動から完了（`CompleteStopWave`）による宇宙船コンテナ・サブポッドの非アクティブ化、およびセッションリセットによる一意なSessionId割当・全演出オブジェクト消去を自動検証し、全22ケース 100% PASS を達成。
+
 - [x] **スタッフメニュー内「端末設定」ボタン（ConnectionSettingsModal）のUI完全実装・バインドおよび安全初期化** (完了日: 2026-10-30)
   - **AdoptedUISetup.cs**:
     - 空の GameObject（暗背景 Image のみ）だった `ConnectionSettingsModal` に対し、SF HUD テーマのダイアログカード（`SettingsCard`）および全 UI コンポーネント（Session ID 入力欄・新規セッション生成ボタン、Client ID 入力欄、Team A/B/C/D 選択ボタン 4基・選択表示ラベル、Server WS URL 入力欄、Device Token 入力欄、設定保存＆再接続ボタン、右上および下部閉じるボタン 2基、ステータスメッセージ表示）を動的に完全生成・バインドするよう実装。
