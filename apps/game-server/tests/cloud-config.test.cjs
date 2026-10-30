@@ -21,11 +21,13 @@ test("standalone local config preserves bindings; deployment delegates to the un
     { name: "GAME_STATE", class_name: "GameState" },
     { name: "DEVICE_MANAGER", class_name: "DeviceManager" },
     { name: "HARDWARE_HUB", class_name: "HardwareHub" },
+    { name: "RESERVATION_DESK", class_name: "ReservationDesk" },
   ]);
   assert.deepEqual(config.migrations, [
     { new_sqlite_classes: ["GameState"], tag: "v1" },
     { new_sqlite_classes: ["DeviceManager"], tag: "v2" },
     { new_sqlite_classes: ["HardwareHub"], tag: "v3" },
+    { new_sqlite_classes: ["ReservationDesk"], tag: "v4" },
   ]);
   const scripts = JSON.parse(readFileSync(resolve(__dirname, "../package.json"), "utf8")).scripts;
   assert.equal(scripts.deploy, "npm --prefix ../.. run deploy:cloudflare");
@@ -40,11 +42,13 @@ test("standalone local config preserves bindings; deployment delegates to the un
     { name: "GAME_STATE", class_name: "GameState" },
     { name: "DEVICE_MANAGER", class_name: "DeviceManager" },
     { name: "HARDWARE_HUB", class_name: "HardwareHub" },
+    { name: "RESERVATION_DESK", class_name: "ReservationDesk" },
   ]);
   assert.deepEqual(fixture.config.migrations, [
     { new_sqlite_classes: ["GameState"], tag: "v1" },
     { new_sqlite_classes: ["DeviceManager"], tag: "v2" },
     { new_sqlite_classes: ["HardwareHub"], tag: "v3" },
+    { new_sqlite_classes: ["ReservationDesk"], tag: "v4" },
   ]);
   assert.notEqual(config.main, fixture.config.main);
 });

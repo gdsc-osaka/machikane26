@@ -27,6 +27,10 @@
 		{
 			"new_sqlite_classes": ["HardwareHub"],
 			"tag": "v3"
+		},
+		{
+			"new_sqlite_classes": ["ReservationDesk"],
+			"tag": "v4"
 		}
 	],
 	"durable_objects": {
@@ -42,6 +46,10 @@
 			{
 				"class_name": "HardwareHub",
 				"name": "HARDWARE_HUB"
+			},
+			{
+				"class_name": "ReservationDesk",
+				"name": "RESERVATION_DESK"
 			}
 		]
 	},

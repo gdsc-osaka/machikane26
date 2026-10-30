@@ -6,5 +6,6 @@ import { createUnifiedWorker } from "./router";
 export { DeviceManager } from "../apps/game-server/src/durable-objects/device-manager";
 export { GameState } from "../apps/game-server/src/durable-objects/game-state";
 export { HardwareHub } from "../apps/game-server/src/durable-objects/hardware-hub";
+export { ReservationDesk } from "../apps/game-server/src/durable-objects/reservation-desk";
 
 export default createUnifiedWorker<WorkerEnv>(nextHandler, createWorker());
