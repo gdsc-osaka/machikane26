@@ -82,9 +82,14 @@ export function slotAvailability(
 
 	const result = assignTeam(slot, partySize, difficulty);
 	if (result.kind === "reject") return { state: "full", remainingSeats: 0 };
-	if (result.kind === "create") return { state: "open", remainingSeats: TEAM_CAPACITY };
 
-	// 空きチーム席が無く、合流でしか入れない状態。次の予約で埋まりうることを示す。
-	const joined = slot.teams.find((team) => team.seatIndex === result.seatIndex);
+	// 空きチーム席が残っているかで判断する。3名以下は空き席があっても先に合流するので、
+	// 「合流で決まったこと」自体は枠が埋まりかけている印にはならない。
+	if (freeSeatIndex(slot) !== null) return { state: "open", remainingSeats: TEAM_CAPACITY };
+
+	// 空きチーム席が無く、合流でしか入れない。次の予約で埋まりうることを示す。
+	const joined = result.kind === "join"
+		? slot.teams.find((team) => team.seatIndex === result.seatIndex)
+		: undefined;
 	return { state: "few", remainingSeats: joined === undefined ? 0 : TEAM_CAPACITY - joined.filled };
 }

@@ -85,3 +85,17 @@ test("availability reports full, closed and past", () => {
 test("past takes precedence over closed", () => {
 	assert.equal(slotAvailability(slot([], true), 2, "EASY", true).state, "past");
 });
+
+test("a slot with a free team seat stays open even when a merge would happen", () => {
+	// 3名以下は空きチーム席があっても先に合流する。合流したこと自体は満席の印ではない。
+	const current = slot([team(0, "EASY", 4), team(1, "EASY", 4, false), team(2, "HARD", 3)]);
+	assert.deepEqual(assignTeam(current, 2, "EASY"), { kind: "join", seatIndex: 0 });
+	assert.deepEqual(slotAvailability(current, 2, "EASY", false), { state: "open", remainingSeats: 6 });
+});
+
+test("few only once every team seat is taken", () => {
+	const threeSeats = slot([team(0, "EASY", 2), team(1, "EASY", 6), team(2, "HARD", 6)]);
+	assert.equal(slotAvailability(threeSeats, 2, "EASY", false).state, "open");
+	const fourSeats = slot([...threeSeats.teams, team(3, "NORMAL", 6)]);
+	assert.equal(slotAvailability(fourSeats, 2, "EASY", false).state, "few");
+});

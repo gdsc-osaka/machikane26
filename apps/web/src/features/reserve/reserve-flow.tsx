@@ -1,0 +1,440 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  ActionButton,
+  Card,
+  PageHeading,
+  StatusChip,
+  SunkenPanel,
+  subButtonClass,
+} from "@/app/(participant)/_components/ui";
+import {
+  book,
+  cancel,
+  clearTicket,
+  DIFFICULTIES,
+  DIFFICULTY_LABEL,
+  DIFFICULTY_NOTE,
+  fetchAvailability,
+  formatDate,
+  formatTime,
+  lookup,
+  readTicket,
+  ReserveUnavailableError,
+  saveTicket,
+  type Difficulty,
+  type ReservationDetail,
+  type SlotAvailability,
+} from "./api";
+
+const PARTY_SIZES = [1, 2, 3, 4, 5, 6] as const;
+
+/** 席が足りず入れない理由は、来場者が次に取れる行動が分かる言葉で出す。 */
+const UNAVAILABLE_LABEL = {
+  full: "満席",
+  closed: "受付していません",
+  past: "受付終了",
+} as const;
+
+type Stage = "choose" | "slots" | "done";
+
+export function ReserveFlow() {
+  const [stage, setStage] = useState<Stage>("choose");
+  const [restoring, setRestoring] = useState(true);
+  const [partySize, setPartySize] = useState<number | null>(null);
+  const [difficulty, setDifficulty] = useState<Difficulty | null>(null);
+  const [slots, setSlots] = useState<SlotAvailability[] | null>(null);
+  const [day, setDay] = useState<string | null>(null);
+  const [detail, setDetail] = useState<ReservationDetail | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [unavailable, setUnavailable] = useState(false);
+
+  // 再訪したとき、控えが生きていれば完了画面へ戻す。
+  // localStorage はブラウザにしか無いので、描画中ではなく effect の中で読む。
+  useEffect(() => {
+    let cancelled = false;
+    const restore = async () => {
+      const ticket = readTicket();
+      try {
+        const found = ticket === null ? null : await lookup(ticket);
+        if (cancelled) return;
+        if (ticket !== null && found === null) clearTicket();
+        if (found !== null) {
+          setDetail(found);
+          setStage("done");
+        }
+      } catch {
+        if (!cancelled) setUnavailable(true);
+      } finally {
+        if (!cancelled) setRestoring(false);
+      }
+    };
+    void restore();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const days = useMemo(() => {
+    if (slots === null) return [];
+    return [...new Set(slots.map((slot) => slot.day))];
+  }, [slots]);
+
+  const loadSlots = useCallback(async (size: number, level: Difficulty) => {
+    const list = await fetchAvailability(size, level);
+    setSlots(list);
+    setDay((current) => current ?? list[0]?.day ?? null);
+  }, []);
+
+  const showSlots = async () => {
+    if (partySize === null || difficulty === null) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      await loadSlots(partySize, difficulty);
+      setStage("slots");
+    } catch (error) {
+      if (error instanceof ReserveUnavailableError) setUnavailable(true);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const reserve = async (slotId: string) => {
+    if (partySize === null || difficulty === null || busy) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      const result = await book({ slotId, partySize, difficulty });
+      if (!result.ok) {
+        // 競合でこの枠が埋まった。最新の空き状況に取り直して選び直してもらう。
+        setNotice(
+          result.reason === "FULL"
+            ? "この枠は埋まりました。別の枠を選んでください。"
+            : "この枠は受け付けられなくなりました。別の枠を選んでください。",
+        );
+        await loadSlots(partySize, difficulty);
+        return;
+      }
+      saveTicket({ reservationId: result.reservationId, cancelToken: result.cancelToken });
+      setDetail({
+        reservationId: result.reservationId,
+        slotId: result.slotId,
+        partySize: result.partySize,
+        difficulty: result.difficulty,
+        status: "booked",
+      });
+      setStage("done");
+    } catch (error) {
+      if (error instanceof ReserveUnavailableError) setUnavailable(true);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const cancelReservation = async () => {
+    const ticket = readTicket();
+    if (ticket === null || busy) return;
+    setBusy(true);
+    try {
+      await cancel(ticket);
+      clearTicket();
+      setDetail(null);
+      setSlots(null);
+      setDay(null);
+      setPartySize(null);
+      setDifficulty(null);
+      setStage("choose");
+      setNotice("予約をキャンセルしました。");
+    } catch (error) {
+      if (error instanceof ReserveUnavailableError) setUnavailable(true);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (unavailable) {
+    return (
+      <section className="flex flex-col gap-4">
+        <PageHeading
+          eyebrow="RESERVATION"
+          title="予約を受け付けられません"
+          description={["現在オンラインでの予約を受け付けられません。", "会場受付へお越しください。"]}
+        />
+      </section>
+    );
+  }
+
+  if (restoring) {
+    return (
+      <section className="flex flex-col gap-4">
+        <PageHeading eyebrow="RESERVATION" title="参加予約" description={["予約の状況を確認しています。"]} />
+      </section>
+    );
+  }
+
+  if (stage === "done" && detail !== null) {
+    return (
+      <CompletedReservation
+        detail={detail}
+        busy={busy}
+        onCancel={cancelReservation}
+      />
+    );
+  }
+
+  return (
+    <section className="flex flex-col gap-5">
+      <PageHeading
+        eyebrow="RESERVATION"
+        title="参加予約"
+        description={["人数と難易度を選ぶと、空いている時間が表示されます。"]}
+      />
+
+      {notice !== null ? (
+        <SunkenPanel role="status" className="px-4 py-3 text-sub text-text-on-sub">
+          {notice}
+        </SunkenPanel>
+      ) : null}
+
+      <Card className="flex flex-col gap-3 p-4">
+        <h2 className="text-sub font-bold tracking-[0.04em] text-text-strong">人数</h2>
+        <div className="grid grid-cols-6 gap-2">
+          {PARTY_SIZES.map((size) => (
+            <button
+              key={size}
+              type="button"
+              aria-pressed={partySize === size}
+              onClick={() => {
+                setPartySize(size);
+                setStage("choose");
+              }}
+              className={`min-h-[48px] rounded-chip border text-body font-bold transition ${
+                partySize === size
+                  ? "border-accent bg-accent/20 text-text-strong"
+                  : "border-line bg-surface-sunken text-text-muted hover:border-line-chip"
+              }`}
+            >
+              {size}
+            </button>
+          ))}
+        </div>
+        <p className="text-caption text-text-faint">
+          7名以上の場合は、分けてご予約ください。3名以下のご予約は、同じ難易度の別のグループと
+          同じチームになることがあります。
+        </p>
+      </Card>
+
+      <Card className="flex flex-col gap-3 p-4">
+        <h2 className="text-sub font-bold tracking-[0.04em] text-text-strong">難易度</h2>
+        <div className="flex flex-col gap-2">
+          {DIFFICULTIES.map((level) => (
+            <button
+              key={level}
+              type="button"
+              aria-pressed={difficulty === level}
+              onClick={() => {
+                setDifficulty(level);
+                setStage("choose");
+              }}
+              className={`flex min-h-[56px] flex-col items-start justify-center rounded-chip border px-4 py-2 text-left transition ${
+                difficulty === level
+                  ? "border-accent bg-accent/20"
+                  : "border-line bg-surface-sunken hover:border-line-chip"
+              }`}
+            >
+              <span className="text-body font-bold text-text-strong">
+                {DIFFICULTY_LABEL[level]}
+                <span className="ml-2 text-caption font-normal tracking-[0.12em] text-accent">{level}</span>
+              </span>
+              <span className="text-caption text-text-muted">{DIFFICULTY_NOTE[level]}</span>
+            </button>
+          ))}
+        </div>
+      </Card>
+
+      {stage === "slots" && slots !== null ? (
+        <SlotPicker
+          slots={slots}
+          days={days}
+          day={day}
+          busy={busy}
+          onSelectDay={setDay}
+          onReserve={reserve}
+        />
+      ) : (
+        <ActionButton
+          state={busy ? "busy" : partySize === null || difficulty === null ? "disabled" : "ready"}
+          onClick={showSlots}
+        >
+          {partySize === null
+            ? "人数を選んでください"
+            : difficulty === null
+              ? "難易度を選んでください"
+              : "空いている時間を見る"}
+        </ActionButton>
+      )}
+    </section>
+  );
+}
+
+function SlotPicker({
+  slots,
+  days,
+  day,
+  busy,
+  onSelectDay,
+  onReserve,
+}: {
+  slots: SlotAvailability[];
+  days: string[];
+  day: string | null;
+  busy: boolean;
+  onSelectDay: (day: string) => void;
+  onReserve: (slotId: string) => void;
+}) {
+  const shown = slots.filter((slot) => slot.day === day);
+
+  return (
+    <Card className="flex flex-col gap-3 p-4">
+      <h2 className="text-sub font-bold tracking-[0.04em] text-text-strong">時間を選ぶ</h2>
+
+      <div className="flex gap-2">
+        {days.map((candidate) => (
+          <button
+            key={candidate}
+            type="button"
+            aria-pressed={day === candidate}
+            onClick={() => onSelectDay(candidate)}
+            className={`min-h-[40px] flex-1 rounded-chip border px-2 text-label font-bold transition ${
+              day === candidate
+                ? "border-accent bg-accent/20 text-text-strong"
+                : "border-line bg-surface-sunken text-text-muted hover:border-line-chip"
+            }`}
+          >
+            {formatDate(candidate)}
+          </button>
+        ))}
+      </div>
+
+      <ul className="flex flex-col gap-2">
+        {shown.map((slot) => {
+          const selectable = slot.state === "open" || slot.state === "few";
+          return (
+            <li key={slot.slotId}>
+              <button
+                type="button"
+                disabled={!selectable || busy}
+                onClick={() => onReserve(slot.slotId)}
+                className={`flex min-h-[52px] w-full items-center justify-between gap-3 rounded-chip border px-4 py-2 text-left transition ${
+                  selectable
+                    ? "border-line-chip bg-surface-sunken hover:border-accent hover:bg-accent/10 active:scale-[0.99]"
+                    : "cursor-not-allowed border-line-soft bg-surface-sunken/50"
+                }`}
+              >
+                <span
+                  className={`text-body font-bold tabular-nums ${
+                    selectable ? "text-text-strong" : "text-text-faint"
+                  }`}
+                >
+                  {formatTime(slot.startAtMs)}
+                </span>
+                {slot.state === "open" ? (
+                  <StatusChip tone="success">空きあり</StatusChip>
+                ) : slot.state === "few" ? (
+                  <StatusChip tone="warning">残りわずか</StatusChip>
+                ) : (
+                  <StatusChip tone="neutral">{UNAVAILABLE_LABEL[slot.state]}</StatusChip>
+                )}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </Card>
+  );
+}
+
+function CompletedReservation({
+  detail,
+  busy,
+  onCancel,
+}: {
+  detail: ReservationDetail;
+  busy: boolean;
+  onCancel: () => void;
+}) {
+  const startAtMs = slotStartMs(detail.slotId);
+
+  return (
+    <section className="flex flex-col gap-5">
+      <PageHeading
+        eyebrow="RESERVED"
+        title={detail.status === "cancelled" ? "キャンセル済み" : "予約が完了しました"}
+        description={
+          detail.status === "cancelled"
+            ? ["この予約はキャンセルされています。"]
+            : ["当日は、この予約番号を受付でお伝えください。"]
+        }
+      />
+
+      <Card className="flex flex-col items-center gap-1 p-5">
+        <p className="text-caption font-bold tracking-[0.25em] text-accent">予約番号</p>
+        <p className="text-h1-lg font-extrabold tracking-[0.3em] text-text-strong tabular-nums">
+          {detail.reservationId}
+        </p>
+      </Card>
+
+      <Card className="flex flex-col gap-2 p-4">
+        <Row label="日時" value={`${formatDate(dayOf(detail.slotId))} ${formatTime(startAtMs)}`} />
+        <Row label="難易度" value={DIFFICULTY_LABEL[detail.difficulty]} />
+        <Row label="人数" value={`${detail.partySize}名`} />
+      </Card>
+
+      {detail.status === "cancelled" ? null : (
+        <>
+          <SunkenPanel role="status" className="flex flex-col gap-2 px-4 py-3">
+            <p className="text-sub font-bold text-text-strong">料金は当日、受付でお支払いください。</p>
+            <p className="text-sub font-bold text-warning">
+              来られなくなった場合は、必ずこの画面からキャンセルしてください。
+            </p>
+            <p className="text-caption text-text-muted">
+              開始時刻の5分前を過ぎるとキャンセルできません。お早めにお願いします。
+            </p>
+          </SunkenPanel>
+
+          <button type="button" onClick={onCancel} disabled={busy} className={`${subButtonClass} mx-auto`}>
+            {busy ? "処理しています" : "予約をキャンセルする"}
+          </button>
+        </>
+      )}
+    </section>
+  );
+}
+
+function Row({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3">
+      <span className="text-label font-bold tracking-[0.08em] text-text-faint">{label}</span>
+      <span className="text-body font-bold text-text-strong">{value}</span>
+    </div>
+  );
+}
+
+// `slotId` は `YYYYMMDD-HHMM` のJST壁時計。表示のために UTC エポックへ直す。
+const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
+
+function dayOf(slotId: string): string {
+  return `${slotId.slice(0, 4)}-${slotId.slice(4, 6)}-${slotId.slice(6, 8)}`;
+}
+
+function slotStartMs(slotId: string): number {
+  const year = Number(slotId.slice(0, 4));
+  const month = Number(slotId.slice(4, 6));
+  const date = Number(slotId.slice(6, 8));
+  const hour = Number(slotId.slice(9, 11));
+  const minute = Number(slotId.slice(11, 13));
+  return Date.UTC(year, month - 1, date, hour, minute) - JST_OFFSET_MS;
+}
