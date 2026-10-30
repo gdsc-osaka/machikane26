@@ -216,11 +216,11 @@ public class InterferencePresenter : MonoBehaviour
         }
         clearingCoroutine = null;
 
-        // ノイズ除去完了通知 (AR -> Server) および大謎アンロック
+        // ノイズ除去完了通知 (AR -> Server)
+        // 大謎の解放は Server の受理結果 (INTERFERENCE_REMOVAL_PRESENTED_RESULT / STATE_SYNC) を待って反映する (PR #64 コメント[10]対応: ローカル先行解放の廃止)
         if (gameManager != null && !gameManager.CurrentState.FinalPuzzleUnlocked)
         {
             gameManager.NotifyInterferenceRemovalPresented();
-            gameManager.SetFinalPuzzleUnlocked(true);
         }
     }
 

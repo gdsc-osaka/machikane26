@@ -77,7 +77,12 @@ PR #64（メイン向け）に寄せられた指摘コメント（計13件）に
     - シーン階層を再生成・保存し、コントローラー常時アクティブ・表示オーバーレイ初期非アクティブの構造を反映。
   - **GameLifecycleSimulationTest.cs**:
     - テストケース 21 を新設。初期非アクティブ状態の Presenter に対して解除済み・大謎未解放スナップショット（STATE_SYNC 初回同期/再接続）を適用し、自己アクティブ化、Mode 2（Clearing）遷移、コルーチン起動、オーバーレイ表示が例外なく実行されることを自動実証（全21テスト 100% PASS）。
-- [ ] **[10] (ID: 4421641923) InterferencePresenter: 大謎解放フラグのローカル先行更新廃止とサーバー受理結果（RESULT / STATE_SYNC）待機への適正化**
+- [x] **[10] (ID: 4421641923) InterferencePresenter: 大謎解放フラグのローカル先行更新廃止とサーバー受理結果（RESULT / STATE_SYNC）待機への適正化** (完了日: 2026-10-30)
+  - **InterferencePresenter.cs**:
+    - CoClearingWave() のアニメーション終了処理において、ローカルで直接 gameManager.SetFinalPuzzleUnlocked(true) を呼び出していた先行解放処理を完全撤廃。
+    - 演出終了時はサーバーへの完了通知（gameManager.NotifyInterferenceRemovalPresented()）のみを送信し、大謎の解放自体はサーバーからの受理応答（INTERFERENCE_REMOVAL_PRESENTED_RESULT）または同期状態（STATE_SYNC）を受信した段階で GamePhaseManager 経由で反映するプロトコル正規フローに適正化。通信エラーや拒否時にローカルだけ先行解放されて不整合が生じる問題を解消。
+  - **GameLifecycleSimulationTest.cs**:
+    - ステップ 4 の検証を強化。ノイズ除去演出完了通知送信直後は大謎が未解放であることを確認し、その後の Server 受理応答（INTERFERENCE_REMOVAL_PRESENTED_RESULT）を受信して初めて FinalPuzzleUnlocked = true かつ Step 0 になる二段階状態遷移を自動検証（100% PASS）。
 - [ ] **[11] (ID: 4421641928) GameManagerScript: Step 3 SCAN成功と座標解禁の分離（FINAL_PUZZLE_COMPLETED_RESULT受理前の先行解禁防止）**
 - [ ] **[12] (ID: 4421641934) GameManagerScript / シーン: 全チーム共通の正解座標設定（RA 217 / DEC -62）との一致・シリアライズ値修正**
 - [ ] **[13] (ID: 4421641938) StopWavePresenter: E37採用版のビーム先端・後端移動およびカメラ追従・画面右見切り演出の再現**

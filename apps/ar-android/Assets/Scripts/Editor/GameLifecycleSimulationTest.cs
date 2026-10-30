@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using UnityEngine;
 using UnityEditor;
 using GameState;
@@ -51,12 +51,16 @@ public static class GameLifecycleSimulationTest
             Assert(gm.CurrentState.InterferenceCleared, "3. 干渉除去フラグが true になること");
             Debug.Log("[PASS] 3. 中謎解除（ノイズ除去演出）確認");
 
-            // 4. サーバーイベント: INTERFERENCE_REMOVAL_PRESENTED_RESULT（大謎解禁）
+            // 4. ノイズ除去演出完了通知 (AR -> Server: INTERFERENCE_REMOVAL_PRESENTED) 送信
+            // PR #64 コメント[10]対応: 通知送信直後はローカル先行解放せず、Server の受理応答を待機
             gm.NotifyInterferenceRemovalPresented();
+            Assert(!gm.CurrentState.FinalPuzzleUnlocked, "4.1 完了通知送信直後は大謎が先行解放されないこと (Server 応答待ち)");
+
+            // サーバーイベント: INTERFERENCE_REMOVAL_PRESENTED_RESULT (ok: true, finalPuzzleUnlocked: true) 受理
             gm.SetFinalPuzzleUnlocked(true);
             gm.SetFinalPuzzleStep(0);
-            Assert(gm.CurrentState.FinalPuzzleUnlocked && gm.CurrentState.FinalPuzzleStep == 0, "4. 大謎が解禁され Step 0 となること");
-            Debug.Log("[PASS] 4. 大謎解禁確認");
+            Assert(gm.CurrentState.FinalPuzzleUnlocked && gm.CurrentState.FinalPuzzleStep == 0, "4.2 Server 受理応答により大謎が解禁され Step 0 となること");
+            Debug.Log("[PASS] 4. 大謎解禁（Server受理応答待機・同期）確認");
 
             // 5. 大謎 3 Step 進行テスト
             // テスト用に TrackingImagesManager の観測孔マーカーをセットアップ（本番 "image" で検証）
