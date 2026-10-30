@@ -72,6 +72,11 @@ PR #34, #36, #37 で確定した最新プロトコルに対応し、現場運用
 ---
 
 ## 完了済みタスク記録
+- [x] **停止波演出中のスタッフ緊急操作モードの最前面維持・Raycast入力透過（操作ブロック防止）の実装** (完了日: 2026-10-30)
+  - ButtonGamePhaseManager.cs: スタッフ緊急操作モード起動時（SetStaffMode）および毎フレームの Update() において、staffMenuRoot を常に最前面（SetAsLastSibling）に引き上げる制御を追加。停止波等の全画面演出が後からアクティブになってもスタッフパネルが背後に隠れないよう改修。
+  - StopWavePresenter.cs: Init() において CanvasGroup を自動付与し、blocksRaycasts = false, interactable = false を設定。配下の全 Graphic の raycastTarget を明示的に無効化し、演出画面が背後のボタンやスタッフパネルのタッチ入力を一切遮断しないよう修正。
+  - AdoptedUISetup.cs: StopWaveOverlay 生成時に CanvasGroup (blocksRaycasts = false) および全 Image の raycastTarget = false を設定。UI生成の最後に StaffEmergencyPanel、StaffSecretTapArea、StaffSecretNotice を最前面に配置するよう改修し SampleScene.unity を更新。
+  - GameLifecycleSimulationTest.cs: テストケース 17 を追加し、停止波演出中であってもスタッフパネルの最前面維持・強制進行ボタン（NextStep）によるフェーズ更新・手動メニュー終了が確実に機能することを自動検証し合格を確認。
 - [x] **停止波送信演出（E37 ホログラム停止波HUD：中央艦・6基衛星アレイ・3段チャージリング・ビーム照射）の正式復元・完全実装** (完了日: 2026-10-30)
   - StopWavePresenter.cs: E37-v7 原作および先行実装（collectors-choreography.js）に完全準拠し、中央フラグシップ艦（通常・チャージ発光）、6基のサブポッド衛星の軌道進入・整列・浮遊アニメーション、3段階チャージリング回転（シアン・マゼンタ・ピンク・白）、サイトレーザー（4.55s〜5.0s）、全画面白フラッシュ（5.0s）、極太マゼンタビームおよび白色高エネルギーコアの照射・光糸収束・消滅（5.0s〜12.45s）、方位角コンソール（AZ 168.4°→214.80° LOCKED）を実装。
   - GameManagerScript.cs: 非アクティブ状態のPresenterも確実にバインドできるよう `FindAnyObjectByType<StopWavePresenter>(FindObjectsInactive.Include)` に改修し、初期化漏れ・イベントリスナー未接続を解消。

@@ -448,8 +448,36 @@ public static class GameLifecycleSimulationTest
             // 16.4 リセット時に再び初期状態（非アクティブ）へ復帰すること
             stopWavePres.ResetVisuals();
             Assert(!stopWaveObj.activeSelf, "16.4 ResetVisuals で再び非アクティブへ復帰すること");
-            UnityEngine.Object.DestroyImmediate(stopWaveObj);
             Debug.Log("[PASS] 16. E37 停止波送信演出（スリット・宇宙船・ビーム細線化・ライフサイクル）検証確認");
+
+            // 17. 停止波演出中のスタッフ緊急操作モード最前面維持・強制操作の検証
+            // 17.1 スタッフモード起動
+            for (int t = 1; t <= 7; t++)
+            {
+                bgm.OnSecretTapAreaClicked();
+            }
+            Assert(bgm.IsStaffModeActive, "17.1 スタッフ緊急操作モードがオンになること");
+
+            // 17.2 最終送信フェーズへ遷移し、停止波演出が起動してもスタッフメニューが操作可能であること
+            gm.PrepareFinalTransmission();
+            gm.StartStopWave(DateTimeOffset.UtcNow.ToString("o"), DateTimeOffset.UtcNow.AddSeconds(15).ToString("o"));
+            Assert(stopWaveObj.activeSelf, "17.2 停止波演出がアクティブ化されていること");
+
+            // CanvasGroup が存在し blocksRaycasts が false であること（演出がボタン入力を遮断しない）
+            var stopWaveCg = stopWaveObj.GetComponent<CanvasGroup>();
+            Assert(stopWaveCg != null && !stopWaveCg.blocksRaycasts, "17.2 停止波オーバーレイの blocksRaycasts が false であること");
+
+            // 17.3 停止波演出中にスタッフ強制ボタン（NextStep）でゲームを完了フェーズ（Finished）へ強制進行できること
+            bgm.OnNextStepClicked();
+            Assert(gm.CurrentState.Phase == GamePhase.Finished, "17.3 停止波演出中であってもスタッフ操作でFinishedへ強制進行できること");
+
+            // 17.4 手動で閉じるボタンを押して正常にスタッフモードを終了できること
+            bgm.OnCloseStaffMenuClicked();
+            Assert(!bgm.IsStaffModeActive, "17.4 停止波演出中であってもスタッフメニューを閉じられること");
+
+            stopWavePres.ResetVisuals();
+            UnityEngine.Object.DestroyImmediate(stopWaveObj);
+            Debug.Log("[PASS] 17. 停止波演出中のスタッフ緊急操作最前面維持・ボタン操作疎通確認");
 
             Debug.Log("=== [全テスト成功] サーバー不在時のゲーム全体ライフサイクルが正常に進行可能であることを実証完了 ===");
         }

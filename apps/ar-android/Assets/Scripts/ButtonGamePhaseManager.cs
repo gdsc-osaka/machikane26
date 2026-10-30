@@ -163,6 +163,14 @@ public class ButtonGamePhaseManager : MonoBehaviour
 
     private void Update()
     {
+        // スタッフモードがアクティブな場合、演出オーバーレイ等の後発表示に隠されないよう常に最前面（最背面Sibling）を維持
+        if (isStaffModeActive && staffMenuRoot != null && staffMenuRoot.transform.parent != null)
+        {
+            if (staffMenuRoot.transform.GetSiblingIndex() < staffMenuRoot.transform.parent.childCount - 1)
+            {
+                staffMenuRoot.transform.SetAsLastSibling();
+            }
+        }
         // 1. 通信インジケーターの定期更新 (5Hz)
         indicatorUpdateTimer += Time.deltaTime;
         if (indicatorUpdateTimer >= 0.2f)
@@ -262,6 +270,10 @@ public class ButtonGamePhaseManager : MonoBehaviour
         if (staffMenuRoot != null)
         {
             staffMenuRoot.SetActive(active);
+            if (active)
+            {
+                staffMenuRoot.transform.SetAsLastSibling();
+            }
         }
         else if (nextStepButton != null)
         {
@@ -296,6 +308,7 @@ public class ButtonGamePhaseManager : MonoBehaviour
     {
         if (secretNoticeText != null)
         {
+            secretNoticeText.transform.SetAsLastSibling();
             secretNoticeText.text = message;
             secretNoticeText.gameObject.SetActive(true);
             noticeTimer = duration;

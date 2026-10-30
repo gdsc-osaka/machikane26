@@ -620,6 +620,9 @@ public static class AdoptedUISetup
         slitRect.anchorMax = Vector2.one;
         slitRect.offsetMin = Vector2.zero;
         slitRect.offsetMax = Vector2.zero;
+        var slitCg = slitObj.AddComponent<CanvasGroup>();
+        slitCg.blocksRaycasts = false; // 演出専用のため背後のスタッフ操作等を一切遮断しない
+        slitCg.interactable = false;
 
         // 1. PresentationRoot (シェイク＆ズームのルート)
         var presentationRootObj = new GameObject("PresentationRoot");
@@ -640,6 +643,7 @@ public static class AdoptedUISetup
         spaceBgRect.offsetMax = Vector2.zero;
         var spaceBgImg = spaceBgObj.AddComponent<Image>();
         spaceBgImg.color = new Color(0.01f, 0.02f, 0.05f, 0.92f);
+        spaceBgImg.raycastTarget = false;
 
         // 2. 衛星＆中央艦コンテナ (画面左側中央寄り、アンカー (0.28, 0.5))
         var satContainerObj = new GameObject("SatelliteContainer");
@@ -662,6 +666,7 @@ public static class AdoptedUISetup
             var podImg = podObj.AddComponent<Image>();
             podImg.sprite = LoadStopWaveSprite($"sub_pod_{i}.png");
             podImg.preserveAspect = true;
+            podImg.raycastTarget = false;
             subPodImages[i] = podImg;
         }
 
@@ -687,6 +692,7 @@ public static class AdoptedUISetup
             var ringImg = ringObj.AddComponent<Image>();
             ringImg.sprite = LoadStopWaveSprite($"central_ring{i}.png");
             ringImg.preserveAspect = true;
+            ringImg.raycastTarget = false;
             ringObj.SetActive(false);
             chargeRingImages[i] = ringImg;
         }
@@ -702,6 +708,7 @@ public static class AdoptedUISetup
         var flagshipImg = flagshipObj.AddComponent<Image>();
         flagshipImg.sprite = LoadStopWaveSprite("central_base.png");
         flagshipImg.preserveAspect = true;
+        flagshipImg.raycastTarget = false;
 
         // 2-4. 中央艦チャージ励起レイヤー
         var flagshipChargedObj = new GameObject("CentralCharged");
@@ -715,6 +722,7 @@ public static class AdoptedUISetup
         chargedImg.sprite = LoadStopWaveSprite("central_charged.png");
         chargedImg.preserveAspect = true;
         chargedImg.color = new Color(1, 1, 1, 0);
+        chargedImg.raycastTarget = false;
 
         // 3. サイトレーザー (中央艦から右端へ向かう照準レーザー)
         var sightLaserObj = new GameObject("SightLaser");
@@ -727,6 +735,7 @@ public static class AdoptedUISetup
         sightLaserRect.sizeDelta = new Vector2(0, 3f);
         var sightLaserImg = sightLaserObj.AddComponent<Image>();
         sightLaserImg.color = new Color(0.0f, 0.94f, 1.0f, 0.85f);
+        sightLaserImg.raycastTarget = false;
         sightLaserObj.SetActive(false);
 
         // 4. マゼンタビーム (中央艦マズルから右画面外へ向かう停止波ビーム)
@@ -740,6 +749,7 @@ public static class AdoptedUISetup
         beamRect.sizeDelta = new Vector2(0, 56f);
         var beamImg = beamObj.AddComponent<Image>();
         beamImg.color = new Color(1.0f, 0.0f, 0.6f, 0.95f);
+        beamImg.raycastTarget = false;
         beamObj.SetActive(false);
 
         // 4-1. ビームコア (高輝度白色コア)
@@ -752,6 +762,7 @@ public static class AdoptedUISetup
         coreRect.offsetMax = Vector2.zero;
         var coreImg = beamCoreObj.AddComponent<Image>();
         coreImg.color = new Color(1.0f, 0.95f, 1.0f, 1.0f);
+        coreImg.raycastTarget = false;
         beamCoreObj.SetActive(false);
 
         // 5. 方位角コンソール (AzimuthReadout)
@@ -779,6 +790,7 @@ public static class AdoptedUISetup
         flashRect.offsetMax = Vector2.zero;
         var flashImg = flashObj.AddComponent<Image>();
         flashImg.color = new Color(1, 1, 1, 0);
+        flashImg.raycastTarget = false;
         flashObj.SetActive(false);
 
         // 7. スリット枠 (HUD展開フレーム: SlitTop, SlitBottom, SlitGlowLine)
@@ -791,6 +803,7 @@ public static class AdoptedUISetup
         topRect.offsetMax = Vector2.zero;
         var topImg = topObj.AddComponent<Image>();
         topImg.color = new Color(0.02f, 0.05f, 0.08f, 0.98f);
+        topImg.raycastTarget = false;
 
         var bottomObj = new GameObject("SlitBottom");
         bottomObj.transform.SetParent(slitObj.transform, false);
@@ -801,6 +814,7 @@ public static class AdoptedUISetup
         bottomRect.offsetMax = Vector2.zero;
         var bottomImg = bottomObj.AddComponent<Image>();
         bottomImg.color = new Color(0.02f, 0.05f, 0.08f, 0.98f);
+        bottomImg.raycastTarget = false;
 
         var glowLineObj = new GameObject("SlitGlowLine");
         glowLineObj.transform.SetParent(slitObj.transform, false);
@@ -811,6 +825,7 @@ public static class AdoptedUISetup
         glowRect.offsetMax = Vector2.zero;
         var glowImg = glowLineObj.AddComponent<Image>();
         glowImg.color = new Color(0.0f, 0.94f, 1.0f, 0.9f);
+        glowImg.raycastTarget = false;
 
         // StopWavePresenter のアタッチとフィールド設定
         var stopWavePresenter = slitObj.AddComponent<StopWavePresenter>();
@@ -990,6 +1005,11 @@ public static class AdoptedUISetup
 
             EditorUtility.SetDirty(bgm);
         }
+
+        // スタッフ緊急操作パネル・通知トースト・隠しタップエリアを最前面（最背面Sibling）に移動
+        if (secretTapObj != null) secretTapObj.transform.SetAsLastSibling();
+        if (staffPanelObj != null) staffPanelObj.transform.SetAsLastSibling();
+        if (noticeObj != null) noticeObj.transform.SetAsLastSibling();
 
         EditorUtility.SetDirty(canvas.gameObject);
         UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(canvas.gameObject.scene);

@@ -109,6 +109,19 @@ public class StopWavePresenter : MonoBehaviour
             gameManager.StopWaveCompleted += OnStopWaveCompleted;
         }
 
+        // 停止波HUDは演出専用であり、背後のスタッフ緊急操作やAR操作を遮断しないようRaycastを完全に透過
+        var cg = GetComponent<CanvasGroup>();
+        if (cg == null) cg = gameObject.AddComponent<CanvasGroup>();
+        cg.blocksRaycasts = false;
+        cg.interactable = false;
+
+        // 配下の全 Graphic の raycastTarget を明示的に無効化
+        var graphics = GetComponentsInChildren<Graphic>(true);
+        foreach (var g in graphics)
+        {
+            if (g != null) g.raycastTarget = false;
+        }
+
         if (presentationRoot == null)
         {
             presentationRoot = GetComponent<RectTransform>();
