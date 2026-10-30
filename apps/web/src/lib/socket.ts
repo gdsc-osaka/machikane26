@@ -102,8 +102,9 @@ export function toGameSession(
     global: {
       phase: payload.phase,
       sessionId: extras.sessionId,
-      // 各チームの最後の観測から組み立てる。届いていない項目があれば、その
-      // チームの分が落ちるだけで、空配列を「0件だと分かっている」にはしない
+      // 各チームの最後の観測から組み立てる。誰も入力していなければ空配列で、
+      // これは「分からない」ではなく「0件」。STATE_SYNC が毎回全チームぶん
+      // 届くので、ここで「分からない（null）」になることはもう無い
       sharedObservations: observations,
     },
     teams: payload.teams.map((t) => toTeam(t, updatedAt)),

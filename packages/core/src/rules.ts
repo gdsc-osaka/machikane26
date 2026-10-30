@@ -23,15 +23,11 @@ import {
 } from "./types";
 
 /**
- * Analysis を実行してよいか（全4地点の観測が揃い、未実行で、探索フェーズ中）。
+ * Analysis を実行してよいか（未実行で、探索フェーズ中）。
  *
- * 件数で見ることは合意済み。観測孔は1チームにつき1つなので、4件そろうことは
- * 全チームが入力したことと同じになる。protocol の open-decisions 2.2 にまだ
- * 書けていないので、記載は別途行う。
- *
- * 観測が分からないとき（null）は止めない。情報が無いことを「揃っていない」と
- * 断定すると、実モードでは永久に押せなくなる。条件未達でStaffが強制開始できるか
- * は open-decisions 2.2 で未決なので、サーバーが拒否するならその理由が画面に出る。
+ * 観測の件数では止めない。正解数を条件にすると、1チームが解けないまま詰まった
+ * ときに誰も先へ進めなくなる。押すかどうかは会場を見ているStaffが決め、取り違えは
+ * ボタン側の2度押し確認で防ぐ。進み具合は correctObservationProgress で画面に出す。
  */
 export function canStartAnalysis(s: GameSession): boolean {
   return s.global.phase === "OBSERVATION";
