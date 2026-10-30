@@ -494,10 +494,43 @@ public static class GameLifecycleSimulationTest
             Assert(zoom49 > 1.05f, "16.3 発射直前（4.9s）に最大溜めズームイン（>1.05）すること");
             Assert(zoom53 < zoom49, "16.3 発射後（5.3s）にズームが通常に戻ること");
 
-            // 16.4 リセット時に再び初期状態（非アクティブ）へ復帰すること
+            // 16.4 E37 採用版（PR #64 コメント[13]）カメラ追従・先端チェイス・画面右見切り・後端退出の計算検証
+            // 5.0s未満は停止状態
+            Assert(StopWavePresenter.CameraPosition(4.5f) == 0f, "16.4 5.0s未満はカメラが静止していること");
+            Assert(StopWavePresenter.BeamHeadDistance(4.5f) == 0f, "16.4 5.0s未満はビーム先端距離が0であること");
+            Assert(StopWavePresenter.BeamTailDistance(4.5f) == 0f, "16.4 5.0s未満はビーム後端距離が0であること");
+
+            // 5.0s〜8.0s: 高速チェイス（カメラが急加速し、先端はカメラ前方に留まり追従）
+            float cam60 = StopWavePresenter.CameraPosition(6.0f);
+            float head60 = StopWavePresenter.BeamHeadDistance(6.0f);
+            Assert(cam60 > 1.0f, "16.4 6.0sでカメラが高速チェイスを開始していること");
+            Assert(head60 > cam60, "16.4 6.0sでビーム先端がカメラ前方にあること");
+            float lead60 = head60 - cam60;
+            Assert(lead60 > 0.40f && lead60 < 0.48f, "16.4 6.0sで先端がカメラ前方約0.44Fの視野内に留まり追従していること");
+
+            // 8.0s〜9.3s: カメラ減速とビーム先端の追い抜き・画面右見切り
+            float cam85 = StopWavePresenter.CameraPosition(8.5f);
+            float head85 = StopWavePresenter.BeamHeadDistance(8.5f);
+            float lead85 = head85 - cam85;
+            Assert(lead85 > lead60 * 1.5f, $"16.4 8.5sでビーム先端が減速するカメラからリードを拡大していること (lead85: {lead85:F2} > lead60*1.5: {lead60 * 1.5f:F2})");
+
+            float cam92 = StopWavePresenter.CameraPosition(9.2f);
+            float head92 = StopWavePresenter.BeamHeadDistance(9.2f);
+            float lead92 = head92 - cam92;
+            Assert(lead92 > 1.2f, $"16.4 9.2sでビーム先端が1.2F以上先行して画面右外へ見切れていること (lead92: {lead92:F2} > 1.2)");
+
+            // 8.2s〜12.45s: ビーム後端の離脱前進
+            Assert(StopWavePresenter.BeamTailDistance(8.0f) == 0f, "16.4 8.0sまでビーム後端は発射口（0）にあること");
+            Assert(StopWavePresenter.BeamTailDistance(9.5f) > 5.0f, "16.4 9.5sでビーム後端が発射口を離れ前進していること");
+
+            // ラテラル横揺れ
+            Assert(StopWavePresenter.LateralOffset(4.0f) == 0f, "16.4 5.05s未満はラテラル揺れが0であること");
+            Assert(Mathf.Abs(StopWavePresenter.LateralOffset(6.0f)) > 0.01f, "16.4 チェイス中はラテラル横揺れが発生していること");
+
+            // 16.5 リセット時に再び初期状態（非アクティブ）へ復帰すること
             stopWavePres.ResetVisuals();
-            Assert(!stopWaveObj.activeSelf, "16.4 ResetVisuals で再び非アクティブへ復帰すること");
-            Debug.Log("[PASS] 16. E37 停止波送信演出（スリット・宇宙船・ビーム細線化・ライフサイクル）検証確認");
+            Assert(!stopWaveObj.activeSelf, "16.5 ResetVisuals で再び非アクティブへ復帰すること");
+            Debug.Log("[PASS] 16. E37 停止波送信演出（スリット・宇宙船・ビーム先端チェイス・画面右見切り・後端収束退出・ライフサイクル）検証確認");
 
             // 17. 停止波演出中のスタッフ緊急操作モード最前面維持・強制操作の検証
             // 17.1 スタッフモード起動

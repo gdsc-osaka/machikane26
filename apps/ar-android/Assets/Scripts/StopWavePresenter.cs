@@ -74,6 +74,11 @@ public class StopWavePresenter : MonoBehaviour
     private Vector2 defaultRootAnchoredPos = Vector2.zero;
     private Vector3 defaultRootScale = Vector3.one;
     private Vector2 defaultBeamSize = new Vector2(0, 48f);
+    private Vector2 defaultSatelliteAnchoredPos = Vector2.zero;
+    private Vector2 defaultBeamAnchoredPos = Vector2.zero;
+    private Vector2 defaultBeamAnchorMin = new Vector2(0.28f, 0.5f);
+    private Vector2 defaultBeamAnchorMax = new Vector2(1.15f, 0.5f);
+    private Vector2 defaultBeamPivot = new Vector2(0f, 0.5f);
 
     // E37 collectors-choreography 原作準拠のサブポッド相対配置
     // 中央艦マズルを中心とした相対オフセット (X, Y)
@@ -131,9 +136,18 @@ public class StopWavePresenter : MonoBehaviour
             defaultRootAnchoredPos = presentationRoot.anchoredPosition;
             defaultRootScale = presentationRoot.localScale;
         }
+        if (satelliteContainer != null)
+        {
+            var satRect = satelliteContainer.GetComponent<RectTransform>();
+            if (satRect != null) defaultSatelliteAnchoredPos = satRect.anchoredPosition;
+        }
         if (beamEffect != null)
         {
             defaultBeamSize = beamEffect.rectTransform.sizeDelta;
+            defaultBeamAnchoredPos = beamEffect.rectTransform.anchoredPosition;
+            defaultBeamAnchorMin = beamEffect.rectTransform.anchorMin;
+            defaultBeamAnchorMax = beamEffect.rectTransform.anchorMax;
+            defaultBeamPivot = beamEffect.rectTransform.pivot;
         }
 
         ResetVisuals();
@@ -141,7 +155,12 @@ public class StopWavePresenter : MonoBehaviour
 
     public void ResetVisuals()
     {
-        if (satelliteContainer != null) satelliteContainer.SetActive(false);
+        if (satelliteContainer != null)
+        {
+            satelliteContainer.SetActive(false);
+            var satRect = satelliteContainer.GetComponent<RectTransform>();
+            if (satRect != null) satRect.anchoredPosition = defaultSatelliteAnchoredPos;
+        }
         if (slitTop != null) slitTop.anchorMin = new Vector2(0, 0.5f);
         if (slitBottom != null) slitBottom.anchorMax = new Vector2(1, 0.5f);
         if (slitGlowLine != null) slitGlowLine.gameObject.SetActive(false);
@@ -151,7 +170,15 @@ public class StopWavePresenter : MonoBehaviour
             whiteFlashOverlay.color = new Color(1, 1, 1, 0);
         }
         if (sightLaser != null) sightLaser.gameObject.SetActive(false);
-        if (beamEffect != null) beamEffect.gameObject.SetActive(false);
+        if (beamEffect != null)
+        {
+            beamEffect.gameObject.SetActive(false);
+            beamEffect.rectTransform.anchorMin = defaultBeamAnchorMin;
+            beamEffect.rectTransform.anchorMax = defaultBeamAnchorMax;
+            beamEffect.rectTransform.pivot = defaultBeamPivot;
+            beamEffect.rectTransform.anchoredPosition = defaultBeamAnchoredPos;
+            beamEffect.rectTransform.sizeDelta = defaultBeamSize;
+        }
         if (beamCore != null) beamCore.gameObject.SetActive(false);
 
         if (centralCharged != null)
@@ -210,8 +237,22 @@ public class StopWavePresenter : MonoBehaviour
         if (slitGlowLine != null) slitGlowLine.gameObject.SetActive(false);
         if (whiteFlashOverlay != null) whiteFlashOverlay.gameObject.SetActive(false);
         if (sightLaser != null) sightLaser.gameObject.SetActive(false);
-        if (beamEffect != null) beamEffect.gameObject.SetActive(false);
+        if (beamEffect != null)
+        {
+            beamEffect.gameObject.SetActive(false);
+            beamEffect.rectTransform.anchorMin = defaultBeamAnchorMin;
+            beamEffect.rectTransform.anchorMax = defaultBeamAnchorMax;
+            beamEffect.rectTransform.pivot = defaultBeamPivot;
+            beamEffect.rectTransform.anchoredPosition = defaultBeamAnchoredPos;
+            beamEffect.rectTransform.sizeDelta = defaultBeamSize;
+        }
         if (beamCore != null) beamCore.gameObject.SetActive(false);
+
+        if (satelliteContainer != null)
+        {
+            var satRect = satelliteContainer.GetComponent<RectTransform>();
+            if (satRect != null) satRect.anchoredPosition = defaultSatelliteAnchoredPos;
+        }
 
         if (presentationRoot != null)
         {
@@ -391,9 +432,42 @@ public class StopWavePresenter : MonoBehaviour
                 }
             }
 
-            // 8. ビーム照射 & 光糸収束 (5.0s 〜 12.45s)
+            // 8. E37 採用版ビーム照射 & カメラ追従・先端チェイス・画面右見切り・後端テーパー収束 (5.0s 〜 12.45s)
+            float screenW = presentationRoot != null && presentationRoot.rect.width > 10f
+                ? presentationRoot.rect.width
+                : (Screen.width > 0 ? Screen.width : 1920f);
+            float screenH = presentationRoot != null && presentationRoot.rect.height > 10f
+                ? presentationRoot.rect.height
+                : (Screen.height > 0 ? Screen.height : 1080f);
+
+            float camPos = CameraPosition(t);
+            float headDist = BeamHeadDistance(t);
+            float tailDist = BeamTailDistance(t);
+            float latG = LateralOffset(t);
+            float latY = latG * (screenH * 0.22f);
+
+            // 中央艦マズルの初期スクリーンX座標
+            float emitterX = screenW * 0.28f;
+
+            // 宇宙船群のカメラ追従スクロール（発射後 5.0s 以降はカメラ前進に伴い左後方へ見切れる）
+            if (satelliteContainer != null)
+            {
+                var satRect = satelliteContainer.GetComponent<RectTransform>();
+                if (satRect != null)
+                {
+                    float satScrollX = t < 5.0f ? 0f : -camPos * screenW;
+                    satRect.anchoredPosition = defaultSatelliteAnchoredPos + new Vector2(satScrollX, latY * 0.35f);
+                }
+            }
+
+            // ビーム先端・後端のスクリーンX座標計算 (E37 原作: project(v) = emitterX + (v - cam.position) * forwardScale)
             float thin = BeamThinFactor(t);
-            if (thin > 0.001f)
+            float screenHeadX = emitterX + (headDist - camPos) * screenW;
+            float screenTailX = emitterX + (tailDist - camPos) * screenW;
+            float beamLength = screenHeadX - screenTailX;
+            bool isBeamVisible = thin > 0.001f && beamLength > 0.5f && screenTailX < screenW * 1.5f && screenHeadX > -screenW * 0.5f;
+
+            if (isBeamVisible)
             {
                 if (beamEffect != null)
                 {
@@ -401,10 +475,12 @@ public class StopWavePresenter : MonoBehaviour
                     float pulse = 0.8f + 0.2f * Mathf.Sin((t - 5.0f) * 25f);
                     beamEffect.color = new Color(1.0f, 0.0f, 0.6f, pulse * Mathf.Min(1.0f, thin * 1.5f));
 
-                    // 高さを thin に応じて細線化
-                    var sd = beamEffect.rectTransform.sizeDelta;
-                    sd.y = defaultBeamSize.y * thin;
-                    beamEffect.rectTransform.sizeDelta = sd;
+                    var brt = beamEffect.rectTransform;
+                    brt.anchorMin = new Vector2(0f, 0.5f);
+                    brt.anchorMax = new Vector2(0f, 0.5f);
+                    brt.pivot = new Vector2(0f, 0.5f);
+                    brt.anchoredPosition = new Vector2(screenTailX, latY);
+                    brt.sizeDelta = new Vector2(beamLength, defaultBeamSize.y * thin);
                 }
 
                 if (beamCore != null)
@@ -420,11 +496,15 @@ public class StopWavePresenter : MonoBehaviour
                 {
                     if (t < 8.0f)
                     {
-                        telemetryText.text = $"<b>[TRANSMITTING STOP WAVE]</b> // TIME: {t:F1}s / 15.0s\n<color=#FF0099><b>HIGH-ENERGY MAGENTA BEAM EMISSION (COHERENCE 99.8%)</b></color>";
+                        telemetryText.text = $"<b>[TRANSMITTING STOP WAVE]</b> TIP CHASE // TIME: {t:F1}s / 15.0s\n<color=#FF0099><b>MAGENTA BEAM PURSUIT (SPEED: 2.6c // HEAD LOCKED)</b></color>";
+                    }
+                    else if (t < 9.3f)
+                    {
+                        telemetryText.text = $"<b>[BEAM OUTRUNNING SATELLITE]</b> CAMERA DECELERATION\n<color=#FF55BB><b>BEAM TIP EXITING RIGHT HORIZON // TAPER {thin * 100f:F0}%</b></color>";
                     }
                     else
                     {
-                        telemetryText.text = $"<b>[FILAMENT CONVERGENCE]</b> BEAM TAPER: {thin * 100f:F0}%\n<color=#00F0FF>ANOMALOUS FIELD SUPPRESSION IN PROGRESS</color>";
+                        telemetryText.text = $"<b>[FILAMENT CONVERGENCE]</b> BEAM TAPER: {thin * 100f:F0}%\n<color=#00F0FF>TAPERED TAIL EXITING // FIELD SUPPRESSION</color>";
                     }
                 }
             }
@@ -535,6 +615,90 @@ public class StopWavePresenter : MonoBehaviour
     }
 
     // 計算ヘルパー (E37-v7 原作準拠)
+    /// <summary>
+    /// E37 採用版カメラ位置（前方追従距離）。5.0sで急加速、5.32〜8.0sでV=2.6c等速チェイス、8.0〜9.3sで減速、9.3s以降は慣性ドリフト
+    /// </summary>
+    public static float CameraPosition(float t)
+    {
+        if (t <= 5.0f) return 0f;
+        const float V = 2.6f;
+        const float vDrift = 0.045f;
+        if (t < 5.32f)
+        {
+            float u = (t - 5.0f) / 0.32f;
+            return V * 0.32f * (Mathf.Pow(u, 3f) - 0.5f * Mathf.Pow(u, 4f));
+        }
+        if (t <= 8.0f)
+        {
+            return V * 0.16f + V * (t - 5.32f);
+        }
+        if (t < 9.3f)
+        {
+            float u = (t - 8.0f) / 1.3f;
+            float pos8000 = V * 0.16f + V * 2.68f;
+            float integral = 1.3f * (V * (u - Mathf.Pow(u, 3f) + 0.5f * Mathf.Pow(u, 4f)) + vDrift * (Mathf.Pow(u, 3f) - 0.5f * Mathf.Pow(u, 4f)));
+            return pos8000 + integral;
+        }
+        float pos9300 = V * 2.84f + 1.3f * 0.5f * (V + vDrift);
+        return pos9300 + vDrift * (t - 9.3f);
+    }
+
+    /// <summary>
+    /// E37 採用版ビーム先端（Head）位置。5.0〜8.0sはカメラ前方に留まり追従、8.0s以降は減速するカメラを一気に抜き去り画面右へ見切れる
+    /// </summary>
+    public static float BeamHeadDistance(float t)
+    {
+        if (t < 5.0f) return 0f;
+        float cam = CameraPosition(t);
+        if (t <= 8.0f)
+        {
+            float lead = 0.44f * (1.0f - Mathf.Exp(-(t - 5.0f) / 0.07f)) + 0.022f * Mathf.Sin((t - 5.2f) * 6.0f);
+            return cam + lead;
+        }
+        float cam8000 = 2.6f * 2.84f;
+        float lead8000 = 0.44f * (1.0f - Mathf.Exp(-3.0f / 0.07f)) + 0.022f * Mathf.Sin(2.8f * 6.0f);
+        float dt = t - 8.0f;
+        return cam8000 + lead8000 + 2.6f * dt + 0.45f * dt * dt;
+    }
+
+    /// <summary>
+    /// E37 採用版ビーム後端（Tail）位置。8.2sまでエミッターに固定、8.2s〜10.4sで発射口を離れ前進、10.4s以降は画面外へ退出
+    /// </summary>
+    public static float BeamTailDistance(float t)
+    {
+        if (t <= 8.2f) return 0f;
+        if (t <= 10.4f)
+        {
+            return Mathf.Lerp(5.80f, 8.42f, Smooth((t - 8.2f) / 2.2f));
+        }
+        return 8.42f + 0.62f * (t - 10.4f);
+    }
+
+    /// <summary>
+    /// E37 採用版ラテラル（横揺れ・上下手振れ）G係数 (5.05s〜9.3s)
+    /// </summary>
+    public static float LateralOffset(float t)
+    {
+        if (t <= 5.05f || t >= 9.3f) return 0f;
+        (float time, float val)[] knots = new[]
+        {
+            (5.05f, 0f),
+            (5.85f, 0.15f),
+            (6.75f, -0.14f),
+            (7.65f, 0.10f),
+            (8.60f, 0.025f),
+            (9.30f, 0f)
+        };
+        for (int i = 1; i < knots.Length; i++)
+        {
+            if (t < knots[i].time)
+            {
+                float u = (t - knots[i - 1].time) / (knots[i].time - knots[i - 1].time);
+                return Mathf.Lerp(knots[i - 1].val, knots[i].val, Smooth(u));
+            }
+        }
+        return 0f;
+    }
     public static float Smooth(float x)
     {
         x = Mathf.Clamp01(x);
