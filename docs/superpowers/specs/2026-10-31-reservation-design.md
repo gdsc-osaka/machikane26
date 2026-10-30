@@ -30,15 +30,17 @@ LP 側の変更は `dist/index.html` の 1 行のみ。
 
 ### Worker のルーティング
 
-`wrangler.jsonc` の `assets.run_worker_first` は変更しない。
+`wrangler.jsonc` の `assets.run_worker_first` は変更しない。`cloudflare/router.ts` には追加する。
 
-既存の `/staff` は `"use client"` のページで、静的アセットとして配信され、ブラウザから `/api/*` を叩いている。`run_worker_first` に載っているのは `/ws` と `/api/*` と `/after-story` だけである。`/reserve` も同じ作りにする（クライアントコンポーネントが `/api/reserve/*` を fetch する）。こうすると参加者画面はアセットとして配信され、`/api/*` は既に Worker へ先に渡るため、本番のルーティング設定に手を入れずに済む。
+この 2 つは別の層である。`run_worker_first` は「アセットより先に Worker を動かすパス」の指定で、既に `/api/*` を含むため変更不要。一方 `cloudflare/router.ts` は Worker 内で Next.js と game-server のどちらへ渡すかを決めており、`/api/*` を一括では渡さず列挙された正確なパスだけを game-server へ送る。したがって `/api/reserve` 系は `router.ts` に述語を追加しないと Next.js へ流れて 404 になる。
+
+既存の `/staff` は `"use client"` のページで、静的アセットとして配信され、ブラウザから `/api/*` を叩いている。`/reserve` も同じ作りにする（クライアントコンポーネントが `/api/reserve/*` を fetch する）。こうすると参加者画面はアセットとして配信され、本番のアセット配信設定に手を入れずに済む。
 
 サーバーコンポーネントで枠を描画しないのは SEO や初期表示のためではなく、公開当日に本番ルーティングを変更しないためである。
 
 ## 状態の持ち方
 
-予約は「最後の 1 席を 2 人が同時に取る」競合が必ず発生する。これを単一の Durable Object `ReservationDesk`（インスタンス名 `desk` 固定、SQLite storage）に集約して解決する。DO は単一スレッドで直列化されるため、空き確認と確保を 1 つの関数内で完結でき、ロックも楽観的並行制御も書かない。
+予約は「最後の 1 席を 2 人が同時に取る」競合が必ず発生する。これを単一の Durable Object `ReservationDesk`（インスタンス名 `desk` 固定）に集約して解決する。DO は単一スレッドで直列化されるため、空き確認と確保を 1 つの関数内で完結でき、ロックも楽観的並行制御も書かない。
 
 D1 を使わない理由は、D1 に対話的トランザクションが無く、`batch()` と条件付き UPDATE による楽観ロックを自前で書く必要があるため。この期限で選ぶ実装ではない。KV は結果整合のため予約には使えない。
 
@@ -48,6 +50,8 @@ D1 を使わない理由は、D1 に対話的トランザクションが無く�
 - `migrations` に `{ "tag": "v4", "new_sqlite_classes": ["ReservationDesk"] }`
 
 規模は 3 日間で最大 1,152 名（48 枠 × 4 チーム席 × 6 名）。単一 DO の容量・スループットとして問題にならない。
+
+永続化は既存 DO と同じく `ctx.storage` の key-value API を使う（`storage.get` / `put` / `delete` / `list`）。リポジトリ内に `storage.sql` の利用例は無く、新しい流儀を 1 箇所だけ持ち込まない。
 
 ## タイムテーブル
 
@@ -89,40 +93,51 @@ Workers の実行時刻は UTC。開催時刻は JST。枠の定数は JST の�
 
 `EASY` / `NORMAL` / `HARD` の 3 種。同一枠に複数難易度が混在してよい。難易度はチーム単位の属性であり、チームを最初に作った予約が決める。
 
-## データモデル（DO 内 SQLite）
+## データモデル（DO の key-value storage）
 
-```sql
-CREATE TABLE teams (
-  team_id     TEXT PRIMARY KEY,
-  slot_id     TEXT NOT NULL,
-  seat_index  INTEGER NOT NULL,          -- 0..3
-  difficulty  TEXT NOT NULL,             -- EASY | NORMAL | HARD
-  capacity    INTEGER NOT NULL,          -- 常に 6
-  open        INTEGER NOT NULL,          -- 1 = 相席受け入れ可
-  UNIQUE (slot_id, seat_index)
-);
+枠を 1 つのレコードにまとめ、そのレコードだけで編成の判断が完結するようにする。1 予約の処理が 1 回の `get` と 1 回の `put` で済み、チーム人数のような導出値をどこにも二重に持たない。
 
-CREATE TABLE reservations (
-  reservation_id TEXT PRIMARY KEY,       -- 来場者に見せる予約番号
-  team_id        TEXT NOT NULL,
-  party_size     INTEGER NOT NULL,
-  status         TEXT NOT NULL,          -- booked | checked_in | cancelled
-  cancel_token   TEXT NOT NULL,
-  created_at     INTEGER NOT NULL,
-  updated_at     INTEGER NOT NULL
-);
+| キー | 値 |
+|---|---|
+| `slot:<slotId>` | `SlotRecord` |
+| `res:<reservationId>` | `{ slotId: string }` |
 
-CREATE TABLE closed_slots (
-  slot_id  TEXT PRIMARY KEY,
-  closed_at INTEGER NOT NULL
-);
+```ts
+type Difficulty = "EASY" | "NORMAL" | "HARD";
+type ReservationStatus = "booked" | "checked_in" | "cancelled";
+
+interface SlotRecord {
+  closed: boolean;
+  teams: TeamRecord[];           // 最大 4。seatIndex の昇順
+}
+
+interface TeamRecord {
+  teamId: string;
+  seatIndex: number;             // 0..3
+  difficulty: Difficulty;
+  open: boolean;                 // true = 相席を受け入れる
+  members: MemberRecord[];
+}
+
+interface MemberRecord {
+  reservationId: string;
+  partySize: number;
+  status: ReservationStatus;
+  cancelTokenHash: string;       // sha256Hex。生のトークンは保存しない
+  createdAt: number;
+  updatedAt: number;
+}
 ```
 
-難易度は `teams` にのみ持ち、`reservations` には持たない。同一チーム内で難易度が食い違う状態を表現できないようにするため。
+`res:<reservationId>` は予約番号から枠を引くための不変のポインタで、`slotId` だけを持つ。予約の状態は `SlotRecord` の中だけにあり、2 箇所が食い違うことがない。
 
-`reservation_id` は読み上げと手入力に耐える形式とする。紛らわしい文字（`0/O`、`1/I/l`）を除いた英数字 6 文字。衝突時は再生成する。`cancel_token` は別途 128bit 相当のランダム値で、予約番号から推測できない。
+チームの現在人数は `members` のうち `status !== "cancelled"` の `partySize` の合計として求める。チーム側に人数を持たない。難易度は `TeamRecord` にのみ持ち、同一チーム内で難易度が食い違う状態を表現できないようにする。
 
-チームの人数は `reservations` のうち `status != 'cancelled'` の `party_size` 合計として求める。チーム側に人数を二重に持たない。
+キャンセルによってチームの人数が 0 になった場合、その `TeamRecord` を配列から取り除いてチーム席を解放する。0 にならない場合、`open` は変更しない。
+
+空き状況の一覧は `storage.list({ prefix: "slot:" })` で読む。`slot:<slotId>` のレコードが無い枠は、まだ誰も予約していない空の枠として扱う（書き込み時に初めて作る）。
+
+`reservationId` は読み上げと手入力に耐える形式とする。紛らわしい文字を除いた `ABCDEFGHJKMNPQRSTUVWXYZ23456789` の 31 文字から 6 文字。`crypto.getRandomValues` で生成し、`res:` キーが既にあれば引き直す。`cancelToken` は別に 32 バイトのランダム値を 16 進で表し、保存するのは `sha256Hex`（既存の `src/auth/tokens.ts`）によるハッシュのみ。予約番号から `cancelToken` を推測できない。
 
 ## 編成アルゴリズム
 
@@ -179,15 +194,15 @@ best-fit（残席が最も少ない所へ入れる）を採ることで、席が
 
 `few` は、空きチーム席が 0 で、かつ合流によってのみ予約できる状態とする。この定義なら「次に誰かが取ると埋まるかもしれない」という来場者への示唆として正しい。
 
-スタッフ API は既存のスタッフ Cookie（`machikane26_staff_session`）を検証する。
+スタッフ API も同じ `/api/reserve/` 配下に置き、`/api/reserve/staff/` で始める。`router.ts` の述語を 1 つで済ませ、ハンドラを 1 モジュールにまとめるため。認証は既存のスタッフ Cookie（`machikane26_staff_session`）を `http/admin.ts` と同じ要領で検証する。認証の仕組みは新規に作らない。
 
 | メソッド | パス | 用途 |
 |---|---|---|
-| GET | `/api/staff/reserve/day?date=YYYY-MM-DD` | その日の全枠とチーム構成 |
-| POST | `/api/staff/reserve/:id/check-in` | チェックイン |
-| POST | `/api/staff/reserve/:id/cancel` | スタッフによるキャンセル（トークン不要） |
-| POST | `/api/staff/reserve` | 代理予約（受付終了の制限を受けない） |
-| POST | `/api/staff/reserve/slot/:slotId/close` | 枠を閉じる / 開ける |
+| GET | `/api/reserve/staff/day?date=YYYY-MM-DD` | その日の全枠とチーム構成 |
+| POST | `/api/reserve/staff/check-in` | チェックイン |
+| POST | `/api/reserve/staff/cancel` | スタッフによるキャンセル（トークン不要） |
+| POST | `/api/reserve/staff/book` | 代理予約（受付終了の制限を受けない） |
+| POST | `/api/reserve/staff/slot` | 枠を閉じる / 開ける |
 
 枠を閉じても、その枠の既存の予約は消さない。閉鎖は新規予約の受け入れを止めるだけで、既に予約した人の扱い（別枠への振り替えか返金か）は現場の判断に委ねる。スタッフ画面は閉じた枠の既存予約を引き続き表示する。自動で連絡する手段は持たない（連絡先を取得していないため）。
 
