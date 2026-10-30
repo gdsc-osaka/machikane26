@@ -109,12 +109,32 @@ test("ログインはパスワードを JSON 本文で送る", async () => {
   assert.equal(init.body, JSON.stringify({ password: "correct horse" }));
 });
 
+test("ログイン要求が止まっても待機を解除する", async () => {
+  let signal: AbortSignal | undefined;
+  const neverResponds: typeof fetch = async (_input, init) => {
+    signal = init?.signal ?? undefined;
+    return new Promise<Response>(() => {});
+  };
+  assert.deepEqual(await loginStaff("pw", neverResponds, 5), { ok: false, reason: "offline" });
+  assert.equal(signal?.aborted, true);
+});
+
 test("ログアウトは失効できたときだけ成功にする", async () => {
   let path: RequestInfo | URL | null = null;
   assert.equal(await logoutStaff(async (input) => { path = input; return new Response(null, { status: 204 }); }), true);
   assert.equal(path, STAFF_LOGOUT_PATH);
   assert.equal(await logoutStaff(respond(503, { error: "UNAVAILABLE" })), false);
   assert.equal(await logoutStaff(async () => { throw new TypeError("offline"); }), false);
+});
+
+test("ログアウト要求が止まっても再試行できる", async () => {
+  let signal: AbortSignal | undefined;
+  const neverResponds: typeof fetch = async (_input, init) => {
+    signal = init?.signal ?? undefined;
+    return new Promise<Response>(() => {});
+  };
+  assert.equal(await logoutStaff(neverResponds, 5), false);
+  assert.equal(signal?.aborted, true);
 });
 
 test("ログインし直したら、開いていたスタッフ画面に戻す", () => {
