@@ -40,6 +40,12 @@ npm run build
 npm run test:staff
 ```
 
-ブラウザ試験は、専用ローカルWorkerを`apps/game-server`で`npm run dev:test`により起動し、上記WS URLを指定したWebをlocalhost:3000で起動してから`npm run test:staff:browser`を実行する。Chromeを使う場合は`$env:PLAYWRIGHT_CHROMIUM_CHANNEL = 'chrome'`。専用ローカルD1のA〜D端末登録を書き換えるため、通常開発用・本番のDBを接続しない。
+ブラウザ試験は、専用ローカルD1へmigrationを適用し、共有問題設定を1行登録してから、`apps/game-server`で`npm run dev:test`を起動する。設定がないと`POST /api/admin/sessions/next`は`PUZZLE_CONFIG_MISSING`で409になる。次に上記WS URLを指定したWebをlocalhost:3000で起動し、`npm run test:staff:browser`を実行する。Chromeを使う場合は`$env:PLAYWRIGHT_CHROMIUM_CHANNEL = 'chrome'`。専用ローカルD1のA〜D端末登録を書き換えるため、通常開発用・本番のDBを接続しない。
+
+```powershell
+# apps/game-server で実行。値はローカル試験専用。
+npx wrangler d1 migrations apply game-server-db --local --config tests/wrangler.jsonc --persist-to .wrangler/integration-tests
+npx wrangler d1 execute game-server-db --local --config tests/wrangler.jsonc --persist-to .wrangler/integration-tests --command "INSERT OR IGNORE INTO game_puzzle_configs (id, correct_observation_yaw, correct_wavelength, correct_sensitivity, correct_ra, correct_dec) VALUES (1, 210, 590, 'High', 200, -25)"
+```
 
 ブラウザ試験は、ログイン、別スタッフ端末との準備共有、再読込、切替確認・キャンセル、未完了切替の置換、cueの新session追従、ログアウト、412×915・393×759での表示を確認する。実ARのCONNECTED・QR描画は実機試験で別途確認する。
