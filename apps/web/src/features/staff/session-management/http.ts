@@ -16,22 +16,38 @@ export class StaffHttpError extends Error {
   }
 }
 
-export async function staffHttp<T = void>(path: string, body?: unknown): Promise<T> {
-  let response: Response;
+export async function staffHttp<T = void>(path: string, body?: unknown, timeoutMs = 10_000): Promise<T> {
+  const controller = new AbortController();
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_resolve, reject) => {
+    timeoutId = setTimeout(() => {
+      controller.abort();
+      reject(new StaffHttpError(503, "UNAVAILABLE"));
+    }, timeoutMs);
+  });
   try {
-    response = await fetch(path, {
-      method: body === undefined ? "GET" : "POST",
-      credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(15_000),
-      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-  } catch { throw new StaffHttpError(503, "UNAVAILABLE"); }
-  // Logout succeeds without a response body; do not try to decode it as JSON.
-  if (response.status === 204) return undefined as T;
-  let data: unknown;
-  try { data = await response.json(); }
-  catch { throw new StaffHttpError(response.ok ? 503 : response.status, "UNAVAILABLE"); }
-  const error = typeof data === "object" && data !== null && "error" in data && typeof data.error === "string" ? data.error : "UNAVAILABLE";
-  if (!response.ok) throw new StaffHttpError(response.status, error);
-  return data as T;
+    return await Promise.race([request(), timeout]);
+  } finally {
+    clearTimeout(timeoutId);
+  }
+
+  async function request(): Promise<T> {
+    let response: Response;
+    try {
+      response = await fetch(path, {
+        method: body === undefined ? "GET" : "POST",
+        credentials: "same-origin", cache: "no-store", signal: controller.signal,
+        headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+    } catch { throw new StaffHttpError(503, "UNAVAILABLE"); }
+    // Logout succeeds without a response body; do not try to decode it as JSON.
+    if (response.status === 204) return undefined as T;
+    let data: unknown;
+    try { data = await response.json(); }
+    catch { throw new StaffHttpError(response.ok ? 503 : response.status, "UNAVAILABLE"); }
+    const error = typeof data === "object" && data !== null && "error" in data && typeof data.error === "string" ? data.error : "UNAVAILABLE";
+    if (!response.ok) throw new StaffHttpError(response.status, error);
+    return data as T;
+  }
 }

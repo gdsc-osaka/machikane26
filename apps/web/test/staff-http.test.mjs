@@ -17,3 +17,14 @@ test("Staff HTTP still returns JSON and rejects server errors or invalid JSON", 
   fetch.mock.mockImplementation(async () => new Response("invalid JSON", { status: 200 }));
   await assert.rejects(staffHttp("/api/admin/session-management"), (error) => error instanceof StaffHttpError && error.code === "UNAVAILABLE");
 });
+
+test("a stalled management request fails closed within the deadline", async (t) => {
+  let signal;
+  t.mock.method(globalThis, "fetch", async (_path, options) => {
+    signal = options.signal;
+    return new Promise(() => {});
+  });
+  await assert.rejects(staffHttp("/api/admin/session-management", undefined, 5),
+    (error) => error instanceof StaffHttpError && error.code === "UNAVAILABLE");
+  assert.equal(signal.aborted, true);
+});
