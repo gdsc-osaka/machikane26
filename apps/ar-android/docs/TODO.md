@@ -1,4 +1,4 @@
-# AR Android 実装計画・残存タスクリスト (TODO)
+﻿# AR Android 実装計画・残存タスクリスト (TODO)
 
 Status: Active (2026-10-27 更新)
 
@@ -74,6 +74,11 @@ PR #34, #36, #37 で確定した最新プロトコルに対応し、現場運用
 ---
 
 ## 完了済みタスク記録
+- [x] **シークレット設定（Device Token等）のGit除外およびローカル設定ローダー（SecretConfigLoader）の実装** (完了日: 2026-10-30)
+  - SecretConfigLoader.cs: プロジェクトルートの secrets.json、実機永続領域、StreamingAssets からローカル設定（deviceToken, managementUrl, serverBaseUrl, clientId, slot）を安全に読み込むユーティリティを実装。
+  - DeviceControlClient.cs, GamePhaseManager.cs: 起動時にローカルの secrets.json が存在する場合は優先的にトークンやURLを適用し、Inspectorやシーンファイル（SampleScene.unity）への平文ハードコード・コミットを防止。
+  - .gitignore, secrets.example.json: secrets.json をGit追跡から完全に除外した上で、設定テンプレート secrets.example.json を配備。
+  - GameLifecycleSimulationTest.cs: テストケース 13 を追加し、シークレット設定の正常パースおよび読み込み動作を実証。
 - [x] **フィナーレ・リザルト演出（E40/E42: MISSION COMPLETE モーダル、大団円HUD）の実装** (完了日: 2026-10-30)
   - FinaleResultPresenter.cs: 停止波完了・GameCleared イベントから始まる映画的フィナーレ演出（Phase 1: UNKNOWN SIGNAL TERMINATED / 異常重力場崩壊 -> Phase 2: SYSTEM STABILIZED / 全系安定平衡 -> Phase 3: MISSION COMPLETE モーダルカード展開）を実装。観測目標天体情報（PROXIMA CENTAURI b, HIP 70890, RA 214.80°, DEC -43.20°）、観測チーム・クリア時刻サマリーの表示、閉じる（最小化して鎮静化Black BismuthをAR鑑賞可能）および再表示ボタン機能を実装。再接続時やFinishedフェーズでの即時状態復元（ShowImmediateResult）を保証。
   - AdoptedUISetup.cs: FinaleResultModal, ResultCard, TitleText, SubTitleText, SummaryContent, CloseButton, ReopenResultButton を含むUIヒエラルキーを Canvas 配下に自動構築し、バインド。

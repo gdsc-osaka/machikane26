@@ -130,3 +130,11 @@ InitTestScene*.unity*
 GeneratedAssets/
 
 .antigravitycli/
+
+# Local secret configs (Never commit secrets to GitHub)
+secrets.json
+secrets.json.meta
+**/secrets.json
+**/secrets.json.meta
+!secrets.example.json
+!**/secrets.example.json

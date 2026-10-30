@@ -313,6 +313,15 @@ public static class GameLifecycleSimulationTest
             Assert(testCoords.RightAscension == 284 && testCoords.Declination == 14, "12. 度数表記が整数形式であること");
             Debug.Log("[PASS] 12. 度数統一座標 (RA 284°, DEC 14°) 検証確認");
 
+            // 13. ローカルシークレット設定 (SecretConfigLoader) の読み込み検証
+            Network.SecretConfigLoader.ClearCache();
+            var secretConfig = Network.SecretConfigLoader.LoadConfig(true);
+            Assert(secretConfig != null, "13. secrets.json が正常に読み込まれること");
+            Assert(!string.IsNullOrEmpty(secretConfig.deviceToken), "13. deviceToken が空でないこと");
+            Assert(secretConfig.deviceToken == "dev-secret-token", "13. deviceToken が正しくパースされること");
+            Assert(secretConfig.slot == "A", "13. slot が正しくパースされること");
+            Debug.Log("[PASS] 13. ローカルシークレット設定 (SecretConfigLoader) 読み込み確認");
+
             Debug.Log("=== [全テスト成功] サーバー不在時のゲーム全体ライフサイクルが正常に進行可能であることを実証完了 ===");
         }
         finally

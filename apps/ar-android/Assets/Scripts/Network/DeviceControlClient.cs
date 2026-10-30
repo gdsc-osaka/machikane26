@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Net.WebSockets;
 using System.Text;
@@ -32,7 +32,7 @@ namespace Network
 
         [Tooltip("端末固定トークン (Keychain/PlayerPrefs)")]
         [SerializeField]
-        private string deviceToken = "dev-secret-token";
+        private string deviceToken = "";
 
         [Header("References")]
         [SerializeField]
@@ -120,6 +120,28 @@ namespace Network
             slot = PlayerPrefs.GetString("deviceControl.slot", slot);
             managementUrl = PlayerPrefs.GetString("deviceControl.url", managementUrl);
             deviceToken = PlayerPrefs.GetString("deviceControl.token", deviceToken);
+
+            // ローカルの secrets.json が存在する場合は優先適用 (Git管理外の開発用シークレット)
+            var secretConfig = SecretConfigLoader.LoadConfig();
+            if (secretConfig != null)
+            {
+                if (!string.IsNullOrWhiteSpace(secretConfig.deviceToken))
+                {
+                    deviceToken = secretConfig.deviceToken.Trim();
+                }
+                if (!string.IsNullOrWhiteSpace(secretConfig.managementUrl))
+                {
+                    managementUrl = secretConfig.managementUrl.Trim();
+                }
+                if (!string.IsNullOrWhiteSpace(secretConfig.clientId))
+                {
+                    clientId = secretConfig.clientId.Trim();
+                }
+                if (!string.IsNullOrWhiteSpace(secretConfig.slot))
+                {
+                    slot = secretConfig.slot.Trim();
+                }
+            }
         }
 
         private void SaveDeviceSettings()

@@ -1,4 +1,4 @@
-# サーバー通信とフェーズの対応
+﻿# サーバー通信とフェーズの対応
 
 Status: Review (2026-10-27 更新)
 
@@ -155,7 +155,7 @@ AR 向け `STATE_SYNC` の項目と、ローカル状態への反映方法です
 | 接続 header | `Origin`・`Cookie` は付けない。URL に `role=AR` も付けない |
 | 認証・初期化 | 管理接続: HELLO で `role: "AR"`, `deviceToken: "<端末固定トークン>"`<br>ゲーム接続: 割当後の HELLO で `role: "AR"`, `clientId`, `sessionId`, `teamId` |
 | スレッド安全 | 受信スレッドから `ConcurrentQueue` に積み、Unity のメインスレッド（`Update`）で安全に `GameManagerScript` へ反映 |
-| セキュリティ | `deviceToken` や生 URL はログ・リポジトリに出さない。`expiresAt` を過ぎた QR は速やかに破棄する |
+| セキュリティ | `deviceToken` や生 URL はログ・リポジトリに出さない。<br>ローカル開発時は `secrets.json`（Git除外）および `secrets.example.json` を使用し、`SecretConfigLoader` 経由で自動読み込みを行う。<br>シーンファイル（`.unity`）やスクリプトへの平文ハードコードは行わない。<br>`expiresAt` を過ぎた QR は速やかに破棄する |
 
 ## 8. 既存コードのイベント名との対応
 

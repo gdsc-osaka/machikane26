@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using UnityEngine;
 using GameState;
 using Network;
@@ -56,6 +56,27 @@ public class GamePhaseManager : MonoBehaviour
             gameManager = FindAnyObjectByType<GameManagerScript>();
         }
         RegisterClientEvents();
+        LoadLocalSecrets();
+    }
+
+    private void LoadLocalSecrets()
+    {
+        var secretConfig = SecretConfigLoader.LoadConfig();
+        if (secretConfig != null)
+        {
+            if (!string.IsNullOrWhiteSpace(secretConfig.deviceToken))
+            {
+                deviceToken = secretConfig.deviceToken.Trim();
+            }
+            if (!string.IsNullOrWhiteSpace(secretConfig.serverBaseUrl))
+            {
+                serverBaseUrl = secretConfig.serverBaseUrl.Trim();
+            }
+            if (!string.IsNullOrWhiteSpace(secretConfig.clientId))
+            {
+                clientId = secretConfig.clientId.Trim();
+            }
+        }
     }
 
     private void Start()
@@ -83,7 +104,12 @@ public class GamePhaseManager : MonoBehaviour
     {
         if (string.IsNullOrWhiteSpace(deviceToken))
         {
-            Debug.LogWarning("[GamePhaseManager] deviceToken is empty. Please set the privately shared deviceToken in the GamePhaseManager Inspector before connecting.");
+            LoadLocalSecrets();
+        }
+
+        if (string.IsNullOrWhiteSpace(deviceToken))
+        {
+            Debug.LogWarning("[GamePhaseManager] deviceToken is empty. Please set deviceToken in secrets.json (or Inspector) before connecting.");
         }
         _ = client.ConnectAsync(serverBaseUrl, sessionId, teamId, clientId, clientVersion, deviceToken);
     }

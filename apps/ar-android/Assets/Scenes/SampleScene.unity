@@ -1,4 +1,4 @@
-%YAML 1.1
+﻿%YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
 --- !u!29 &1
 OcclusionCullingSettings:
@@ -8253,7 +8253,7 @@ MonoBehaviour:
   managementUrl: wss://machikane-server.internal/ws/device-control
   clientId: ar-android-device-1
   slot: A
-  deviceToken: dev-secret-token
+  deviceToken: 
   gameManager: {fileID: 1059514406}
   qrModal: {fileID: 514146201}
 --- !u!4 &2035544689
