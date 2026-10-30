@@ -45,7 +45,7 @@ const run = (storage, db, message) => handleStaffTeamReset({
 	storage: storage.api, db: fakeD1(db), identity: staff, sessionId: "s1", now: () => NOW,
 }, message);
 
-test("teamリセットはそのteamの進捗と観測だけを消し、処理済みrequestとほかのteamは残す", async () => {
+test("teamリセットは現在の進捗だけを消し、観測履歴と処理済みrequestを残す", async () => {
 	const db = seededDb();
 	try {
 		// リセット前に受理済みの要求。これが消えると、同じ requestId の再送が二重処理になる
@@ -84,8 +84,8 @@ test("teamリセットはそのteamの進捗と観測だけを消し、処理済
 		assert.deepEqual(storage.values.get("team_state:A"), team({ updatedAt: NOW }));
 		assert.equal(storage.values.get("game_session_state").phase, "INTERFERENCE");
 		assert.equal(storage.values.get("game_session_state").stateVersion, before + 1);
-		// 観測と最後の回答は消す
-		assert.equal(db.prepare("SELECT COUNT(*) AS count FROM observations WHERE team_id = 'A'").get().count, 0);
+		// 現在の回答は消すが、D1 の観測履歴は保存する
+		assert.equal(db.prepare("SELECT COUNT(*) AS count FROM observations WHERE team_id = 'A'").get().count, 1);
 		assert.deepEqual(storage.values.get("participant_progress:A"), { observation: null, coordinatesSubmission: null });
 		// ほかのteamと処理済みrequestは残す
 		assert.equal(db.prepare("SELECT COUNT(*) AS count FROM observations WHERE team_id = 'B'").get().count, 1);
@@ -132,14 +132,14 @@ test("開始前または終了後のリセット拒否は観測を消さない",
 	}
 });
 
-test("D1 の削除失敗では DO の進捗と requestId を変更しない", async () => {
+test("D1 が利用できなくても現在の進捗だけをリセットできる", async () => {
 	const storage = memoryStorage({
 		game_session_state: session(), "team_state:A": team({ interferenceCleared: true }),
 		"participant_progress:A": { observation: { yaw: 210, correct: true }, coordinatesSubmission: null },
 	});
-	const before = structuredClone([...storage.values]);
 	const db = { prepare() { throw new Error("D1 unavailable"); } };
-	await assert.rejects(run(storage, db, request("TEAM_RESET_REQUESTED", { teamId: "A" })), /D1 unavailable/);
-	assert.deepEqual([...storage.values], before);
+	assert.equal((await run(storage, db, request("TEAM_RESET_REQUESTED", { teamId: "A" }))).kind, "result");
+	assert.equal(storage.values.get("team_state:A").interferenceCleared, false);
+	assert.equal(storage.values.get("participant_progress:A").observation, null);
 });
 

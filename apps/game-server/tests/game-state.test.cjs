@@ -529,6 +529,50 @@ test("team リセットは保存後に対象端末と Staff へ配信し、再�
   } finally { db.close(); }
 });
 
+test("処理中の観測が終わってからリセットし、現在の回答だけを消す", async () => {
+  const db = migratedDatabase();
+  try {
+    db.prepare("INSERT INTO game_sessions VALUES ('session-01', NULL, NULL, '2099-01-01T00:00:00.000Z', 'now', 'now')").run();
+    db.prepare("INSERT INTO session_teams VALUES ('session-01', 'A', 'now')").run();
+    db.prepare("INSERT INTO observation_point_configs VALUES ('A-1', 'DEV', 'DEV', 'DEV')").run();
+    db.prepare(`INSERT INTO game_puzzle_configs (id, correct_observation_yaw, correct_wavelength, correct_sensitivity, correct_ra, correct_dec)
+      VALUES (1, 210, 590, 'High', 200, -25)`).run();
+    const delegate = fakeD1(db);
+    let releaseInsert;
+    let reachedInsert;
+    const reached = new Promise((resolve) => { reachedInsert = resolve; });
+    const pausedDb = { ...delegate, prepare(sql) {
+      const statement = delegate.prepare(sql);
+      if (!sql.includes("INSERT INTO observations")) return statement;
+      return { ...statement, bind(...values) {
+        const bound = statement.bind(...values);
+        return { ...bound, run: async () => {
+          reachedInsert();
+          await new Promise((resolve) => { releaseInsert = resolve; });
+          return bound.run();
+        } };
+      } };
+    } };
+    const { state, socket, sockets, values } = setup(staff, undefined, { game_server_db: pausedDb });
+    const participantSocket = makeSocket(participant);
+    sockets.push(participantSocket);
+    values.set("game_session_state", { sessionId: "session-01", status: "ACTIVE", phase: "OBSERVATION", stateVersion: 3, updatedAt: "2026-10-30T00:00:00.000Z" });
+    const submitting = state.webSocketMessage(participantSocket, JSON.stringify(message("OBSERVATION_SUBMITTED", {
+      sessionId: "session-01", teamId: "A", payload: { pointId: "A-1", yaw: 210 },
+    })));
+    await reached;
+    const resetting = state.webSocketMessage(socket, JSON.stringify(message("TEAM_RESET_REQUESTED", {
+      sessionId: "session-01", teamId: null, payload: { teamId: "A" },
+    })));
+    releaseInsert();
+    await Promise.all([submitting, resetting]);
+    assert.equal(participantSocket.sent.some(({ type }) => type === "OBSERVATION_SUBMITTED_RESULT"), true);
+    assert.equal(socket.sent.some(({ type }) => type === "TEAM_RESET_REQUESTED_RESULT"), true);
+    assert.equal(values.get("participant_progress:A").observation, null);
+    assert.equal(db.prepare("SELECT COUNT(*) AS count FROM observations WHERE team_id = 'A'").get().count, 1);
+  } finally { db.close(); }
+});
+
 test("Staff final transmission is persisted before delivery, scoped to its session, and restored on reconnect", async () => {
   const { state, socket, sockets, values, ctx } = setup(staff);
   await state.prepareIntegrationSession("session-01", randomUUID());
