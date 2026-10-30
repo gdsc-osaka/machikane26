@@ -16,9 +16,9 @@ test("staff operations follow the management session, reject stale state, and cl
     receive(message) { this.onmessage?.({ data: JSON.stringify(message) }); }
     send(raw) { this.sent.push(JSON.parse(raw)); }
     close() { this.readyState = 3; this.onclose?.(); }
-    sync(sessionId, sensitivity = "High") {
+    sync(sessionId, sensitivity = "High", sessionStatus = "ACTIVE", phase = "INTERFERENCE") {
       this.receive({ type: "STATE_SYNC", sessionId, stateVersion: 1, payload: {
-        role: "STAFF_WEB", phase: "INTERFERENCE", teams: [{ teamId: "A", sensitivity }],
+        role: "STAFF_WEB", sessionStatus, phase, teams: [{ teamId: "A", sensitivity }],
       } });
     }
   }
@@ -29,7 +29,7 @@ test("staff operations follow the management session, reject stale state, and cl
   const previousMode = process.env.NEXT_PUBLIC_STAFF_MODE;
   process.env.NEXT_PUBLIC_GAME_SERVER_WS_URL = "ws://localhost:8788/ws?sessionId=obsolete";
   delete process.env.NEXT_PUBLIC_STAFF_MODE;
-  const { api, isConnected, setStaffSessionTarget } = load("../src/lib/api.ts");
+  const { api, isConnected, pauseStaffOperations, setStaffSessionTarget } = load("../src/lib/api.ts");
   try {
     setStaffSessionTarget("first-session", true);
     assert.equal(new URL(sockets[0].url).searchParams.get("sessionId"), "first-session");
@@ -79,6 +79,22 @@ test("staff operations follow the management session, reject stale state, and cl
     setStaffSessionTarget("next-session", false);
     assert.equal(isConnected(), true, "a finished session can remain connected for read-only display");
     assert.throws(() => api.startInterference(), /接続と現在のセッション/);
+
+    // Management permits game start in WAITING, while all other game operations stay blocked.
+    sockets[2].sync("next-session", "Low", "WAITING", "OBSERVATION");
+    assert.equal((await api.getSnapshot()).global.sessionStatus, "WAITING");
+    setStaffSessionTarget("next-session", false, true);
+    assert.throws(() => api.startInterference(), /接続と現在のセッション/);
+    const start = api.startGame();
+    const startRequest = sockets[2].sent.at(-1);
+    assert.equal(startRequest.type, "GAME_START_REQUESTED");
+    assert.equal(startRequest.sessionId, "next-session");
+    sockets[2].receive({ type: "GAME_START_REQUESTED_RESULT", requestId: startRequest.requestId, payload: { ok: true } });
+    await start;
+    pauseStaffOperations();
+    assert.throws(() => api.startGame(), /開始前のセッション/);
+    setStaffSessionTarget("next-session", true, false);
+    assert.throws(() => api.startGame(), /開始前のセッション/);
   } finally {
     setStaffSessionTarget(null, false);
     global.window = previousWindow;

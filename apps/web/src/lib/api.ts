@@ -9,13 +9,15 @@ export const isMock = process.env.NEXT_PUBLIC_STAFF_MODE === "mock";
 let ws: ReturnType<typeof createWsGameApi> | null = null;
 let target: string | null = null;
 let writable = false;
+let startAllowed = false;
 let unsubscribe: (() => void) | null = null;
 const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((listener) => listener());
 
-export function setStaffSessionTarget(sessionId: string | null, allowOperations: boolean): void {
+export function setStaffSessionTarget(sessionId: string | null, allowOperations: boolean, allowGameStart = false): void {
   if (isMock) return;
   writable = allowOperations;
+  startAllowed = allowGameStart;
   if (target === sessionId) { notify(); return; }
   unsubscribe?.();
   ws?.dispose();
@@ -37,6 +39,10 @@ function active(): GameApi {
   if (!isMock && (!writable || !isConnected())) throw new Error("接続と現在のセッションを確認できるまで操作できません。");
   return readable();
 }
+function startable(): GameApi {
+  if (!isMock && (!startAllowed || !isConnected())) throw new Error("接続と開始前のセッションを確認できるまでゲームを開始できません。");
+  return readable();
+}
 export const api: GameApi = {
   getSnapshot: () => readable().getSnapshot(),
   subscribe(listener) {
@@ -46,7 +52,7 @@ export const api: GameApi = {
     return () => { listeners.delete(listener); };
   },
   joinTeam: (team) => active().joinTeam(team),
-  startGame: () => active().startGame(),
+  startGame: () => startable().startGame(),
   startAnalysis: () => active().startAnalysis(),
   startInterference: () => active().startInterference(),
   requestFinalTransmission: () => active().requestFinalTransmission(),
@@ -72,7 +78,7 @@ export function isConnected(): boolean {
   return isMock || ws?.ready() === true;
 }
 
-export function pauseStaffOperations(): void { writable = false; notify(); }
+export function pauseStaffOperations(): void { writable = false; startAllowed = false; notify(); }
 
 /** #52's authentication gate owns logout, expiry and invalidation. */
 export function disposeStaffApi(): void { setStaffSessionTarget(null, false); }
