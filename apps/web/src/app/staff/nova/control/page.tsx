@@ -20,6 +20,7 @@ import {
   type NovaFixturePresetId,
 } from "@/features/nova/fixtures";
 import {
+  NOVA_AUTO_CUE_IDS,
   NOVA_CUE_IDS,
   type NovaAutoAllowedCueId,
   type NovaCommandEnvelope,
@@ -43,9 +44,7 @@ import {
   createNovaBroadcastEndpoint,
 } from "@/features/nova/window-channel";
 
-const LOCAL_GATE_LABELS: Record<NovaLocalGateKey, string> = {
-  q03WarningOutputConfirmed:
-    "【Q03_WARNING必須】AR・参加者Web・Hardwareの警告出力を実機で確認済み",
+const LOCAL_GATE_LABELS: Partial<Record<NovaLocalGateKey, string>> = {
   q05TimeLimitRescueConfirmed:
     "【Q05_SOURCE時間救済】制限時間による救済進行としてスタッフが確認済み",
   q05VenueReadyConfirmed:
@@ -1088,7 +1087,7 @@ export default function NovaControlPage() {
 
           {/* All Local Confirmation Gates */}
           <div className="mt-3 grid grid-cols-1 gap-2 md:grid-cols-2">
-            {(Object.keys(LOCAL_GATE_LABELS) as NovaLocalGateKey[]).map(
+            {(Object.keys(LOCAL_GATE_LABELS) as Array<keyof typeof LOCAL_GATE_LABELS>).map(
               (gateKey) => (
                 <label
                   key={gateKey}
@@ -1120,10 +1119,10 @@ export default function NovaControlPage() {
         <section className="rounded-xl border border-slate-800 bg-slate-900/90 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-xs font-bold tracking-wider text-slate-400 uppercase">
-              6. 台詞キュー一覧（Q01〜Q06）＆ 個別AUTO設定（Q02_ANALYSIS / Q04_TRACE のみ）
+              6. 台詞キュー一覧（Q01〜Q06）＆ 自動進行設定（マスターONで条件成立時に自動再生）
             </h2>
             <span className="text-xs text-slate-400">
-              ※初期値はすべて手動確認再生（AUTO OFF）です
+              ※Q1は手動（参加者操作待ち）、Q2〜Q6対象キューは個別AUTO:ON初期値、Q5は会場・正常復帰ゲート確認後に自動進行
             </span>
           </div>
 
@@ -1146,8 +1145,7 @@ export default function NovaControlPage() {
                   const isCurrent = playerSummary.activeCueId === cue.cueId;
                   const isNext =
                     playerSummary.nextCandidateCueId === cue.cueId;
-                  const isAutoAllowed =
-                    cue.cueId === "Q02_ANALYSIS" || cue.cueId === "Q04_TRACE";
+                  const isAutoAllowed = (NOVA_AUTO_CUE_IDS as readonly string[]).includes(cue.cueId);
                   const autoOn = isAutoAllowed
                     ? playerSummary.cueAutoEnabled[
                         cue.cueId as NovaAutoAllowedCueId

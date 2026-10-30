@@ -31,7 +31,28 @@ export const NOVA_IDLE_IDS = [
 
 export type NovaIdleId = (typeof NOVA_IDLE_IDS)[number];
 
-export type NovaAutoAllowedCueId = "Q02_ANALYSIS" | "Q04_TRACE";
+export const NOVA_AUTO_CUE_IDS = [
+  "Q02_ANALYSIS",
+  "Q03_WARNING",
+  "Q03_REPAIR",
+  "Q04_TRACE",
+  "Q05_SOURCE",
+  "Q05_SEND_GUIDE",
+  "Q05_SUCCESS",
+  "Q06_ENDING",
+] as const;
+
+export type NovaAutoAllowedCueId = (typeof NOVA_AUTO_CUE_IDS)[number];
+
+export function createDefaultCueAutoEnabled(): Record<NovaAutoAllowedCueId, boolean> {
+  return NOVA_AUTO_CUE_IDS.reduce(
+    (acc, id) => {
+      acc[id] = true;
+      return acc;
+    },
+    {} as Record<NovaAutoAllowedCueId, boolean>
+  );
+}
 
 export type NovaObservationStatus = "UNKNOWN" | "UNSUBMITTED" | "INCORRECT" | "CORRECT";
 

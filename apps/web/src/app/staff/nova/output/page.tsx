@@ -714,7 +714,7 @@ export default function NovaOutputPage() {
         if (!engineStateRef.current.assetsReady) {
           const liveManifest = {
             ...DEFAULT_NOVA_MANIFEST,
-            countdownSyncEnabled: true,
+            countdownSyncEnabled: false,
           };
           const readyRes = setAssetsAndAudioReady(engineStateRef.current, {
             assetsReady: true,
@@ -951,7 +951,7 @@ export default function NovaOutputPage() {
       const existingRun = loadNovaRunForSession(lastSessionId);
       const liveManifest = {
         ...DEFAULT_NOVA_MANIFEST,
-        countdownSyncEnabled: true,
+        countdownSyncEnabled: false,
       };
       let hydrated = createInitialEngineState({
         sessionId: lastSessionId,
@@ -1278,7 +1278,7 @@ export default function NovaOutputPage() {
 
     const liveManifest = {
       ...DEFAULT_NOVA_MANIFEST,
-      countdownSyncEnabled: true,
+      countdownSyncEnabled: false,
     };
     const readyRes = setAssetsAndAudioReady(engineStateRef.current, {
       assetsReady: true,

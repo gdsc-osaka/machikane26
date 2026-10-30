@@ -1,6 +1,8 @@
 import { evaluateAllCues, evaluateStopWaveSync } from "./conditions.ts";
 import { DEFAULT_NOVA_MANIFEST, findCueManifestItem } from "./cue-manifest.ts";
 import {
+  createDefaultCueAutoEnabled,
+  NOVA_AUTO_CUE_IDS,
   NOVA_CUE_IDS,
   type NovaAutoAllowedCueId,
   type NovaAutoHoldReason,
@@ -168,10 +170,7 @@ export function createInitialEngineState(params?: {
     recoveryCueId: unfinished ? unfinished.cueId : null,
     recoveryLastPositionSec: unfinished?.lastPositionSec ?? 0,
     masterAutoArmed: false,
-    cueAutoEnabled: {
-      Q02_ANALYSIS: false,
-      Q04_TRACE: false,
-    },
+    cueAutoEnabled: createDefaultCueAutoEnabled(),
     autoHoldReasons: initialHoldReasons,
     localGates: createInitialLocalGates(),
     nextCandidateCueId: "Q01_INTRO",
@@ -329,11 +328,11 @@ export function requestCue(
 
   // Auto-specific strict guardrails
   if (cause === "AUTO") {
-    if (cueId !== "Q02_ANALYSIS" && cueId !== "Q04_TRACE") {
+    if (!(NOVA_AUTO_CUE_IDS as readonly string[]).includes(cueId)) {
       return {
         state,
         accepted: false,
-        reason: `${cueId} は自動発話の対象外です（Q02_ANALYSIS / Q04_TRACE のみ許可）。`,
+        reason: `${cueId} は自動発話の対象外です。`,
         playbackId: null,
         effects: [],
       };
@@ -347,7 +346,7 @@ export function requestCue(
         effects: [],
       };
     }
-    if (!state.cueAutoEnabled[cueId]) {
+    if (!state.cueAutoEnabled[cueId as NovaAutoAllowedCueId]) {
       return {
         state,
         accepted: false,
@@ -375,7 +374,7 @@ export function requestCue(
       };
     }
   } else {
-    // Manual / Replay guardrails for critical confirmation gates (Q03_WARNING, Q05_SEND_GUIDE, Q05_SUCCESS)
+    // Manual / Replay guardrails for venue and device recovery confirmation gates.
     if (cueItem.requiresStaffConfirmation && !state.localGates[cueItem.requiresStaffConfirmation]) {
       return {
         state,
@@ -484,7 +483,7 @@ export function requestCue(
 }
 
 /**
- * 現在の状態でAUTO発話可能なキュー（Q02_ANALYSIS または Q04_TRACE）があれば予約・開始する。
+ * 次の台詞がAUTO対象で条件成立していれば開始する。待機中の台詞を飛び越えない。
  */
 export function maybeTriggerAutoCue(
   state: NovaEngineState,
@@ -499,12 +498,19 @@ export function maybeTriggerAutoCue(
     return { state, effects: [] };
   }
 
-  const autoCandidates: NovaAutoAllowedCueId[] = ["Q02_ANALYSIS", "Q04_TRACE"];
-  for (const cueId of autoCandidates) {
-    const ev = state.evaluations[cueId];
+  for (const cueId of NOVA_CUE_IDS) {
+    if (cueId !== state.nextCandidateCueId) continue;
+    if (!(NOVA_AUTO_CUE_IDS as readonly string[]).includes(cueId)) {
+      continue;
+    }
+    const autoCueId = cueId as NovaAutoAllowedCueId;
+    const ev = state.evaluations[autoCueId];
+    if (ev?.candidateStatus === "CONSUMED" || ev?.candidateStatus === "EXPIRED") {
+      continue;
+    }
     if (ev && ev.canAutoPlay && ev.candidateStatus === "ELIGIBLE") {
       const res = requestCue(state, {
-        cueId,
+        cueId: autoCueId,
         cause: "AUTO",
         nowMs,
       });
@@ -694,7 +700,7 @@ export function handleCommandEnvelope(
           activePlaybackId: null,
           currentTimeSec: 0,
           blockedReason: null,
-          masterAutoArmed: intent.kind === "EMERGENCY_ESC" ? false : state.masterAutoArmed,
+          masterAutoArmed: false,
           run: nextRun,
         },
         nowMs
@@ -737,7 +743,9 @@ export function handleCommandEnvelope(
         },
         nowMs
       );
-      effects = [{ kind: "PERSIST_RUN", run: nextState.run }];
+      const autoCheck = maybeTriggerAutoCue(nextState, nowMs);
+      nextState = autoCheck.state;
+      effects = [{ kind: "PERSIST_RUN", run: nextState.run }, ...autoCheck.effects];
       break;
     }
 
@@ -1068,10 +1076,7 @@ export function switchEngineSession(
       recoveryCueId: unfinished ? unfinished.cueId : null,
       recoveryLastPositionSec: unfinished?.lastPositionSec ?? 0,
       masterAutoArmed: false,
-      cueAutoEnabled: {
-        Q02_ANALYSIS: false,
-        Q04_TRACE: false,
-      },
+      cueAutoEnabled: createDefaultCueAutoEnabled(),
       autoHoldReasons: ["INITIAL_OR_RECONNECTED"],
       localGates: createInitialLocalGates(),
       run: nextRun,

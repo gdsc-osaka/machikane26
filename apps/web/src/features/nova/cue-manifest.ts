@@ -102,8 +102,8 @@ export const DEFAULT_NOVA_MANIFEST: NovaManifest = {
       afterIdleId: "IDLE_ALERT",
       validPhases: ["INTERFERENCE"],
       prerequisiteCueId: "Q02_ANALYSIS",
-      supportsAutoToggle: false,
-      requiresStaffConfirmation: "q03WarningOutputConfirmed",
+      supportsAutoToggle: true,
+      requiresStaffConfirmation: null,
     },
     {
       cueId: "Q03_REPAIR",
@@ -117,7 +117,7 @@ export const DEFAULT_NOVA_MANIFEST: NovaManifest = {
       afterIdleId: "IDLE_ALERT",
       validPhases: ["INTERFERENCE"],
       prerequisiteCueId: "Q03_WARNING",
-      supportsAutoToggle: false,
+      supportsAutoToggle: true,
       requiresStaffConfirmation: null,
     },
     {
@@ -147,7 +147,7 @@ export const DEFAULT_NOVA_MANIFEST: NovaManifest = {
       afterIdleId: "IDLE_ALERT",
       validPhases: ["INTERFERENCE", "FINAL_TRANSMISSION"],
       prerequisiteCueId: "Q04_TRACE",
-      supportsAutoToggle: false,
+      supportsAutoToggle: true,
       requiresStaffConfirmation: null,
     },
     {
@@ -162,7 +162,7 @@ export const DEFAULT_NOVA_MANIFEST: NovaManifest = {
       afterIdleId: "IDLE_ALERT",
       validPhases: ["FINAL_TRANSMISSION"],
       prerequisiteCueId: "Q05_SOURCE",
-      supportsAutoToggle: false,
+      supportsAutoToggle: true,
       requiresStaffConfirmation: "q05VenueReadyConfirmed",
     },
     {
@@ -208,7 +208,7 @@ export const DEFAULT_NOVA_MANIFEST: NovaManifest = {
       afterIdleId: "IDLE_NORMAL",
       validPhases: ["FINAL_TRANSMISSION", "FINISHED"],
       prerequisiteCueId: "Q05_SEND_GUIDE",
-      supportsAutoToggle: false,
+      supportsAutoToggle: true,
       requiresStaffConfirmation: "q05SuccessDeviceStableConfirmed",
     },
     {
@@ -223,7 +223,7 @@ export const DEFAULT_NOVA_MANIFEST: NovaManifest = {
       afterIdleId: "IDLE_WAVE_END",
       validPhases: ["FINISHED", "FINAL_TRANSMISSION"],
       prerequisiteCueId: "Q05_SUCCESS",
-      supportsAutoToggle: false,
+      supportsAutoToggle: true,
       requiresStaffConfirmation: null,
     },
   ],

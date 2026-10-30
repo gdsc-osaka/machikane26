@@ -1,5 +1,6 @@
 import type { Phase, TeamId } from "@machikane26/ts-contracts";
 import {
+  NOVA_AUTO_CUE_IDS,
   NOVA_CUE_IDS,
   type NovaAutoAllowedCueId,
   type NovaAutoHoldReason,
@@ -334,16 +335,12 @@ export function evaluateAllCues(params: {
     } else if (cueId === "Q03_WARNING") {
       if (!snapshot) {
         condition = "UNKNOWN";
-        reason = "Server未接続（手動再生時は警告出力確認が必須）";
-        waitingDetail = "未知信号（INTERFERENCE）発火＋警告の実出力確認待ち";
+        reason = "Server未接続（手動再生は可能）";
+        waitingDetail = "未知信号（phase=INTERFERENCE）発火待ち（Server未接続）";
       } else if (snapshot.phase === "INTERFERENCE") {
         condition = "TRUE";
-        reason = gateSatisfied
-          ? "phase=INTERFERENCE かつ 警告出力確認済み"
-          : "phase=INTERFERENCE（スタッフによるAR/Web/Hardware警告の実出力確認待ち）";
-        waitingDetail = gateSatisfied
-          ? "条件成立（再生可能）"
-          : "【要確認】AR・Web・Hardwareの警告出力を確認してチェックしてください";
+        reason = "Server phase=INTERFERENCE を検出";
+        waitingDetail = "条件成立（再生可能）";
       } else {
         condition = "FALSE";
         reason = `現在 phase=${snapshot.phase}（INTERFERENCE 待ち）`;
@@ -493,16 +490,27 @@ export function evaluateAllCues(params: {
       candidateStatus = "BLOCKED";
     }
 
-    const isAutoTarget = cueId === "Q02_ANALYSIS" || cueId === "Q04_TRACE";
-    const cueAutoOn = isAutoTarget ? Boolean(cueAutoEnabled[cueId]) : false;
+    const isAutoTarget = (NOVA_AUTO_CUE_IDS as readonly string[]).includes(cueId);
+    const cueAutoOn = isAutoTarget
+      ? Boolean(cueAutoEnabled[cueId as NovaAutoAllowedCueId])
+      : false;
+    const hasInterruptedEntry = run.entries.some(
+      (e) => e.cueId === cueId && e.status === "INTERRUPTED"
+    );
     const canAutoPlay =
       isAutoTarget &&
       cueAutoOn &&
+      !hasInterruptedEntry &&
       masterAutoArmed &&
       autoHoldReasons.length === 0 &&
       candidateStatus === "ELIGIBLE" &&
       condition === "TRUE" &&
       gateSatisfied;
+
+    if (!consumed && hasInterruptedEntry) {
+      waitingDetail = "中断済みのため自動再演しません。スタッフが再演またはSKIPしてください";
+      reason = waitingDetail;
+    }
 
     evaluations[cueId] = {
       cueId,
