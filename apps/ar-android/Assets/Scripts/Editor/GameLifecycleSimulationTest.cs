@@ -480,12 +480,12 @@ public static class GameLifecycleSimulationTest
             Debug.Log("[PASS] 17. 停止波演出中のスタッフ緊急操作最前面維持・ボタン操作疎通確認");
 
             // 18. 実サーバープロトコル互換性（INTERFERENCE_REMOVAL_PRESENTED_RESULT の ok/accepted パース検証）
-            string serverJsonWithOk = "{"protocolVersion":"0.1","type":"INTERFERENCE_REMOVAL_PRESENTED_RESULT","requestId":"req-123","sessionId":"sim-001","teamId":"A","timestamp":"2026-10-30T00:00:00Z","stateVersion":5,"payload":{"ok":true,"finalPuzzleUnlocked":true}}";
+            string serverJsonWithOk = @"{""protocolVersion"":""0.1"",""type"":""INTERFERENCE_REMOVAL_PRESENTED_RESULT"",""requestId"":""req-123"",""sessionId"":""sim-001"",""teamId"":""A"",""timestamp"":""2026-10-30T00:00:00Z"",""stateVersion"":5,""payload"":{""ok"":true,""finalPuzzleUnlocked"":true}}";
             var parsedOk = Newtonsoft.Json.JsonConvert.DeserializeObject<Network.InterferenceRemovalPresentedResultMessage>(serverJsonWithOk);
             Assert(parsedOk != null && parsedOk.payload != null, "18. JSONデシリアライズが成功すること");
             Assert(parsedOk.payload.ok && parsedOk.payload.IsSuccess && parsedOk.payload.finalPuzzleUnlocked, "18. サーバーの ok: true から IsSuccess が true となり、finalPuzzleUnlocked が認識されること");
 
-            string serverJsonWithAccepted = "{"protocolVersion":"0.1","type":"INTERFERENCE_REMOVAL_PRESENTED_RESULT","requestId":"req-124","sessionId":"sim-001","teamId":"A","timestamp":"2026-10-30T00:00:00Z","stateVersion":5,"payload":{"accepted":true,"finalPuzzleUnlocked":true}}";
+            string serverJsonWithAccepted = @"{""protocolVersion"":""0.1"",""type"":""INTERFERENCE_REMOVAL_PRESENTED_RESULT"",""requestId"":""req-124"",""sessionId"":""sim-001"",""teamId"":""A"",""timestamp"":""2026-10-30T00:00:00Z"",""stateVersion"":5,""payload"":{""accepted"":true,""finalPuzzleUnlocked"":true}}";
             var parsedAccepted = Newtonsoft.Json.JsonConvert.DeserializeObject<Network.InterferenceRemovalPresentedResultMessage>(serverJsonWithAccepted);
             Assert(parsedAccepted != null && parsedAccepted.payload != null && parsedAccepted.payload.IsSuccess, "18. 後方互換性 accepted: true からも IsSuccess が true となること");
             Debug.Log("[PASS] 18. 実サーバープロトコル互換性（INTERFERENCE_REMOVAL_PRESENTED_RESULT の ok/accepted パース）確認");
