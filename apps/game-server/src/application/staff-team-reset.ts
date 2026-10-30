@@ -6,6 +6,7 @@ import type { ClientMessage, ErrorCode, WebSocketMessage } from "../protocol/tra
 import type { AuditEntry } from "../storage/audit-log";
 import {
 	commitParticipantRequest, staffFingerprint,
+	findProcessedRequest, readParticipantState,
 	type ParticipantCommit, type ParticipantDecision,
 } from "../storage/participant-requests";
 import { deleteTeamObservations } from "../storage/puzzle";
@@ -115,6 +116,10 @@ async function resetTeam(
 	request: Request & { message: Extract<StaffTeamResetRequest, { type: "TEAM_RESET_REQUESTED" }> },
 ): Promise<StaffTeamResetOutcome> {
 	const { message, context, teamId } = request;
+	const lookup = await findProcessedRequest(context.storage, message.requestId, message.type, request.fingerprint);
+	if (lookup.kind !== "new") return settle(request, lookup, () => ({ deliveries: [], audit: [] }));
+	const { session } = await readParticipantState(context.storage, context.sessionId, teamId, context.now());
+	if (session.status !== "ACTIVE" || session.phase === "FINISHED") return notAcceptedNow(request);
 	await deleteTeamObservations(context.db, context.sessionId, teamId);
 
 	return settle(request, await commit(request, (session) => {

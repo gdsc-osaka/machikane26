@@ -57,7 +57,7 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
    *
    * あれは接続中のAR端末へ直接送る指示なので、未接続では届かない。ほかの代理操作は
    * サーバーの状態を書き換えるだけなのでARが落ちていても通る。一括で止めると、
-   * AR障害のときにこそ必要な観測の代理登録やリセットまで使えなくなる。
+   * AR障害のときにこそ必要な救済操作まで使えなくなる。
    *
    * 止めるのは切断が分かっているときだけ。接続一覧が STATE_SYNC に無い間は
    * 情報が無いので止めない。押させて、サーバーの INVALID_STATE を画面に出す。
@@ -68,6 +68,9 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
     arConnected === false
       ? "対象チームのAR端末が接続していません。接続後に押し直してください"
       : undefined;
+  const interferenceResolved = team.interferenceCleared && team.finalPuzzleUnlocked;
+  const canForceClear = session.global.phase === "INTERFERENCE" && !interferenceResolved;
+  const canMarkReady = session.global.phase !== "FINISHED" && team.coordinatesRevealed && !team.ready;
   /*
     中謎の正解は全チーム共通。両方合っていなければ不一致。
     正解が未取得（STATE_SYNCにまだ入っていない）なら判定しない。
@@ -84,7 +87,7 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
   const [decInput, setDecInput] = useState("");
 
   return (
-    <div className="rounded-lg border border-base-line bg-base-panel">
+    <div role="region" aria-label={`チーム ${team.teamId} の進行状況`} className="rounded-lg border border-base-line bg-base-panel">
       {/* ヘッダー */}
       <div className="flex items-center justify-between border-b border-base-line px-4 py-3">
         <div className="flex items-baseline gap-2">
@@ -203,13 +206,13 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
 
           {arConnected === false && (
             <div className="border-t border-signal-red/40 bg-signal-red/10 px-3 py-2 text-xs text-signal-red">
-              AR未接続。大謎のStep指定だけ止めています。ほかの代理操作は使えます
+              AR未接続。大謎のStep指定は停止中です。中謎の強制突破・READY指定はAR接続を必要としません
             </div>
           )}
 
           {/* 押したのに何も起きない、を防ぐ。拒否された理由をそのまま出す */}
           {error && (
-            <div className="border-t border-signal-red/40 bg-signal-red/10 px-3 py-2 text-xs text-signal-red">
+            <div role="alert" className="border-t border-signal-red/40 bg-signal-red/10 px-3 py-2 text-xs text-signal-red">
               {error}
               {hint && `（${hint}）`}
             </div>
@@ -410,11 +413,12 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
                     中謎（突破扱いにして大謎を解放する）
                   </div>
                   <button
-                    onClick={() => run(() => api.sendArEventOnBehalf(team.teamId, "STAR_PATTERN_OBSERVED"))}
-                    disabled={busy}
-                    className="w-full rounded border border-signal-cyan/40 bg-signal-cyan/10 px-2 py-1.5 text-xs text-signal-cyan transition hover:bg-signal-cyan/20 disabled:opacity-50"
+                    onClick={() => run(() => api.forceClearInterference(team.teamId))}
+                    disabled={busy || !canForceClear}
+                    title={interferenceResolved ? "中謎解除と大謎解放は確定済みです" : canForceClear ? "ARの応答を待たず、中謎解除と大謎解放を確定します" : "干渉中に操作できます"}
+                    className="min-h-11 w-full rounded border border-signal-cyan/40 bg-signal-cyan/10 px-3 py-3 text-xs text-signal-cyan transition hover:bg-signal-cyan/20 disabled:opacity-50"
                   >
-                    中謎クリア扱いにする
+                    {interferenceResolved ? "中謎解除済み" : "中謎クリア扱いにする"}
                   </button>
                 </div>
 
@@ -450,32 +454,16 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
                     座標入力（正解扱いにしてREADYまで進める）
                   </div>
                   <button
-                    onClick={() => run(() => api.acceptCoordinates(team.teamId))}
-                    disabled={busy}
-                    className="w-full rounded border border-signal-green/40 bg-signal-green/10 px-2 py-1.5 text-xs text-signal-green transition hover:bg-signal-green/20 disabled:opacity-50"
+                    onClick={() => run(() => api.markTeamReady(team.teamId))}
+                    disabled={busy || !canMarkReady}
+                    title={team.ready ? "READYは確定済みです" : team.coordinatesRevealed ? "解答値を変更せずREADYを確定します" : "座標表示の解禁後に操作できます"}
+                    className="min-h-11 w-full rounded border border-signal-green/40 bg-signal-green/10 px-3 py-3 text-xs text-signal-green transition hover:bg-signal-green/20 disabled:opacity-50"
                   >
-                    READYにする
+                    {team.ready ? "READY済み" : "READYにする"}
                   </button>
+                  {!team.coordinatesRevealed && <p className="mt-1 text-xs text-signal-dim">座標表示が解禁されると操作できます。</p>}
                 </div>
               </div>
-
-
-              {/*
-                上のどれでも直らない時。全部を初期値へ戻すだけなので、途中状態を
-                任意に書き換える操作（進み具合の直接変更）は置かない
-              */}
-              <div className="border-b border-base-line pb-1 text-xs font-medium text-white">
-                応急処置
-              </div>
-
-              {/* 個別リセット */}
-              <button
-                onClick={() => run(() => api.resetTeam(team.teamId))}
-                disabled={busy}
-                className="w-full rounded border border-signal-red/40 bg-signal-red/10 px-2 py-1.5 text-xs text-signal-red hover:bg-signal-red/20 disabled:opacity-50"
-              >
-                このチームだけリセット
-              </button>
             </div>
           )}
         </div>

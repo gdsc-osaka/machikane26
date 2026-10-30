@@ -8,7 +8,6 @@
 import {
   GameSession,
   TeamId,
-  EventType,
   Team,
   ObservationPointId,
 } from "@machikane/core";
@@ -80,11 +79,8 @@ export interface GameApi {
   startStopWaveEffect(): Promise<void>;
 
   // ---- 復旧操作（スタッフのみ。source: "staff-override" として記録される） ----
-  /** 中謎の突破をスタッフが代理で成立させる */
-  sendArEventOnBehalf(
-    teamId: TeamId,
-    type: Extract<EventType, "STAR_PATTERN_OBSERVED">
-  ): Promise<void>;
+  /** ARの応答を待たず、Serverで中謎解除と大謎解放を確定する */
+  forceClearInterference(teamId: TeamId): Promise<void>;
   /**
    * 大謎の進捗を、完了済みStep数で指定してARへ戻す。
    *
@@ -93,8 +89,8 @@ export interface GameApi {
    * サーバー側も大謎完了を確定する。ARが未接続なら受け付けない。
    */
   setFinalPuzzleStep(teamId: TeamId, step: 1 | 2 | 3): Promise<void>;
-  /** ARに出た座標を参加者が正しく入力したことにして、READYまで進める */
-  acceptCoordinates(teamId: TeamId): Promise<void>;
+  /** 座標表示済みのteamを、解答値の代理入力なしでREADYにする */
+  markTeamReady(teamId: TeamId): Promise<void>;
   updateSettings(
     teamId: TeamId,
     patch: Partial<Pick<Team, "wavelength" | "sensitivity" | "ra" | "dec">>

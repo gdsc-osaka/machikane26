@@ -1,66 +1,70 @@
-// 画面が使う GameApi の実体。
-//
-// NEXT_PUBLIC_GAME_SERVER_URL があれば本物のサーバーへ繋ぎ、無ければモックで
-// 動く。通信テストのときだけ環境変数を設定すればよく、普段の画面づくりは
-// サーバーを立てずに進められる。
-//
-// 謎の正解と接続一覧は STATE_SYNC に含まれないので、本物に繋ぐときもモックの
-// 設定を使い回している。取り方が決まったら差し替える。
-
-import { GameApi } from "./GameApi";
+// Stable Staff API facade: only the authenticated management API selects the game session.
+import type { GameApi } from "./GameApi";
 import { mockGameApi, puzzleConfig } from "./mockApi";
 import { createWsGameApi } from "./wsGameApi";
 
-const url = process.env.NEXT_PUBLIC_GAME_SERVER_URL;
+export const isMock = process.env.NEXT_PUBLIC_STAFF_MODE === "mock";
+let ws: ReturnType<typeof createWsGameApi> | null = null;
+let target: string | null = null;
+let writable = false;
+let unsubscribe: (() => void) | null = null;
+const listeners = new Set<() => void>();
+const notify = () => listeners.forEach((listener) => listener());
 
-/**
- * 手元のサーバーへ繋ぐときだけ、テスト用の Cookie を自動で入れる。
- *
- * サーバーは Cookie でスタッフだと確認するが、ログインがまだ実装されていない。
- * テスト用の入口が `fixture-staff` という固定文字列だけを受け付けるので、
- * 開発中はそれを入れておく。入れないと毎回コンソールから手で書く羽目になる。
- *
- * next dev のときだけ、かつ接続先が手元のときだけ動く。本番のビルドには
- * 入らない。ログインが実装されたら消す。
- */
-function setFixtureCookieForLocalDev(serverUrl: string) {
-  if (process.env.NODE_ENV !== "development") return;
-  if (typeof document === "undefined") return;
-  if (!/^wss?:\/\/(localhost|127\.0\.0\.1)[:/]/.test(serverUrl)) return;
-  if (document.cookie.includes("machikane26_staff_session=")) return;
-  document.cookie = "machikane26_staff_session=fixture-staff; path=/";
+export function setStaffSessionTarget(sessionId: string | null, allowOperations: boolean): void {
+  if (isMock) return;
+  writable = allowOperations;
+  if (target === sessionId) { notify(); return; }
+  unsubscribe?.();
+  ws?.dispose();
+  ws = null;
+  target = sessionId;
+  if (sessionId !== null) {
+    const configured = process.env.NEXT_PUBLIC_GAME_SERVER_WS_URL ?? process.env.NEXT_PUBLIC_GAME_SERVER_URL ?? "/ws";
+    const url = new URL(configured, window.location.href);
+    if (url.protocol === "http:") url.protocol = "ws:";
+    if (url.protocol === "https:") url.protocol = "wss:";
+    ws = createWsGameApi({ url: url.toString(), sessionId, puzzle: { points: puzzleConfig.points, teams: [] }, connections: [] });
+    unsubscribe = ws.subscribe(notify);
+  }
+  notify();
 }
 
-if (url) setFixtureCookieForLocalDev(url);
-
-const ws = url
-  ? createWsGameApi({
-      url,
-      // 本来はサーバーが決める。繋いだあと STATE_SYNC から拾えるようになったら直す
-      sessionId: process.env.NEXT_PUBLIC_SESSION_ID ?? "test-session",
-      /*
-        本物に繋ぐときは正解を渡さない。クライアント定数は公開JSに焼き込まれ、
-        参加者が開発者ツールで読めてしまう（database-design 4.4）。正解はServerが
-        STATE_SYNC で渡す。それが protocol に入るまで teams は空で、画面の
-        「正解」欄は「—」のまま。points のチーム対応は正解ではなく画面の構造。
-      */
-      puzzle: { points: puzzleConfig.points, teams: [] },
-      connections: [],
-    })
-  : null;
-
-export const api: GameApi = ws ?? mockGameApi;
-
-/** いまモックで動いているか。画面に出して取り違えを防ぐ */
-export const isMock = !ws;
-
-/**
- * 通信がいま生きているか。
- *
- * 画面に出ている状態が信用できるかの判断に使う。切れている間の表示は最後に
- * 届いた状態なので、それを信じて押させてはいけない。モックのときは常に
- * 繋がっている扱い。
- */
+function readable(): GameApi {
+  if (isMock) return mockGameApi;
+  if (!ws) throw new Error("現在のセッションを確認しています。");
+  return ws;
+}
+function active(): GameApi {
+  if (!isMock && (!writable || !isConnected())) throw new Error("接続と現在のセッションを確認できるまで操作できません。");
+  return readable();
+}
+export const api: GameApi = {
+  getSnapshot: () => readable().getSnapshot(),
+  subscribe(listener) {
+    if (isMock) return mockGameApi.subscribe(listener);
+    listeners.add(listener);
+    listener();
+    return () => { listeners.delete(listener); };
+  },
+  joinTeam: (team) => active().joinTeam(team),
+  startAnalysis: () => active().startAnalysis(),
+  startInterference: () => active().startInterference(),
+  requestFinalTransmission: () => active().requestFinalTransmission(),
+  startStopWaveEffect: () => active().startStopWaveEffect(),
+  forceClearInterference: (team) => active().forceClearInterference(team),
+  setFinalPuzzleStep: (team, step) => active().setFinalPuzzleStep(team, step),
+  markTeamReady: (team) => active().markTeamReady(team),
+  updateSettings: (team, patch) => active().updateSettings(team, patch),
+  resetTeam: (team) => active().resetTeam(team),
+  resetSession: () => active().resetSession(),
+  submitObservation: (input) => active().submitObservation(input),
+};
 export function isConnected(): boolean {
-  return ws ? ws.status() === "open" : true;
+  return isMock || ws?.ready() === true;
 }
+
+export function pauseStaffOperations(): void { writable = false; notify(); }
+
+/** #52's authentication gate owns logout, expiry and invalidation. */
+export function disposeStaffApi(): void { setStaffSessionTarget(null, false); }

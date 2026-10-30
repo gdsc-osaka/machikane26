@@ -1,24 +1,17 @@
 "use client";
 
-import { useState } from "react";
 import { GameSession } from "@machikane/core";
 import { correctObservationProgress, observationProgress, readyTeamIds } from "@machikane/core";
 import { PHASE_LABEL, PHASE_TONE, retryHint } from "@/features/staff/labels";
 import { Badge } from "@/components/ui/Badge";
-import { api } from "@/lib/api";
-import { useAction } from "@/features/staff/hooks/useAction";
 
 /**
  * 進行確認用のヘッダー。
  *
  * 手動の演出（Analysis・未知信号・停止波）は別端末の /staff/cue が持つので、
- * ここには置かない。残っているのは状況の表示と、全体をやり直すリセットだけ。
+ * ここには置かず、状況の表示だけを行う。
  */
 export function PhaseBar({ session }: { session: GameSession }) {
-  const [confirmReset, setConfirmReset] = useState(false);
-  const { run, error, retryable, busy } = useAction();
-  const hint = retryHint(retryable);
-
   const globalState = session.global;
   // null は「サーバーから観測が届いていないので件数が分からない」
   const observed = observationProgress(session);
@@ -34,10 +27,10 @@ export function PhaseBar({ session }: { session: GameSession }) {
   return (
     <header className="sticky top-0 z-10 border-b border-base-line bg-base-bg/95 backdrop-blur">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 py-4">
-        <div className="flex items-center gap-3">
+        <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
           <h1 className="text-lg font-semibold tracking-tight text-white">研究室モニター</h1>
-          <span className="font-mono text-xs text-signal-dim">
-            session: {globalState.sessionId.slice(0, 8)}
+          <span className="break-all font-mono text-xs text-signal-dim">
+            session: {globalState.sessionId}
           </span>
         </div>
 
@@ -74,48 +67,8 @@ export function PhaseBar({ session }: { session: GameSession }) {
               {finishedCount} / {session.teams.length}
             </span>
           </span>
-
-
-          {!confirmReset ? (
-            <button
-              onClick={() => setConfirmReset(true)}
-              className="rounded border border-base-line bg-base-panel2 px-3 py-1.5 text-xs font-medium text-signal-dim transition hover:text-white"
-            >
-              この回を最初からやり直す
-            </button>
-          ) : (
-            <div className="flex items-center gap-2 rounded border border-signal-amber/40 bg-signal-amber/10 px-2 py-1">
-              <span className="text-xs text-signal-amber">
-                全チームを参加前に戻します。観測データも消えます。よいですか？
-              </span>
-              <button
-                onClick={async () => {
-                  await run(() => api.resetSession());
-                  setConfirmReset(false);
-                }}
-                disabled={busy}
-                className="rounded bg-signal-amber px-2 py-0.5 text-xs font-semibold text-base-bg disabled:opacity-50"
-              >
-                実行
-              </button>
-              <button
-                onClick={() => setConfirmReset(false)}
-                className="text-xs text-signal-dim transition hover:text-white"
-              >
-                取消
-              </button>
-            </div>
-          )}
         </div>
       </div>
-
-      {/* 押したのに何も起きない、を防ぐ */}
-      {error && (
-        <div className="border-t border-signal-red/40 bg-signal-red/10 px-6 py-2 text-xs text-signal-red">
-          {error}
-          {hint && `（${hint}）`}
-        </div>
-      )}
     </header>
   );
 }
