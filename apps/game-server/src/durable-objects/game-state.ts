@@ -373,7 +373,8 @@ export class GameState extends DurableObject<RuntimeEnv> {
 
 	/**
 	 * The Participant time limit counts from the interference start, once per session: a resend or a
-	 * later start never moves it (Participant STATE_SYNC `interferenceEndsAt`).
+	 * later start never moves it (Participant STATE_SYNC `interferenceEndsAt`). The Alarm is armed in the
+	 * same transaction, so the Server moves to FINAL_TRANSMISSION at the deadline even with no client open.
 	 */
 	private async fixInterferenceDeadline(startedAt: string): Promise<void> {
 		await this.ctx.storage.transaction(async (transaction) => {
@@ -381,6 +382,9 @@ export class GameState extends DurableObject<RuntimeEnv> {
 			if (session === undefined || session.interferenceEndsAt !== undefined) return;
 			const interferenceEndsAt = new Date(Date.parse(startedAt) + INTERFERENCE_DURATION_MS).toISOString();
 			await transaction.put("game_session_state", { ...session, interferenceEndsAt });
+			const deadline = Date.parse(interferenceEndsAt);
+			const existing = await transaction.getAlarm();
+			if (existing === null || deadline < existing) await transaction.setAlarm(deadline);
 		});
 	}
 

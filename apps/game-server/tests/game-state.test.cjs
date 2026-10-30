@@ -1288,7 +1288,7 @@ test("the Participant time limit is fixed once at the interference start and sur
   });
   await start(randomUUID());
   const endsAt = values.get("game_session_state").interferenceEndsAt;
-  assert.equal(Date.parse(endsAt) - Date.parse(values.get("game_session_state").updatedAt), 20 * 60 * 1000);
+  assert.equal(Date.parse(endsAt) - Date.parse(values.get("game_session_state").updatedAt), 18 * 60 * 1000);
   await start(randomUUID()); // already INTERFERENCE: accepted without an event, the deadline does not move
   assert.equal(values.get("game_session_state").interferenceEndsAt, endsAt);
 
@@ -1297,6 +1297,96 @@ test("the Participant time limit is fixed once at the interference start and sur
   assert.equal(sync.type, "STATE_SYNC");
   assert.equal(sync.payload.interferenceEndsAt, endsAt);
   assert.deepEqual([sync.payload.observation, sync.payload.coordinatesSubmission], [null, null]);
+});
+
+test("at the time limit the Alarm moves all teams to FINAL_TRANSMISSION after the HELLO timeout keeps working", async (t) => {
+  const clock = Date.parse("2026-10-29T00:00:00.000Z");
+  t.mock.timers.enable({ apis: ["Date"], now: clock });
+  const { state, socket, sockets, values, ctx, alarm } = setup(staff);
+  await state.prepareIntegrationSession("session-01", randomUUID());
+  const webA = makeSocket(participant);
+  const webB = makeSocket({ ...participant, participantAccessId: "access-02", teamId: "B" }, undefined, "session-01", "B");
+  const ar = makeSocket(arIdentity);
+  const pending = makeSocket(null, clock + 10_000);
+  sockets.push(webA, webB, ar, pending);
+  await state.applyGameAction({
+    kind: "startInterference", requestId: randomUUID(), sessionId: "session-01",
+    actor: { kind: "operator", principalId: "test-operator", sessionId: "session-01", teamId: null },
+  });
+  const endsAt = new Date(clock + 18 * 60 * 1000).toISOString();
+  assert.equal(values.get("game_session_state").interferenceEndsAt, endsAt);
+  const teamsBefore = ["A", "B", "C", "D"].map((teamId) => structuredClone(values.get(`team_state:${teamId}`)));
+  const versionBefore = values.get("game_session_state").stateVersion;
+  assert.equal(alarm(), clock + 10_000);
+
+  t.mock.timers.setTime(clock + 10_000);
+  await state.alarm();
+  assert.equal(pending.closed[0].code, 1008);
+  assert.equal(alarm(), Date.parse(endsAt));
+  assert.equal(values.get("game_session_state").phase, "INTERFERENCE");
+
+  t.mock.timers.setTime(Date.parse(endsAt) - 1);
+  await state.alarm();
+  assert.equal(values.get("game_session_state").phase, "INTERFERENCE");
+
+  t.mock.timers.setTime(Date.parse(endsAt));
+  await state.alarm();
+  const session = values.get("game_session_state");
+  assert.equal(session.phase, "FINAL_TRANSMISSION");
+  assert.equal(session.stateVersion, versionBefore + 1);
+  assert.equal(session.stopWaveEffectStartedAt, undefined);
+  assert.equal(session.gameClearedAt, undefined);
+  assert.deepEqual(["A", "B", "C", "D"].map((teamId) => values.get(`team_state:${teamId}`)), teamsBefore);
+  for (const recipient of [webA, webB, socket, ar]) {
+    const started = recipient.sent.filter(({ type }) => type === "FINAL_TRANSMISSION_STARTED");
+    assert.equal(started.length, 1);
+    assert.equal(started[0].stateVersion, versionBefore + 1);
+  }
+  for (const recipient of [webA, webB, socket, ar]) {
+    assert.equal(recipient.sent.some(({ type }) => type === "STOP_WAVE_EFFECT_STARTED" || type === "GAME_CLEARED"), false);
+  }
+  assert.equal(alarm(), null);
+
+  await state.alarm();
+  await state.webSocketMessage(socket, JSON.stringify(message("FINAL_TRANSMISSION_REQUESTED", {
+    sessionId: "session-01", teamId: null, payload: {},
+  })));
+  assert.equal(socket.sent.at(-1).type, "FINAL_TRANSMISSION_REQUESTED_RESULT");
+  assert.equal(values.get("game_session_state").stateVersion, versionBefore + 1);
+  for (const recipient of [webA, webB, socket, ar]) {
+    assert.equal(recipient.sent.filter(({ type }) => type === "FINAL_TRANSMISSION_STARTED").length, 1);
+  }
+});
+
+test("with no Participant Web open, the time limit still advances and a reconnect restores the transmission screen", async (t) => {
+  const clock = Date.parse("2026-10-29T00:00:00.000Z");
+  t.mock.timers.enable({ apis: ["Date"], now: clock });
+  const { state, sockets, values, ctx, alarm } = setup(participant);
+  sockets.length = 0;
+  await state.prepareIntegrationSession("session-01", randomUUID());
+  await state.applyGameAction({
+    kind: "startInterference", requestId: randomUUID(), sessionId: "session-01",
+    actor: { kind: "operator", principalId: "test-operator", sessionId: "session-01", teamId: null },
+  });
+  const endsAt = values.get("game_session_state").interferenceEndsAt;
+  assert.equal(alarm(), Date.parse(endsAt));
+
+  // The Alarm runs on a fresh DO instance (eviction) after the deadline.
+  t.mock.timers.setTime(Date.parse(endsAt) + 5_000);
+  await new GameState(ctx, state.env).alarm();
+  assert.equal(values.get("game_session_state").phase, "FINAL_TRANSMISSION");
+
+  const reconnected = makeSocket(participant);
+  sockets.push(reconnected);
+  await new GameState(ctx, state.env).webSocketMessage(reconnected, JSON.stringify(message("STATE_SYNC_REQUESTED", {
+    sessionId: "session-01", teamId: "A", payload: {},
+  })));
+  assert.deepEqual(reconnected.sent.map(({ type }) => type), ["STATE_SYNC"]);
+  const sync = reconnected.sent[0].payload;
+  assert.equal(sync.phase, "FINAL_TRANSMISSION");
+  assert.equal(sync.finalPuzzleUnlocked, false);
+  assert.equal(sync.stopWaveEffectStarted, false);
+  assert.equal(sync.interferenceEndsAt, endsAt);
 });
 
 test("a participant answer recovers an overdue stop wave before accepting further progress", async (t) => {
