@@ -66,7 +66,12 @@ function SessionManagementProvider({ children }: { children: ReactNode }) {
       setConnectionError(null);
       const current = value.currentSession;
       const changing = value.deviceSwitch !== null && value.deviceSwitch.devices.some((device) => !device.assigned);
-      setStaffSessionTarget(current?.sessionId ?? null, current?.status === "ACTIVE" && current.phase !== "FINISHED" && !value.assignmentConflict && !changing);
+      const stable = !value.assignmentConflict && !changing;
+      setStaffSessionTarget(
+        current?.sessionId ?? null,
+        stable && current?.status === "ACTIVE" && current.phase !== "FINISHED",
+        stable && current?.status === "WAITING" && current.phase === "OBSERVATION",
+      );
     } catch (failure) {
       if (!mounted.current || version !== generation.current) return;
       setFresh(false);

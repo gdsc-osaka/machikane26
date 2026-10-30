@@ -12,11 +12,14 @@ export default function StaffPage() {
   const { session, stale } = useGameState();
   const { management, fresh, busy } = useStaffSession();
   const disabled = stale || (!isMock && (!fresh || busy || management?.currentSession?.status !== "ACTIVE" || management.currentSession.phase === "FINISHED"));
+  const switchIncomplete = management?.deviceSwitch?.devices.some((device) => !device.assigned) ?? false;
 
   return (
     <div className="min-h-screen bg-base-bg">
       {session && <PhaseBar key={session.global.sessionId} session={session}
-        startUnavailable={stale || (!isMock && (!fresh || busy || management?.currentSession?.sessionId !== session.global.sessionId))} />}
+        startUnavailable={stale || (!isMock && (!fresh || busy || management?.assignmentConflict || switchIncomplete
+          || management?.currentSession?.sessionId !== session.global.sessionId
+          || management?.currentSession?.status !== "WAITING" || management?.currentSession?.phase !== "OBSERVATION"))} />}
 
       {/* いま見ている表示が本物かモックか、生きているか死んでいるかを明示する */}
       {((stale && session) || isMock) && (
