@@ -10,7 +10,7 @@
 - D1: 既存 `game-server-db` を再利用。SQL migrationの適用・保存層の実装は今回に含めない。
 - DO: 統合先に `GameState` を作成する設定。旧WorkerのDO状態を自動移行する設定ではない。
 
-干渉開始から停止波・ゲームクリアまでの状態遷移と、対象sessionに限定した運営APIを実装し、2026-10-28に公開しました。Version IDと検証結果は[公開記録](../apps/game-server/docs/cloud-deployment.md#公開状況)を参照してください。Staff WebSocket認証は未接続で、今回の停止波を含むAR実機確認は担当者による試験待ちです。Participant WebのCookie認証は実装済みです。OpenNextのキャッシュは未構成です。ISR・revalidationを導入する際は共有キャッシュを設計してください。
+干渉開始から座標表示解禁までの状態遷移と、対象sessionに限定した運営APIを実装しました。Staff WebSocket認証とAR実機での確認は未完了です。統合してもWeb認証は有効にならず、既存の拒否処理を維持します。OpenNextのキャッシュは未構成です。ISR・revalidationを導入する際は共有キャッシュを設計してください。
 
 ## ローカル実行
 
@@ -47,19 +47,10 @@ npm run lint
 ```powershell
 $env:AR_INTEGRATION_SESSION_ID = (Get-Content .wrangler/unified-tests/ar-integration-session-id -Raw).Trim()
 $env:AR_INTEGRATION_OPERATOR_TOKEN = "local-unified-ops-token"
-npm.cmd run ops:ar-integration --workspace machikane26-game-server -- prepare
-npm.cmd run ops:ar-integration --workspace machikane26-game-server -- start
-npm.cmd run ops:ar-integration --workspace machikane26-game-server -- clear A
+npm run ops:ar-integration -- prepare
+npm run ops:ar-integration -- start
+npm run ops:ar-integration -- clear A
 ```
-
-最終送信への移行と停止波の開始も同じoperator tokenで操作できます。新しいSecretは不要です。
-
-```powershell
-npm.cmd run ops:ar-integration --workspace machikane26-game-server -- final
-npm.cmd run ops:ar-integration --workspace machikane26-game-server -- stop-wave
-```
-
-`final`は干渉中のsessionを最終送信へ進め、`stop-wave`は2秒後に始まる15秒の演出を予約します。いずれもWorkerに設定した専用sessionだけが対象です。停止波の返信には`stopWave.startedAt`と`stopWave.endsAt`を含み、再操作で時刻を延長しません。公開AR試験の準備と確認手順は[停止波の実機テスト手順](../apps/game-server/docs/ar-stop-wave-test.md)を参照してください。
 
 `prepare` は新規の専用sessionだけを `ACTIVE / ANALYSIS` に進め、進行済みsessionを巻き戻しません。各結合試験の起動で新しいsession IDを作るため、手動試験では現在のファイルに記録されたIDを使ってください。
 

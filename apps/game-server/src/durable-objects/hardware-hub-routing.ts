@@ -7,8 +7,7 @@ export type HardwareEffectMessage = Extract<WebSocketMessage, {
 
 export type HardwarePersistentEffect =
 	| { effectType: "INTERFERENCE_WARNING_LIGHT" }
-	| { effectType: "DIM_LIGHT" }
-	| { effectType: "STOP_WAVE"; startedAt: string; endsAt: string };
+	| { effectType: "DIM_LIGHT" };
 
 export interface HardwareHubSyncSnapshot {
 	stateVersion: number;
@@ -69,10 +68,7 @@ function initialRouteState(): HardwareRouteState {
 function isHardwarePersistentEffect(value: unknown): value is HardwarePersistentEffect {
 	return typeof value === "object" && value !== null
 		&& (("effectType" in value && value.effectType === "INTERFERENCE_WARNING_LIGHT")
-			|| ("effectType" in value && value.effectType === "DIM_LIGHT")
-			|| ("effectType" in value && value.effectType === "STOP_WAVE" && "startedAt" in value && "endsAt" in value
-				&& typeof value.startedAt === "string" && typeof value.endsAt === "string"
-				&& Number.isFinite(Date.parse(value.startedAt)) && Date.parse(value.endsAt) > Date.parse(value.startedAt)));
+			|| ("effectType" in value && value.effectType === "DIM_LIGHT"));
 }
 
 /** Normalize the route record written by stage 2, which did not yet store output state. */
@@ -92,11 +88,9 @@ function updatePersistentEffects(
 ): HardwarePersistentEffect[] {
 	if (message.type === "INTERFERENCE_STARTED") return [{ effectType: "INTERFERENCE_WARNING_LIGHT" }];
 	if (message.type === "INTERFERENCE_ALL_TEAMS_COMPLETED") return [{ effectType: "DIM_LIGHT" }];
-	// Preserve the light until the shared start time; the timed snapshot supersedes it then.
-	if (message.type === "STOP_WAVE_EFFECT_STARTED") return [
-		...current.filter((effect) => effect.effectType !== "STOP_WAVE"),
-		{ effectType: "STOP_WAVE", startedAt: message.payload.startedAt, endsAt: message.payload.endsAt },
-	];
+	// A scheduled stop-wave replaces the ongoing light mode. Its timed state is
+	// restored by the separate stop-wave integration stage.
+	if (message.type === "STOP_WAVE_EFFECT_STARTED") return [];
 	// INTERFERENCE_COMPLETED is a one-shot success sound, not a persistent state.
 	return current;
 }
@@ -127,34 +121,11 @@ export class HardwareHubRouting {
 	}
 
 	async readSyncSnapshot(): Promise<HardwareHubSyncSnapshot> {
-		return this.reconcileTimedEffects();
-	}
-
-	/** Reconcile persisted absolute times, including after hibernation or a delayed Alarm. */
-	async reconcileTimedEffects(timestamp = Date.now()): Promise<HardwareHubSyncSnapshot> {
-		const result = await this.storage.transaction(async (tx) => {
-			const state = normalizeRouteState(await tx.get<HardwareRouteState>(HARDWARE_ROUTE_STATE_KEY));
-			const timed = state.activeEffects.find((effect) => effect.effectType === "STOP_WAVE");
-			const activeEffects = timed === undefined || timestamp < Date.parse(timed.startedAt) ? state.activeEffects
-				: timestamp < Date.parse(timed.endsAt) ? [timed] : [];
-			const changed = JSON.stringify(activeEffects) !== JSON.stringify(state.activeEffects);
-			const next = { ...state, activeEffects, stateVersion: state.stateVersion + (changed ? 1 : 0) };
-			if (changed) await tx.put(HARDWARE_ROUTE_STATE_KEY, next);
-			return { snapshot: { stateVersion: next.stateVersion, activeEffects }, changed };
-		});
-		if (result.changed) this.publishSnapshot(result.snapshot);
-		return result.snapshot;
-	}
-
-	async nextEffectDeadline(): Promise<number | null> {
 		const state = normalizeRouteState(await this.storage.get<HardwareRouteState>(HARDWARE_ROUTE_STATE_KEY));
-		const timed = state.activeEffects.find((effect) => effect.effectType === "STOP_WAVE");
-		if (timed === undefined) return null;
-		return Date.now() < Date.parse(timed.startedAt) ? Date.parse(timed.startedAt) : Date.parse(timed.endsAt);
+		return { stateVersion: state.stateVersion, activeEffects: state.activeEffects };
 	}
 
 	async setActiveSourceSession(request: SetHardwareSourceRequest): Promise<HardwareSourceUpdateResult> {
-		await this.reconcileTimedEffects();
 		if (!isId(request.operationId)
 			|| (request.expectedSessionId !== null && !isId(request.expectedSessionId))
 			|| (request.targetSessionId !== null && !isId(request.targetSessionId))) {
@@ -215,10 +186,6 @@ export class HardwareHubRouting {
 			|| !isHardwareEffectMessage(request.message) || request.message.sessionId !== request.sourceSessionId) {
 			return { status: "invalid", stateVersion: (await this.readRouteState()).stateVersion };
 		}
-		if (request.message.type === "STOP_WAVE_EFFECT_STARTED"
-			&& Date.parse(request.message.payload.endsAt) <= Date.parse(request.message.payload.startedAt)) {
-			return { status: "invalid", stateVersion: (await this.readRouteState()).stateVersion };
-		}
 
 		const fingerprint = JSON.stringify(request.message);
 		const reservation = await this.storage.transaction(async (transaction): Promise<HardwareRelayResult> => {
@@ -242,13 +209,8 @@ export class HardwareHubRouting {
 		});
 
 		if (reservation.status === "accepted") {
-			await this.reconcileTimedEffects();
 			const message = { ...request.message, stateVersion: reservation.stateVersion } as HardwareEffectMessage;
-			if (message.type !== "STOP_WAVE_EFFECT_STARTED" || Date.parse(message.payload.endsAt) > Date.now()) this.publish(message);
-		} else if (reservation.status === "duplicate" && request.message.type === "STOP_WAVE_EFFECT_STARTED") {
-			// A prior relay can commit before a crash prevents publication. Restore the
-			// current timeline on retry; never replay the original start event.
-			this.publishSnapshot(await this.readSyncSnapshot());
+			this.publish(message);
 		}
 		return reservation;
 	}

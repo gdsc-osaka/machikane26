@@ -4,8 +4,6 @@
 対象ブランチ: `feat/server-ar-game-events`（確認時のHEAD: `9a6cfe2`）  
 状態: 第1〜3段階を実装し、OpenNext成果物を含む統合Workerのローカル結合試験まで完了。公開デプロイ・実機確認は第4段階。
 
-後続の停止波・Staff救済・セッション切替を含む2026-10-27時点の棚卸しは、[AR–Server間通信の残実装計画](../../../docs/ar-server-remaining-implementation-plan.md)と[要検討事項](../../../docs/ar-server-open-decisions.md)を参照する。本書の実装範囲・確認時点とは区別する。
-
 ## 1. 目的と現在地
 
 実ServerとiPadで確認済みのHELLO・初回STATE_SYNC・再同期に続き、干渉開始から大謎完了・座標表示解禁までを確認する。

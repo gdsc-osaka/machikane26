@@ -7,11 +7,11 @@ const sessionId = process.env.AR_INTEGRATION_SESSION_ID;
 const token = process.env.AR_INTEGRATION_OPERATOR_TOKEN;
 
 function usage() {
-	console.error("Usage: npm run ops:ar-integration -- <prepare|start|final|stop-wave|clear TEAM|force-clear TEAM|step TEAM 1|2|3>");
+	console.error("Usage: npm run ops:ar-integration -- <prepare|start|clear TEAM|force-clear TEAM|step TEAM 1|2|3>");
 	process.exit(2);
 }
 
-if (!new Set(["prepare", "start", "clear", "force-clear", "step", "final", "stop-wave"]).has(command) || extra.length > 0
+if (!new Set(["prepare", "start", "clear", "force-clear", "step"]).has(command) || extra.length > 0
 	|| (["clear", "force-clear", "step"].includes(command) ? !["A", "B", "C", "D"].includes(teamId) : teamId !== undefined)
 	|| (command === "step" ? !["1", "2", "3"].includes(targetStep) : targetStep !== undefined)) usage();
 if (!sessionId || !/^[A-Za-z0-9_-]{1,64}$/.test(sessionId)) {
@@ -34,8 +34,6 @@ const route = command === "prepare" ? "prepare"
 	: command === "start" ? "interference/start"
 	: command === "step" ? `teams/${teamId}/final-puzzle/step`
 	: command === "force-clear" ? `teams/${teamId}/interference/force-clear`
-	: command === "final" ? "final-transmission/start"
-	: command === "stop-wave" ? "stop-wave/start"
 	: `teams/${teamId}/interference/clear`;
 const endpoint = new URL(`/api/ops/ar-integration/sessions/${encodeURIComponent(sessionId)}/${route}`, base);
 

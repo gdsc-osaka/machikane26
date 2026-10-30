@@ -17,8 +17,7 @@
   "services": [
     { "binding": "WORKER_SELF_REFERENCE", "service": "machikane26" }
   ],
-  "keep_vars": true,
-  "vars": { "APP_ENV": "production", "AR_INTEGRATION_SESSION_ID": "ar-integration-20261028-run-01" },
+  "vars": { "APP_ENV": "production" },
   "ratelimits": [{ "name": "STAFF_LOGIN_LIMITER", "namespace_id": "26046", "simple": { "limit": 30, "period": 60 } }],
   "durable_objects": {
 		"bindings": [

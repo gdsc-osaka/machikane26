@@ -1,6 +1,5 @@
 import { TEAM_IDS, type TeamId } from "./ids";
-import { createInitialTeamState, type GameSessionState, type StopWaveSchedule, type TeamState } from "./game-state";
-import { planStopWaveStart, type StopWaveTiming } from "./stop-wave";
+import { createInitialTeamState, type GameSessionState, type TeamState } from "./game-state";
 
 export type GameActionActor = {
 	kind: "staff" | "operator" | "ar";
@@ -28,8 +27,6 @@ export interface GameActionFacts {
 
 export type GameAction =
 	| (GameActionBase & { kind: "startInterference" })
-	| (GameActionBase & { kind: "startFinalTransmission" })
-	| (GameActionBase & { kind: "startStopWaveEffect" })
 	| (GameActionBase & { kind: "confirmInterferenceCleared"; teamId: TeamId })
 	| (GameActionBase & { kind: "forceClearInterference"; teamId: TeamId })
 	| (GameActionBase & { kind: "interferenceRemovalPresented"; teamId: TeamId })
@@ -41,9 +38,6 @@ export type GameAction =
 
 export type GameActionEvent =
 	| { kind: "interferenceStarted"; sessionId: string; stateVersion: number; occurredAt: string }
-	| { kind: "finalTransmissionStarted"; sessionId: string; stateVersion: number; occurredAt: string }
-	| ({ kind: "stopWaveEffectStarted"; sessionId: string; stateVersion: number; occurredAt: string } & StopWaveSchedule)
-	| { kind: "gameCleared"; sessionId: string; stateVersion: number; occurredAt: string; clearedAt: string }
 	| { kind: "interferenceCleared"; sessionId: string; teamId: TeamId; stateVersion: number; occurredAt: string }
 	| { kind: "teamInterferenceCompleted"; sessionId: string; teamId: TeamId; stateVersion: number; occurredAt: string }
 	| { kind: "allTeamsInterferenceCompleted"; sessionId: string; stateVersion: number; occurredAt: string }
@@ -58,7 +52,7 @@ export type GameActionEvent =
 export type GameActionFailureCode = "FORBIDDEN" | "SESSION_NOT_FOUND" | "INVALID_STATE";
 
 export type GameActionResponse =
-	| { ok: true; stateVersion: number; stopWave?: StopWaveSchedule }
+	| { ok: true; stateVersion: number }
 	| { ok: false; stateVersion: number; code: GameActionFailureCode };
 
 export interface GameActionPlan {
@@ -131,8 +125,6 @@ function actionAllowed(action: GameAction): boolean {
 	}
 	// 座標の正解扱い（TEAM_READY_OVERRIDE_REQUESTED）。Staffだけが送り、対象teamはactionのteamId。
 	if (action.kind === "markTeamReady") return action.actor.kind === "staff" && action.actor.teamId === null;
-	// The operator HTTP gateway limits these actions to the configured integration session.
-	if (action.kind === "startFinalTransmission" || action.kind === "startStopWaveEffect") return (action.actor.kind === "staff" || action.actor.kind === "operator") && action.actor.teamId === null;
 	return action.actor.kind === "ar" && action.actor.teamId === action.teamId;
 }
 
@@ -158,29 +150,15 @@ export function planGameAction(
 	session: GameSessionState,
 	storedTeams: readonly TeamState[],
 	timestamp: string,
-	stopWaveTiming: StopWaveTiming,
 	facts: GameActionFacts = { targetArConnected: false },
 ): GameActionPlan {
 	const teams = TEAM_IDS.map((teamId) => storedTeams.find((team) => team.teamId === teamId) ?? createInitialTeamState(teamId, session.updatedAt));
 	if (!actionAllowed(action)) return rejected(session, teams, "FORBIDDEN");
 	if (session.sessionId !== action.sessionId) return rejected(session, teams, "SESSION_NOT_FOUND");
-	if (session.status !== "ACTIVE") return rejected(session, teams);
-	if (action.kind === "startStopWaveEffect") return planStopWaveStart(session, teams, timestamp, stopWaveTiming);
-	if (session.gameClearedAt !== undefined) return rejected(session, teams);
+	if (session.status !== "ACTIVE" || session.gameClearedAt !== undefined) return rejected(session, teams);
 
 	const mutableTeams = teams.map((team) => ({ ...team }));
 	const versionedSession = { ...session, stateVersion: session.stateVersion + 1, updatedAt: timestamp };
-
-	if (action.kind === "startFinalTransmission") {
-		if (session.gameClearedAt !== undefined) return rejected(session, teams);
-		if (session.phase === "FINAL_TRANSMISSION") return accepted(session, teams, [], false);
-		if (session.phase !== "INTERFERENCE") return rejected(session, teams);
-		versionedSession.phase = "FINAL_TRANSMISSION";
-		return accepted(versionedSession, teams, [{
-			kind: "finalTransmissionStarted", sessionId: action.sessionId,
-			stateVersion: versionedSession.stateVersion, occurredAt: timestamp,
-		}], true);
-	}
 
 	if (action.kind === "startInterference") {
 		if (session.phase === "INTERFERENCE") return accepted(session, teams, [], false);

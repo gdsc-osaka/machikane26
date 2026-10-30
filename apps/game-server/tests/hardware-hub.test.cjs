@@ -18,12 +18,10 @@ finally { Module._load = originalLoad; }
 
 function setup() {
   const values = new Map();
-  let alarm = null;
   const sockets = [];
   const ctx = {
     getWebSockets: () => sockets,
     storage: {
-      getAlarm: async () => alarm, setAlarm: async (at) => { alarm = at; }, deleteAlarm: async () => { alarm = null; },
       get: async (key) => values.get(key),
       put: async (key, value) => values.set(key, structuredClone(value)),
       transaction: async (callback) => {
@@ -48,7 +46,7 @@ function setup() {
     close() { this.readyState = 3; },
   };
   sockets.push(socket);
-  return { hub: new HardwareHub(ctx, env), values, socket, sockets, ctx, env, alarm: () => alarm };
+  return { hub: new HardwareHub(ctx, env), values, socket, sockets, ctx, env };
 }
 
 const started = (sessionId, stateVersion = 1) => createEnvelope("INTERFERENCE_STARTED", {
@@ -196,85 +194,4 @@ test("stage-2 route records without activeEffects remain readable as normal outp
   await hub.webSocketMessage(socket, JSON.stringify(sync));
   assert.equal(socket.sent.at(-1).stateVersion, 7);
   assert.deepEqual(socket.sent.at(-1).payload.activeEffects, []);
-});
-
-const stopWave = (startedAt, endsAt) => createEnvelope("STOP_WAVE_EFFECT_STARTED", {
-  sessionId: "session-A", teamId: null, stateVersion: 2,
-  payload: { started: true, startedAt, endsAt },
-});
-const syncRequest = () => JSON.stringify(createEnvelope("STATE_SYNC_REQUESTED", {
-  sessionId: null, teamId: null, requestId: randomUUID(), payload: {},
-}));
-
-test("stop wave restores absolute times before/during playback, and expires without replay", async (t) => {
-  const now = Date.parse("2026-10-30T00:00:00Z");
-  t.mock.timers.enable({ apis: ["Date"], now });
-  const { hub, ctx, env, socket, alarm, values } = setup();
-  const led = { ...socket, attachment: { identity: { role: "HARDWARE", clientId: "led-01", expiresAt: null } }, sent: [] };
-  ctx.getWebSockets().push(led);
-  await hub.setActiveSourceSession({ operationId: randomUUID(), expectedSessionId: null, targetSessionId: "session-A" });
-  await hub.relayHardwareEvent({ deliveryId: "warning", sourceSessionId: "session-A", message: started("session-A") });
-  const startedAt = new Date(now + 2000).toISOString(), endsAt = new Date(now + 17000).toISOString();
-  const request = { deliveryId: "stop", sourceSessionId: "session-A", message: stopWave(startedAt, endsAt) };
-  const pending = { ...socket, sent: [], attachment: { identity: null, helloDeadline: now + 1000 } };
-  ctx.getWebSockets().push(pending);
-  await hub.relayHardwareEvent(request);
-  assert.equal(alarm(), now + 1000, "HELLO timeout remains earlier than the effect start");
-  for (const recipient of [socket, led]) assert.deepEqual(recipient.sent.at(-1).payload, { started: true, startedAt, endsAt });
-  const restored = new HardwareHub(ctx, env);
-  await restored.webSocketMessage(socket, syncRequest());
-  const timed = { effectType: "STOP_WAVE", startedAt, endsAt };
-  assert.deepEqual(socket.sent.at(-1).payload.activeEffects, [{ effectType: "INTERFERENCE_WARNING_LIGHT" }, timed]);
-  t.mock.timers.setTime(now + 1000);
-  await restored.alarm();
-  assert.equal(pending.readyState, 3);
-  assert.equal(alarm(), now + 2000);
-  t.mock.timers.setTime(now + 2000);
-  await restored.alarm();
-  assert.deepEqual(socket.sent.at(-1).payload.activeEffects, [timed]);
-  assert.equal(alarm(), now + 17000);
-  const version = socket.sent.at(-1).stateVersion;
-  t.mock.timers.setTime(now + 12000);
-  await new HardwareHub(ctx, env).webSocketMessage(socket, syncRequest());
-  assert.deepEqual(socket.sent.at(-1).payload.activeEffects, [timed]);
-  assert.equal(socket.sent.at(-1).stateVersion, version);
-  assert.equal((await restored.relayHardwareEvent(request)).status, "duplicate");
-  assert.equal(socket.sent.filter(m => m.type === "STOP_WAVE_EFFECT_STARTED").length, 1);
-  t.mock.timers.setTime(now + 17000);
-  await restored.alarm();
-  for (const recipient of [socket, led]) assert.deepEqual(recipient.sent.at(-1).payload.activeEffects, []);
-  assert.equal(alarm(), null);
-  assert.deepEqual(values.get("hardware_route_state").activeEffects, []);
-  socket.sent.length = 0;
-  await new HardwareHub(ctx, env).webSocketMessage(socket, syncRequest());
-  assert.deepEqual(socket.sent.map(m => m.type), ["STATE_SYNC"]);
-  assert.deepEqual(socket.sent[0].payload.activeEffects, []);
-});
-
-test("expired relay never replays a stop wave; source replacement cancels its schedule", async (t) => {
-  const now = Date.parse("2026-10-30T00:00:00Z");
-  t.mock.timers.enable({ apis: ["Date"], now });
-  const { hub, socket, alarm } = setup();
-  await hub.setActiveSourceSession({ operationId: randomUUID(), expectedSessionId: null, targetSessionId: "session-A" });
-  socket.sent.length = 0;
-  await hub.relayHardwareEvent({ deliveryId: "expired", sourceSessionId: "session-A",
-    message: stopWave(new Date(now - 20000).toISOString(), new Date(now - 5000).toISOString()) });
-  assert.equal(socket.sent.some(m => m.type === "STOP_WAVE_EFFECT_STARTED"), false);
-  assert.deepEqual(socket.sent.at(-1).payload.activeEffects, []);
-  assert.equal(alarm(), null);
-  const request = { deliveryId: "stop", sourceSessionId: "session-A",
-    message: stopWave(new Date(now + 2000).toISOString(), new Date(now + 17000).toISOString()) };
-  await hub.relayHardwareEvent(request);
-  await hub.setActiveSourceSession({ operationId: randomUUID(), expectedSessionId: "session-A", targetSessionId: "session-B" });
-  assert.deepEqual(socket.sent.at(-1).payload.activeEffects, []);
-  assert.equal(alarm(), null);
-  assert.equal((await hub.relayHardwareEvent(request)).status, "inactive");
-});
-
-test("timed Hardware snapshot requires both absolute times and rejects unknown fields", () => {
-  const message = (effect) => createEnvelope("STATE_SYNC", { sessionId: null, teamId: null, stateVersion: 1,
-    payload: { role: "HARDWARE", activeEffects: [effect] } });
-  const effect = { effectType: "STOP_WAVE", startedAt: "2026-10-30T00:00:02Z", endsAt: "2026-10-30T00:00:17Z" };
-  assert.equal(isMessage(message(effect)), true);
-  for (const invalid of [{ effectType: "STOP_WAVE" }, { ...effect, endsAt: "bad" }, { ...effect, durationMs: 15000 }]) assert.equal(isMessage(message(invalid)), false);
 });

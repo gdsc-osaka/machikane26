@@ -9,8 +9,6 @@ import { isId, isTeamId } from "../src/domain/ids";
 import type { WebSessionVerifier } from "../src/auth/identity";
 import type { RuntimeEnv } from "../src/env";
 import { deviceManager } from "../src/durable-objects/device-manager-stub";
-import type { HardwareHub } from "../src/durable-objects/hardware-hub";
-import { HARDWARE_HUB_INSTANCE_NAME } from "../src/config/connection";
 
 const verifyFixtureSession: WebSessionVerifier = async ({ role, token }) => {
 	const expiresAt = new Date(Date.now() + 3_600_000).toISOString();
@@ -40,12 +38,6 @@ const verifyFixtureOrD1 = (env: RuntimeEnv): WebSessionVerifier => async (creden
 export default {
 	async fetch(request: Request, env: RuntimeEnv & { TEST_SIGNAL_TOKEN: string }): Promise<Response> {
 		const url = new URL(request.url);
-		if (request.method === "POST" && url.pathname === "/_test/hardware/source") {
-			if (request.headers.get("X-Test-Signal-Token") !== env.TEST_SIGNAL_TOKEN || !env.TEST_SIGNAL_TOKEN) return new Response("Forbidden", { status: 403 });
-			const body = await request.json() as { operationId: string; expectedSessionId: string | null; targetSessionId: string | null };
-			const hub = env.HARDWARE_HUB.getByName(HARDWARE_HUB_INSTANCE_NAME) as unknown as Pick<HardwareHub, "setActiveSourceSession">;
-			return Response.json(await hub.setActiveSourceSession(body));
-		}
 		if (request.method === "POST" && url.pathname === "/_test/device-manager/close-fail-once") {
 			if (!env.TEST_SIGNAL_TOKEN || request.headers.get("X-Test-Signal-Token") !== env.TEST_SIGNAL_TOKEN) {
 				return new Response("Invalid test token", { status: 401 });

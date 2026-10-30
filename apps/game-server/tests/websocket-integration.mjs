@@ -121,49 +121,7 @@ try {
 	assert.equal(clients[0].queue.some((event) => event.type === "FINAL_PUZZLE_COMPLETION_CONFIRMED"), false);
 	assert.equal(clients[2].queue.some((event) => event.type === "FINAL_PUZZLE_COMPLETION_CONFIRMED"), false);
 	assert.equal(clients[1].queue.some((event) => event.type === "FINAL_PUZZLE_COMPLETION_CONFIRMED"), false);
-	const finalTransmission = message("FINAL_TRANSMISSION_REQUESTED", sessionId, null);
-	clients[2].socket.send(JSON.stringify(finalTransmission));
-	const prepared = await clients[2].wait("FINAL_TRANSMISSION_REQUESTED_RESULT");
-	assert.equal(prepared.requestId, finalTransmission.requestId);
-	await Promise.all(clients.slice(0, 4).map((client) => client.wait("FINAL_TRANSMISSION_STARTED")));
-	assert.equal(clients[4].queue.some((event) => event.type === "FINAL_TRANSMISSION_STARTED"), false);
-
-	const stopWave = message("STOP_WAVE_EFFECT_REQUESTED", sessionId, null);
-	clients[2].socket.send(JSON.stringify(stopWave));
-	const reservation = await clients[2].wait("STOP_WAVE_EFFECT_REQUESTED_RESULT");
-	assert.equal(reservation.requestId, stopWave.requestId);
-	const starts = await Promise.all(clients.map((client) => client.wait("STOP_WAVE_EFFECT_STARTED")));
-	const { startedAt, endsAt } = reservation.payload;
-	assert.ok(Date.parse(endsAt) > Date.parse(startedAt));
-	for (const event of starts) assert.deepEqual(event.payload, { started: true, startedAt, endsAt });
-	assert.equal(other.queue.some((event) => event.type === "STOP_WAVE_EFFECT_STARTED"), false);
-	clients[2].socket.send(JSON.stringify(stopWave));
-	const retried = await clients[2].wait("STOP_WAVE_EFFECT_REQUESTED_RESULT");
-	assert.deepEqual(retried.payload, reservation.payload);
-	assert.equal(retried.stateVersion, reservation.stateVersion);
-	clients[3].socket.send(JSON.stringify(message("STATE_SYNC_REQUESTED", sessionId, "A")));
-	const effectSync = await clients[3].wait("STATE_SYNC");
-	assert.equal(effectSync.payload.stopWaveEffectStartedAt, startedAt);
-	assert.equal(effectSync.payload.stopWaveEffectEndsAt, endsAt);
-
-	// No further messages are sent before completion: the actual workerd Alarm must wake the DO.
-	const timeout = Math.max(Date.parse(endsAt) - Date.now() + 5_000, 5_000);
-	const clears = await Promise.all(clients.slice(0, 3).map((client) => client.wait("GAME_CLEARED", timeout)));
-	for (const clear of clears) assert.deepEqual(clear.payload, { clearedAt: endsAt });
-	assert.equal(clients[3].queue.some((event) => event.type === "GAME_CLEARED"), false);
-	assert.equal(clients[4].queue.some((event) => event.type === "GAME_CLEARED"), false);
-	assert.equal(other.queue.some((event) => event.type === "GAME_CLEARED"), false);
-	for (const client of clients) assert.equal(client.queue.some((event) => event.type === "STOP_WAVE_EFFECT_STARTED"), false);
-	for (const [client, teamId] of [[clients[0], "A"], [clients[1], "B"]]) {
-		client.socket.send(JSON.stringify(message("STATE_SYNC_REQUESTED", sessionId, teamId)));
-		const completed = await client.wait("STATE_SYNC");
-		assert.equal(completed.payload.phase, "FINISHED");
-		assert.equal(completed.payload.sessionStatus, "ACTIVE");
-		assert.equal(completed.payload.gameClearedAt, endsAt);
-		assert.equal(completed.payload.result, "CLEARED");
-		assert.equal(completed.payload.ready, false);
-	}
-	console.log("PASS: WebSocket flow, stop-wave schedule/replay, and autonomous workerd Alarm completion stay scoped and restore saved state.");
+	console.log("PASS: integrated Worker WebSocket actions persist state, echo results, notify only scoped clients, and replay without duplicate events.");
 } catch (error) {
 	console.error(error instanceof Error ? error.message : error);
 	process.exitCode = 1;

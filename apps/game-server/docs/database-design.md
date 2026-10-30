@@ -100,8 +100,6 @@ INTEGER NOT NULL DEFAULT 0 CHECK (value IN (0, 1))
 
 `state_version` は状態更新と同じtransactionで増やす。WebSocket送信は永続化成功後に行う。
 
-現在の実装はkey-value保存で、`game_session_state`キーのGameSessionStateに`stopWaveEffectStartedAt`・`stopWaveEffectEndsAt`・`gameClearedAt`を保持する。開始フラグはstartedAtの有無から導出する。本節のcolumn名は保存項目の対応を表し、停止波のためにDOへSQLテーブルを追加しない。
-
 ```sql
 CHECK (phase IN (
   'OBSERVATION',
@@ -484,17 +482,15 @@ Staff向けresultはServerが指示を送る処理を受理した結果であり
 - Participant Webの停止波ボタン押下はWeb内だけの演出とし、Server・DO Storage・D1へ送信または保存しない。
 - `STOP_WAVE_EFFECT_REQUESTED` ではParticipant Webの押下状態を条件にせず、session全体の `stop_wave_effect_started`、`stop_wave_effect_started_at`、`stop_wave_effect_ends_at` を同時に保存する。
 - `stop_wave_effect_started` の保存後、保存済みの `stop_wave_effect_ends_at` を時刻にしてDurable Object Alarmを予約する。DOが休止してもAlarmからクリア確定処理を再開できるようにする。
-- 実装では開始時刻・終了時刻・処理済みrequest・Alarm予約を同一transactionで保存する。既存HELLO Alarmが早い場合はそちらを維持し、その実行後に保存済み停止波期限を再予約する。
 - Alarm予約が失敗・中断しても復旧できるよう、`stop_wave_effect_started == true` かつ `game_cleared_at == null` の状態を検出した場合は、単純なno-opにしない。
 - 保存済みの `stop_wave_effect_ends_at` が未来なら同じ時刻でAlarmを再予約し、すでに過ぎていればその場でクリア確定処理を実行する。再予約時も `stop_wave_effect_started_at` と `stop_wave_effect_ends_at` は変更しない。
 - 同じrequestの再送時やDOが次に処理を受けたときにも、この復旧確認を行う。ただし `STOP_WAVE_EFFECT_STARTED` の再送や、AR・Hardwareの開始演出の再実行は行わない。
 - WebSocket eventはDO Storageへの永続化成功後に送る。
 - Alarmでは保存済みの終了時刻と `game_cleared_at` を再確認し、未確定の場合だけ `game_cleared_at` を保存して `GAME_CLEARED` を送る。各Webから完了通知は集めず、Alarmが複数回実行されても二重確定しない。
-- readyに関係なく全teamをCLEAREDとして終了時に同時保存する。readyは各teamの座標正解の進捗として維持し、結果によるクリア画面・後日談の区別は行わない。game_cleared_atは元のendsAt、phaseはFINISHEDにし、statusはACTIVEを維持する。正式session終了は次枠切替時の別処理とする。
 
 ### 6.5 session終了
 
-- DOのGameSessionState.statusを `FINISHED` にする。通常のゲームクリアではphaseだけが先にFINISHEDになっている。
+- DOのGameSessionStateを `FINISHED` にする。
 - 未確定teamの `result` を必要に応じて `NOT_CLEARED` にする。
 - Participant Accessは削除せず、後日談期限まで読み取りに使用する。
 - processed requestはsession終了までは保持する。削除時期は運用開始前に決める。
@@ -538,6 +534,7 @@ Staff向けresultはServerが指示を送る処理を受理した結果であり
 - `color`、`pattern`のenum
 - session/team/point等のID形式と最大長
 - 停止波演出の具体的な長さ。`stop_wave_effect_ends_at` は開始時にこの値から計算する
+- `GAME_CLEARED`時に各teamの `result` をどう確定するか
 - processed requestとGameEventの削除・保持期間
 - Staff Sessionを一括revokeする具体的な運用コマンド
 

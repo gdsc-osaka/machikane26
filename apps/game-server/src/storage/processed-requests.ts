@@ -6,8 +6,6 @@ import {
 	HARDWARE_RELAY_RETRY_INTERVAL_MS, hardwareDeliveryId, hardwareOutboxKey,
 	isHardwareGameEvent, type HardwareOutboxRecord,
 } from "./hardware-outbox";
-import { STOP_WAVE_EFFECT_DURATION_MS, STOP_WAVE_EFFECT_START_DELAY_MS } from "../config/game-timing";
-import type { StopWaveTiming } from "../domain/stop-wave";
 
 const SESSION_STATE_KEY = "game_session_state";
 
@@ -91,11 +89,9 @@ export async function executeGameAction(
 	storage: DurableObjectStorage,
 	action: GameAction,
 	timestamp = new Date().toISOString(),
-	timingOrFacts: StopWaveTiming | (() => GameActionFacts) = { startDelayMs: STOP_WAVE_EFFECT_START_DELAY_MS, durationMs: STOP_WAVE_EFFECT_DURATION_MS },
+	// Evaluate only new requests, after replay lookup and stored-state reads.
+	evaluateFacts: () => GameActionFacts = () => ({ targetArConnected: false }),
 ): Promise<GameActionExecution> {
-	const stopWaveTiming = typeof timingOrFacts === "function"
-		? { startDelayMs: STOP_WAVE_EFFECT_START_DELAY_MS, durationMs: STOP_WAVE_EFFECT_DURATION_MS } : timingOrFacts;
-	const evaluateFacts = typeof timingOrFacts === "function" ? timingOrFacts : () => ({ targetArConnected: false });
 	const fingerprint = await requestFingerprint(action);
 	const requestKey = processedRequestKey(action.requestId);
 
@@ -127,18 +123,13 @@ export async function executeGameAction(
 			const team = await transaction.get<TeamState>(`team_state:${teamId}`);
 			if (team !== undefined) teams.push(team);
 		}
-		const plan = planGameAction(action, session, teams, timestamp, stopWaveTiming, evaluateFacts());
+		const plan = planGameAction(action, session, teams, timestamp, evaluateFacts());
 		if (unchangedFailure(plan.response)) {
 			return { response: plan.response, events: [], changed: false, replayed: false, session: plan.session, teams: plan.teams };
 		}
 
 		if (plan.changed) {
 			await transaction.put(SESSION_STATE_KEY, plan.session);
-			if (action.kind === "startStopWaveEffect") {
-				const deadline = Date.parse(plan.session.stopWaveEffectEndsAt!);
-				const alarm = await transaction.getAlarm();
-				if (alarm === null || deadline < alarm) await transaction.setAlarm(deadline);
-			}
 			if ("teamId" in action) {
 				const changedTeam = plan.teams.find((team) => team.teamId === action.teamId);
 				if (changedTeam !== undefined) await transaction.put(`team_state:${action.teamId}`, changedTeam);
