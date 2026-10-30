@@ -135,3 +135,69 @@ test("Staff authentication expiry and management API revocation return to the sh
   await expect(page).toHaveURL(/\/staff\/login$/);
   await expect(page.getByRole("heading", { name: "セッション管理", exact: true })).toHaveCount(0);
 });
+
+test("Staff rescue clears interference offline and handles READY refusal and acceptance", async ({ page, context }, testInfo) => {
+  const requests = [];
+  let latest = null;
+  page.on("websocket", (socket) => {
+    if (new URL(socket.url()).pathname !== "/ws") return;
+    socket.on("framesent", ({ payload }) => {
+      const message = JSON.parse(String(payload));
+      if (["INTERFERENCE_CLEAR_OVERRIDE_REQUESTED", "TEAM_READY_OVERRIDE_REQUESTED"].includes(message.type)) requests.push(message);
+    });
+    socket.on("framereceived", ({ payload }) => {
+      const message = JSON.parse(String(payload));
+      if (message.type === "STATE_SYNC" && message.payload.role === "STAFF_WEB") latest = message.payload;
+    });
+  });
+  await login(page);
+  const run = Date.now().toString(36);
+  for (const team of ["A", "B", "C", "D"]) await post(context, "/api/admin/devices", { clientId: `rescue-${run}-${team}`, teamSlot: team });
+  const { preparation } = await post(context, "/api/admin/sessions/next", { requestId: crypto.randomUUID() });
+  await post(context, "/api/admin/device-switches", { requestId: crypto.randomUUID(), targetSessionId: preparation.sessionId, replaceIncomplete: true });
+  async function setState(teams) {
+    const response = await context.request.post(`http://127.0.0.1:8788/_test/sessions/${preparation.sessionId}/state`, {
+      headers: { "X-Test-Signal-Token": "local-test-signal" }, data: { status: "ACTIVE", phase: "INTERFERENCE", teams },
+    });
+    expect(response.ok()).toBeTruthy();
+  }
+  await setState({ A: { interferenceCleared: false, finalPuzzleUnlocked: false, coordinatesRevealed: false, ready: false } });
+  await page.reload();
+  const team = page.getByRole("region", { name: "チーム A の進行状況", exact: true });
+  await team.getByRole("button", { name: /進行が止まった場合の対応/ }).click();
+  await expect(team.getByRole("button", { name: "READYにする", exact: true })).toBeDisabled();
+  await expect(team.getByText("座標表示が解禁されると操作できます。", { exact: true })).toBeVisible();
+  expect((await management(context)).deviceSwitch.devices.every((device) => !device.gameConnected)).toBe(true);
+  await team.getByRole("button", { name: "中謎クリア扱いにする", exact: true }).click();
+  await expect(team.getByRole("button", { name: "中謎解除済み", exact: true })).toBeDisabled();
+  expect(latest.teams.find((entry) => entry.teamId === "A")).toMatchObject({ interferenceCleared: true, finalPuzzleUnlocked: true, coordinatesRevealed: false, ready: false });
+  expect(latest.teams.find((entry) => entry.teamId === "B").finalPuzzleUnlocked).toBe(false);
+
+  await setState({ A: { coordinatesRevealed: true } });
+  await page.reload();
+  await team.getByRole("button", { name: /進行が止まった場合の対応/ }).click();
+  const ready = team.getByRole("button", { name: "READYにする", exact: true });
+  await expect(ready).toBeEnabled();
+  // Change the Server only, leaving a stale enabled button to verify a real refusal.
+  await setState({ A: { coordinatesRevealed: false } });
+  await ready.click();
+  await expect(team.getByRole("alert")).toContainText("READYの強制指定");
+  await expect(team.getByRole("button", { name: "READY済み", exact: true })).toHaveCount(0);
+  await setState({ A: { coordinatesRevealed: true } });
+  await ready.click();
+  await expect(team.getByRole("button", { name: "READY済み", exact: true })).toBeDisabled();
+  expect(latest.teams.find((entry) => entry.teamId === "A").ready).toBe(true);
+  expect(latest.teams.find((entry) => entry.teamId === "B").ready).toBe(false);
+  expect(requests.map((request) => request.type)).toEqual(["INTERFERENCE_CLEAR_OVERRIDE_REQUESTED", "TEAM_READY_OVERRIDE_REQUESTED", "TEAM_READY_OVERRIDE_REQUESTED"]);
+  expect(new Set(requests.map((request) => request.requestId)).size).toBe(3);
+  for (const request of requests) {
+    expect(request.sessionId).toBe(preparation.sessionId);
+    expect(request.teamId).toBeNull();
+    expect(request.payload).toEqual({ teamId: "A" });
+  }
+  for (const viewport of [{ width: 412, height: 915 }, { width: 393, height: 759 }]) {
+    await page.setViewportSize(viewport);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await team.screenshot({ path: testInfo.outputPath(`staff-rescue-${viewport.width}.png`) });
+  }
+});
