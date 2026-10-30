@@ -24,6 +24,12 @@ export const TEAM_SEGMENTS = TEAM_IDS.map(teamSegment);
 /** チームに属さない画面 */
 export const routes = {
   setup: "/setup",
+  /** 8 後日談（1/3 物語の続き）。クリア後に読む。チームによらず同じ内容 */
+  afterStory: "/after-story",
+  /** 8 後日談（2/3 プロキシマ・ケンタウリb） */
+  afterStoryRealSpace: "/after-story/real-space",
+  /** 8 後日談（3/3 BLC1） */
+  afterStorySignal: "/after-story/blc1",
 } as const;
 
 /**
