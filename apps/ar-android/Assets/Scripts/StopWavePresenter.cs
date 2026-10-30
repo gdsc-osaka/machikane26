@@ -70,6 +70,8 @@ public class StopWavePresenter : MonoBehaviour
 
     private Coroutine activeStopWaveCoroutine;
     private GameManagerScript gameManager;
+    private ArGameState currentState;
+    public ArGameState CurrentState => currentState;
 
     private Vector2 defaultRootAnchoredPos = Vector2.zero;
     private Vector3 defaultRootScale = Vector3.one;
@@ -243,12 +245,23 @@ public class StopWavePresenter : MonoBehaviour
     private void OnGameStateChanged(ArGameState state)
     {
         if (state == null) return;
+        currentState = state;
         // 停止波演出中（StopWaveEffectStarted かつ Finished以外）以外は、ビジュアルを確実にリセット・非表示化
         bool isStopWaveActive = state.StopWaveEffectStarted && state.Phase != GamePhase.Finished;
         if (!isStopWaveActive && gameObject.activeSelf)
         {
             ResetVisuals();
         }
+    }
+
+    private string GetCoordinatesString()
+    {
+        var coords = currentState?.RevealedCoordinates ?? gameManager?.CurrentState?.RevealedCoordinates;
+        if (coords.HasValue)
+        {
+            return $"RA {coords.Value.ra}° // DEC {coords.Value.dec}°";
+        }
+        return "RA 217° // DEC -62°";
     }
 
     private void OnStopWaveStarted(double seekSeconds)
@@ -379,39 +392,43 @@ public class StopWavePresenter : MonoBehaviour
             UpdateSubPodsChoreography(t);
 
             // 3. 旋回照準 (0.0s 〜 2.2s) & ベクトルロック (2.2s 〜 2.6s)
+            string coordsStr = GetCoordinatesString();
+            var revealedCoords = currentState?.RevealedCoordinates ?? gameManager?.CurrentState?.RevealedCoordinates;
+            float targetAz = revealedCoords.HasValue ? revealedCoords.Value.ra : 217.0f;
+
             float azDeg;
             if (t < 2.2f)
             {
                 float slewU = Mathf.Clamp01(t / 2.2f);
                 float slewV = EaseInOutCubic(slewU);
-                azDeg = 168.4f + 46.4f * slewV;
+                azDeg = (targetAz - 46.4f) + 46.4f * slewV;
                 if (azimuthReadout != null)
                 {
                     azimuthReadout.text = $"AZ {azDeg:F2}° (SLEWING...)";
                 }
                 if (telemetryText != null)
                 {
-                    telemetryText.text = $"<b>[VECTOR SLEW]</b> TARGET: PROXIMA CENTAURI b\n<color=#00F0FF>AZ {azDeg:F1}° // ELEV -43.2° // VERNIER ACTIVE</color>";
+                    telemetryText.text = $"<b>[VECTOR SLEW]</b> TARGET: PROXIMA CENTAURI b\n<color=#00F0FF>{coordsStr} // VERNIER ACTIVE</color>";
                 }
             }
             else if (t < 2.6f)
             {
-                azDeg = 214.80f;
+                azDeg = targetAz;
                 if (azimuthReadout != null)
                 {
-                    azimuthReadout.text = "AZ 214.80° [COAXIAL LOCK]";
+                    azimuthReadout.text = $"AZ {azDeg:F2}° [COAXIAL LOCK]";
                 }
                 if (telemetryText != null)
                 {
-                    telemetryText.text = "<b>[COAXIAL VECTOR LOCKED]</b> ALIGNMENT: 100.0%\n<color=#44FF88>OPTICAL & GRAVITATIONAL AXIS SECURED</color>";
+                    telemetryText.text = $"<b>[COAXIAL VECTOR LOCKED]</b> ALIGNMENT: 100.0%\n<color=#44FF88>{coordsStr} // GRAVITATIONAL AXIS SECURED</color>";
                 }
             }
             else
             {
-                azDeg = 214.80f;
+                azDeg = targetAz;
                 if (azimuthReadout != null)
                 {
-                    azimuthReadout.text = "AZ 214.80° // LOCKED";
+                    azimuthReadout.text = $"AZ {azDeg:F2}° // LOCKED";
                 }
             }
 

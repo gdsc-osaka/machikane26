@@ -25,6 +25,21 @@ public class GameManagerScript : MonoBehaviour
     private ArGameState currentState = new();
     private readonly HashSet<string> appliedOverrideIds = new();
 
+    [Serializable]
+    public struct ObservationPoseData
+    {
+        public float YawDegrees;
+        public float ElevationDegrees;
+        public float DistanceMeters;
+    }
+
+    public ObservationPoseData CurrentObservationPose { get; private set; }
+    public bool IsObservationPoseValid { get; private set; }
+
+    [SerializeField]
+    private UnknownSubstancePresenter substancePresenter;
+    private MarkerTracker markerTracker;
+
     public ArGameState CurrentState => currentState.Clone();
     public TrackingImagesManager TrackingImages => trackingImagesManager;
     public ARContentsManager ContentsManager => arContentsManager;
@@ -59,6 +74,7 @@ public class GameManagerScript : MonoBehaviour
         }
 #endif
         if (buttonGamePhaseManager == null) buttonGamePhaseManager = GetComponent<ButtonGamePhaseManager>();
+        LoadConfiguredCoordinates();
     }
 
     public void InitReferences(
@@ -133,6 +149,45 @@ public class GameManagerScript : MonoBehaviour
         ApplyState(currentState);
     }
 
+    private void Update()
+    {
+        if (substancePresenter == null)
+        {
+            substancePresenter = FindAnyObjectByType<UnknownSubstancePresenter>(FindObjectsInactive.Include);
+        }
+
+        if (markerTracker == null && trackingImagesManager != null)
+        {
+            markerTracker = trackingImagesManager.GetTracker(TrackingImagesManager.PrimaryObservationHoleImageName);
+        }
+
+        bool measured = TryGetAngleMeasurement(out var measurement);
+        if (measured)
+        {
+            CurrentObservationPose = new ObservationPoseData
+            {
+                YawDegrees = measurement.AzimuthDeg,
+                ElevationDegrees = measurement.ElevationDeg,
+                DistanceMeters = measurement.DistanceMeters
+            };
+            IsObservationPoseValid = true;
+        }
+        else
+        {
+            IsObservationPoseValid = false;
+        }
+
+        if (substancePresenter != null)
+        {
+            bool isTrackingNormal = (markerTracker != null && markerTracker.IsTrackingNormal) || (trackingImagesManager != null && trackingImagesManager.IsObservationHoleTracked);
+            substancePresenter.SetObservationAngles(
+                CurrentObservationPose.YawDegrees,
+                CurrentObservationPose.ElevationDegrees,
+                IsObservationPoseValid && isTrackingNormal
+            );
+        }
+    }
+
     [Header("Preloaded Coordinates (Fixed RA/DEC in Degrees per Team - PR #37, PR #64)")]
     [Tooltip("チームごとの固定座標（正解座標 RA 217°, DEC -62° に全チーム統一）")]
     [SerializeField]
@@ -165,6 +220,50 @@ public class GameManagerScript : MonoBehaviour
             }
         }
         return preloadedCoordinates[0].coordinates;
+    }
+
+    private void LoadConfiguredCoordinates()
+    {
+        if (PlayerPrefs.HasKey("production.coordinates.ra") && PlayerPrefs.HasKey("production.coordinates.dec"))
+        {
+            int ra = PlayerPrefs.GetInt("production.coordinates.ra");
+            int dec = PlayerPrefs.GetInt("production.coordinates.dec");
+            ApplyConfiguredCoordinates(ra, dec);
+        }
+    }
+
+    public bool SetConfiguredCoordinates(int ra, int dec)
+    {
+        if (ra < 0 || ra > 359 || dec < -90 || dec > 90)
+        {
+            Debug.LogWarning($"[GameManagerScript] Invalid coordinates: RA {ra}, DEC {dec}");
+            return false;
+        }
+
+        PlayerPrefs.SetInt("production.coordinates.ra", ra);
+        PlayerPrefs.SetInt("production.coordinates.dec", dec);
+        PlayerPrefs.Save();
+
+        ApplyConfiguredCoordinates(ra, dec);
+        return true;
+    }
+
+    private void ApplyConfiguredCoordinates(int ra, int dec)
+    {
+        var coords = new Coordinates(ra, dec);
+        if (preloadedCoordinates != null)
+        {
+            foreach (var entry in preloadedCoordinates)
+            {
+                entry.coordinates = coords;
+            }
+        }
+        if (currentState != null && currentState.CoordinatesRevealed)
+        {
+            currentState.RevealedCoordinates = coords;
+            StateChanged?.Invoke(currentState);
+        }
+        Debug.Log($"[GameManagerScript] Configured coordinates updated to: RA {ra}°, DEC {dec}°");
     }
 
     /// <summary>
@@ -581,6 +680,34 @@ public class GameManagerScript : MonoBehaviour
         {
             CompleteStopWave();
         }
+    }
+
+    public void ResetToInitialSessionState()
+    {
+        appliedOverrideIds.Clear();
+        hasSentFinalPuzzleCompletion = false;
+        if (stopWaveWaitCoroutine != null)
+        {
+            StopCoroutine(stopWaveWaitCoroutine);
+            stopWaveWaitCoroutine = null;
+        }
+        stopWavePresenter?.ResetVisuals();
+        finaleResultPresenter?.ResetVisuals();
+        if (trackingImagesManager != null)
+        {
+            trackingImagesManager.ResetAll();
+        }
+
+        var target = new ArGameState
+        {
+            Assigned = currentState.Assigned,
+            SessionId = currentState.SessionId,
+            TeamId = currentState.TeamId,
+            Phase = GamePhase.None
+        };
+        ApplyState(target);
+        buttonGamePhaseManager?.OnSessionReset();
+        SessionReset?.Invoke();
     }
 
     public void ResetForNewSession(string sessionId, string teamId)

@@ -9,6 +9,7 @@ namespace Tracking
     {
         public string ImageName { get; }
         public bool IsMovingImage { get; set; } = false;
+        public bool IsTrackingNormal => Mode == MarkerMode.Visible && RawTrackingState == TrackingState.Tracking;
 
         public MarkerMode Mode { get; private set; } = MarkerMode.Searching;
         public Transform MarkerRoot { get; private set; }

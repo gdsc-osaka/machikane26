@@ -144,8 +144,8 @@ public class UIManager : MonoBehaviour
             case GamePhase.None:
             case GamePhase.Observation:
                 sb.AppendLine("<size=120%><b>[PHASE: OBSERVATION] 観測フェーズ</b></size>");
-                sb.AppendLine("Point camera at observation hole (Earth marker).");
-                sb.AppendLine("<size=85%><color=#CCCCCC>床面の観測孔マーカー（Earth）にカメラを向けてください。</color></size>");
+                sb.AppendLine("Point camera at observation hole (Floor marker).");
+                sb.AppendLine("<size=85%><color=#CCCCCC>床面の観測孔マーカー（Floor）にカメラを向けてください。</color></size>");
                 break;
 
             case GamePhase.Analysis:
@@ -204,7 +204,7 @@ public class UIManager : MonoBehaviour
                         }
                         else
                         {
-                            sb.AppendLine("<size=85%><color=#FFAA44>※ 床面の観測孔マーカー（Earth）を映すと角度が計測されます。</color></size>");
+                            sb.AppendLine("<size=85%><color=#FFAA44>※ 床面の観測孔マーカー（Floor）を映すと角度が計測されます。</color></size>");
                         }
                     }
                 }
@@ -260,7 +260,7 @@ public class UIManager : MonoBehaviour
         sb.AppendLine("----------------------------------------");
 
         // 3. 観測孔（ARマーカー）認識状態
-        string holeStatus = isHoleTracked ? "<color=#44FF44>TRACKED (Earth)</color>" : "<color=#FFAA44>SEARCHING (Scan Earth marker)</color>";
+        string holeStatus = isHoleTracked ? "<color=#44FF44>TRACKED (Floor)</color>" : "<color=#FFAA44>SEARCHING (Scan Floor marker)</color>";
         sb.AppendLine($"Hole Status  : {holeStatus}");
 
         // 4. フィルター装着状態

@@ -47,7 +47,9 @@ public class FinaleResultPresenter : MonoBehaviour
     private GameManagerScript gameManager;
     private Coroutine activeFinaleCoroutine;
     private bool isCardMinimized = false;
+    private ArGameState currentState;
     public bool IsCardMinimized => isCardMinimized;
+    public ArGameState CurrentState => currentState;
 
     public void Init(GameManagerScript gm)
     {
@@ -115,6 +117,7 @@ public class FinaleResultPresenter : MonoBehaviour
     public void ApplyState(ArGameState state)
     {
         if (state == null) return;
+        currentState = state;
 
         if (state.Phase == GamePhase.Finished)
         {
@@ -244,11 +247,18 @@ public class FinaleResultPresenter : MonoBehaviour
 
     private void PopulateSummary(string clearedAt)
     {
+        string coordsStr = "COORDINATES: RA 217°, DEC -62°";
+        var coords = currentState?.RevealedCoordinates ?? gameManager?.CurrentState?.RevealedCoordinates;
+        if (coords.HasValue)
+        {
+            coordsStr = $"COORDINATES: RA {coords.Value.ra}°, DEC {coords.Value.dec}°";
+        }
+
         if (targetDetailText != null)
         {
             targetDetailText.text = "<b>[TARGET CELESTIAL BODY]</b>\n" +
                                    "<color=#00F0FF>PROXIMA CENTAURI b</color> (HIP 70890)\n" +
-                                   "<size=90%><color=#C0D8E8>COORDINATES: RA 214.80°, DEC -43.20°</color></size>";
+                                   $"<size=90%><color=#C0D8E8>{coordsStr}</color></size>";
         }
 
         if (sessionInfoText != null)

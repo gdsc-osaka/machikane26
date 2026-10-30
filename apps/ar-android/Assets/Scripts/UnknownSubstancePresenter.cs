@@ -46,6 +46,17 @@ public class UnknownSubstancePresenter : MonoBehaviour
     private float currentStabilizedProgress = 0f;
     private bool isStabilized = false;
 
+    // オフライン演出・共鳴・小謎強発光ステート
+    private bool prevInterferenceCleared = false;
+    private bool prevFinalPuzzleUnlocked = false;
+    private float currentHotGlow = 0f;
+    private float observationYaw = 0f;
+    private float observationElevation = 0f;
+    private bool isObservationPoseValid = false;
+    private int currentOfflineMode = 0;
+    private bool isPeeling = false;
+    private Coroutine resonanceCoroutine;
+
     private static readonly int NoiseAmountProp = Shader.PropertyToID("_NoiseAmount");
     private static readonly int FilterModeProp = Shader.PropertyToID("_FilterMode");
     private static readonly int FilterBlendProp = Shader.PropertyToID("_FilterBlend");
@@ -63,6 +74,9 @@ public class UnknownSubstancePresenter : MonoBehaviour
     private static readonly int ScreenColorRadiusProp = Shader.PropertyToID("_ScreenColorRadius");
     private static readonly int StopWaveAbsorptionProp = Shader.PropertyToID("_StopWaveAbsorption");
     private static readonly int StabilizedProgressProp = Shader.PropertyToID("_StabilizedProgress");
+    private static readonly int OfflineModeProp = Shader.PropertyToID("_OfflineMode");
+    private static readonly int EffectTimeProp = Shader.PropertyToID("_EffectTime");
+    private static readonly int HotGlowProp = Shader.PropertyToID("_HotGlow");
 
     private void Awake()
     {
@@ -82,6 +96,13 @@ public class UnknownSubstancePresenter : MonoBehaviour
         bismuthMaterial.SetFloat(ElevationDegProp, elevation);
     }
 
+    public void SetObservationAngles(float yaw, float elevation, bool valid)
+    {
+        observationYaw = yaw;
+        observationElevation = elevation;
+        isObservationPoseValid = valid;
+    }
+
     private void Update()
     {
         if (bismuthMaterial == null) return;
@@ -98,7 +119,7 @@ public class UnknownSubstancePresenter : MonoBehaviour
             }
         }
 
-        // 2. 小謎正解方向（Yaw 210°付近・仰角不問）の赤強発光演出 (PR #35)
+        // 2. 小謎正解方向（Yaw 210°付近・仰角不問）の赤強発光演出 (PR #35 / ar-ios 整合)
         if (cachedGameManager == null)
         {
             var gm = Object.FindAnyObjectByType<GameManagerScript>();
@@ -108,32 +129,40 @@ public class UnknownSubstancePresenter : MonoBehaviour
             }
         }
 
-        if (cachedGameManager != null)
+        var state = cachedGameManager != null ? cachedGameManager.CurrentState : null;
+        int currentStep = state != null ? state.FinalPuzzleStep : lastFinalPuzzleStep;
+        MarkerFilter currentFilter = state != null ? state.CurrentFilter : MarkerFilter.None;
+
+        float targetGlow = 0f;
+        bool poseValid = isObservationPoseValid;
+        float currentYaw = observationYaw;
+
+        if (!poseValid && cachedGameManager != null && cachedGameManager.TryGetAngleMeasurement(out var angle, cachedCamera))
         {
-            var state = cachedGameManager.CurrentState;
-            float targetGlow = 0f;
-
-            // Step 1未着手（小謎フェーズ）かつ RED フィルター装着時
-            if (state.FinalPuzzleStep == 0 && state.CurrentFilter == MarkerFilter.Red && !isStabilized)
-            {
-                if (cachedGameManager.TryGetAngleMeasurement(out var angle, cachedCamera))
-                {
-                    // 方位 210° との誤差判定（仰角45°は条件としない）
-                    float bearing = (angle.AzimuthDeg % 360f + 360f) % 360f;
-                    float delta = Mathf.Abs(bearing - 210f);
-                    float az = Mathf.Min(delta, 360f - delta);
-
-                    // 4度以内なら1.0、4〜12度で滑らかに0.0へ減衰
-                    float p = Mathf.Clamp01((az - 4f) / 8f);
-                    targetGlow = 1f - p * p * (3f - 2f * p);
-                }
-            }
-
-            // スムージング補間 (点灯0.18s / 消灯0.35s)
-            float tau = targetGlow > currentSmallPuzzleGlow ? 0.18f : 0.35f;
-            currentSmallPuzzleGlow += (targetGlow - currentSmallPuzzleGlow) * (1f - Mathf.Exp(-Time.deltaTime / tau));
-            bismuthMaterial.SetFloat(SmallPuzzleGlowProp, currentSmallPuzzleGlow);
+            poseValid = true;
+            currentYaw = angle.AzimuthDeg;
         }
+
+        // Step 1未着手（小謎フェーズ）、未剥離中、REDフィルター装着、通常オフラインモード時
+        if (currentStep == 0 && !isPeeling && currentFilter == MarkerFilter.Red && currentOfflineMode == 0 && !isStabilized && poseValid)
+        {
+            // 方位 210° との誤差判定（仰角は条件としない: ar-ios OfflineVisualTimeline.smallPuzzleGlow 準拠）
+            float positiveYaw = (currentYaw % 360f + 360f) % 360f;
+            float delta = Mathf.Abs(positiveYaw - 210f);
+            float az = Mathf.Min(delta, 360f - delta);
+
+            // 4度以内なら1.0、4〜12度で滑らかに0.0へ減衰
+            float p = Mathf.Clamp01((az - 4f) / 8f);
+            targetGlow = 1f - p * p * (3f - 2f * p);
+        }
+
+        // スムージング補間 (点灯0.18s / 消灯0.35s)
+        float tau = targetGlow > currentHotGlow ? 0.18f : 0.35f;
+        currentHotGlow += (targetGlow - currentHotGlow) * (1f - Mathf.Exp(-Time.deltaTime / tau));
+        currentSmallPuzzleGlow = currentHotGlow;
+
+        bismuthMaterial.SetFloat(HotGlowProp, currentHotGlow);
+        bismuthMaterial.SetFloat(SmallPuzzleGlowProp, currentHotGlow);
 
         // 3. 停止波HUD展開時の星図同定フェードアウト (PR #35: 0.32秒でフェードし投影停止)
         if (isStopWaveFading)
@@ -193,23 +222,46 @@ public class UnknownSubstancePresenter : MonoBehaviour
         };
         bismuthMaterial.SetFloat(FilterModeProp, mode);
 
-        // 干渉フェーズ (ノイズ妨害)
-        if (state.Phase == GamePhase.Interference && !state.InterferenceCleared)
+        // 干渉フェーズ (ノイズ妨害および除去演出)
+        bool enteringNoiseRemoval = !prevInterferenceCleared && state.InterferenceCleared && !state.FinalPuzzleUnlocked;
+        prevInterferenceCleared = state.InterferenceCleared;
+
+        if (enteringNoiseRemoval)
         {
-            bismuthMaterial.SetFloat(NoiseAmountProp, 1.0f);
+            PlayNoiseRemovalAnimation();
         }
-        else
+        else if (state.Phase == GamePhase.Interference && !state.InterferenceCleared)
+        {
+            currentOfflineMode = 1;
+            bismuthMaterial.SetFloat(NoiseAmountProp, 1.0f);
+            bismuthMaterial.SetFloat(OfflineModeProp, 1.0f);
+        }
+        else if (!enteringNoiseRemoval && activeAnimationCoroutine == null && currentOfflineMode <= 2)
         {
             bismuthMaterial.SetFloat(NoiseAmountProp, 0.0f);
+            if (currentOfflineMode == 1 || currentOfflineMode == 2)
+            {
+                currentOfflineMode = 0;
+                bismuthMaterial.SetFloat(OfflineModeProp, 0.0f);
+            }
+        }
+
+        // 干渉解除直後の共鳴パルス (_OfflineMode = 3, 6.5秒間)
+        bool enteringResonance = !prevFinalPuzzleUnlocked && state.FinalPuzzleUnlocked && state.FinalPuzzleStep == 0 && !state.CoordinatesRevealed;
+        prevFinalPuzzleUnlocked = state.FinalPuzzleUnlocked;
+
+        if (enteringResonance)
+        {
+            PlayResonancePulseAnimation();
         }
 
         // 大謎の剥離進捗と星座発光
         if (state.FinalPuzzleUnlocked)
         {
-            // ステップ前進時に剥離＆光粒子アニメーションを自動再生 (E22)
+            // ステップ前進時に剥離＆光粒子アニメーションを自動再生 (E22 / Step 3 イグニッション含む)
             if (state.FinalPuzzleStep > lastFinalPuzzleStep)
             {
-                if (state.FinalPuzzleStep == 1 || state.FinalPuzzleStep == 2)
+                if (state.FinalPuzzleStep >= 1 && state.FinalPuzzleStep <= 3)
                 {
                     PlayPeelAnimation(state.FinalPuzzleStep);
                 }
@@ -222,6 +274,9 @@ public class UnknownSubstancePresenter : MonoBehaviour
                     StopCoroutine(activeAnimationCoroutine);
                     activeAnimationCoroutine = null;
                 }
+                isPeeling = false;
+                currentOfflineMode = 0;
+                bismuthMaterial.SetFloat(OfflineModeProp, 0.0f);
                 bismuthMaterial.SetFloat(PeelAProp, state.FinalPuzzleStep >= 1 ? 1.0f : 0.0f);
                 bismuthMaterial.SetFloat(PeelBProp, state.FinalPuzzleStep >= 2 ? 1.0f : 0.0f);
                 bismuthMaterial.SetFloat(PeelGlowProp, 0.0f);
@@ -246,9 +301,11 @@ public class UnknownSubstancePresenter : MonoBehaviour
                 if (!isStopWaveFading)
                 {
                     bismuthMaterial.SetFloat(ConstellationEmissionProp, 1.0f);
+                    bismuthMaterial.SetFloat(OfflineModeProp, 4.0f);
+                    currentOfflineMode = 4;
                 }
             }
-            else
+            else if (currentOfflineMode != 6 && currentOfflineMode != 3)
             {
                 bismuthMaterial.SetFloat(ConstellationEmissionProp, 0.0f);
             }
@@ -421,7 +478,46 @@ public class UnknownSubstancePresenter : MonoBehaviour
     #endregion
 
     /// <summary>
-    /// 中謎正解時の干渉除去演出 (E14: 清掃波によるノイズ消去)
+    /// 干渉解除直後の共鳴パルス演出 (ar-ios ProductionSession.swift 整合: _OfflineMode = 3, 6.5秒タイムライン)
+    /// </summary>
+    public void PlayResonancePulseAnimation(System.Action onComplete = null)
+    {
+        if (resonanceCoroutine != null) StopCoroutine(resonanceCoroutine);
+        resonanceCoroutine = StartCoroutine(CoResonancePulse(onComplete));
+    }
+
+    private IEnumerator CoResonancePulse(System.Action onComplete)
+    {
+        currentOfflineMode = 3;
+        if (bismuthMaterial != null) bismuthMaterial.SetFloat(OfflineModeProp, 3.0f);
+
+        float duration = 6.5f;
+        float elapsed = 0f;
+        while (elapsed < duration)
+        {
+            elapsed += Time.deltaTime;
+            if (bismuthMaterial != null)
+            {
+                bismuthMaterial.SetFloat(EffectTimeProp, elapsed);
+            }
+            yield return null;
+        }
+
+        if (currentOfflineMode == 3)
+        {
+            currentOfflineMode = 0;
+            if (bismuthMaterial != null)
+            {
+                bismuthMaterial.SetFloat(OfflineModeProp, 0.0f);
+                bismuthMaterial.SetFloat(EffectTimeProp, 0.0f);
+            }
+        }
+        resonanceCoroutine = null;
+        onComplete?.Invoke();
+    }
+
+    /// <summary>
+    /// 中謎正解時の干渉除去演出 (E14: 清掃波によるノイズ消去, _OfflineMode = 2)
     /// </summary>
     public void PlayNoiseRemovalAnimation(System.Action onComplete = null)
     {
@@ -431,6 +527,9 @@ public class UnknownSubstancePresenter : MonoBehaviour
 
     private IEnumerator CoNoiseRemoval(System.Action onComplete)
     {
+        currentOfflineMode = 2;
+        if (bismuthMaterial != null) bismuthMaterial.SetFloat(OfflineModeProp, 2.0f);
+
         float duration = 2.5f;
         float elapsed = 0f;
         while (elapsed < duration)
@@ -440,17 +539,24 @@ public class UnknownSubstancePresenter : MonoBehaviour
             if (bismuthMaterial != null)
             {
                 bismuthMaterial.SetFloat(NoiseAmountProp, 1.0f - t);
+                bismuthMaterial.SetFloat(EffectTimeProp, elapsed);
             }
             yield return null;
         }
 
-        if (bismuthMaterial != null) bismuthMaterial.SetFloat(NoiseAmountProp, 0.0f);
+        if (bismuthMaterial != null)
+        {
+            bismuthMaterial.SetFloat(NoiseAmountProp, 0.0f);
+            bismuthMaterial.SetFloat(OfflineModeProp, 0.0f);
+            bismuthMaterial.SetFloat(EffectTimeProp, 0.0f);
+        }
+        currentOfflineMode = 0;
         activeAnimationCoroutine = null;
         onComplete?.Invoke();
     }
 
     /// <summary>
-    /// 大謎 Step クリア時の剥離＆光粒子散乱演出 (E22)
+    /// 大謎 Step クリア時の剥離＆光粒子散乱演出 (E22 / Step 3 ケンタウルス座イグニッション: _OfflineMode = 6)
     /// </summary>
     public void PlayPeelAnimation(int step, System.Action onComplete = null)
     {
@@ -460,8 +566,15 @@ public class UnknownSubstancePresenter : MonoBehaviour
 
     private IEnumerator CoPeel(int step, System.Action onComplete)
     {
-        float duration = 2.0f;
+        isPeeling = true;
+        float duration = step == 3 ? 2.8f : 2.0f;
         float elapsed = 0f;
+
+        if (step == 3)
+        {
+            currentOfflineMode = 6;
+            if (bismuthMaterial != null) bismuthMaterial.SetFloat(OfflineModeProp, 6.0f);
+        }
 
         // パーティクル放出開始
         if (peelParticles != null)
@@ -486,6 +599,12 @@ public class UnknownSubstancePresenter : MonoBehaviour
                     bismuthMaterial.SetFloat(PeelBProp, t);
                     bismuthMaterial.SetFloat(PeelGlowProp, Mathf.Sin(t * Mathf.PI) * 2.0f);
                 }
+                else if (step == 3)
+                {
+                    bismuthMaterial.SetFloat(EffectTimeProp, t);
+                    bismuthMaterial.SetFloat(Step3ProgressProp, Mathf.Lerp(0.65f, 1.0f, t));
+                    bismuthMaterial.SetFloat(PeelGlowProp, Mathf.Sin(t * Mathf.PI) * 2.5f);
+                }
             }
 
             yield return null;
@@ -495,6 +614,14 @@ public class UnknownSubstancePresenter : MonoBehaviour
         {
             if (step == 1) bismuthMaterial.SetFloat(PeelAProp, 1.0f);
             if (step == 2) bismuthMaterial.SetFloat(PeelBProp, 1.0f);
+            if (step == 3)
+            {
+                currentOfflineMode = 4;
+                bismuthMaterial.SetFloat(OfflineModeProp, 4.0f);
+                bismuthMaterial.SetFloat(ConstellationEmissionProp, 1.0f);
+                bismuthMaterial.SetFloat(Step3ProgressProp, 1.0f);
+                bismuthMaterial.SetFloat(EffectTimeProp, 1.0f);
+            }
             bismuthMaterial.SetFloat(PeelGlowProp, 0.0f);
         }
 
@@ -503,12 +630,17 @@ public class UnknownSubstancePresenter : MonoBehaviour
             peelParticles.Stop();
         }
 
+        isPeeling = false;
         activeAnimationCoroutine = null;
         onComplete?.Invoke();
     }
 
     private void OnDestroy()
     {
+        if (resonanceCoroutine != null) StopCoroutine(resonanceCoroutine);
+        if (activeAnimationCoroutine != null) StopCoroutine(activeAnimationCoroutine);
+        if (stopWaveReactionCoroutine != null) StopCoroutine(stopWaveReactionCoroutine);
+
         if (cachedGameManager != null)
         {
             cachedGameManager.StopWaveStarted -= OnStopWaveStarted;

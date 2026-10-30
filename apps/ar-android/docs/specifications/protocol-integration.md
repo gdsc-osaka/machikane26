@@ -1,4 +1,4 @@
-﻿# サーバー通信とフェーズの対応
+# サーバー通信とフェーズの対応
 
 Status: Review (2026-10-27 更新)
 
@@ -27,6 +27,7 @@ Status: Review (2026-10-27 更新)
 | `FINAL_TRANSMISSION_STARTED` | Staff が最終送信画面へ遷移 | phase を `FINAL_TRANSMISSION` に更新し、停止波演出の待機・準備状態へ移る（この時点では演出を開始しない） |
 | `STOP_WAVE_EFFECT_STARTED` | Staff が全体演出を開始 | Server 指定の共通絶対開始時刻 `startedAt` / `endsAt` に従って演出を同期（§5） |
 | `GAME_CLEARED` | 停止波演出の `endsAt` 到達・ゲームクリア確定時 | phase を `FINISHED` に更新し、`clearedAt` を反映してクリア演出・リザルトを表示 |
+| `TEAM_RESET` | Staff が自チームを初期化・リセット | `payload.teamId` が自チームと一致する場合、ローカルの進行状態・QR・保留通知・`lastStateVersion` をリセットして `STATE_SYNC_REQUESTED` を送信（§3） |
 | `ERROR` | 処理失敗 | `retryable` に応じて再送 or UI 表示 |
 
 ### 1.2 管理接続（DeviceManager DO 向け WebSocket: `/ws/device-control`）
@@ -48,6 +49,9 @@ Status: Review (2026-10-27 更新)
 | `FINAL_PUZZLE_COMPLETED` | 3 Step すべて成功したとき（1 回だけ） | `FinalPuzzleCompleted` |
 
 途中の Step 1・2 はサーバーに送りません（ARアプリ内で完結）。
+- **通知の保留と再接続時リコンサイル**:
+  - `INTERFERENCE_REMOVAL_PRESENTED` および `FINAL_PUZZLE_COMPLETED` は、通信瞬断等で切断中に呼ばれた場合でも保留フラグ／保留リクエスト（`pendingInterferenceRemovalNotice`, `pendingFinalPuzzleNotice`）に記録される。
+  - 再接続後の `STATE_SYNC` 受信時に、サーバー側の解禁状態（`interferenceCleared`, `finalPuzzleUnlocked`, `coordinatesRevealed`）とリコンサイルされ、未受理であれば自動的に再送される。`TEAM_RESET` やセッション切替時にはこれら保留フラグも確実にリセットされる。
 
 ### 2.2 管理接続
 
@@ -79,6 +83,7 @@ AR 向け `STATE_SYNC` の項目と、ローカル状態への反映方法です
 - 過去の一度きりの演出（警告など）は、再接続だけを理由に再生しない。
 - 古い通知で表示を巻き戻さない。サーバーの `stateVersion` が手元より古いメッセージは無視する。
 - session・team が変わったら、ローカル状態（途中 Step、適用済み `overrideRequestId` など）を破棄する。
+- `TEAM_RESET` を受信した際は、自チーム宛であれば `lastStateVersion = -1`、保留通知、オーバーライドIDを初期化し、初期セッション状態へリセットした上で `STATE_SYNC_REQUESTED` を送信してサーバーと再同期する。
 
 ## 4. 大謎の Step の強制変更と座標契約
 
@@ -132,10 +137,12 @@ AR 向け `STATE_SYNC` の項目と、ローカル状態への反映方法です
 2. **切替指示の受信**:
    - Staff が新セッションを作成し一括切替を実行すると、管理接続に `AR_SESSION_ASSIGNMENT_SET`（`switchId`, `sessionId`, `teamId`, `generation`）が届く。
 3. **ゲーム接続の再確立**:
-   - AR 端末は旧セッションのゲーム接続・表示・途中状態を破棄し、指定された新セッションへゲーム接続を開始。
+   - AR 端末は旧セッションのゲーム接続・表示・途中状態を破棄し、表示中の参加QRモーダルも即座に閉じて（`qrModal.HideQR()`）、指定された新セッションへゲーム接続を開始。
+   - `DeviceControlClient` は `ReceiveLoopAsync` がバックグラウンドスレッドで動作するため、`ConcurrentQueue<Action>` を用いて Unity メインスレッド（`Update`）経由でメッセージ受信・セッション切替処理を安全にディスパッチする。
    - `CLIENT_HELLO`（`sessionId`, `teamId` を含める）および初回の `STATE_SYNC` を完了。
 4. **CONNECTED 報告**:
    - ゲーム接続が正常に確立したら、管理接続へ `AR_SESSION_SWITCH_STATUS`（`status: "CONNECTED"`）を報告。
+   - ゲームソケットが途中で切断された場合は、サーバー側がセッション状態を失う可能性があるため `reportedConnected = false` にリセットし、QRを閉じる。再接続後の初回 `STATE_SYNC` 受信時に再度 `CONNECTED` を報告する（ar-ios `DeviceControlService.swift` 整合仕様）。
 5. **参加QR発行と描画**:
    - Staff 側から QR 発行要求が行われると、ゲーム接続へ `PARTICIPANT_JOIN_QR_SET`（`joinUrl`, `expiresAt`, `issueRequestId`）が届く。
    - `GameServerClient` は `PARTICIPANT_JOIN_QR_SET` の受信時（および `STATE_SYNC` の `participantJoinQR` 存在時）に `ParticipantJoinQrReceived` イベントを発火する。

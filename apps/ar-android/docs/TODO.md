@@ -22,6 +22,27 @@ Status: Active (2026-10-27 更新)
 
 ## 直近の追加対応・本番品質改善進捗
 
+- [x] **コードレビューおよび先行実装 `ar-ios` 仕様整合性修正の完全完了** (完了日: 2026-10-31)
+  - **1. `GameServerProtocol.cs` の `stateVersion` デシリアライズ欠落解消**:
+    - `BaseMessage` の `stateVersion` から `[NonSerialized]` を削除し、送信時のみ除外する `ShouldSerializestateVersion()` を定義。サーバーからの `stateVersion` を確実に読み取り、古いメッセージの巻き戻し破棄機構を完全復旧。
+  - **2. `DeviceControlClient.cs` のスレッドセーフティ違反解消・切替時QR破棄・再接続時CONNECTED再報告**:
+    - `ReceiveLoopAsync` からのメッセージ処理を `ConcurrentQueue<Action>` / `Update` 経由でメインスレッドにディスパッチするスレッド安全構造へ改修。
+    - 新規割当時（`OnSessionAssignmentReceived`）に `qrModal.HideQR()` を呼び出し、古いセッションの参加QRを確実に破棄。
+    - ゲームソケット切断時に `reportedConnected = false` にリセットし、再接続・再同期時の初回 `STATE_SYNC` で再度 `CONNECTED` を報告（`ar-ios` 整合）。
+  - **3. `GameServerClient.cs` の `TEAM_RESET` 受信処理および `INTERFERENCE_REMOVAL_PRESENTED` 再送リコンサイル**:
+    - 自チーム宛 `TEAM_RESET` 受信時にローカル進行状態・QR・保留通知・`lastStateVersion` をリセットし `STATE_SYNC_REQUESTED` を送信。
+    - `pendingInterferenceRemovalNotice` を新設し、通信瞬断等による未送信ノイズ除去完了通知を再接続後の `STATE_SYNC` 受信時にリコンサイル自動再送。
+  - **4. `UnknownSubstancePresenter.cs` および `BlackBismuth.shader` の演出タイムライン整合**:
+    - 干渉解除直後の共鳴パルス演出（`_OfflineMode = 3`, 6.5s タイムライン）を実装。
+    - 中謎解除時の干渉除去アニメーション呼び出し（`PlayNoiseRemovalAnimation`、`_OfflineMode = 2`）を `ApplyState` に接続。
+    - 小謎（Step 1 未着手）RED フィルター×方位角 210° 観測時の赤強発光（`_HotGlow` / `_SmallPuzzleGlow`）の時定数平滑化制御を実装し、`GameManagerScript` からリアルタイム観測角を毎フレーム連携。
+    - 大謎 Step 3 剥離スキャン中のケンタウルス座星図伝播・内部光散乱イグニッション演出（`_OfflineMode = 6`、`_EffectTime`、2.8s）および同定完了発光（`_OfflineMode = 4`）を実装。
+  - **5. `FinaleResultPresenter.cs`, `StopWavePresenter.cs`, `GameManagerScript.cs` の座標動的表示と永続化**:
+    - `FinaleResultPresenter.cs` と `StopWavePresenter.cs` のハードコードされた旧座標（`RA 214.80°, DEC -43.20°`）を解消し、`RevealedCoordinates`（本番正解座標 `RA 217°, DEC -62°`）に動的バインド。
+    - `GameManagerScript.cs` に `SetConfiguredCoordinates(int ra, int dec)` を新設し、`PlayerPrefs`（`production.coordinates.ra`, `dec`）によるオペレーター設定値の永続化に対応。
+  - **6. `UIManager.cs` のマーカー名称適正化**:
+    - 旧プロトタイプ時代の `"Earth marker"` / `"TRACKED (Earth)"` を本番仕様の `"Floor marker"` / `"TRACKED (Floor)"` に修正。
+
 - [x] **PR #64 再レビュー指摘（全5件）の完全対応と堅牢化** (完了日: 2026-10-31)
   - **1. [P1] 設定保存後の通常接続完了状態での確実な再接続保証 (`GamePhaseManager.cs`, `GameServerClient.cs`)**:
     - `GameServerClient.cs` に `ReconnectWithSettingsAsync()` を新設。ソケット状態が `Authenticated` や `Connected` であっても、既存ソケットを切断・リセットした上で、更新された全接続情報（URL, Client ID, Token, Session ID, Team ID）を用いて完全な新規ハンドシェイク・再接続を実行。

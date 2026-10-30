@@ -47,6 +47,7 @@ namespace Network
         public event Action<bool, string, string> StopWaveEffectStartedReceived;
         public event Action<string> GameClearedReceived;
         public event Action<string, string, bool> ErrorReceived;
+        public event Action TeamResetReceived;
 
         private string currentSessionId;
         private string currentTeamId;
@@ -62,6 +63,7 @@ namespace Network
             public string teamId;
         }
         private PendingNotice pendingFinalPuzzleNotice;
+        private bool pendingInterferenceRemovalNotice = false;
 
         /// <summary>
         /// Game Server に WebSocket 接続し、CLIENT_HELLO を送信する
@@ -203,6 +205,8 @@ namespace Network
             await DisconnectAsync();
 
             LastStateVersion = -1;
+            pendingFinalPuzzleNotice = null;
+            pendingInterferenceRemovalNotice = false;
             if (!string.IsNullOrEmpty(currentServerBaseUrl))
             {
                 await ConnectAsync(currentServerBaseUrl, newSessionId, newTeamId, clientId, clientVersion, deviceToken);
@@ -215,6 +219,8 @@ namespace Network
             await DisconnectAsync();
 
             LastStateVersion = -1;
+            pendingFinalPuzzleNotice = null;
+            pendingInterferenceRemovalNotice = false;
             clientId = newClientId;
             clientVersion = newClientVersion;
             deviceToken = newDeviceToken;
@@ -332,9 +338,16 @@ namespace Network
             await SendRawStringAsync(json);
         }
 
+        public Task RequestStateSyncAsync() => SendStateSyncRequestedAsync();
+
         public async Task SendInterferenceRemovalPresentedAsync()
         {
-            if (State != WebSocketConnectionState.Authenticated) return;
+            pendingInterferenceRemovalNotice = true;
+            if (State != WebSocketConnectionState.Authenticated)
+            {
+                Debug.LogWarning("[GameServerClient] Cannot send INTERFERENCE_REMOVAL_PRESENTED right now (not authenticated). Notice is pending.");
+                return;
+            }
 
             string reqId = Guid.NewGuid().ToString();
             var req = new StandardEnvelope<EmptyPayload>
@@ -350,7 +363,14 @@ namespace Network
 
             string json = JsonConvert.SerializeObject(req);
             Debug.Log($"[GameServerClient] Sending INTERFERENCE_REMOVAL_PRESENTED (reqId: {reqId})");
-            await SendRawStringAsync(json);
+            try
+            {
+                await SendRawStringAsync(json);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[GameServerClient] Failed to send INTERFERENCE_REMOVAL_PRESENTED: {ex.Message}. Notice remains pending.");
+            }
         }
 
         public async Task SendFinalPuzzleCompletedAsync(string existingRequestId = null)
@@ -534,6 +554,16 @@ namespace Network
                                     mainThreadActions.Enqueue(() => ParticipantJoinQrReceived?.Invoke(stateSync.payload.participantJoinQR));
                                 }
 
+                                if (stateSync.payload.finalPuzzleUnlocked)
+                                {
+                                    pendingInterferenceRemovalNotice = false;
+                                }
+                                else if (pendingInterferenceRemovalNotice && stateSync.payload.interferenceCleared && !stateSync.payload.finalPuzzleUnlocked)
+                                {
+                                    Debug.Log("[GameServerClient] Reconcile STATE_SYNC: re-sending pending INTERFERENCE_REMOVAL_PRESENTED");
+                                    _ = SendInterferenceRemovalPresentedAsync();
+                                }
+
                                 if (stateSync.payload.coordinatesRevealed)
                                 {
                                     pendingFinalPuzzleNotice = null;
@@ -566,6 +596,10 @@ namespace Network
                         var irResult = JsonConvert.DeserializeObject<InterferenceRemovalPresentedResultMessage>(json);
                         if (irResult?.payload != null)
                         {
+                            if (irResult.payload.IsSuccess)
+                            {
+                                pendingInterferenceRemovalNotice = false;
+                            }
                             // サーバーが ok または accepted のどちらを返してきても安全に判定
                             mainThreadActions.Enqueue(() => InterferenceRemovalPresentedResultReceived?.Invoke(irResult.payload.IsSuccess, irResult.payload.finalPuzzleUnlocked));
                         }
@@ -613,6 +647,26 @@ namespace Network
                         if (clearedMsg?.payload != null)
                         {
                             mainThreadActions.Enqueue(() => GameClearedReceived?.Invoke(clearedMsg.payload.clearedAt));
+                        }
+                        break;
+
+                    case "TEAM_RESET":
+                        string resetTeamId = jObj["payload"]?["teamId"]?.ToString();
+                        string myTeamId = AssignedTeamId ?? currentTeamId;
+                        if (!string.IsNullOrEmpty(resetTeamId) && string.Equals(resetTeamId, myTeamId, StringComparison.OrdinalIgnoreCase))
+                        {
+                            Debug.Log($"[GameServerClient] Received TEAM_RESET for our team ({resetTeamId}). Resetting local state.");
+                            LastStateVersion = -1;
+                            pendingFinalPuzzleNotice = null;
+                            pendingInterferenceRemovalNotice = false;
+                            mainThreadActions.Enqueue(() =>
+                            {
+                                TeamResetReceived?.Invoke();
+                            });
+                        }
+                        else
+                        {
+                            Debug.Log($"[GameServerClient] Received TEAM_RESET for different team ({resetTeamId}), ignoring (our team: {myTeamId}).");
                         }
                         break;
 

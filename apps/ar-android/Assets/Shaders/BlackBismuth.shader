@@ -21,6 +21,9 @@ Shader "Machikane/BlackBismuth"
         _ScreenColorRadius ("Screen Color Radius", Float) = 2.0
         _StopWaveAbsorption ("Stop Wave Beam Absorption", Range(0, 1)) = 0.0
         _StabilizedProgress ("Stabilized / Purified Progress", Range(0, 1)) = 0.0
+        _OfflineMode ("Offline Visual Mode", Float) = 0.0
+        _EffectTime ("Offline Effect Time", Float) = 0.0
+        _HotGlow ("Small Puzzle Hot Glow (RED 210)", Range(0, 1)) = 0.0
     }
 
     SubShader
@@ -89,6 +92,9 @@ Shader "Machikane/BlackBismuth"
                 float _ScreenColorRadius;
                 float _StopWaveAbsorption;
                 float _StabilizedProgress;
+                float _OfflineMode;
+                float _EffectTime;
+                float _HotGlow;
             CBUFFER_END
 
             // --- 幾何計算ヘルパー ---
@@ -393,26 +399,45 @@ Shader "Machikane/BlackBismuth"
                 float screenColorMask = smoothstep(_ScreenColorRadius, max(0.0, _ScreenColorRadius - 0.20), distFromCenter);
                 projEmission *= screenColorMask;
 
-                // 星座同定エフェクト (E26〜E28)
-                if (_ConstellationEmission > 0.001)
+                // 星座同定エフェクト (E26〜E28 / _OfflineMode = 4)
+                if (_ConstellationEmission > 0.001 || (_OfflineMode > 3.5 && _OfflineMode < 4.5))
                 {
-                    projEmission += float3(0.8, 0.4, 1.0) * patternValC * _ConstellationEmission * 3.0;
+                    float emissiveMult = max(_ConstellationEmission, (_OfflineMode > 3.5 && _OfflineMode < 4.5) ? 1.0 : 0.0);
+                    projEmission += float3(0.8, 0.4, 1.0) * patternValC * emissiveMult * 3.0;
                 }
 
                 surface += projEmission;
 
-                // 4. 小謎正解方向（Yaw 210°付近・仰角不問）の赤発光演出 (PR #35)
-                if (_SmallPuzzleGlow > 0.001)
+                // 4. 小謎正解方向（Yaw 210°付近・仰角不問）の赤強発光演出 (PR #35 / _HotGlow)
+                float totalHotGlow = max(_SmallPuzzleGlow, _HotGlow);
+                if (totalHotGlow > 0.001)
                 {
                     float reflected = abs(dot(N, normalize(float3(0.35, 0.75, 0.65))));
                     float pulse = 1.0 + 0.08 * sin(_Time.y * 3.5);
-                    float3 redEmission = float3(0.72, 0.24, 0.16) * _SmallPuzzleGlow * 0.70 * facing * pulse * (0.85 + 0.35 * reflected);
-                    float3 redCore = float3(1.0, 0.35, 0.2) * _SmallPuzzleGlow * 1.5 * pow(facing, 2.0);
+                    float3 redEmission = float3(0.72, 0.24, 0.16) * totalHotGlow * 0.70 * facing * pulse * (0.85 + 0.35 * reflected);
+                    float3 redCore = float3(1.0, 0.35, 0.2) * totalHotGlow * 1.5 * pow(facing, 2.0);
                     surface += redEmission + redCore;
                 }
 
-                // 5. Step 3 (65〜100%) の結晶内光散乱および星座線パルス伝播演出 (PR #35)
-                if (_Step3Progress > 0.001)
+                // 干渉解除直後の共鳴パルス演出 (_OfflineMode = 3, 6.5s タイムライン)
+                if (_OfflineMode > 2.5 && _OfflineMode < 3.5)
+                {
+                    float resPulse = 0.0;
+                    float starts[2] = { 2.0, 4.5 };
+                    for (int ri = 0; ri < 2; ri++)
+                    {
+                        float rp = (_EffectTime - starts[ri]) / 1.9;
+                        if (rp > 0.0 && rp < 1.0)
+                        {
+                            resPulse += sin(3.14159265 * rp) * sin(3.14159265 * rp);
+                        }
+                    }
+                    surface += float3(0.2, 0.6, 1.0) * resPulse * facing * 1.5;
+                }
+
+                // 5. Step 3 (65〜100%) の結晶内光散乱および星座線パルス伝播演出 (PR #35 / _OfflineMode = 6)
+                float effectiveStep3 = max(_Step3Progress, (_OfflineMode > 5.5 && _OfflineMode < 6.5) ? _EffectTime : 0.0);
+                if (effectiveStep3 > 0.001)
                 {
                     float pulseTime = _Time.y * 1.8;
                     float waveFront = frac(pulseTime * 0.45);
@@ -421,8 +446,8 @@ Shader "Machikane/BlackBismuth"
 
                     float internalScatter = exp(-pow((length(input.objectPos - float3(0, -0.25, 0)) - 0.15) / 0.08, 2.0)) * 0.25;
 
-                    float3 pulseColor = float3(0.16, 0.75, 1.0) * transmission * _Step3Progress * 2.5;
-                    float3 scatterColor = float3(0.35, 0.18, 0.55) * internalScatter * _Step3Progress;
+                    float3 pulseColor = float3(0.16, 0.75, 1.0) * transmission * effectiveStep3 * 2.5;
+                    float3 scatterColor = float3(0.35, 0.18, 0.55) * internalScatter * effectiveStep3;
                     surface += (pulseColor + scatterColor) * facing;
                 }
 

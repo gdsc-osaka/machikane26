@@ -105,8 +105,9 @@ namespace Network
         public string timestamp;
 
         [JsonProperty("stateVersion")]
-        [NonSerialized]
         public int? stateVersion;
+
+        public bool ShouldSerializestateVersion() => false;
     }
 
     [Serializable]

@@ -1,4 +1,5 @@
-﻿using System;
+using System;
+using System.Collections.Concurrent;
 using System.IO;
 using System.Net.WebSockets;
 using System.Text;
@@ -67,6 +68,8 @@ namespace Network
 
         private bool authenticated = false;
         private string lastHelloRequestId = null;
+        private readonly ConcurrentQueue<Action> mainThreadActions = new ConcurrentQueue<Action>();
+        private bool wasGameServerAuthenticated = false;
 
         public bool IsManagementConnected => isConnected;
         public bool IsAuthenticated => authenticated;
@@ -117,6 +120,29 @@ namespace Network
             if (autoConnect && !string.IsNullOrWhiteSpace(managementUrl))
             {
                 Connect();
+            }
+        }
+
+        private void Update()
+        {
+            while (mainThreadActions.TryDequeue(out var action))
+            {
+                action?.Invoke();
+            }
+
+            // ゲームソケットの切断監視（ar-ios DeviceControlService.swift 310-315行目整合）
+            if (gameServerClient != null)
+            {
+                bool isAuth = gameServerClient.State == WebSocketConnectionState.Authenticated;
+                if (wasGameServerAuthenticated && !isAuth)
+                {
+                    reportedConnected = false;
+                    if (qrModal != null)
+                    {
+                        qrModal.HideQR();
+                    }
+                }
+                wasGameServerAuthenticated = isAuth;
             }
         }
 
@@ -429,7 +455,7 @@ namespace Network
                     }
 
                     string text = Encoding.UTF8.GetString(ms.ToArray());
-                    HandleIncomingMessage(text);
+                    mainThreadActions.Enqueue(() => HandleIncomingMessage(text));
                 }
                 catch (Exception ex)
                 {
@@ -572,6 +598,11 @@ namespace Network
             currentAssignment = payload;
             reportedConnected = false;
             currentQrIssueId = null;
+
+            if (qrModal != null)
+            {
+                qrModal.HideQR();
+            }
 
             AssignmentReceived?.Invoke(payload);
 

@@ -1,4 +1,4 @@
-﻿# スクリプトの役割
+# スクリプトの役割
 
 Status: Review（役割分担はユーザー指定。メソッド名などの詳細は設計段階の案）
 
@@ -98,10 +98,14 @@ flowchart TD
 - 未知物質（Black Bismuth）および地下空洞（Cavity）の演出表示制御を担当。
 - `ARContentsManager` が観測孔マーカー上にインスタンス化した Prefab（`UnknownSubstanceAdopted.prefab`）にアタッチされる。
 - マテリアルパラメータ（`BlackBismuth.shader`）のリアルタイム制御：
-  - 干渉ノイズ強度（`_NoiseStrength`）、色収差グリッチ（`_GlitchAmount`）
-  - 干渉除去波のアニメーション（`_CleanRadius`）
-  - 3層アナモルフォーシス投影レイヤー（`_LayerMask`：青・赤・紫の可視化）
+  - 干渉ノイズ強度（`_NoiseAmount`）、色収差グリッチ
+  - 干渉除去波のアニメーション（`_OfflineMode = 2`、`_EffectTime`、`PlayNoiseRemovalAnimation` によるノイズ減衰消去）
+  - 干渉解除直後の共鳴パルス演出（`_OfflineMode = 3`、6.5秒タイムライン）
+  - 小謎（Step 1 未着手）での RED フィルター×方位角 210° 観測時の赤強発光（`_HotGlow` / `_SmallPuzzleGlow`、時定数平滑化制御）
+  - 3層アナモルフォーシス投影（青 90°・赤 135°・紫 210°、仰角 45°）
   - 大謎 Step 完了時の剥離ワイプ（`_PeelA`, `_PeelB`）および先端白発光（`_PeelGlow`）
+  - 大謎 Step 3 剥離スキャン中の星図伝播・内部光散乱イグニッション演出（`_OfflineMode = 6`、`_Step3Progress`、2.8秒間）および同定完了発光（`_OfflineMode = 4`、`_ConstellationEmission`）
+  - E39 フィナーレ停止波ビーム吸収（`_StopWaveAbsorption`）および鎮静化・白色化浄化結晶（`_StabilizedProgress`）
 - 剥離光粒子パーティクルシステム（`PeelParticles`）の散乱・消滅制御。
 
 #### 3.1.4 StopWavePresenter（[StopWavePresenter.cs](../../Assets/Scripts/StopWavePresenter.cs)）
@@ -118,7 +122,6 @@ flowchart TD
 | `ARContentsManager` | ScriptableObject による Prefab 管理 | チームごとのアセット切り替えに対応、ゲーム進行に応じた Prefab の決定、生成インスタンスへの状態同期 |
 | `TrackingImagesManager` | ARTrackedImage 子要素方式 | AR Foundation 生成の Transform 直下にマーカールートを配置。観測孔マーカーのみ追従（カードスキャン削除）、画像トラッキング中のみ表示 |
 | `UIManager` | 参加者向け本番UI表示 | SF計器風HUD（四隅ブラケット・中央レティクル・進捗スリップゲージ・大謎角度判定・トースト表示）の統括 |
-| `UnknownSubstancePresenter` | 3D演出制御 | Black Bismuthシェーダー制御、干渉除去波、3層アナモルフォーシス表示、剥離ワイプと光粒子散乱 |
-| `StopWavePresenter` | フィナーレ停止波演出 | 水平固定スリット展開、マゼンタ停止波ビーム照射、通信絶対時刻シーク同期 |
-| `ARLightEstimator` | 環境光の推定 | 光の推定を `Directional Light` に反映 |
+| `UnknownSubstancePresenter` | 3D演出制御 | Black Bismuthシェーダー制御、干渉除去波アニメーション、共鳴パルス、小謎RED×210°強発光、3層アナモルフォーシス表示、Step 3星図伝播イグニッション、剥離ワイプと光粒子散乱、停止波吸収・鎮静化 |
+| `StopWavePresenter` | フィナーレ停止波演出 | 水平固定スリット展開、マゼンタ停止波ビーム照射、通信絶対時刻シーク同期、固定座標動的表示 |
 | `ARLightEstimator` | 環境光の推定 | 光の推定を `Directional Light` に反映 |

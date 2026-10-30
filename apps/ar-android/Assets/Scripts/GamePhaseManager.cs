@@ -267,6 +267,7 @@ public class GamePhaseManager : MonoBehaviour
         client.StopWaveEffectStartedReceived += OnStopWaveEffectStarted;
         client.GameClearedReceived += OnGameCleared;
         client.ErrorReceived += OnErrorReceived;
+        client.TeamResetReceived += OnTeamReset;
     }
 
     #region Inbound Event Handlers (From Game Server)
@@ -392,6 +393,18 @@ public class GamePhaseManager : MonoBehaviour
     private void OnErrorReceived(string code, string message, bool retryable)
     {
         Debug.LogWarning($"[GamePhaseManager] Received Server Error: {code} - {message} (retryable={retryable})");
+    }
+
+    private void OnTeamReset()
+    {
+        Debug.Log("[GamePhaseManager] Processing TEAM_RESET: resetting local session state and requesting StateSync");
+        gameManager?.ResetToInitialSessionState();
+        var qrModal = FindAnyObjectByType<DeviceJoinQRModal>(FindObjectsInactive.Include);
+        if (qrModal != null)
+        {
+            qrModal.HideQR();
+        }
+        _ = client.SendStateSyncRequestedAsync();
     }
 
     #endregion
