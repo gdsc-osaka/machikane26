@@ -1,0 +1,87 @@
+# NOVAの自動進行
+
+運営スタッフ向けの手順は[操作ガイド](nova-operation-guide.md)を参照。この文書はStaff Webへの組み込み担当向けに、自動進行条件と通信の対応を記載する。
+
+スタッフが自動進行マスターを有効にすると、Serverの状態と台詞の完了に応じて次へ進む。参加者の操作待ちや会場確認の必要な場所では待機する。NOVAからゲームの進行要求は送らない。
+
+| 台詞 | 開始条件 | 操作 |
+|---|---|---|
+| Q01_INTRO / FILTER / POSITION / REPORT | 会場準備、フィルター選択、移動、回答の案内 | 各台詞を手動開始 |
+| Q02_ANALYSIS | Q1完了、全4チームの最新観測が正解 | 自動 |
+| Q03_WARNING | Q2完了、ServerがINTERFERENCE | 自動 |
+| Q03_REPAIR | Q3警告の再生完了 | 自動で連続再生 |
+| Q04_TRACE | Q3復旧案内完了、1チーム以上のfinalPuzzleUnlocked | 自動 |
+| Q05_SOURCE | Q4完了、全4チームのcoordinatesRevealed | 自動。座標READYとは区別 |
+| Q05_SEND_GUIDE | 信号源の説明完了、FINAL_TRANSMISSION、会場準備の確認 | 確認後に自動 |
+| Q05_EFFECT | ServerのstartedAt～endsAt | 既存の時刻同期。無言 |
+| Q05_SUCCESS | 送信案内完了、ServerのgameClearedAt、正常復帰の確認 | 確認後に自動 |
+| Q06_ENDING | 完了台詞の再生完了 | 自動で連続再生 |
+
+Q05_COUNTDOWNは同期方針が確定するまで無効。今回、自動発話の対象には加えない。
+
+## 操作
+
+1. 上映画面で実NOVAの3D・音声を準備する。
+2. Q1はスタッフが各台詞を進める。
+3. 自動進行マスターを有効にする。対象の個別AUTOは初期値ON。必要な台詞だけ個別OFFにもできる。
+4. Q5の会場準備・正常復帰はスタッフが確認する。通信条件だけでは通過しない。
+
+一時停止中は次の台詞へ進まない。停止・Escは自動進行も解除する。手動再生・再演・スキップは引き続き利用できる。
+
+起動・再読み込み・通信再接続・セッション切替ではマスターをOFFにする。最新のServer状態を取得しても、その操作だけで過去の台詞をまとめて再生しない。進行を確認し、必要ならスキップしてから有効にする。
+
+同じsnapshotや完了通知が重複しても消化済みの台詞を再生しない。再演はスタッフの明示操作で行う。再生中に次の条件が成立しても割り込まず、現在の台詞の終了後に判断する。
+
+Serverの干渉開始や最終送信への移行は、従来のスタッフ操作が担当する。Q3やQ5を手動で喋らせただけではServerのphaseは変わらない。
+
+## 通信・内部イベントと自動再生の対応
+
+NOVAは原則として **Staff向け`STATE_SYNC`を正本として判定する**。下表の「起点」は、その状態を変える既存の要求・出来事を示す。各要求やイベントが、すべてNOVAの接続にも直接配信されるという意味ではない。NOVA専用の発話イベントは追加していない。
+
+| 起点となる通信・出来事 | NOVAが見る状態/イベント | 自動開始する台詞 | 追加の条件 |
+|---|---|---|---|
+| 参加者→Server: `OBSERVATION_SUBMITTED` | Staff `STATE_SYNC`の`teams[].observation.correct`がA〜Dすべてtrue | `Q02_ANALYSIS` | sessionStatus=ACTIVE、phase=OBSERVATION/ANALYSIS、Q1完了 |
+| Staff→Server: `INTERFERENCE_START_REQUESTED`。Serverが干渉開始（`INTERFERENCE_STARTED`） | Staff `STATE_SYNC.phase === "INTERFERENCE"` | `Q03_WARNING` | Q2完了。旧Q3警告確認チェックは不要 |
+| Q3警告の再生終了 | 上映画面内部の`MEDIA_ENDED` | `Q03_REPAIR` | Q3警告完了。追加のServerイベント不要 |
+| 参加者の`INTERFERENCE_SETTINGS_SUBMITTED`後、AR→Server: `INTERFERENCE_REMOVAL_PRESENTED` | Staff `STATE_SYNC.teams[]`に`finalPuzzleUnlocked === true`が1チーム以上 | `Q04_TRACE` | phase=INTERFERENCE、Q3復旧案内完了。設定正解・`INTERFERENCE_CLEARED`だけでは不足 |
+| AR→Server: 各チームの`FINAL_PUZZLE_COMPLETED` | Staff `STATE_SYNC.teams[]`でA〜D全4チームの`coordinatesRevealed === true` | `Q05_SOURCE` | phase=INTERFERENCE/FINAL_TRANSMISSION、Q4完了。`ready`の件数で代用しない |
+| Staff→Server: `FINAL_TRANSMISSION_REQUESTED`。Serverが最終送信へ移行 | Staff `STATE_SYNC.phase === "FINAL_TRANSMISSION"` | `Q05_SEND_GUIDE` | 信号源説明完了、`q05VenueReadyConfirmed === true` |
+| Staff→Server: `STOP_WAVE_EFFECT_REQUESTED`。Serverが`STOP_WAVE_EFFECT_STARTED`を通知 | Staff `STATE_SYNC`の`stopWaveEffectStartedAt` / `stopWaveEffectEndsAt` | 停止波の時刻追従（無言） | 通常の発話AUTOとは別枠。受信した瞬間から15秒を数え直さない |
+| Serverが停止波完了を確定（`GAME_CLEARED`） | Staff `STATE_SYNC.gameClearedAt !== null` | `Q05_SUCCESS` | 送信案内完了、`q05SuccessDeviceStableConfirmed === true`。ローカルタイマー終了や`endsAt`到達だけでは開始しない |
+| 完了台詞の再生終了 | 上映画面内部の`MEDIA_ENDED` | `Q06_ENDING` | 完了台詞終了。追加のServerイベント不要 |
+
+通常の自動発話は、上記に加えてマスターARMED、対象の個別AUTO:ON、素材準備、AUTO保留なし、次の候補、未消化/未中断が必要。直前の台詞は完了またはスタッフによるSKIPを確認する。再生中・一時停止中は割り込まない。
+
+受信したbroadcast eventは再同期のきっかけにし、`STATE_SYNC_REQUESTED`で取り直した状態から判定する。Q2の回答更新はstateVersionが同じでも内容が変わるため、同一versionを破棄しない。
+
+Q4待機中は、Staff接続OPEN・phase=INTERFERENCE・Q4未消化・再生IDLEに限り、2秒間隔で`STATE_SYNC_REQUESTED`を送る。ARの除去完了通知がNOVAへ直接届くことには依存しない。取得要求は重複させない。
+
+初回接続・再接続・Output再接続では最新snapshotを取得するが、マスターを解除して一括発話を防ぐ。再同期は状態復旧であり、再生開始の許可ではない。
+
+## Staff Webへの組み込み作業
+
+| 項目 | 現在の実装 | 担当者にお願いすること |
+|---|---|---|
+| ページ | `apps/web`内の`/staff/nova/control`・`/staff/nova/output` | Staff Webに「NOVA操作」の入口を追加 |
+| 認証 | ServerのStaff CookieでWebSocket接続 | 既存のログイン導線と統合。Web側のBasic認証を使う場合も、それだけでServerのCookie認証を済ませたことにはならない |
+| 接続先 | NOVAは`NEXT_PUBLIC_GAME_SERVER_URL`、既存Web/開発時HTTP中継は`NEXT_PUBLIC_GAME_SERVER_WS_URL`を参照 | 共通の接続設定へ整理。現在のNOVAにreadonly token入力は不要 |
+| セッション | 初期値は`NEXT_PUBLIC_SESSION_ID`。Controlに手動切替あり | Staff Webで選択したsessionIdを接続とNOVA Runの両方に反映。URLに古いsessionIdを固定しない。「新規Run」はServerのリセットとは区別する |
+| 上映画面との連携 | 同一origin・ブラウザプロファイルの`BroadcastChannel`。Web Locksで各画面の重複操作を抑止 | 同じPCの専用タブ/別窓で運用。別PCへの遠隔操作は今回の構成に含めない |
+| 操作画面の寿命 | ControlがStaff WebSocketを保持。閉じる/画面遷移でunmountすると接続を閉じる | 専用タブを維持するか、ナビゲーションでも通信を維持する設計にする。リンク追加だけで上映中の画面遷移を自由にしない |
+| ゲーム進行 | NOVAは`STATE_SYNC_REQUESTED`のみ送信 | 干渉開始・最終送信・停止波は既存の演出キュー操作を使う。統合する場合も再生処理とServerへの進行要求を分離 |
+| ヘルプ | [操作ガイド](nova-operation-guide.md)と本対応表 | マスター付近に「個別AUTOとマスター両方ON」、各台詞に自動開始条件を表示。「操作方法」からガイドを開けるようにする |
+
+組み込み時もQ1の手動待ち、Q5の確認ゲート、カウントダウン無効、停止/再接続時AUTO解除、二重再生抑止を維持する。検証済みの再生エンジンはそのまま利用し、入口・認証・セッション・運営操作との接続を中心に統合する。
+
+参照実装: [条件判定](../apps/web/src/features/nova/conditions.ts)、[再生エンジン](../apps/web/src/features/nova/engine.ts)、[Staff通信アダプタ](../apps/web/src/features/nova/server-adapter.ts)、[操作画面](../apps/web/src/app/staff/nova/control/page.tsx)、[上映画面](../apps/web/src/app/staff/nova/output/page.tsx)。
+
+## 検証（2026-10-30）
+
+- Web自動テスト41件、typecheck、lint、本番buildが成功。
+- ローカル実Serverとの通し試験13項目成功。新規セッションで実Staffログイン・参加者4チームのQR認証を行い、回答・AR除去完了・大謎完了・停止波は実際のWebSocketメッセージを送信した。再生には既存の高速試験素材を使用。Q3連続再生、一時停止、Q5の確認待ち、Q6連続再生、重複通知、再接続時AUTO解除を確認。
+- Edgeで実NOVAの3D・音声モードも検証。セッション `nova-auto-live-20261030` でQ2→Q3警告→Q3復旧案内→Q4→Q5信号源の再生状態を確認。Q4/Q5の条件が先に成立しても現在の台詞に割り込まない。
+- 会場準備未確認でIDLEに止まり、確認操作後に送信案内を自動開始。ServerのgameClearedAt確定後も正常復帰未確認ならIDLEに止まることを実NOVAで確認。
+- 正常復帰の確認操作後、実NOVAがQ05_SUCCESSを自動再生し、その終了後にQ06_ENDINGへ自動でつながることを確認した。
+- Serverは `d21266c4e3201b410323b6dba28a3743c5cad110`。Serverコード・共通protocol・時間設定は変更していない。
+
+会場確認ゲートはローカル試験操作として通過させた。iPad/Hardware/会場照明の実機確認を意味しない。物理スピーカーの聞こえ方や会場での投影は別途確認する。
