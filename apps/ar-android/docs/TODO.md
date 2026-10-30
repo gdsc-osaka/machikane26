@@ -22,6 +22,16 @@ Status: Active (2026-10-27 更新)
 
 ## 直近の追加対応・本番品質改善進捗
 
+- [x] **スタッフメニュー内「端末設定」ボタン（ConnectionSettingsModal）のUI完全実装・バインドおよび安全初期化** (完了日: 2026-10-30)
+  - **AdoptedUISetup.cs**:
+    - 空の GameObject（暗背景 Image のみ）だった `ConnectionSettingsModal` に対し、SF HUD テーマのダイアログカード（`SettingsCard`）および全 UI コンポーネント（Session ID 入力欄・新規セッション生成ボタン、Client ID 入力欄、Team A/B/C/D 選択ボタン 4基・選択表示ラベル、Server WS URL 入力欄、Device Token 入力欄、設定保存＆再接続ボタン、右上および下部閉じるボタン 2基、ステータスメッセージ表示）を動的に完全生成・バインドするよう実装。
+    - `showOnStartupIfUnconfigured = false` に設定し、プレイ中に勝手にモーダルが出現して進行を邪魔しないよう適正化。
+  - **ConnectionSettingsModal.cs**:
+    - 初期非アクティブ状態から `Show()` が外部呼び出しされた場合でも、ボタンリスナー（閉じる、保存、Team選択、新規セッション）が確実にバインドされるよう `Show()` 冒頭で `BindButtons()` を呼ぶ安全構造に改善。
+  - **ButtonGamePhaseManager.cs**:
+    - `OnConnectionSettingsClicked()` において、非アクティブ状態のモーダルも確実に検索できるよう `FindObjectsInactive.Include` オプションを指定し、クリック時のデバッグログを追加。
+  - **StaffModeEditorMenu.cs**:
+    - Unity エディタメニューバー `MachikaneAR > Open Connection Settings Modal` を追加し、エディタ上からワンクリックで接続設定モーダルの開閉をテスト・検証可能に。
 - [x] **シェーダープロパティ予約名衝突エラー（unity_ProjectorDistance）の完全根絶** (完了日: 2026-10-30)
   - `Assets/Shaders/BlackBismuth.shader` および `Assets/UnknownSubstance/BlackBismuth.mat` 内のプロパティ名 `unity_ProjectorDistance` を `_ProjectorDistance` に変更し、Unity Editor へのマテリアル・シェーダー Reimport を実施。
   - プロジェクト全体の全アセット・パッケージ・プロジェクト設定から `unity_` 接頭辞のカスタム定義が存在しないことを徹底確認し、PlayMode 実行時の Assert/Error が完全に 0 件となったことを実証。

@@ -56,6 +56,9 @@ namespace Network
         [SerializeField]
         private Button closeButton;
 
+        [SerializeField]
+        private Button bottomCloseButton;
+
         [Header("Status Text")]
         [SerializeField]
         private TextMeshProUGUI statusMessageText;
@@ -123,18 +126,48 @@ namespace Network
                 closeButton.onClick.AddListener(Hide);
             }
 
-            if (teamAButton != null) teamAButton.onClick.AddListener(() => SetSelectedTeam("A"));
-            if (teamBButton != null) teamBButton.onClick.AddListener(() => SetSelectedTeam("B"));
-            if (teamCButton != null) teamCButton.onClick.AddListener(() => SetSelectedTeam("C"));
-            if (teamDButton != null) teamDButton.onClick.AddListener(() => SetSelectedTeam("D"));
+            if (bottomCloseButton != null)
+            {
+                bottomCloseButton.onClick.RemoveListener(Hide);
+                bottomCloseButton.onClick.AddListener(Hide);
+            }
+
+            if (teamAButton != null)
+            {
+                teamAButton.onClick.RemoveAllListeners();
+                teamAButton.onClick.AddListener(() => SetSelectedTeam("A"));
+            }
+            if (teamBButton != null)
+            {
+                teamBButton.onClick.RemoveAllListeners();
+                teamBButton.onClick.AddListener(() => SetSelectedTeam("B"));
+            }
+            if (teamCButton != null)
+            {
+                teamCButton.onClick.RemoveAllListeners();
+                teamCButton.onClick.AddListener(() => SetSelectedTeam("C"));
+            }
+            if (teamDButton != null)
+            {
+                teamDButton.onClick.RemoveAllListeners();
+                teamDButton.onClick.AddListener(() => SetSelectedTeam("D"));
+            }
         }
 
         public void Show()
         {
+            if (modalRoot == null)
+            {
+                modalRoot = gameObject;
+            }
+
             if (gamePhaseManager == null)
             {
                 gamePhaseManager = FindAnyObjectByType<GamePhaseManager>();
             }
+
+            // 初期非アクティブ状態から直接呼ばれた場合でも確実にイベントリスナーを接続
+            BindButtons();
 
             if (modalRoot != null)
             {

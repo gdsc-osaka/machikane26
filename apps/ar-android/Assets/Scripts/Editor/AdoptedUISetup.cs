@@ -985,23 +985,91 @@ public static class AdoptedUISetup
 
         // --- 3.65 接続・端末設定モーダル (ConnectionSettingsModal) ---
         var connModalObj = GameObject.Find("ConnectionSettingsModal");
-        if (connModalObj == null)
+        if (connModalObj != null)
         {
-            connModalObj = new GameObject("ConnectionSettingsModal");
-            connModalObj.transform.SetParent(hudRoot.transform, false);
-            var cmRect = connModalObj.AddComponent<RectTransform>();
-            cmRect.anchorMin = Vector2.zero;
-            cmRect.anchorMax = Vector2.one;
-            cmRect.offsetMin = Vector2.zero;
-            cmRect.offsetMax = Vector2.zero;
-            var cmBg = connModalObj.AddComponent<Image>();
-            cmBg.color = new Color(0f, 0f, 0f, 0.75f);
+            Object.DestroyImmediate(connModalObj);
         }
 
-        var connModal = connModalObj.GetComponent<Network.ConnectionSettingsModal>();
-        if (connModal == null) connModal = connModalObj.AddComponent<Network.ConnectionSettingsModal>();
+        connModalObj = new GameObject("ConnectionSettingsModal");
+        connModalObj.transform.SetParent(hudRoot.transform, false);
+        var cmRect = connModalObj.AddComponent<RectTransform>();
+        cmRect.anchorMin = Vector2.zero;
+        cmRect.anchorMax = Vector2.one;
+        cmRect.offsetMin = Vector2.zero;
+        cmRect.offsetMax = Vector2.zero;
+        var cmBg = connModalObj.AddComponent<Image>();
+        cmBg.color = new Color(0f, 0f, 0f, 0.75f); // 暗背景
+        cmBg.raycastTarget = true;
+
+        // モーダル本体カード (SettingsCard)
+        var cardObj = new GameObject("SettingsCard");
+        cardObj.transform.SetParent(connModalObj.transform, false);
+        var cardRect = cardObj.AddComponent<RectTransform>();
+        cardRect.anchorMin = new Vector2(0.5f, 0.5f);
+        cardRect.anchorMax = new Vector2(0.5f, 0.5f);
+        cardRect.sizeDelta = new Vector2(440, 660);
+        var settingsCardBg = cardObj.AddComponent<Image>();
+        settingsCardBg.color = new Color(0.04f, 0.08f, 0.12f, 0.98f); // SF風暗青背景
+
+        // 1. タイトルバー + 右上 [×] 閉じるボタン
+        CreateLabel(cardObj.transform, "Title", "<b>【 端末・接続詳細設定 】</b>", new Vector2(-20, 295), new Vector2(340, 30), 16, new Color(0f, 0.94f, 1f, 1f), TextAlignmentOptions.MidlineLeft, font);
+        var topCloseBtn = CreateSimpleButton(cardObj.transform, "TopCloseButton", "[×]", new Vector2(185, 295), new Vector2(36, 30), new Color(0.35f, 0.12f, 0.15f, 0.95f), Color.white, 15, font);
+
+        // 2. ステータスメッセージ
+        var statusMsg = CreateLabel(cardObj.transform, "StatusMessage", "", new Vector2(0, 265), new Vector2(390, 24), 11, new Color(1f, 0.85f, 0.2f, 1f), TextAlignmentOptions.Center, font);
+
+        // 3. Session ID
+        CreateLabel(cardObj.transform, "SessionLabel", "SESSION ID (ゲームセッション)", new Vector2(0, 240), new Vector2(390, 18), 10, new Color(0.55f, 0.85f, 0.95f, 1f), TextAlignmentOptions.MidlineLeft, font);
+        var sessionInput = CreateInputField(cardObj.transform, "SessionIdInput", "セッションIDを入力", new Vector2(-45, 214), new Vector2(295, 30), font);
+        var newSessionBtn = CreateSimpleButton(cardObj.transform, "NewSessionButton", "新規生成", new Vector2(150, 214), new Vector2(85, 30), new Color(0.12f, 0.26f, 0.38f, 0.95f), new Color(0.85f, 0.95f, 1f, 1f), 11, font);
+
+        // 4. Client ID
+        CreateLabel(cardObj.transform, "ClientLabel", "CLIENT ID (端末識別子)", new Vector2(0, 185), new Vector2(390, 18), 10, new Color(0.55f, 0.85f, 0.95f, 1f), TextAlignmentOptions.MidlineLeft, font);
+        var clientInput = CreateInputField(cardObj.transform, "ClientIdInput", "クライアントIDを入力", new Vector2(0, 159), new Vector2(390, 30), font);
+
+        // 5. Team 選択
+        CreateLabel(cardObj.transform, "TeamLabel", "FIXED TEAM (担当チーム)", new Vector2(-100, 130), new Vector2(180, 18), 10, new Color(0.55f, 0.85f, 0.95f, 1f), TextAlignmentOptions.MidlineLeft, font);
+        var selectedTeamTxt = CreateLabel(cardObj.transform, "SelectedTeamText", "TEAM: A", new Vector2(95, 130), new Vector2(180, 18), 11, new Color(0f, 0.94f, 1f, 1f), TextAlignmentOptions.MidlineRight, font);
+        var teamABtn = CreateSimpleButton(cardObj.transform, "TeamAButton", "Team A", new Vector2(-147, 104), new Vector2(92, 28), new Color(0.2f, 0.2f, 0.25f, 0.9f), Color.white, 11, font);
+        var teamBBtn = CreateSimpleButton(cardObj.transform, "TeamBButton", "Team B", new Vector2(-49, 104), new Vector2(92, 28), new Color(0.2f, 0.2f, 0.25f, 0.9f), Color.white, 11, font);
+        var teamCBtn = CreateSimpleButton(cardObj.transform, "TeamCButton", "Team C", new Vector2(49, 104), new Vector2(92, 28), new Color(0.2f, 0.2f, 0.25f, 0.9f), Color.white, 11, font);
+        var teamDBtn = CreateSimpleButton(cardObj.transform, "TeamDButton", "Team D", new Vector2(147, 104), new Vector2(92, 28), new Color(0.2f, 0.2f, 0.25f, 0.9f), Color.white, 11, font);
+
+        // 6. Server WS URL
+        CreateLabel(cardObj.transform, "UrlLabel", "SERVER WS URL (サーバー接続先)", new Vector2(0, 75), new Vector2(390, 18), 10, new Color(0.55f, 0.85f, 0.95f, 1f), TextAlignmentOptions.MidlineLeft, font);
+        var urlInput = CreateInputField(cardObj.transform, "ServerUrlInput", "wss://.../ws", new Vector2(0, 49), new Vector2(390, 30), font);
+
+        // 7. Device Token
+        CreateLabel(cardObj.transform, "TokenLabel", "DEVICE TOKEN (認証クレデンシャル)", new Vector2(0, 20), new Vector2(390, 18), 10, new Color(0.55f, 0.85f, 0.95f, 1f), TextAlignmentOptions.MidlineLeft, font);
+        var tokenInput = CreateInputField(cardObj.transform, "DeviceTokenInput", "deviceToken（省略可）", new Vector2(0, -6), new Vector2(390, 30), font);
+        tokenInput.contentType = TMP_InputField.ContentType.Password;
+
+        // 8. ガイド注記
+        CreateLabel(cardObj.transform, "NoteLabel", "※設定は端末内に保存されます。通常は管理接続からの自動割当に従いますが、現場での緊急切り替えにも対応可能です。", new Vector2(0, -50), new Vector2(390, 40), 9, new Color(0.6f, 0.7f, 0.75f, 0.85f), TextAlignmentOptions.MidlineLeft, font);
+
+        // 9. アクションボタン
+        var saveBtn = CreateSimpleButton(cardObj.transform, "SaveAndConnectButton", "<b>設定を保存して再接続 (SAVE & RECONNECT)</b>", new Vector2(0, -100), new Vector2(390, 42), new Color(0.08f, 0.42f, 0.35f, 0.95f), new Color(0.85f, 1f, 0.95f, 1f), 12, font);
+        var bottomCloseBtn = CreateSimpleButton(cardObj.transform, "BottomCloseButton", "閉じる (CLOSE)", new Vector2(0, -152), new Vector2(390, 34), new Color(0.18f, 0.20f, 0.24f, 0.95f), new Color(0.85f, 0.85f, 0.85f, 0.9f), 11, font);
+
+        var connModal = connModalObj.AddComponent<Network.ConnectionSettingsModal>();
         SetFieldValue(typeof(Network.ConnectionSettingsModal), connModal, "modalRoot", connModalObj);
-        connModalObj.SetActive(false);
+        SetFieldValue(typeof(Network.ConnectionSettingsModal), connModal, "sessionIdInput", sessionInput);
+        SetFieldValue(typeof(Network.ConnectionSettingsModal), connModal, "clientIdInput", clientInput);
+        SetFieldValue(typeof(Network.ConnectionSettingsModal), connModal, "serverUrlInput", urlInput);
+        SetFieldValue(typeof(Network.ConnectionSettingsModal), connModal, "deviceTokenInput", tokenInput);
+        SetFieldValue(typeof(Network.ConnectionSettingsModal), connModal, "teamAButton", teamABtn);
+        SetFieldValue(typeof(Network.ConnectionSettingsModal), connModal, "teamBButton", teamBBtn);
+        SetFieldValue(typeof(Network.ConnectionSettingsModal), connModal, "teamCButton", teamCBtn);
+        SetFieldValue(typeof(Network.ConnectionSettingsModal), connModal, "teamDButton", teamDBtn);
+        SetFieldValue(typeof(Network.ConnectionSettingsModal), connModal, "selectedTeamText", selectedTeamTxt);
+        SetFieldValue(typeof(Network.ConnectionSettingsModal), connModal, "newSessionButton", newSessionBtn);
+        SetFieldValue(typeof(Network.ConnectionSettingsModal), connModal, "saveAndConnectButton", saveBtn);
+        SetFieldValue(typeof(Network.ConnectionSettingsModal), connModal, "closeButton", topCloseBtn);
+        SetFieldValue(typeof(Network.ConnectionSettingsModal), connModal, "bottomCloseButton", bottomCloseBtn);
+        SetFieldValue(typeof(Network.ConnectionSettingsModal), connModal, "statusMessageText", statusMsg);
+        SetFieldValue(typeof(Network.ConnectionSettingsModal), connModal, "showOnStartupIfUnconfigured", false);
+
+        connModalObj.SetActive(false); // 初期非表示
 
                 // --- 3.7 管理WebSocketクライアント (DeviceControlClient) ---
         var devClient = Object.FindAnyObjectByType<Network.DeviceControlClient>();
@@ -1099,5 +1167,117 @@ public static class AdoptedUISetup
         txt.text = (anchor.x < 0.5f) ? (anchor.y > 0.5f ? "┌" : "└") : (anchor.y > 0.5f ? "┐" : "┘");
         txt.alignment = TextAlignmentOptions.Center;
         txt.raycastTarget = false; // 四隅の演出記号がUI操作を遮断しないよう無効化
+    }
+
+    private static TMP_InputField CreateInputField(Transform parent, string name, string placeholderText, Vector2 anchoredPos, Vector2 size, TMP_FontAsset font)
+    {
+        var inputObj = new GameObject(name);
+        inputObj.transform.SetParent(parent, false);
+        var inputRect = inputObj.AddComponent<RectTransform>();
+        inputRect.anchorMin = new Vector2(0.5f, 0.5f);
+        inputRect.anchorMax = new Vector2(0.5f, 0.5f);
+        inputRect.anchoredPosition = anchoredPos;
+        inputRect.sizeDelta = size;
+
+        var bgImg = inputObj.AddComponent<Image>();
+        bgImg.color = new Color(0.06f, 0.12f, 0.18f, 0.95f);
+
+        var textAreaObj = new GameObject("Text Area");
+        textAreaObj.transform.SetParent(inputObj.transform, false);
+        var textAreaRect = textAreaObj.AddComponent<RectTransform>();
+        textAreaRect.anchorMin = Vector2.zero;
+        textAreaRect.anchorMax = Vector2.one;
+        textAreaRect.offsetMin = new Vector2(8, 2);
+        textAreaRect.offsetMax = new Vector2(-8, -2);
+        textAreaObj.AddComponent<RectMask2D>();
+
+        var textObj = new GameObject("Text");
+        textObj.transform.SetParent(textAreaObj.transform, false);
+        var textRect = textObj.AddComponent<RectTransform>();
+        textRect.anchorMin = Vector2.zero;
+        textRect.anchorMax = Vector2.one;
+        textRect.offsetMin = Vector2.zero;
+        textRect.offsetMax = Vector2.zero;
+        var textTmp = textObj.AddComponent<TextMeshProUGUI>();
+        if (font != null) textTmp.font = font;
+        textTmp.fontSize = 12;
+        textTmp.color = Color.white;
+        textTmp.alignment = TextAlignmentOptions.MidlineLeft;
+
+        var placeholderObj = new GameObject("Placeholder");
+        placeholderObj.transform.SetParent(textAreaObj.transform, false);
+        var phRect = placeholderObj.AddComponent<RectTransform>();
+        phRect.anchorMin = Vector2.zero;
+        phRect.anchorMax = Vector2.one;
+        phRect.offsetMin = Vector2.zero;
+        phRect.offsetMax = Vector2.zero;
+        var phTmp = placeholderObj.AddComponent<TextMeshProUGUI>();
+        if (font != null) phTmp.font = font;
+        phTmp.fontSize = 12;
+        phTmp.color = new Color(1f, 1f, 1f, 0.35f);
+        phTmp.fontStyle = FontStyles.Italic;
+        phTmp.text = placeholderText;
+        phTmp.alignment = TextAlignmentOptions.MidlineLeft;
+
+        var inputField = inputObj.AddComponent<TMP_InputField>();
+        inputField.textViewport = textAreaRect;
+        inputField.textComponent = textTmp;
+        inputField.placeholder = phTmp;
+        inputField.fontAsset = font;
+
+        return inputField;
+    }
+
+    private static Button CreateSimpleButton(Transform parent, string name, string labelText, Vector2 anchoredPos, Vector2 size, Color bgColor, Color textColor, int fontSize, TMP_FontAsset font)
+    {
+        var btnObj = new GameObject(name);
+        btnObj.transform.SetParent(parent, false);
+        var btnRect = btnObj.AddComponent<RectTransform>();
+        btnRect.anchorMin = new Vector2(0.5f, 0.5f);
+        btnRect.anchorMax = new Vector2(0.5f, 0.5f);
+        btnRect.anchoredPosition = anchoredPos;
+        btnRect.sizeDelta = size;
+
+        var btnImg = btnObj.AddComponent<Image>();
+        btnImg.color = bgColor;
+        var btn = btnObj.AddComponent<Button>();
+
+        var textObj = new GameObject("Text");
+        textObj.transform.SetParent(btnObj.transform, false);
+        var textRect = textObj.AddComponent<RectTransform>();
+        textRect.anchorMin = Vector2.zero;
+        textRect.anchorMax = Vector2.one;
+        textRect.offsetMin = Vector2.zero;
+        textRect.offsetMax = Vector2.zero;
+        var textTmp = textObj.AddComponent<TextMeshProUGUI>();
+        if (font != null) textTmp.font = font;
+        textTmp.fontSize = fontSize;
+        textTmp.color = textColor;
+        textTmp.alignment = TextAlignmentOptions.Center;
+        textTmp.text = labelText;
+        textTmp.raycastTarget = false;
+
+        return btn;
+    }
+
+    private static TextMeshProUGUI CreateLabel(Transform parent, string name, string text, Vector2 anchoredPos, Vector2 size, int fontSize, Color color, TextAlignmentOptions alignment, TMP_FontAsset font)
+    {
+        var obj = new GameObject(name);
+        obj.transform.SetParent(parent, false);
+        var rect = obj.AddComponent<RectTransform>();
+        rect.anchorMin = new Vector2(0.5f, 0.5f);
+        rect.anchorMax = new Vector2(0.5f, 0.5f);
+        rect.anchoredPosition = anchoredPos;
+        rect.sizeDelta = size;
+
+        var tmp = obj.AddComponent<TextMeshProUGUI>();
+        if (font != null) tmp.font = font;
+        tmp.fontSize = fontSize;
+        tmp.color = color;
+        tmp.alignment = alignment;
+        tmp.text = text;
+        tmp.raycastTarget = false;
+
+        return tmp;
     }
 }

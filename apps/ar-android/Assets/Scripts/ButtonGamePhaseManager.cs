@@ -171,6 +171,11 @@ public class ButtonGamePhaseManager : MonoBehaviour
             syncButton.onClick.AddListener(OnSyncClicked);
         }
 
+        if (connectionSettingsModal == null)
+        {
+            connectionSettingsModal = FindAnyObjectByType<Network.ConnectionSettingsModal>(FindObjectsInactive.Include);
+        }
+
         if (connectionSettingsButton != null)
         {
             connectionSettingsButton.onClick.RemoveListener(OnConnectionSettingsClicked);
@@ -469,9 +474,11 @@ public class ButtonGamePhaseManager : MonoBehaviour
 
     public void OnConnectionSettingsClicked()
     {
+        Debug.Log("[StaffMode] 端末設定ボタンがクリックされました");
+
         if (connectionSettingsModal == null)
         {
-            connectionSettingsModal = FindAnyObjectByType<Network.ConnectionSettingsModal>();
+            connectionSettingsModal = FindAnyObjectByType<Network.ConnectionSettingsModal>(FindObjectsInactive.Include);
         }
 
         if (connectionSettingsModal != null)
