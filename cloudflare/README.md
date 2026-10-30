@@ -5,11 +5,12 @@
 本番設定はルートの `wrangler.jsonc`、公開先は既存の `machikane26` です。
 
 - `/ws` と `/api/ops/ar-integration/*`: `router.ts` → `apps/game-server/src/worker.ts` → session単位の `GameState`。
+- `/ws/hardware`: `router.ts` → `apps/game-server/src/worker.ts` → 会場共通の `HardwareHub`。HardwareはsessionId・teamIdなしで接続する。
 - その他: OpenNextが生成するNext.js handler。画面・既存HTTP API・静的ファイルを扱う。
 - D1: 既存 `game-server-db` を再利用。SQL migrationの適用・保存層の実装は今回に含めない。
 - DO: 統合先に `GameState` を作成する設定。旧WorkerのDO状態を自動移行する設定ではない。
 
-干渉開始から座標表示解禁までの状態遷移と、対象sessionに限定した運営APIを実装しました。Staff WebSocket認証とAR実機での確認は未完了です。統合してもWeb認証は有効にならず、既存の拒否処理を維持します。OpenNextのキャッシュは未構成です。ISR・revalidationを導入する際は共有キャッシュを設計してください。
+干渉開始から停止波・ゲームクリアまでの状態遷移と、対象sessionに限定した運営APIを実装し、2026-10-28に公開しました。Version IDと検証結果は[公開記録](../apps/game-server/docs/cloud-deployment.md#公開状況)を参照してください。Staff WebSocket認証は未接続で、今回の停止波を含むAR実機確認は担当者による試験待ちです。Participant WebのCookie認証は実装済みです。OpenNextのキャッシュは未構成です。ISR・revalidationを導入する際は共有キャッシュを設計してください。
 
 ## ローカル実行
 
@@ -26,7 +27,7 @@ npm run build:cloudflare
 npm run preview:cloudflare
 ```
 
-Webは `http://localhost:8787`、ARは `ws://localhost:8787/ws?sessionId=ar-integration-001&teamId=A` です。`next dev` は引き続きWeb画面の開発用ですが、統合入口の `/ws` は起動しません。
+Webは `http://localhost:8787`、ARは `ws://localhost:8787/ws?sessionId=ar-integration-001&teamId=A`、Hardwareは `ws://localhost:8787/ws/hardware` です。Hardwareは`HARDWARE_DEVICE_TOKEN`でHELLO認証します。`next dev` は引き続きWeb画面の開発用ですが、統合入口のWebSocketは起動しません。
 
 再ビルド前にはpreviewをCtrl+Cで停止してください。Windowsでは起動中の静的ファイル監視がビルド出力をロックする場合があります。OpenNextはWindowsで互換性の警告を出すため、環境依存の問題が出た場合はWSLを使用します。
 
@@ -39,17 +40,26 @@ npm run typecheck
 npm run lint
 ```
 
-ビルド後、ターミナル1で `npm run dev:cloudflare:test`、ターミナル2で `npm run test:cloudflare:integration` を実行します。8790番の統合WorkerでHTML・静的ファイル・運営APIの認証／対象制限・prepare/start/clear・AR/Hardwareへの配信・AR完了通知と再同期、Participantの参加登録（ローカルD1に `dev-issue-join-codes.mjs` で回とjoin codeを登録し、Cookieで `/ws` に接続）、Staffのログイン画面（Basic認証なし）とログイン・session確認・Staff WebSocket・ログアウト後の拒否を検証します。起動時に新しいローカルsessionを発行し、IDを `.wrangler/unified-tests/ar-integration-session-id` に保存します。試験tokenは起動スクリプトのローカル引数にだけ含め、本番configには入りません。状態は `.wrangler/unified-tests` に保存します。終了時はCtrl+Cで停止します。これは模擬クライアントの結合試験であり、実ARの合格判定とは別です。
+ビルド後、ターミナル1で `npm run dev:cloudflare:test`、ターミナル2で `npm run test:cloudflare:integration` を実行します。8790番の統合WorkerでHTML・静的ファイル・運営APIの認証／対象制限・prepare/start/clear/final/stop-wave・AR/Hardwareへの配信と予約再送・AR完了通知と再同期、Participantの参加登録（ローカルD1に `dev-issue-join-codes.mjs` で回とjoin codeを登録し、Cookieで `/ws` に接続）、Staffのログイン画面（Basic認証なし）とログイン・session確認・Staff WebSocket・ログアウト後の拒否を検証します。なお現行スクリプトのHardwareはsession単位のGameStateへ接続する旧経路を使うため、新しい `/ws/hardware` の結合確認には使えません。起動時に新しいローカルsessionを発行し、IDを `.wrangler/unified-tests/ar-integration-session-id` に保存します。試験tokenは起動スクリプトのローカル引数にだけ含め、本番configには入りません。状態は `.wrangler/unified-tests` に保存します。終了時はCtrl+Cで停止します。これは模擬クライアントの結合試験であり、実ARの合格判定とは別です。
 
 ローカル手動操作にはServer担当用CLIを使えます。別ターミナルでWorkerを起動した後、PowerShellでsession IDと試験tokenを環境変数へ設定します。
 
 ```powershell
 $env:AR_INTEGRATION_SESSION_ID = (Get-Content .wrangler/unified-tests/ar-integration-session-id -Raw).Trim()
 $env:AR_INTEGRATION_OPERATOR_TOKEN = "local-unified-ops-token"
-npm run ops:ar-integration -- prepare
-npm run ops:ar-integration -- start
-npm run ops:ar-integration -- clear A
+npm.cmd run ops:ar-integration --workspace machikane26-game-server -- prepare
+npm.cmd run ops:ar-integration --workspace machikane26-game-server -- start
+npm.cmd run ops:ar-integration --workspace machikane26-game-server -- clear A
 ```
+
+最終送信への移行と停止波の開始も同じoperator tokenで操作できます。新しいSecretは不要です。
+
+```powershell
+npm.cmd run ops:ar-integration --workspace machikane26-game-server -- final
+npm.cmd run ops:ar-integration --workspace machikane26-game-server -- stop-wave
+```
+
+`final`は干渉中のsessionを最終送信へ進め、`stop-wave`は2秒後に始まる15秒の演出を予約します。いずれもWorkerに設定した専用sessionだけが対象です。停止波の返信には`stopWave.startedAt`と`stopWave.endsAt`を含み、再操作で時刻を延長しません。公開AR試験の準備と確認手順は[停止波の実機テスト手順](../apps/game-server/docs/ar-stop-wave-test.md)を参照してください。
 
 `prepare` は新規の専用sessionだけを `ACTIVE / ANALYSIS` に進め、進行済みsessionを巻き戻しません。各結合試験の起動で新しいsession IDを作るため、手動試験では現在のファイルに記録されたIDを使ってください。
 

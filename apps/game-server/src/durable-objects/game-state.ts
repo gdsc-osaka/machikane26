@@ -5,7 +5,7 @@ import { createGameActionAuditEntries } from "../application/game-action-audit";
 import {
 	createGameActionEventDelivery, createGameActionResultMessage, type GameActionEventDelivery,
 } from "../application/game-action-messages";
-import { connectionConfig, WEBSOCKET_PATH } from "../config/connection";
+import { connectionConfig, HARDWARE_HUB_INSTANCE_NAME, WEBSOCKET_PATH } from "../config/connection";
 import { isId, isTeamId, TEAM_IDS, type TeamId } from "../domain/ids";
 import type { GameAction } from "../domain/game-actions";
 import { createInitialGameSessionState, createInitialTeamState, type GameSessionState, type TeamState } from "../domain/game-state";
@@ -31,6 +31,13 @@ import {
 	executeGameAction, prepareIntegrationSession, processedRequestKey, sha256Fingerprint,
 	type GameActionExecution, type IntegrationPreparationExecution, type ProcessedRequestBase,
 } from "../storage/processed-requests";
+import {
+	HARDWARE_OUTBOX_PREFIX, HARDWARE_RELAY_MAX_AGE_MS, HARDWARE_RELAY_RETRY_INTERVAL_MS,
+	type HardwareOutboxRecord,
+} from "../storage/hardware-outbox";
+import type { RelayHardwareEventRequest } from "./hardware-hub-routing";
+import type { HardwareHub } from "./hardware-hub";
+import { reconcileGameDeadlines } from "../storage/game-deadlines";
 import {
 	getAttachment, helloExpired, INTERNAL_WEB_CONNECTION_HEADER, readWebConnection,
 	receivesSessionEvent, receivesTeamEvent, ASSIGNMENT_CHANGED_CLOSE_CODE, REPLACED_CONNECTION_CLOSE_CODE, REVOKED_ACCESS_CLOSE_CODE,
@@ -68,6 +75,8 @@ function initialSessionState(sessionId: string): GameSessionState {
 }
 
 export class GameState extends DurableObject<RuntimeEnv> {
+	private hardwareOutboxFlush: Promise<void> = Promise.resolve();
+
 	constructor(ctx: DurableObjectState, env: RuntimeEnv) {
 		super(ctx, env);
 	}
@@ -133,16 +142,34 @@ export class GameState extends DurableObject<RuntimeEnv> {
 	}
 
 	private async executeAction(action: GameAction): Promise<GameActionExecution> {
+		await this.recoverGameDeadlines();
+		const mayEnqueueHardwareEvent = action.kind === "startInterference"
+			|| action.kind === "interferenceRemovalPresented" || action.kind === "forceClearInterference";
+		// Arm the retry before committing the event outbox so a crash after the transaction cannot strand it.
+		if (mayEnqueueHardwareEvent) await this.armHardwareOutboxAlarm();
 		const execution = await executeGameAction(this.ctx.storage, action, now(), () => ({
 			targetArConnected: action.kind === "setFinalPuzzleStep" && this.hasConnectedAr(action.sessionId, action.teamId),
 		}));
 		const started = execution.events.find((event) => event.kind === "interferenceStarted");
 		if (started !== undefined) await this.fixInterferenceDeadline(started.occurredAt);
+		if (mayEnqueueHardwareEvent) {
+			try { await this.scheduleHelloAlarm(); }
+			catch { console.error("Could not schedule the Hardware relay retry alarm"); }
+		}
 		return execution;
+	}
+
+	private async armHardwareOutboxAlarm(): Promise<void> {
+		const candidate = Date.now() + HARDWARE_RELAY_RETRY_INTERVAL_MS;
+		const existing = await this.ctx.storage.getAlarm();
+		if (existing === null || candidate < existing) await this.ctx.storage.setAlarm(candidate);
 	}
 
 	private async publishAction(action: GameAction, execution: GameActionExecution): Promise<void> {
 		await this.dispatchGameActionEvents(action.sessionId, execution.events.map(createGameActionEventDelivery));
+		// Game progress is already committed. A transient Hub failure must never reject that game action.
+		try { await this.flushHardwareOutbox(true); }
+		catch { console.error("Could not read or update the Hardware event outbox"); }
 		if (execution.changed && action.kind === "forceClearInterference") {
 			for (const socket of this.ctx.getWebSockets()) {
 				const attachment = getAttachment(socket);
@@ -154,6 +181,46 @@ export class GameState extends DurableObject<RuntimeEnv> {
 			}
 		}
 		await recordAudit(this.env.game_server_db, action.sessionId, createGameActionAuditEntries(action, execution), now());
+	}
+
+	private async flushHardwareOutbox(force = false): Promise<void> {
+		const run = this.hardwareOutboxFlush.then(() => this.flushHardwareOutboxNow(force));
+		this.hardwareOutboxFlush = run.catch(() => undefined);
+		await run;
+	}
+
+	private async flushHardwareOutboxNow(force: boolean): Promise<void> {
+		const records = await this.ctx.storage.list<HardwareOutboxRecord>({ prefix: HARDWARE_OUTBOX_PREFIX });
+		for (const [key, record] of records) {
+			if (!force && record.nextAttemptAt > Date.now()) continue;
+			if (Date.now() - Date.parse(record.createdAt) > HARDWARE_RELAY_MAX_AGE_MS) {
+				await this.ctx.storage.delete(key);
+				continue;
+			}
+
+			try {
+				const hardwareDelivery = createGameActionEventDelivery(record.event);
+				const request: RelayHardwareEventRequest = {
+					deliveryId: record.deliveryId,
+					sourceSessionId: record.event.sessionId,
+					message: hardwareDelivery.message as RelayHardwareEventRequest["message"],
+				};
+				const hub = this.env.HARDWARE_HUB.getByName(HARDWARE_HUB_INSTANCE_NAME) as unknown as Pick<HardwareHub, "relayHardwareEvent">;
+				const result = await hub.relayHardwareEvent(request);
+				if (result.status === "accepted" || result.status === "duplicate" || result.status === "inactive"
+					|| result.status === "invalid" || result.status === "conflict") {
+					if (result.status === "conflict" || result.status === "invalid") console.error("Hardware event relay was rejected");
+					await this.ctx.storage.delete(key);
+				}
+			} catch {
+				const nextAttemptAt = Date.now() + HARDWARE_RELAY_RETRY_INTERVAL_MS;
+				await this.ctx.storage.put<HardwareOutboxRecord>(key, {
+					...record, attempts: record.attempts + 1, nextAttemptAt,
+				});
+				console.error("Hardware event relay failed; queued for retry");
+			}
+		}
+		await this.scheduleHelloAlarm();
 	}
 
 	/**
@@ -220,7 +287,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 				identity: webConnection?.identity ?? null,
 				...(webConnection === null ? { helloDeadline: Date.now() + TRANSPORT_POLICY.helloTimeoutMs } : {}),
 			} satisfies ConnectionAttachment);
-			if (webConnection === null) await this.scheduleHelloAlarm();
+			if (webConnection === null) await this.recoverGameDeadlines();
 			if (webConnection !== null) await this.sendStateSync(server, getAttachment(server)!);
 
 			return new Response(null, { status: 101, webSocket: client });
@@ -257,6 +324,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 			if (message.type === "STATE_SYNC_REQUESTED") return await this.sendStateSync(socket, attachment);
 			if (message.type === "OBSERVATION_SUBMITTED" || message.type === "INTERFERENCE_SETTINGS_SUBMITTED"
 				|| message.type === "COORDINATES_SUBMITTED") {
+				await this.recoverGameDeadlines();
 				return await this.handleParticipantRequest(socket, attachment, message);
 			}
 			if (message.type === "PARTICIPANT_JOIN_QR_REQUESTED") return await this.handleJoinQrRequest(socket, attachment, message);
@@ -281,7 +349,8 @@ export class GameState extends DurableObject<RuntimeEnv> {
 				sendJson(socket, result);
 				return;
 			}
-			if (message.type === "INTERFERENCE_START_REQUESTED"
+			if (message.type === "INTERFERENCE_START_REQUESTED" || message.type === "FINAL_TRANSMISSION_REQUESTED"
+				|| message.type === "STOP_WAVE_EFFECT_REQUESTED"
 				|| message.type === "INTERFERENCE_CLEAR_OVERRIDE_REQUESTED"
 				|| message.type === "TEAM_READY_OVERRIDE_REQUESTED"
 				|| message.type === "FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED") {
@@ -304,6 +373,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 				return;
 			}
 			// Recognized and authorized, but handlers for other game messages are not implemented yet.
+			await this.recoverGameDeadlines();
 			this.sendError(socket, attachment, requestIdOf(message), "INVALID_STATE", "This operation is not available yet.", false);
 		} catch {
 			this.sendError(socket, attachment, requestIdOf(message), "INTERNAL_ERROR", "Request processing failed.", true);
@@ -319,14 +389,22 @@ export class GameState extends DurableObject<RuntimeEnv> {
 	webSocketError(socket: WebSocket): void { safeClose(socket, 1011, "WebSocket error"); }
 
 	private async scheduleHelloAlarm(): Promise<void> {
+		await this.recoverGameDeadlines();
+	}
+
+	private async recoverGameDeadlines(): Promise<void> {
 		const deadlines = this.ctx.getWebSockets().flatMap((socket) => {
 			const attachment = getAttachment(socket);
 			return socket.readyState === 1 && attachment?.identity === null ? [attachment.helloDeadline ?? Date.now()] : [];
 		});
-		if (deadlines.length === 0) return;
-		const next = Math.min(...deadlines);
-		const existing = await this.ctx.storage.getAlarm();
-		if (existing === null || next < existing) await this.ctx.storage.setAlarm(next);
+		const outbox = await this.ctx.storage.list<HardwareOutboxRecord>({ prefix: HARDWARE_OUTBOX_PREFIX });
+		for (const record of outbox.values()) {
+			if (Date.now() - Date.parse(record.createdAt) <= HARDWARE_RELAY_MAX_AGE_MS) deadlines.push(record.nextAttemptAt);
+		}
+		const events = await reconcileGameDeadlines(this.ctx.storage, deadlines);
+		for (const event of events) {
+			await this.dispatchGameActionEvents(event.sessionId, [createGameActionEventDelivery(event)]);
+		}
 	}
 
 	async alarm(): Promise<void> {
@@ -336,7 +414,12 @@ export class GameState extends DurableObject<RuntimeEnv> {
 			this.sendError(socket, attachment, undefined, "UNAUTHENTICATED", "CLIENT_HELLO timed out.", false);
 			safeClose(socket, 1008, "HELLO timeout");
 		}
-		await this.scheduleHelloAlarm();
+		try { await this.flushHardwareOutbox(); }
+		catch {
+			console.error("Could not read or update the Hardware event outbox during alarm retry");
+			await this.armHardwareOutboxAlarm();
+		}
+		await this.recoverGameDeadlines();
 	}
 
 	private async handleClientHello(
@@ -594,11 +677,14 @@ export class GameState extends DurableObject<RuntimeEnv> {
 		if (!await this.connectionActive(socket, attachment)) return;
 		const identity = attachment.identity;
 		if (identity === null || isIdentityExpired(identity)) return;
+		await this.recoverGameDeadlines();
 		const state = (await this.getState()) ?? (await this.initialize(attachment.sessionId));
 		let payload: MessageOf<"STATE_SYNC">["payload"];
 		const stopWave = {
-			stopWaveEffectStarted: false as const, stopWaveEffectStartedAt: null,
-			stopWaveEffectEndsAt: null, gameClearedAt: null,
+			stopWaveEffectStarted: state.stopWaveEffectStartedAt !== undefined,
+			stopWaveEffectStartedAt: state.stopWaveEffectStartedAt ?? null,
+			stopWaveEffectEndsAt: state.stopWaveEffectEndsAt ?? null,
+			gameClearedAt: state.gameClearedAt ?? null,
 		};
 		const teamId = identityTeamId(identity);
 		const teamState = teamId === null ? null : await this.getTeamState(teamId);

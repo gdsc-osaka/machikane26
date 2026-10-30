@@ -20,6 +20,11 @@ export interface GameSessionState {
 	gameClearedAt?: string;
 }
 
+export interface StopWaveSchedule {
+	startedAt: string;
+	endsAt: string;
+}
+
 /** Finish an operationally ended session without claiming that the game was cleared. */
 export function finishGameSession(session: GameSessionState, timestamp: string): GameSessionState {
 	if (session.status === "FINISHED") return session;

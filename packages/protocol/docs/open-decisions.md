@@ -31,10 +31,12 @@ Status: Open
 
 ### 2.3 停止波・ゲーム結果
 
-- 停止波演出を何秒間行うか
-- `GAME_CLEARED` 時に各teamの `result` をどう確定するか
+- 初期演出時間15秒・試験用準備猶予2秒を採用。実際の演出尺、許容開始差と本番の準備猶予は実機測定後に調整する。
+- 演出終了時はreadyに関係なく全teamをCLEAREDにする。クリア画面・後日談も共通とし、readyは座標正解の進捗として維持する。結果の方針は決定済み。
 
 開始時刻・終了時刻をServerが保存し、終了時刻に `GAME_CLEARED` とする流れは確定しています。
+
+演出終了時は`phase=FINISHED`・`gameClearedAt=endsAt`とし、`status=ACTIVE`を維持します。正式session終了はStaffの次枠切替操作へ組み込む後続処理です。詳細は[AR–Server要検討事項のD-2・D-5](../../../docs/ar-server-open-decisions.md)を参照してください。
 
 ### 2.4 session切り替え
 
@@ -53,14 +55,12 @@ Staffが次sessionを準備し、固定AR4台へ指示するフローは採用�
 
 ## 3. Hardware
 
-- `SUCCESS_SOUND` / `DIM_LIGHT` 以外に追加するeffect typeの一覧
-- `SUCCESS_SOUND` / `DIM_LIGHT` 以外のeffectごとのparameters
+- `INTERFERENCE_WARNING_LIGHT` / `DIM_LIGHT` 以外に追加する継続出力のeffect typeとparameters
 - 完了通知が必要な演出
 - Hardware再起動後にeffectIdを保持する期間
-- session非依存Hardwareへ送るEnvelopeのsessionId
 - 取り逃した一度限りの演出を再送する必要があるか
 
-実機試験までは、継続中の演出だけを `STATE_SYNC` へ含め、一度限りの演出は自動再実行しない方針です。
+`INTERFERENCE_WARNING_LIGHT`（干渉中のLED警告点灯）と `DIM_LIGHT`（全team完了後の減光）は `STATE_SYNC.activeEffects` で復元します。成功音など一度限りの演出は自動再実行しません。時間制限のある停止波の復元は段階4で定義します。
 
 ## 4. 認証・端末運用
 

@@ -11,7 +11,10 @@ test("unified deployment targets the existing Web Worker/domain and D1 without t
   assert.equal(config.name, "machikane26");
   assert.equal(config.main, "cloudflare/worker.ts");
   assert.deepEqual(config.routes, [{ pattern: "machi26.gdgoc-osaka.jp", custom_domain: true }]);
-  assert.deepEqual(config.vars, { APP_ENV: "production" });
+  const { AR_INTEGRATION_SESSION_ID, ...publicVars } = config.vars;
+  assert.match(AR_INTEGRATION_SESSION_ID, /^[A-Za-z0-9_-]{1,64}$/);
+  assert.deepEqual(publicVars, { APP_ENV: "production" });
+  assert.equal(config.keep_vars, true);
   assert.equal(config.preview_urls, false);
   assert.equal(config.assets.directory, "./apps/web/.open-next/assets");
   assert.ok(config.assets.run_worker_first.includes("/ws"));
@@ -19,8 +22,13 @@ test("unified deployment targets the existing Web Worker/domain and D1 without t
   assert.deepEqual(config.durable_objects.bindings, [
     { name: "GAME_STATE", class_name: "GameState" },
     { name: "DEVICE_MANAGER", class_name: "DeviceManager" },
+    { name: "HARDWARE_HUB", class_name: "HardwareHub" },
   ]);
-  assert.deepEqual(config.migrations, [{ tag: "v1", new_sqlite_classes: ["GameState"] }, { tag: "v2", new_sqlite_classes: ["DeviceManager"] }]);
+  assert.deepEqual(config.migrations, [
+    { tag: "v1", new_sqlite_classes: ["GameState"] },
+    { tag: "v2", new_sqlite_classes: ["DeviceManager"] },
+    { tag: "v3", new_sqlite_classes: ["HardwareHub"] },
+  ]);
   assert.deepEqual(config.d1_databases, [{ binding: "game_server_db", database_name: "game-server-db",
     database_id: "5d5845a7-88e9-4dff-bb9a-03f0847a586a", migrations_dir: "apps/game-server/migrations" }]);
   const scripts = JSON.parse(readFileSync(resolve(__dirname, "../../package.json"), "utf8")).scripts;

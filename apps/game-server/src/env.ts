@@ -1,10 +1,13 @@
 // Shared by the standalone local server and the unified production Worker.
 import type { GameState } from "./durable-objects/game-state";
 import type { DeviceManager } from "./durable-objects/device-manager";
+import type { HardwareHub } from "./durable-objects/hardware-hub";
 export interface RuntimeEnv {
 	GAME_STATE: DurableObjectNamespace<GameState>;
 	/** The venue's AR device manager (one instance; src/durable-objects/device-manager.ts). */
 	DEVICE_MANAGER: DurableObjectNamespace<DeviceManager>;
+	/** Venue-wide shared Hardware connection and output state. */
+	HARDWARE_HUB: DurableObjectNamespace<HardwareHub>;
 	game_server_db: D1Database;
 	APP_ENV?: string;
 	/** Development only: extra Web Origins such as a phone's LAN URL (comma-separated). */
