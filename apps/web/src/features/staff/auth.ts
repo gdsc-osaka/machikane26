@@ -31,9 +31,21 @@ export type StaffSessionCheck =
 export async function checkStaffSession(
   fetchImpl: typeof fetch = fetch,
   now: () => number = Date.now,
+  timeoutMs = 10_000,
 ): Promise<StaffSessionCheck> {
+  const controller = new AbortController();
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_resolve, reject) => {
+    timeoutId = setTimeout(() => {
+      controller.abort();
+      reject(new Error("Staff session check timed out"));
+    }, timeoutMs);
+  });
   try {
-    const response = await fetchImpl(STAFF_SESSION_PATH, { credentials: "same-origin", cache: "no-store" });
+    const response = await Promise.race([
+      fetchImpl(STAFF_SESSION_PATH, { credentials: "same-origin", cache: "no-store", signal: controller.signal }),
+      timeout,
+    ]);
     if (response.status === 401) return { status: "unauthenticated" };
     if (!response.ok) return { status: "unavailable" };
     const body: unknown = await response.json();
@@ -45,6 +57,8 @@ export async function checkStaffSession(
     return expiresInMs > 0 ? { status: "active", expiresInMs } : { status: "unauthenticated" };
   } catch {
     return { status: "unavailable" };
+  } finally {
+    clearTimeout(timeoutId);
   }
 }
 

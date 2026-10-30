@@ -62,7 +62,22 @@ test("Server 障害・通信失敗・決めていない形の応答は、ログ�
 test("状態確認は Cookie を送り、キャッシュを使わない", async () => {
   let seen: [RequestInfo | URL, RequestInit | undefined] | null = null;
   await checkStaffSession(async (input, init) => { seen = [input, init]; return new Response(null, { status: 401 }); });
-  assert.deepEqual(seen, [STAFF_SESSION_PATH, { credentials: "same-origin", cache: "no-store" }]);
+  assert.ok(seen);
+  const [input, init] = seen as [RequestInfo | URL, RequestInit];
+  assert.equal(input, STAFF_SESSION_PATH);
+  assert.equal(init.credentials, "same-origin");
+  assert.equal(init.cache, "no-store");
+  assert.ok(init.signal instanceof AbortSignal);
+});
+
+test("応答が止まった session 照会は期限で中断し、操作可能扱いにしない", async () => {
+  let signal: AbortSignal | undefined;
+  const neverResponds: typeof fetch = async (_input, init) => {
+    signal = init?.signal ?? undefined;
+    return new Promise<Response>(() => {});
+  };
+  assert.deepEqual(await checkStaffSession(neverResponds, () => NOW, 5), { status: "unavailable" });
+  assert.equal(signal?.aborted, true);
 });
 
 test("ログインの失敗を、画面で出し分ける理由にする", async () => {

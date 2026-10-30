@@ -54,7 +54,7 @@ export function StaffAuthGate({ children }: { children: ReactNode }) {
     }
     const generationRef = generation;
     const initial = window.setTimeout(() => { void checkSession(); }, 0);
-    const interval = window.setInterval(() => { void checkSession(); }, 60_000);
+    const interval = window.setInterval(() => { void checkSession(); }, 45_000);
     // 裏にある間はタイマーが間引かれる。スリープ明けのタブレットは focus が来ないこともあるので、
     // 表示に戻ったときにも確かめる
     const onFocus = () => { void checkSession(); };
