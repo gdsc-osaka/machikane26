@@ -150,7 +150,7 @@ AR 向け `STATE_SYNC` の項目と、ローカル状態への反映方法です
 
 | 項目 | 方針・仕様 |
 |---|---|
-| 接続先 URL | 管理接続: `wss://.../ws/device-control`<br>ゲーム接続: `wss://.../ws?sessionId={sessionId}&teamId={teamId}` |
+| 接続先 URL | 管理接続: `wss://.../ws/device-control`<br>ゲーム接続: `wss://.../ws?sessionId={sessionId}&teamId={teamId}`<br>※セッション切替時は `BuildConnectionUrl` により既存URLのクエリ有無に関わらず新しい割当の `sessionId` / `teamId` で構造的に置換更新する |
 | transport | 生 WebSocket、UTF-8 JSON。`System.Net.WebSockets.ClientWebSocket` を使用（Android / IL2CPP で動作可能） |
 | 接続 header | `Origin`・`Cookie` は付けない。URL に `role=AR` も付けない |
 | 認証・初期化 | 共通 `CLIENT_HELLO` / `CLIENT_HELLO_RESULT` 契約を使用。<br>・<b>管理接続</b>: `Start()` 時に自動起動。Envelope の `sessionId: null, teamId: null`、payload に `role: "AR", clientId, clientVersion, deviceToken` を送出し `CLIENT_HELLO_RESULT` (accepted: true) で認証。切断時は指数バックオフで自動再接続。<br>・<b>ゲーム接続</b>: 割当後に Envelope の `sessionId, teamId` を設定し `CLIENT_HELLO` を送出。初回 `STATE_SYNC` 受信で初期同期完了。 |

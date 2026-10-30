@@ -490,6 +490,25 @@ public static class GameLifecycleSimulationTest
             Assert(parsedAccepted != null && parsedAccepted.payload != null && parsedAccepted.payload.IsSuccess, "18. 後方互換性 accepted: true からも IsSuccess が true となること");
             Debug.Log("[PASS] 18. 実サーバープロトコル互換性（INTERFERENCE_REMOVAL_PRESENTED_RESULT の ok/accepted パース）確認");
 
+            // 19. セッション切替・新割当時のURLクエリ構造的置換検証 (PR #64 コメント[5]対応)
+            string oldSceneUrl = "wss://machi26.gdgoc-osaka.jp/ws?sessionId=old-run-01&teamId=A";
+            string switchedUrl = Network.GameServerClient.BuildConnectionUrl(oldSceneUrl, "new-session-02", "B");
+            Assert(switchedUrl.Contains("sessionId=new-session-02"), "19.1 新しいsessionIdで置換されること");
+            Assert(switchedUrl.Contains("teamId=B"), "19.2 新しいteamIdで置換されること");
+            Assert(!switchedUrl.Contains("old-run-01"), "19.3 旧sessionIdが残存しないこと");
+            Assert(!switchedUrl.Contains("teamId=A"), "19.4 旧teamIdが残存しないこと");
+
+            string plainUrl = "wss://machi26.gdgoc-osaka.jp/ws";
+            string plainSwitched = Network.GameServerClient.BuildConnectionUrl(plainUrl, "new-session-03", "C");
+            Assert(plainSwitched == "wss://machi26.gdgoc-osaka.jp/ws?sessionId=new-session-03&teamId=C", "19.5 クエリ無しのベースURLからも正常にクエリが付与されること");
+
+            string customQueryUrl = "wss://machi26.gdgoc-osaka.jp/ws?debug=true&sessionId=old-run-01&teamId=A";
+            string customSwitched = Network.GameServerClient.BuildConnectionUrl(customQueryUrl, "new-session-04", "D");
+            Assert(customSwitched.Contains("debug=true"), "19.6 既存の他パラメータが保持されること");
+            Assert(customSwitched.Contains("sessionId=new-session-04"), "19.7 他パラメータ保持下でも新sessionIdで置換されること");
+            Assert(customSwitched.Contains("teamId=D"), "19.8 他パラメータ保持下でも新teamIdで置換されること");
+            Debug.Log("[PASS] 19. セッション切替・新割当時のURLクエリ構造的置換検証確認");
+
             Debug.Log("=== [全テスト成功] サーバー不在時のゲーム全体ライフサイクルが正常に進行可能であることを実証完了 ===");
         }
         finally

@@ -72,18 +72,11 @@ namespace Network
             cts = new CancellationTokenSource();
             webSocket = new ClientWebSocket();
 
-            string wsUrl = serverBaseUrl;
-            if (!string.IsNullOrEmpty(sessionId) || !string.IsNullOrEmpty(teamId))
-            {
-                if (!serverBaseUrl.Contains("sessionId=") && !serverBaseUrl.Contains("teamId="))
-                {
-                    string separator = serverBaseUrl.Contains("?") ? "&" : "?";
-                    wsUrl = $"{serverBaseUrl}{separator}sessionId={Uri.EscapeDataString(sessionId ?? "")}&teamId={Uri.EscapeDataString(teamId ?? "")}";
-                }
-            }
+            // 既存のURLクエリの有無に関わらず、新しいsessionIdとteamIdで構造的に置換・構築 (PR #64 コメント[5]対応)
+            string wsUrl = BuildConnectionUrl(serverBaseUrl, sessionId, teamId);
 
             SetState(WebSocketConnectionState.Connecting);
-            Debug.Log($"[GameServerClient] Connecting to: {serverBaseUrl} (sessionId={sessionId}, teamId={teamId})");
+            Debug.Log($"[GameServerClient] Connecting to: {wsUrl} (sessionId={sessionId}, teamId={teamId})");
 
             try
             {
@@ -106,6 +99,81 @@ namespace Network
         }
 
         /// <summary>
+        /// ベースURLまたは既存URLから、sessionId と teamId クエリパラメータを構造的に更新・置換したURLを構築します。
+        /// 既存のURLに古い sessionId / teamId が存在していても、新しい値で確実に置き換えます。
+        /// </summary>
+        public static string BuildConnectionUrl(string baseUrl, string sessionId, string teamId)
+        {
+            if (string.IsNullOrWhiteSpace(baseUrl)) return baseUrl;
+
+            // クエリ部分とベース部分を安全に分離
+            int questionIndex = baseUrl.IndexOf('?');
+            string basePath = questionIndex >= 0 ? baseUrl.Substring(0, questionIndex) : baseUrl;
+            string existingQuery = questionIndex >= 0 ? baseUrl.Substring(questionIndex + 1) : "";
+
+            var queryMap = new System.Collections.Generic.Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+            if (!string.IsNullOrEmpty(existingQuery))
+            {
+                string[] pairs = existingQuery.Split('&');
+                foreach (var pair in pairs)
+                {
+                    if (string.IsNullOrWhiteSpace(pair)) continue;
+                    int eqIndex = pair.IndexOf('=');
+                    if (eqIndex >= 0)
+                    {
+                        string k = Uri.UnescapeDataString(pair.Substring(0, eqIndex));
+                        string v = Uri.UnescapeDataString(pair.Substring(eqIndex + 1));
+                        queryMap[k] = v;
+                    }
+                    else
+                    {
+                        queryMap[Uri.UnescapeDataString(pair)] = "";
+                    }
+                }
+            }
+
+            // 新しい sessionId / teamId で上書き・置換
+            if (!string.IsNullOrEmpty(sessionId))
+            {
+                queryMap["sessionId"] = sessionId;
+            }
+            else
+            {
+                queryMap.Remove("sessionId");
+            }
+
+            if (!string.IsNullOrEmpty(teamId))
+            {
+                queryMap["teamId"] = teamId;
+            }
+            else
+            {
+                queryMap.Remove("teamId");
+            }
+
+            if (queryMap.Count == 0)
+            {
+                return basePath;
+            }
+
+            var sb = new StringBuilder();
+            sb.Append(basePath);
+            sb.Append('?');
+            bool first = true;
+            foreach (var kvp in queryMap)
+            {
+                if (!first) sb.Append('&');
+                sb.Append(Uri.EscapeDataString(kvp.Key));
+                sb.Append('=');
+                sb.Append(Uri.EscapeDataString(kvp.Value));
+                first = false;
+            }
+
+            return sb.ToString();
+        }
+
+                /// <summary>
         /// 管理接続からの指示により、新しい SessionId と TeamId でゲーム接続を切り替える (PR #34, #36)
         /// </summary>
         public async void SwitchSession(string newSessionId, string newTeamId)

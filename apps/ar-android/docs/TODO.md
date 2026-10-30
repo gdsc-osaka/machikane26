@@ -38,7 +38,9 @@ PR #64（メイン向け）に寄せられた指摘コメント（計13件）に
 - [x] **[4] (ID: 4421641882) DeviceControlClient: 管理接続切替状況通知（AR_SESSION_SWITCH_STATUS）のSchema完全準拠** (完了日: 2026-10-30)
   - **GameServerProtocol.cs**: `ArSessionSwitchStatusEnvelope` の `sessionId` / `teamId` を必ず明示的な `null` としてシリアライズするよう改修。`ArSessionSwitchStatusPayload` に必須フィールド `assignmentVersion` を追加し、エラープロパティ名を Schema 正本に合わせて `errorCode` に修正、`retryable` のシリアライズ設定を適正化。受理応答 `AR_SESSION_SWITCH_STATUS_RESULT` のメッセージ型を追加。
   - **DeviceControlClient.cs**: `ReportSwitchStatus` において、Envelope に実session/teamではなく `null` を設定し、割当から `assignmentVersion` を自動設定。CONNECTED時は `issueRequestId: null`、FAILED時は `errorCode` を送出するよう Schema（`device-control.schema.json`）に完全適合。
-- [ ] **[5] (ID: 4421641893) GameServerClient: 新しい割当（SwitchSessionAsync）でのURLクエリ（session/team）の構造的置換**
+- [x] **[5] (ID: 4421641893) GameServerClient: 新しい割当（SwitchSessionAsync）でのURLクエリ（session/team）構造的置換・更新の実装** (完了日: 2026-10-30)
+  - **GameServerClient.cs**: `BuildConnectionUrl` メソッドを新設。旧URLに既に `sessionId` や `teamId` クエリが含まれていた場合に新割当が無視されていた問題を解消し、大文字小文字を問わず既存の `sessionId` / `teamId` を新割当の値で構造的に完全置換。他のクエリパラメータ（`debug` 等）は維持する安全なクエリビルダーを実装。
+  - **GameLifecycleSimulationTest.cs**: テストケース 19 を追加し、旧パラメータ付きURLからの置換、プレーンURLへの付与、他パラメータ保持下での更新を自動検証し全テスト合格（100% PASS）を確認。
 - [ ] **[6] (ID: 4421641898) DeviceControlClient: 参加QR専用通知（PARTICIPANT_JOIN_QR_SET）の購読とREADY報告への連動**
 - [ ] **[7] (ID: 4421641906) QRCodeGenerator: 誤り訂正符号およびバージョンブロック符号化を含む規格準拠QRエンコーダへの置換**
 - [ ] **[8] (ID: 4421641908) DeviceJoinQRModal: モーダル本体と表示対象の分離および初回表示時の自己非表示バグ解消**
