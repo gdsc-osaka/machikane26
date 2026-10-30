@@ -39,6 +39,17 @@ const participantSync = {
 
 const requestId = "0192f0c4-7a3e-7b1c-9d2e-3f4a5b6c7d8e";
 
+test("Hardware STATE_SYNC validates its persistent output snapshot", () => {
+  const sync = (activeEffects) => envelope("STATE_SYNC", { role: "HARDWARE", activeEffects }, {
+    sessionId: null, teamId: null, stateVersion: 12,
+  });
+  assert.equal(validate(sync([])), true);
+  assert.equal(validate(sync([{ effectType: "INTERFERENCE_WARNING_LIGHT" }])), true);
+  assert.equal(validate(sync([{ effectType: "DIM_LIGHT" }])), true);
+  assert.equal(validate(sync([{ effectType: "SUCCESS_SOUND" }])), false);
+  assert.equal(validate(sync([{ effectType: "DIM_LIGHT", sessionId: "session-1" }])), false);
+});
+
 test("参加者向け STATE_SYNC を受け付ける", () => {
   assert.equal(validate(envelope("STATE_SYNC", participantSync, { stateVersion: 3 })), true);
 });
@@ -81,6 +92,20 @@ test("STOP_WAVE_EFFECT_STARTED と GAME_CLEARED を受け付ける", () => {
 test("知らない type と余分な field を弾く", () => {
   assert.equal(validate(envelope("UNKNOWN", {})), false);
   assert.equal(validate({ ...envelope("STATE_SYNC", participantSync, { stateVersion: 1 }), extra: 1 }), false);
+});
+
+test("Staffの中謎設定は片方だけでも指定できるが、空の設定や不正な値は拒否する", () => {
+  for (const settings of [{ wavelength: 450 }, { sensitivity: "High" }, { wavelength: 420, sensitivity: "Low" }]) {
+    assert.equal(validate(envelope("INTERFERENCE_SETTINGS_OVERRIDE_REQUESTED", { teamId: "A", ...settings }, { requestId, teamId: null })), true);
+  }
+  for (const settings of [{}, { wavelength: 451 }, { sensitivity: "Unknown" }]) {
+    assert.equal(validate(envelope("INTERFERENCE_SETTINGS_OVERRIDE_REQUESTED", { teamId: "A", ...settings }, { requestId, teamId: null })), false);
+  }
+});
+
+test("session Schemaのチームリセット要求も生成されたvalidatorで検証する", () => {
+  assert.equal(validate(envelope("TEAM_RESET_REQUESTED", { teamId: "A" }, { requestId, teamId: null })), true);
+  assert.equal(validate(envelope("TEAM_RESET_REQUESTED", { teamId: "E" }, { requestId, teamId: null })), false);
 });
 
 test("日時と UUID の形式を検証する", () => {

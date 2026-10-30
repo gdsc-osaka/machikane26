@@ -31,16 +31,19 @@ Status: Open
 
 ### 2.3 停止波・ゲーム結果
 
-- 停止波演出を何秒間行うか
-- `GAME_CLEARED` 時に各teamの `result` をどう確定するか
+- 初期演出時間15秒・試験用準備猶予2秒を採用。実際の演出尺、許容開始差と本番の準備猶予は実機測定後に調整する。
+- 演出終了時はreadyに関係なく全teamをCLEAREDにする。クリア画面・後日談も共通とし、readyは座標正解の進捗として維持する。結果の方針は決定済み。
 
 開始時刻・終了時刻をServerが保存し、終了時刻に `GAME_CLEARED` とする流れは確定しています。
+
+演出終了時は`phase=FINISHED`・`gameClearedAt=endsAt`とし、`status=ACTIVE`を維持します。正式session終了はStaffの次枠切替操作へ組み込む後続処理です。詳細は[AR–Server要検討事項のD-2・D-5](../../../docs/ar-server-open-decisions.md)を参照してください。
 
 ### 2.4 session切り替え
 
 - 新規session作成・一括切替HTTP APIの詳細入力、操作進捗APIの最終形式
 - 管理用DO・管理入口・D1割当更新の実装と、timeout・再試行間隔の具体値
-- 切替準備後のゲーム開始・終了通知、例外開始の条件
+- 新sessionの開始要求`GAME_START_REQUESTED`、HardwareHub配信元更新後に`WAITING / OBSERVATION`から`ACTIVE / OBSERVATION`へ進める順序、開始時に全team READYを要求しない方針は確定済み（[message-catalog 10.1](./message-catalog.md)）。
+- 旧sessionの正式終了は次sessionへの切替に含め、現在の配信元だった場合はHubから解除する。
 
 Staffが次sessionを準備し、固定AR4台へ指示するフローは採用済み。割当指示・CONNECTED／READY／FAILED・受理RESULTは[メッセージカタログ](./message-catalog.md)と[Schema](../schemas/device-control.schema.json)へ確定済みとして移した。代替message名で再設計しない。
 
@@ -53,14 +56,12 @@ Staffが次sessionを準備し、固定AR4台へ指示するフローは採用�
 
 ## 3. Hardware
 
-- `SUCCESS_SOUND` / `DIM_LIGHT` 以外に追加するeffect typeの一覧
-- `SUCCESS_SOUND` / `DIM_LIGHT` 以外のeffectごとのparameters
+- `INTERFERENCE_WARNING_LIGHT` / `DIM_LIGHT` 以外に追加する継続出力のeffect typeとparameters
 - 完了通知が必要な演出
 - Hardware再起動後にeffectIdを保持する期間
-- session非依存Hardwareへ送るEnvelopeのsessionId
 - 取り逃した一度限りの演出を再送する必要があるか
 
-実機試験までは、継続中の演出だけを `STATE_SYNC` へ含め、一度限りの演出は自動再実行しない方針です。
+`INTERFERENCE_WARNING_LIGHT`（干渉中のLED警告点灯）と `DIM_LIGHT`（全team完了後の減光）は `STATE_SYNC.activeEffects` で復元します。成功音など一度限りの演出は自動再実行しません。時間制限のある停止波の復元は段階4で定義します。
 
 ## 4. 認証・端末運用
 

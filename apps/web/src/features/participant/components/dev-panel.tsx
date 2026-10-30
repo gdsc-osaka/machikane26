@@ -26,6 +26,7 @@ const STAGE_LABELS: Record<Stage, string> = {
   mission3: "Mission 3",
   target: "座標入力",
   transmission: "停止波",
+  ended: "Ended",
   clear: "クリア",
 };
 

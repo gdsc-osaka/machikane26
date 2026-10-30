@@ -22,6 +22,8 @@ Version: 0.1
 
 sessionの進行、大謎の解放・完了受理・座標公開、中謎と座標入力の判定の正本はGame Serverです。大謎の途中Stepとfilter・角度の正誤判定はARが担当します。各クライアントの責務は次のとおりです。
 
+ゲーム開始はStaff Webの`GAME_START_REQUESTED`で要求し、Serverが共有HardwareHubの配信元を対象sessionへ切り替えた後に`WAITING`から`ACTIVE`へ進めます。Hub更新に失敗した場合はゲーム開始を保存しません。チーム参加・AR接続・QR表示・READYの全数は開始条件にせず、Participant Webは`STATE_SYNC`から観測画面へ進みます。
+
 | client | 主な責務 |
 |---|---|
 | Participant Web | 参加者入力、現在状態の表示、画面演出 |
@@ -72,6 +74,7 @@ Serverは、クライアントがmessageへ書いたrole・sessionId・teamIdだ
 - [採用したsession切替フロー](../../../docs/qr-session-ar-spec.md)では管理接続を維持し、ゲーム用WebSocketは新sessionへ接続し直す。新しいゲーム接続では `CLIENT_HELLO` と初回 `STATE_SYNC` が必要。上の規則は同じ接続を維持した割当変更についてのものであり、新規接続の認証を省略する意味ではない。管理messageのSchemaは確定済みで、管理DO・公開入口は後続実装。
 - Hardwareはteamへ個別割り当てせず、session内の全teamで共有する1台の共通演出端末として扱う。
 - `INTERFERENCE_COMPLETED` は完了teamごとに共有Hardwareへ1回送り、`INTERFERENCE_ALL_TEAMS_COMPLETED` は全team完了時に共有Hardwareへ1回だけ送る。
+- Hardware向け `STATE_SYNC.activeEffects` は現在の継続出力の完全snapshotとする。`INTERFERENCE_STARTED`の警告点灯と`INTERFERENCE_ALL_TEAMS_COMPLETED`の減光を復元し、成功音など一度限りの音は再接続時に再実行しない。
 
 ## 4. 接続と再接続
 

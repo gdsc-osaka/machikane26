@@ -94,17 +94,8 @@ export type ParticipantStateSyncPayload = {
   afterStoryAvailableUntil: Timestamp;
   /** 未知信号の警告からの制限時間が切れる時刻（Serverが干渉開始時に確定）。干渉開始前はnull。 */
   interferenceEndsAt: NullableTimestamp;
-  /** このteamが最後に送った小謎の観測と、その正誤。未送信はnull。他teamの観測は含めない。 */
-  observation: {
-    yaw: Yaw;
-    correct: boolean;
-  } | null;
-  /** このteamが最後に送った座標と、RA・DECそれぞれの正誤。未送信はnull。正解の値は含めない。 */
-  coordinatesSubmission: {
-    coordinates: Coordinates;
-    raCorrect: boolean;
-    decCorrect: boolean;
-  } | null;
+  observation: LastObservation;
+  coordinatesSubmission: LastCoordinatesSubmission;
 };
 
 export type StaffStateSyncPayload = {
@@ -146,10 +137,13 @@ export type UnassignedArStateSyncPayload = {
 
 export type HardwareStateSyncPayload = {
   role: "HARDWARE";
-  /** 継続中の演出だけを含む。具体的なeffect schemaは未決。 */
-  activeEffects: Array<Record<string, unknown>>;
+  /** 現在有効な継続出力のsnapshot。空配列は通常出力を意味し、一度限りの音は含めない。 */
+  activeEffects: Array<{
+    effectType: "INTERFERENCE_WARNING_LIGHT" | "DIM_LIGHT";
+  }>;
 };
 
+/** 参加者が最後に入れた観測・座標も持つ。代理入力の前に何が入っているかを見るため。正解の値は含めない。 */
 export type StaffTeamState = {
   teamId: TeamId;
   wavelength: WavelengthValue;
@@ -159,7 +153,22 @@ export type StaffTeamState = {
   coordinatesRevealed: boolean;
   ready: boolean;
   result: TeamResult;
+  observation: LastObservation;
+  coordinatesSubmission: LastCoordinatesSubmission;
 };
+
+/** このteamが最後に送った小謎の観測と、その正誤。未送信はnull。他teamの観測は含めない。 */
+export type LastObservation = {
+  yaw: Yaw;
+  correct: boolean;
+} | null;
+
+/** このteamが最後に送った座標と、RA・DECそれぞれの正誤。未送信はnull。正解の値は含めない。 */
+export type LastCoordinatesSubmission = {
+  coordinates: Coordinates;
+  raCorrect: boolean;
+  decCorrect: boolean;
+} | null;
 
 // ---------- observation.schema.json ----------
 
@@ -452,6 +461,14 @@ export type ArSessionSwitchStatusResultPayload = {
 
 // ---------- session.schema.json ----------
 
+export type GameStartPayload = Record<string, never>;
+
+export type GameStartResultPayload = {
+  ok: true;
+  sessionStatus: "ACTIVE";
+  phase: "OBSERVATION";
+};
+
 /** 対象teamの進捗（フラグ・観測）を消す。sessionのphaseは変えない。Envelopeのteam idはnullにする。 */
 export type TeamResetPayload = {
   teamId: TeamId;
@@ -522,6 +539,8 @@ export const MESSAGE_TYPES = [
   "AR_SESSION_ASSIGNMENT_SET",
   "AR_SESSION_SWITCH_STATUS",
   "AR_SESSION_SWITCH_STATUS_RESULT",
+  "GAME_START_REQUESTED",
+  "GAME_START_REQUESTED_RESULT",
   "TEAM_RESET_REQUESTED",
   "TEAM_RESET_REQUESTED_RESULT",
   "TEAM_RESET",
@@ -580,6 +599,8 @@ export interface PayloadByType {
   AR_SESSION_ASSIGNMENT_SET: ArSessionAssignmentSetPayload;
   AR_SESSION_SWITCH_STATUS: ArSessionSwitchStatusPayload;
   AR_SESSION_SWITCH_STATUS_RESULT: ArSessionSwitchStatusResultPayload;
+  GAME_START_REQUESTED: GameStartPayload;
+  GAME_START_REQUESTED_RESULT: GameStartResultPayload;
   TEAM_RESET_REQUESTED: TeamResetPayload;
   TEAM_RESET_REQUESTED_RESULT: TeamResetResultPayload;
   TEAM_RESET: TeamResetEventPayload;

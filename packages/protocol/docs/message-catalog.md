@@ -158,7 +158,13 @@ Staff Web向け:
         "finalPuzzleUnlocked": false,
         "coordinatesRevealed": false,
         "ready": false,
-        "result": null
+        "result": null,
+        "observation": { "yaw": 210, "correct": true },
+        "coordinatesSubmission": {
+          "coordinates": { "ra": 200, "dec": -25 },
+          "raCorrect": true,
+          "decCorrect": false
+        }
       }
     ],
     "stopWaveEffectStarted": false,
@@ -222,6 +228,32 @@ Hardware向け:
   }
 }
 ```
+
+`activeEffects` は再接続・再同期時点で有効な**出力状態の完全snapshot**です。Hardwareは配列に含まれない状態や予約を解除してから、含まれる状態を適用します。
+
+| `effectType` | 意味 | 有効になるevent |
+|---|---|---|
+| `INTERFERENCE_WARNING_LIGHT` | LEDの警告点灯を継続 | `INTERFERENCE_STARTED` |
+| `DIM_LIGHT` | LEDを減光した状態で維持 | `INTERFERENCE_ALL_TEAMS_COMPLETED` |
+
+`INTERFERENCE_STARTED`を受けたときは警告音もその場で再生できますが、音は一度限りとして扱い、snapshotには含めません。`INTERFERENCE_COMPLETED`の成功音も再接続時に再生しません。空配列は通常出力を意味します。継続出力を変更するeventで保存状態を置き換えるため、減光は警告点灯を置き換えます。時間制限のある停止波の復元は段階4で定義します。
+
+警告点灯中のsnapshot例:
+
+```json
+{
+  "type": "STATE_SYNC",
+  "sessionId": null,
+  "teamId": null,
+  "stateVersion": 12,
+  "payload": {
+    "role": "HARDWARE",
+    "activeEffects": [{ "effectType": "INTERFERENCE_WARNING_LIGHT" }]
+  }
+}
+```
+
+全team完了後は `activeEffects` が `[{ "effectType": "DIM_LIGHT" }]` になり、通常状態へ戻すsnapshotは空配列です。Hardwareは古い `stateVersion` のsnapshotを適用せず、新しい完全snapshotで現在の出力状態を置き換えます。
 
 中謎の `wavelength` は単位を nm とし、候補値を `450`、`420`、`590`、`640` とします。色の目安は `450` = 青、`420` = 紫〜青、`590` = 黄〜橙、`640` = 赤です。また、`sensitivity` は「感度」を表し、候補値を `Low`、`Mid`、`High`、`Max` とします。これはゲーム上の4択候補であり、request / result payload の確定とは別に扱います。
 
@@ -885,6 +917,14 @@ Server → 送信元Staff Web:
 
 Staffが対象sessionの全Participant Webを「停止波を送信」ボタンの表示画面へ遷移させるときに送ります。ARはphaseを反映して停止波演出の待機・準備へ移ります。全teamのreadyは画面遷移の必須条件にしません。
 
+受理条件:
+
+- 認証済みStaffが対象sessionの接続から要求し、`sessionStatus=ACTIVE`かつ`phase=INTERFERENCE`であれば受理します。対象teamの進捗・ready・resultは変更しません。
+- `ACTIVE / FINAL_TRANSMISSION`への再要求は成功扱いとし、phase・stateVersionを変更せず、開始eventも再配信しません。
+- 開始前、`OBSERVATION`・`ANALYSIS`、ゲームクリア確定後（`gameClearedAt`あり）、session終了後は`INVALID_STATE`で拒否します。
+- 同じrequestIdの再送は保存済みRESULTを返します。同じrequestIdで異なる操作・呼出元を指定した場合は`CONFLICT`です。
+- 保存後に通知を取り逃した端末は`STATE_SYNC_REQUESTED`で現在のphaseを復元します。参加者ボタンの押下はServerの受理条件に含めません。
+
 Staff Web → Server:
 
 ```json
@@ -924,6 +964,10 @@ Server → 対象sessionの全Participant Web / 対象sessionのStaff Web / 対�
 ### 6.2 STOP_WAVE_EFFECT_REQUESTED / RESULT / STARTED
 
 Staffが運営上よいタイミングで全体演出を開始するときに送ります。参加者ボタンの押下状態は開始条件にしません。
+
+認証済みStaffからの`ACTIVE / FINAL_TRANSMISSION`に対する最初の要求で予約します。Serverの初期設定は準備猶予2秒・演出15秒で、実機測定後に変更可能です。同じrequestIdは保存済みRESULTを返し、別requestIdでも予約済みなら元のstartedAt／endsAtを返すだけで再配信・再予約しません。演出終了後も予約済み時刻を返せますが、正式終了済みのsessionに対する新規要求は拒否します。
+
+演出終了時はreadyに関係なく全teamをCLEAREDとします。演出・クリア画面・後日談は全team共通です。readyは各teamの座標正解の進捗として保持します。
 
 `STOP_WAVE_EFFECT_STARTED` は、受信した瞬間に演出を即時再生する通知ではなく、少し未来の共通開始時刻 `startedAt` を予約・確定して一斉開始するためのeventです。今回はServer指定の絶対時刻方式を採用します。Serverは配信時点より少し未来の共通絶対開始時刻 `startedAt` と終了時刻 `endsAt` を確定・保存し、`STOP_WAVE_EFFECT_REQUESTED_RESULT` と `STOP_WAVE_EFFECT_STARTED` で同一の `startedAt` / `endsAt` を返します。requestの受信瞬間や各クライアントのイベント受信時刻を開始時刻としません。配信から `startedAt` までの準備猶予時間（ms）や許容誤差の具体値は固定せず、通信遅延、時計差、演出の準備時間を含め、実際の開始時刻差が許容範囲に収まるかをスマートフォン（Web）、iPad（AR）、Hardwareを用いた実機試験で確認して決定します。
 
@@ -982,7 +1026,7 @@ Web / ARの表示・再生は次のルールで扱い、再接続時は既存の
 
 ARは再接続時に `STATE_SYNC` の既存項目（`phase`、`stopWaveEffectStarted`、`stopWaveEffectStartedAt`、`stopWaveEffectEndsAt`）を使用し、復元した共通開始・終了時刻に上記のWeb/AR向けルールを適用します。`stopWaveEffectStarted: true` だけで即時再生を開始せず、共通開始時刻が未来であれば待機します。
 
-共有Hardwareの再接続復元の詳細（何を復元し、どの出力状態を維持するか）は本PRでは確定せず、別途検討します。Hardware向け `STATE_SYNC` の既存の `activeEffects` 構造を維持し、個別effectのschemaは未決のままとします。継続中の演出だけを同期し、一度限りの演出は再接続だけを理由に自動再実行しない既存方針も維持します。この未決事項はHardwareの通常同期開始には影響せず、Hardwareも同じ `startedAt` を基準に演出を開始、または状態を切り替えます。
+共有Hardwareの `STATE_SYNC.activeEffects` は、警告点灯・減光という継続出力の完全snapshotです。再接続時にHardwareはsnapshotに合わせ、過去の成功音など一度限りの演出を再実行しません。時間制限のある停止波は `startedAt` / `endsAt` を維持して同期する別段階で扱います。
 
 ### 6.3 GAME_CLEARED
 
@@ -998,6 +1042,8 @@ ARは再接続時に `STATE_SYNC` の既存項目（`phase`、`stopWaveEffectSta
 ```
 
 Participant Webはクリア画面へ遷移します。`GAME_CLEARED`と、参加者入れ替えを表す`SESSION_FINISHED`は別の状態です。
+
+Serverは演出終了時に`gameClearedAt=endsAt`、`phase=FINISHED`を保存し、sessionStatusはACTIVEを維持します。Alarmが遅れて実行されても、clearedAtは元のendsAtから動かしません。全teamのresultをCLEAREDとして同時に保存し、次のSTATE_SYNCから参照できます。正式なsession終了はStaffの次枠切替操作に組み込む後続処理で行います。
 
 ## 7. 参加用QR
 
@@ -1058,13 +1104,13 @@ ARは `joinUrl` の中身を解釈せず、そのままQRコードにして表�
 
 ### 8.1 TEAM_RESET_REQUESTED / RESULT / TEAM_RESET
 
-1teamの進捗（TeamStateのフラグとObservation）を消します。**sessionの `phase` は変えません。** そのteamは現在のphaseから再開します。
+1teamの現在の進捗（TeamStateのフラグと、最後に送ったObservation・座標）を消します。D1の観測履歴は残します。**sessionの `phase` は変えません。** そのteamは現在のphaseから再開します。
 
-公演中に1teamだけ時間を巻き戻すことはできないため、「参加前へ戻す」ではなく「進捗を消す」操作として定義します。回ごとのやり直しはsession全体の切り替えで扱います（[open-decisions 2.5](./open-decisions.md)）。
+公演中に1teamだけ時間を巻き戻すことはできないため、「参加前へ戻す」ではなく「進捗を消す」操作として定義します。回ごとのやり直しはsession全体の切り替えで扱います（[open-decisions 2.4](./open-decisions.md)）。
 
 参加者セッション（Cookie）は失効させません。端末ごと配り直す場合は、QRの再発行で別途行います。
 
-ServerはそのteamのTeamStateとObservationを初期化し、保存後に対象teamのParticipant Web・割り当て済みAR・Staff Webへ `TEAM_RESET` を送ります。
+ServerはそのteamのTeamStateと現在の回答を初期化し、保存後に対象teamのParticipant Web・割り当て済みAR・Staff Webへ `TEAM_RESET` を送ります。
 
 `TEAM_RESET` はそれ自体がローカル状態の破棄の指示です。`STATE_SYNC` にObservationは含まれないため、取り直すだけでは各clientが持つ古い観測が消えません。受け取ったclientは次を行います。
 
@@ -1113,3 +1159,35 @@ Server → 対象teamのParticipant Web / 割り当て済みAR / Staff Web:
 ## 9. 未確定のため本カタログへ未収録の信号
 
 未収録の信号は [open-decisions.md](./open-decisions.md) で管理します。名前・payload・配信先を確定してから、本カタログとJSON Schemaへ同時に追加します。
+
+## 10. ゲーム開始
+
+### 10.1 GAME_START_REQUESTED / GAME_START_REQUESTED_RESULT
+
+Staff Webが準備中のsessionを開始するときに送ります。sessionは`WAITING / OBSERVATION`である必要があります。開始を受け付ける前にServerが共有HardwareHubの配信元sessionを切り替えます。Hubへの更新に失敗した場合はゲーム状態を開始済みにせず、再試行可能なERRORを返します。
+
+チーム数、AR接続数、参加QRの表示数、READY数は開始条件にしません。開始できるのは現在準備中のsessionだけです。同じrequestIdの再送は保存済みRESULTを返し、Hub切替やstateVersion更新を繰り返しません。
+
+Staff Web → Server:
+
+```json
+{
+  "type": "GAME_START_REQUESTED",
+  "payload": {}
+}
+```
+
+Server → 送信元Staff Web:
+
+```json
+{
+  "type": "GAME_START_REQUESTED_RESULT",
+  "payload": {
+    "ok": true,
+    "sessionStatus": "ACTIVE",
+    "phase": "OBSERVATION"
+  }
+}
+```
+
+保存後、Serverは対象sessionのParticipant Web・Staff Web・ARへ完全な`STATE_SYNC`を送ります。Participant Webは`sessionStatus=ACTIVE`と`phase=OBSERVATION`を受け、待機画面から観測画面へ進みます。Hardwareにはsession用の開始eventを送らず、共有Hub内部の配信元選択と現在出力のsnapshot更新を行います。

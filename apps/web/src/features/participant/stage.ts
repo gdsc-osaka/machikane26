@@ -16,13 +16,15 @@ export type Stage =
   | "mission3"
   | "target"
   | "transmission"
+  | "ended"
   | "clear";
 
 export function resolveStage(snapshot: ParticipantStateSyncPayload | null): Stage {
   if (!snapshot) return "connecting";
-  if (snapshot.gameClearedAt || snapshot.phase === "FINISHED" || snapshot.sessionStatus === "FINISHED") {
+  if (snapshot.gameClearedAt || snapshot.phase === "FINISHED") {
     return "clear";
   }
+  if (snapshot.sessionStatus === "FINISHED") return "ended";
   if (snapshot.phase === "FINAL_TRANSMISSION" || snapshot.stopWaveEffectStarted) {
     return "transmission";
   }
@@ -53,14 +55,11 @@ const STAGE_ROUTES: Record<Exclude<Stage, "connecting">, readonly TeamRouteKey[]
   target: ["mission3Target", "mission3TargetMismatch", "mission3", "mission3Guide"],
   // クリア画面へは GAME_CLEARED / 確定 snapshot で進む。
   transmission: ["mission3StopSignal"],
+  ended: ["complete"],
   clear: ["complete"],
 };
 
-export function allowedRoutes(
-  stage: Stage,
-  snapshot: ParticipantStateSyncPayload | null,
-): readonly TeamRouteKey[] {
+export function allowedRoutes(stage: Stage): readonly TeamRouteKey[] {
   if (stage === "connecting") return [];
-  void snapshot;
   return STAGE_ROUTES[stage];
 }

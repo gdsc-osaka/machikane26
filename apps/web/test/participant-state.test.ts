@@ -82,14 +82,14 @@ test("停止波の予約時は送信画面に留まり、GAME_CLEARED でクリ�
   let state = synced({ phase: "INTERFERENCE", finalPuzzleUnlocked: true, coordinatesRevealed: true });
   state = applyServerMessage(state, message("FINAL_TRANSMISSION_STARTED", { phase: "FINAL_TRANSMISSION" }, { teamId: null }));
   assert.equal(resolveStage(state.snapshot), "transmission");
-  assert.deepEqual(allowedRoutes("transmission", state.snapshot), ["mission3StopSignal"]);
+  assert.deepEqual(allowedRoutes("transmission"), ["mission3StopSignal"]);
 
   state = applyServerMessage(state, message("STOP_WAVE_EFFECT_STARTED", {
     started: true,
     startedAt: "2026-10-16T00:00:03.000Z",
     endsAt: "2026-10-16T00:00:18.000Z",
   }, { teamId: null }));
-  assert.deepEqual(allowedRoutes("transmission", state.snapshot), ["mission3StopSignal"]);
+  assert.deepEqual(allowedRoutes("transmission"), ["mission3StopSignal"]);
 
   state = applyServerMessage(state, message("GAME_CLEARED", { clearedAt: "2026-10-16T00:00:18.000Z" }, { teamId: null }));
   assert.equal(resolveStage(state.snapshot), "clear");
@@ -123,7 +123,13 @@ test("別 session の STATE_SYNC が来たら、前の回の手元情報を捨�
 
 test("待機中・終了後の段階", () => {
   assert.equal(resolveStage({ ...base, sessionStatus: "WAITING" }), "standby");
-  assert.equal(resolveStage({ ...base, sessionStatus: "FINISHED" }), "clear");
+  assert.equal(resolveStage({ ...base, sessionStatus: "FINISHED" }), "ended");
+  assert.equal(resolveStage({
+    ...base, sessionStatus: "FINISHED", phase: "FINAL_TRANSMISSION", stopWaveEffectStarted: true,
+  }), "ended");
+  assert.deepEqual(allowedRoutes("ended"), ["complete"]);
+  assert.equal(resolveStage({ ...base, gameClearedAt: "2026-10-30T01:00:00Z" }), "clear");
+  assert.equal(resolveStage({ ...base, phase: "FINISHED" }), "clear");
 });
 
 test("接続先 URL に role=PARTICIPANT_WEB を付け、session・team は付けない", () => {
