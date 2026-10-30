@@ -11,7 +11,7 @@ import {
 } from "../src/features/participant/state.ts";
 import { participantSocketUrl } from "../src/features/participant/server-url.ts";
 import { displayedInterference } from "../src/content/participant/inputs.ts";
-import { allowedRoutes, resolveStage } from "../src/features/participant/stage.ts";
+import { allowedRoutes, completionKind, resolveStage } from "../src/features/participant/stage.ts";
 
 const base: ParticipantStateSyncPayload = {
   role: "PARTICIPANT_WEB",
@@ -95,6 +95,21 @@ test("停止波の予約時は送信画面に留まり、GAME_CLEARED でクリ�
   assert.equal(resolveStage(state.snapshot), "clear");
 });
 
+test("予約・演出中・終了時刻後も、Serverのクリア確定までは成功表示に進まない", () => {
+  const scheduled = {
+    ...base, phase: "FINAL_TRANSMISSION" as const, stopWaveEffectStarted: true,
+    stopWaveEffectStartedAt: "2026-10-16T00:00:05.000Z",
+    stopWaveEffectEndsAt: "2026-10-16T00:00:20.000Z", gameClearedAt: null,
+  };
+  assert.equal(resolveStage(scheduled), "transmission");
+  assert.equal(completionKind(scheduled), "pending");
+  assert.deepEqual(allowedRoutes(resolveStage(scheduled)), ["mission3StopSignal"]);
+  const afterReconnect = applyServerMessage(initialParticipantState, message("STATE_SYNC", scheduled));
+  assert.equal(resolveStage(afterReconnect.snapshot), "transmission");
+  assert.equal(completionKind(afterReconnect.snapshot), "pending");
+  assert.equal(completionKind({ ...scheduled, gameClearedAt: "2026-10-16T00:00:20.000Z" }), "clear");
+});
+
 test("制限時間切れの FINAL_TRANSMISSION_STARTED / STATE_SYNC で、未クリアのチームも停止波送信画面へ移る", () => {
   // 中謎の途中（大謎は未解放・未 ready）で締切を迎える
   let state = synced({ phase: "INTERFERENCE", interferenceEndsAt: "2026-10-16T00:18:00.000Z" });
@@ -133,6 +148,9 @@ test("別 session の STATE_SYNC が来たら、前の回の手元情報を捨�
   state = applyServerMessage(state, message("STATE_SYNC", base, { sessionId: "s2" }));
   assert.equal(state.sessionId, "s2");
   assert.equal(state.submittedCoordinates, null);
+  const lateClear = applyServerMessage(state, message("GAME_CLEARED", { clearedAt: "2026-10-16T00:00:18.000Z" }, { sessionId: "s1", teamId: null }));
+  assert.equal(lateClear, state);
+  assert.equal(completionKind(lateClear.snapshot), "pending");
 });
 
 test("待機中・終了後の段階", () => {
@@ -143,7 +161,8 @@ test("待機中・終了後の段階", () => {
   }), "ended");
   assert.deepEqual(allowedRoutes("ended"), ["complete"]);
   assert.equal(resolveStage({ ...base, gameClearedAt: "2026-10-30T01:00:00Z" }), "clear");
-  assert.equal(resolveStage({ ...base, phase: "FINISHED" }), "clear");
+  assert.equal(resolveStage({ ...base, phase: "FINISHED" }), "ended");
+  assert.equal(completionKind({ ...base, phase: "FINISHED" }), "ended");
 });
 
 test("接続先 URL に role=PARTICIPANT_WEB を付け、session・team は付けない", () => {

@@ -145,6 +145,9 @@ try {
     await until(() => observed.frames.some(m => m.type === "STATE_SYNC" && m.sessionId === sessionId), "authenticated participant STATE_SYNC");
     await page.getByRole("button", { name: "停止波を送信（下から上へスワイプ）" }).press("Enter");
     await page.getByText("研究室の合図を待っています", { exact: true }).waitFor();
+    await page.getByText("操作済み・結果待ち", { exact: true }).waitFor();
+    assert.equal(await page.getByRole("heading", { name: "未知信号の停止に成功！" }).count(), 0,
+      "Local send must not show success before server clear");
     assert.equal(await page.locator('section[aria-label="停止波送信演出"]').count(), 0);
     participants.push({ context, page, observed, viewport, team: index === 0 ? "A" : "B" });
   }
@@ -165,7 +168,11 @@ try {
   const canvas = page => page.locator('section[aria-label="停止波送信演出"] canvas');
   for (const p of participants) await canvas(p.page).waitFor();
   await delay(Math.max(0, Date.parse(startedAt) + 6500 - Date.now()));
-  for (const p of participants) assert.ok(!p.page.url().endsWith("/complete"), "Must wait for server clear");
+  for (const p of participants) {
+    assert.ok(!p.page.url().endsWith("/complete"), "Must wait for server clear");
+    assert.equal(await p.page.getByRole("heading", { name: "未知信号の停止に成功！" }).count(), 0,
+      "Playing the stop wave must not show success before server clear");
+  }
   // Actually close the browser's game WebSocket. The returning page has no stored mock state.
   const returning = participants[0];
   await returning.page.close();
