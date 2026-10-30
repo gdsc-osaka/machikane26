@@ -221,6 +221,38 @@ test("a crash after ACTIVE commit still republishes STATE_SYNC on recovery", asy
   assert.equal(ready.calls(), 1);
 });
 
+test("a different Staff principal cannot replay a pending start publication", async () => {
+  const ready = startEnvironment();
+  const { state, values, ctx } = setup(staff, undefined, ready.env);
+  await state.prepareSession("session-01");
+  const action = startAction();
+  const publish = state.publishAction.bind(state);
+  state.publishAction = async () => { throw new Error("publish interrupted"); };
+  await assert.rejects(state.applyGameAction(action), /publish interrupted/);
+  state.publishAction = publish;
+  const collision = await state.applyGameAction({ ...action, actor: { ...action.actor, principalId: "staff-02" } });
+  assert.equal(collision.response.code, "CONFLICT");
+  assert.equal(values.has("start_game_intent"), true);
+  await new GameState(ctx, state.env).alarm();
+  assert.equal(values.has("start_game_intent"), false);
+  assert.equal(ready.calls(), 1);
+});
+
+test("a QR request cannot reuse a pending start ID after an uncertain Hub failure", async () => {
+  const ready = startEnvironment();
+  const { state, socket, values } = setup(staff, undefined, ready.env);
+  await state.prepareSession("session-01");
+  const action = startAction();
+  ready.afterNextUpdate(() => { throw new Error("Hub reply lost"); });
+  await assert.rejects(state.applyGameAction(action), /Hub reply lost/);
+  await state.webSocketMessage(socket, JSON.stringify(message("PARTICIPANT_JOIN_QR_REQUESTED", {
+    requestId: action.requestId, sessionId: "session-01", teamId: null, payload: { teamId: "A" },
+  })));
+  assert.equal(socket.sent.at(-1).payload.code, "CONFLICT");
+  assert.equal(values.has(`processed_request:${action.requestId}`), false);
+  assert.equal(values.has("start_game_intent"), true);
+});
+
 test("another game action cannot claim a reserved start request ID during Hub I/O", async () => {
   const ready = startEnvironment();
   const { state, values } = setup(staff, undefined, ready.env);
