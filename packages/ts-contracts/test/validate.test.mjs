@@ -39,6 +39,17 @@ const participantSync = {
 
 const requestId = "0192f0c4-7a3e-7b1c-9d2e-3f4a5b6c7d8e";
 
+test("Hardware STATE_SYNC validates its persistent output snapshot", () => {
+  const sync = (activeEffects) => envelope("STATE_SYNC", { role: "HARDWARE", activeEffects }, {
+    sessionId: null, teamId: null, stateVersion: 12,
+  });
+  assert.equal(validate(sync([])), true);
+  assert.equal(validate(sync([{ effectType: "INTERFERENCE_WARNING_LIGHT" }])), true);
+  assert.equal(validate(sync([{ effectType: "DIM_LIGHT" }])), true);
+  assert.equal(validate(sync([{ effectType: "SUCCESS_SOUND" }])), false);
+  assert.equal(validate(sync([{ effectType: "DIM_LIGHT", sessionId: "session-1" }])), false);
+});
+
 test("参加者向け STATE_SYNC を受け付ける", () => {
   assert.equal(validate(envelope("STATE_SYNC", participantSync, { stateVersion: 3 })), true);
 });

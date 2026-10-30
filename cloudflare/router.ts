@@ -1,4 +1,4 @@
-import { WEBSOCKET_PATH } from "../apps/game-server/src/config/connection";
+import { HARDWARE_WEBSOCKET_PATH, WEBSOCKET_PATH } from "../apps/game-server/src/config/connection";
 import { DEVICE_CONTROL_PATH } from "../apps/game-server/src/durable-objects/device-manager-stub";
 import { isAdminPath } from "../apps/game-server/src/http/admin";
 import { PARTICIPANT_JOIN_PATH } from "../apps/game-server/src/http/participant-join";
@@ -22,7 +22,8 @@ export function createUnifiedWorker<Env extends RuntimeEnv>(
       // to the Game Server, as do the Staff admin API and the AR management socket. Other /api/auth paths
       // stay with Next.js.
       const { pathname } = new URL(request.url);
-      if (pathname === WEBSOCKET_PATH || pathname === DEVICE_CONTROL_PATH || pathname === PARTICIPANT_JOIN_PATH
+      if (pathname === WEBSOCKET_PATH || pathname === HARDWARE_WEBSOCKET_PATH
+        || pathname === DEVICE_CONTROL_PATH || pathname === PARTICIPANT_JOIN_PATH
         || pathname === PARTICIPANT_SESSION_PATH || pathname === STAFF_LOGIN_PATH || pathname === STAFF_LOGOUT_PATH
         || isAdminPath(pathname) || isArIntegrationOpsPath(pathname)) {
         return game.fetch(request, env, ctx);

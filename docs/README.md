@@ -5,6 +5,7 @@
 ## 共通仕様
 
 - [本番完成までの実装・統合・環境準備計画](./project-completion-plan.md): 最新PR・ローカル第3/4段階を踏まえた優先順位、担当分担、本番設定、実機試験、最低優先の動画自動進行。
+- [共有Hardware連携: Server実装計画](./hardware-server-integration-plan.md): 音PC・LEDはsessionを管理せず信号を実行。会場共通DOとServer内部の配信元選択、再接続時の出力復元、停止波・次枠との結合。
 - [ゲーム進行](./game-flow.md): 参加からクリアまでの全体フローと各クライアントの役割。通信JSONの詳細は扱いません。
 - [QR・ゲームセッション・AR端末管理仕様](./qr-session-ar-spec.md): 採用済みの7段階、保存先、通信契約案、CONNECTED／READYと再試行の条件。
 - [セッション準備・AR端末切替・参加QR表示: 共通の進め方](./session-preparation-and-ar-switch-guide.md): 人向けの全体概要、担当境界、既存PRの再利用、結合順と完了条件。

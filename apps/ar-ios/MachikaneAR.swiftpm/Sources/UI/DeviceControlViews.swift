@@ -57,8 +57,13 @@ struct DeviceJoinQRView: View {
                 Text("QRを表示できません。スタッフにお知らせください。")
                     .onAppear { control.qrRendered(issue: issue, succeeded: false) }
             }
-            Text("代表のスマートフォン1台で読み取ってください").font(.headline)
-            Button("QRを閉じて体験画面へ") { control.enterExperience() }
+            Text("QRを読み取り、ラボサイトにアクセス")
+                .font(.headline)
+                .multilineTextAlignment(.center)
+            Text("※各チーム1台でのアクセスをお願いします")
+                .font(.subheadline)
+                .multilineTextAlignment(.center)
+            Button("観測モードに移行") { control.enterExperience() }
                 .buttonStyle(.borderedProminent)
         }.padding(24).background(.black.opacity(0.88), in: RoundedRectangle(cornerRadius: 12))
             .onDisappear { isVisible = false; control.qrHidden(issue: issue) }
