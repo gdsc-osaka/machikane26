@@ -26,6 +26,7 @@ export function StaffAuthGate({ children }: { children: ReactNode }) {
   const signingOutRef = useRef(false);
   const manualRetryOnly = useRef(false);
   const isLoginPage = pathname === "/staff/login";
+  const isProjection = pathname === "/staff/nova/output";
   const bypass = isMock || isLoginPage;
   // 戻り先のためだけに読む。依存に入れると画面の移動ごとに確認と接続が作り直される
   const pathnameRef = useRef(pathname);
@@ -132,10 +133,10 @@ export function StaffAuthGate({ children }: { children: ReactNode }) {
     </main>;
   }
   return <StaffAuthContext.Provider value={{ requireLogin }}>
-    <div className="mx-auto flex max-w-6xl justify-end px-6 pt-4">
+    {!isProjection && <div className="mx-auto flex max-w-6xl justify-end px-6 pt-4">
       <button type="button" onClick={() => { void logout(); }} disabled={signingOut}
         className="min-h-11 rounded border border-white/30 px-4 text-sm disabled:opacity-50">ログアウト</button>
-    </div>
+    </div>}
     {children}
   </StaffAuthContext.Provider>;
 }

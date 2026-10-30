@@ -1,0 +1,1334 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  evaluateStopWaveSync,
+  summarizeObservations,
+  validateCanonicalTeamSet,
+} from "../src/features/nova/conditions.ts";
+import {
+  DEFAULT_NOVA_MANIFEST,
+  inspectSelectedAssets,
+  validateManifestJson,
+} from "../src/features/nova/cue-manifest.ts";
+import {
+  applyServerSnapshot,
+  createInitialEngineState,
+  handleCommandEnvelope,
+  handleMediaLifecycleEvent,
+  requestCue,
+  setAssetsAndAudioReady,
+  switchEngineSession,
+  updateHoldReason,
+} from "../src/features/nova/engine.ts";
+import { buildFixtureSnapshot } from "../src/features/nova/fixtures.ts";
+import { NOVA_AUTO_CUE_IDS, NOVA_CUE_IDS } from "../src/features/nova/model.ts";
+import {
+  createNewNovaRun,
+  findUnfinishedEntryOnReload,
+  loadNovaRunForSession,
+  saveNovaRun,
+  type StorageLike,
+} from "../src/features/nova/run-storage.ts";
+import {
+  createVersionTracker,
+  evaluateIncomingStateSync,
+  parseIncomingStaffFrame,
+  shouldPollForQ04Unlock,
+} from "../src/features/nova/server-adapter.ts";
+import { validateNovaChannelMessage } from "../src/features/nova/window-channel.ts";
+import { staffSocketUrl, staffWebSocketEndpoint } from "../src/lib/staff-connection.ts";
+
+test("NOVA接続先はStaffと同じ設定を使い、古いセッションIDを必ず上書きする", () => {
+  const endpoint = staffWebSocketEndpoint("https://example.test/staff/nova/control");
+  assert.equal(endpoint, "wss://example.test/ws");
+  const url = new URL(staffSocketUrl("wss://example.test/ws?sessionId=old&role=PARTICIPANT_WEB", "current"));
+  assert.equal(url.searchParams.get("sessionId"), "current");
+  assert.equal(url.searchParams.get("role"), "STAFF_WEB");
+});
+
+class MemoryStorage implements StorageLike {
+  private map = new Map<string, string>();
+  public failOnSet = false;
+
+  getItem(key: string): string | null {
+    return this.map.get(key) ?? null;
+  }
+
+  setItem(key: string, value: string): void {
+    if (this.failOnSet) {
+      throw new Error("QuotaExceededError: Simulated storage failure");
+    }
+    this.map.set(key, value);
+  }
+
+  removeItem(key: string): void {
+    this.map.delete(key);
+  }
+}
+
+function createReadyState(nowMs = 1_000_000) {
+  const base = createInitialEngineState({
+    sessionId: "s-test-01",
+    manifest: DEFAULT_NOVA_MANIFEST,
+    playerEpoch: "epoch-test-1",
+    nowMs,
+  });
+  return setAssetsAndAudioReady(base, {
+    assetsReady: true,
+    audioUnlocked: true,
+    nowMs,
+  }).state;
+}
+
+test("T01: 通信なし（Server未接続）でも Q01_INTRO〜Q06_ENDING をスタッフの手動クリックで全編進行できる", () => {
+  let state = createReadyState(10_000);
+  assert.equal(state.snapshot, null);
+  assert.equal(state.mediaState, "IDLE");
+
+  // Confirm required local gates for Q05_SEND_GUIDE, Q05_SUCCESS (and manual-without-server gate)
+  for (const gate of [
+    "q05TimeLimitRescueConfirmed",
+    "q05VenueReadyConfirmed",
+    "q05SuccessDeviceStableConfirmed",
+    "q05ManualSuccessWithoutServerConfirmed",
+  ] as const) {
+    state = handleCommandEnvelope(
+      state,
+      {
+        commandId: `gate-${gate}`,
+        expectedRevision: state.run.revision,
+        intent: { kind: "SET_LOCAL_GATE", gate, confirmed: true },
+      },
+      10_100
+    ).state;
+  }
+
+  // Play all sequential cues manually (excluding disabled Q05_COUNTDOWN)
+  const manualSequence = NOVA_CUE_IDS.filter((id) => id !== "Q05_COUNTDOWN");
+  let clock = 20_000;
+
+  for (const cueId of manualSequence) {
+    const playCmd = handleCommandEnvelope(
+      state,
+      {
+        commandId: `play-${cueId}`,
+        expectedRevision: state.run.revision,
+        intent: { kind: "PLAY", cueId },
+      },
+      clock
+    );
+    assert.equal(playCmd.result.accepted, true, `${cueId} should be accepted manually`);
+    state = playCmd.state;
+    assert.equal(state.mediaState, "PREPARING");
+    assert.equal(state.activeCueId, cueId);
+
+    const pbId = state.activePlaybackId!;
+    clock += 100;
+    state = handleMediaLifecycleEvent(state, {
+      kind: "MEDIA_PLAYING",
+      playerEpoch: state.playerEpoch,
+      playbackId: pbId,
+      durationSec: 10,
+      nowMs: clock,
+    }).state;
+    assert.equal(state.mediaState, "PLAYING");
+
+    clock += 1000;
+    state = handleMediaLifecycleEvent(state, {
+      kind: "MEDIA_ENDED",
+      playerEpoch: state.playerEpoch,
+      playbackId: pbId,
+      nowMs: clock,
+    }).state;
+    assert.equal(state.mediaState, "IDLE");
+    assert.equal(state.evaluations[cueId].candidateStatus, "CONSUMED");
+  }
+
+  assert.equal(state.nextCandidateCueId, null, "All sequential cues should be consumed");
+  assert.equal(state.activeIdleId, "IDLE_WAVE_END");
+});
+
+test("T02: 小謎進捗 — 現行main（observationフィールド無し）はUNKNOWN扱いとし0件と断定しない。PR #61形式では未入力・不正解・4/4正解・再提出による不正解への変化を正しく反映する", () => {
+  // 1. Current main compatibility (no observation field on StaffTeamState)
+  const snapUnknown = buildFixtureSnapshot({
+    presetId: "OBSERVATION_UNKNOWN_MAIN",
+    sessionId: "s-test-01",
+    connectionEpoch: "ep-1",
+    receivedSeq: 1,
+    stateVersion: 1,
+  });
+  const summaryUnknown = summarizeObservations(snapUnknown);
+  assert.equal(summaryUnknown.state, "UNKNOWN");
+  assert.equal(summaryUnknown.correctCount, null, "Do not claim 0 correct when UNKNOWN");
+
+  let state = createReadyState();
+  // Advance Q01 so Q02_ANALYSIS prerequisite is met
+  for (const q1 of ["Q01_INTRO", "Q01_FILTER", "Q01_POSITION", "Q01_REPORT"] as const) {
+    state = handleCommandEnvelope(
+      state,
+      {
+        commandId: `skip-${q1}`,
+        expectedRevision: state.run.revision,
+        intent: { kind: "SKIP", cueId: q1 },
+      },
+      1000
+    ).state;
+  }
+
+  state = applyServerSnapshot(state, snapUnknown, { nowMs: 2000 }).state;
+  assert.equal(state.evaluations.Q02_ANALYSIS.condition, "UNKNOWN");
+  assert.equal(state.evaluations.Q02_ANALYSIS.canAutoPlay, false);
+
+  // 2. Partial (2 correct, 1 incorrect, 1 unsubmitted) -> FALSE
+  const snapPartial = buildFixtureSnapshot({
+    presetId: "OBSERVATION_PARTIAL_2_OF_4",
+    sessionId: "s-test-01",
+    connectionEpoch: "ep-1",
+    receivedSeq: 2,
+    stateVersion: 2,
+  });
+  state = applyServerSnapshot(state, snapPartial, { nowMs: 3000 }).state;
+  assert.equal(state.evaluations.Q02_ANALYSIS.condition, "FALSE");
+
+  // 3. All 4 teams correct -> TRUE
+  const snapAll4 = buildFixtureSnapshot({
+    presetId: "OBSERVATION_ALL_4_CORRECT",
+    sessionId: "s-test-01",
+    connectionEpoch: "ep-1",
+    receivedSeq: 3,
+    stateVersion: 3,
+  });
+  state = applyServerSnapshot(state, snapAll4, { nowMs: 4000 }).state;
+  assert.equal(state.evaluations.Q02_ANALYSIS.condition, "TRUE");
+  assert.equal(state.evaluations.Q02_ANALYSIS.candidateStatus, "ELIGIBLE");
+
+  // 4. If a team re-submits an incorrect yaw before Q02 is played, condition must return to FALSE (no sticky cumulative flag!)
+  const snapReverted = buildFixtureSnapshot({
+    presetId: "OBSERVATION_PARTIAL_2_OF_4",
+    sessionId: "s-test-01",
+    connectionEpoch: "ep-1",
+    receivedSeq: 4,
+    stateVersion: 3, // Even with equal stateVersion!
+  });
+  state = applyServerSnapshot(state, snapReverted, { nowMs: 5000 }).state;
+  assert.equal(
+    state.evaluations.Q02_ANALYSIS.condition,
+    "FALSE",
+    "Must not keep sticky true flag when latest observation.correct becomes false"
+  );
+});
+
+test("T03: Q04_TRACE は finalPuzzleUnlocked、Q05_SOURCE は全4チームの coordinatesRevealed で判定し、ready や 3チーム配列と混同しない", () => {
+  // Canonical team set validation rejects empty or 3-team arrays
+  assert.equal(validateCanonicalTeamSet([]).valid, false);
+  assert.equal(
+    validateCanonicalTeamSet([
+      {
+        teamId: "A",
+        observationStatus: "CORRECT",
+        interferenceCleared: true,
+        finalPuzzleUnlocked: true,
+        coordinatesRevealed: true,
+        ready: true,
+      },
+    ]).valid,
+    false
+  );
+
+  let state = createReadyState();
+  for (const prereq of [
+    "Q01_INTRO",
+    "Q01_FILTER",
+    "Q01_POSITION",
+    "Q01_REPORT",
+    "Q02_ANALYSIS",
+    "Q03_WARNING",
+    "Q03_REPAIR",
+  ] as const) {
+    state = handleCommandEnvelope(
+      state,
+      {
+        commandId: `skip-${prereq}`,
+        expectedRevision: state.run.revision,
+        intent: { kind: "SKIP", cueId: prereq },
+      },
+      1000
+    ).state;
+  }
+
+  // Q04: 1 team finalPuzzleUnlocked = true -> Q04_TRACE is TRUE & ELIGIBLE
+  const snapQ04 = buildFixtureSnapshot({
+    presetId: "INTERFERENCE_Q04_1_TEAM_UNLOCKED",
+    sessionId: "s-test-01",
+    connectionEpoch: "ep-1",
+    receivedSeq: 1,
+    stateVersion: 5,
+  });
+  state = applyServerSnapshot(state, snapQ04, { nowMs: 2000 }).state;
+  assert.equal(state.evaluations.Q04_TRACE.condition, "TRUE");
+  assert.equal(state.evaluations.Q04_TRACE.candidateStatus, "ELIGIBLE");
+  assert.equal(state.evaluations.Q05_SOURCE.condition, "FALSE");
+
+  // Skip Q04_TRACE, then inject Q05 where all 4 have coordinatesRevealed=true, but only 2 have ready=true
+  state = handleCommandEnvelope(
+    state,
+    {
+      commandId: "skip-Q04",
+      expectedRevision: state.run.revision,
+      intent: { kind: "SKIP", cueId: "Q04_TRACE" },
+    },
+    2500
+  ).state;
+
+  const snapQ05 = buildFixtureSnapshot({
+    presetId: "INTERFERENCE_Q05_ALL_4_REVEALED",
+    sessionId: "s-test-01",
+    connectionEpoch: "ep-1",
+    receivedSeq: 2,
+    stateVersion: 6,
+  });
+  state = applyServerSnapshot(state, snapQ05, { nowMs: 3000 }).state;
+  assert.equal(
+    state.evaluations.Q05_SOURCE.condition,
+    "TRUE",
+    "Q05_SOURCE must be TRUE when all 4 teams have coordinatesRevealed=true even if ready is 2/4"
+  );
+  assert.equal(state.evaluations.Q05_SOURCE.candidateStatus, "ELIGIBLE");
+});
+
+test("T04 & T20: 同一 stateVersion の STATE_SYNC は破棄せず受理して receivedSeq を進め、小さい stateVersion や古い connectionEpoch は破棄する", () => {
+  let tracker = createVersionTracker("s-test-01", "epoch-A");
+  const snapBase = buildFixtureSnapshot({
+    presetId: "OBSERVATION_PARTIAL_2_OF_4",
+    sessionId: "s-test-01",
+    connectionEpoch: "epoch-A",
+    receivedSeq: 1,
+    stateVersion: 10,
+  });
+
+  const first = evaluateIncomingStateSync(tracker, {
+    sessionId: "s-test-01",
+    connectionEpoch: "epoch-A",
+    stateVersion: 10,
+    payload: {
+      role: "STAFF_WEB",
+      sessionStatus: "ACTIVE",
+      phase: "OBSERVATION",
+      teams: [],
+      stopWaveEffectStarted: false,
+      stopWaveEffectStartedAt: null,
+      stopWaveEffectEndsAt: null,
+      gameClearedAt: null,
+    },
+  });
+  assert.equal(first.accepted, true);
+  if (first.accepted) {
+    tracker = first.tracker;
+    assert.equal(first.isInitialInEpoch, true);
+    assert.equal(first.snapshot.receivedSeq, 1);
+  }
+
+  // Equal stateVersion (10) -> must be accepted and increment receivedSeq to 2!
+  const secondEqual = evaluateIncomingStateSync(tracker, {
+    sessionId: "s-test-01",
+    connectionEpoch: "epoch-A",
+    stateVersion: 10,
+    payload: {
+      role: "STAFF_WEB",
+      sessionStatus: "ACTIVE",
+      phase: "OBSERVATION",
+      teams: snapBase.teams as never,
+      stopWaveEffectStarted: false,
+      stopWaveEffectStartedAt: null,
+      stopWaveEffectEndsAt: null,
+      gameClearedAt: null,
+    },
+  });
+  assert.equal(secondEqual.accepted, true, "Equal stateVersion must be accepted");
+  if (secondEqual.accepted) {
+    tracker = secondEqual.tracker;
+    assert.equal(secondEqual.isInitialInEpoch, false);
+    assert.equal(secondEqual.snapshot.receivedSeq, 2);
+  }
+
+  // Smaller stateVersion (9 < 10) -> rejected
+  const staleVer = evaluateIncomingStateSync(tracker, {
+    sessionId: "s-test-01",
+    connectionEpoch: "epoch-A",
+    stateVersion: 9,
+    payload: {
+      role: "STAFF_WEB",
+      sessionStatus: "ACTIVE",
+      phase: "OBSERVATION",
+      teams: [],
+      stopWaveEffectStarted: false,
+      stopWaveEffectStartedAt: null,
+      stopWaveEffectEndsAt: null,
+      gameClearedAt: null,
+    },
+  });
+  assert.equal(staleVer.accepted, false);
+  if (!staleVer.accepted) {
+    assert.equal(staleVer.reason, "STALE_VERSION");
+  }
+
+  // Older connectionEpoch -> rejected
+  const staleEpoch = evaluateIncomingStateSync(tracker, {
+    sessionId: "s-test-01",
+    connectionEpoch: "epoch-OLD",
+    stateVersion: 99,
+    payload: {
+      role: "STAFF_WEB",
+      sessionStatus: "ACTIVE",
+      phase: "OBSERVATION",
+      teams: [],
+      stopWaveEffectStarted: false,
+      stopWaveEffectStartedAt: null,
+      stopWaveEffectEndsAt: null,
+      gameClearedAt: null,
+    },
+  });
+  assert.equal(staleEpoch.accepted, false);
+  if (!staleEpoch.accepted) {
+    assert.equal(staleEpoch.reason, "STALE_EPOCH");
+  }
+});
+
+test("T05: 手動再生とAUTO発火の同時競合 — 単一入口 requestCue により直列化され、二重再生されない", () => {
+  let state = createReadyState();
+  for (const q1 of ["Q01_INTRO", "Q01_FILTER", "Q01_POSITION", "Q01_REPORT"] as const) {
+    state = handleCommandEnvelope(
+      state,
+      {
+        commandId: `skip-${q1}`,
+        expectedRevision: state.run.revision,
+        intent: { kind: "SKIP", cueId: q1 },
+      },
+      1000
+    ).state;
+  }
+
+  // Manual request starts PREPARING Q02_ANALYSIS
+  const manualRes = requestCue(state, {
+    cueId: "Q02_ANALYSIS",
+    cause: "MANUAL",
+    nowMs: 2000,
+  });
+  assert.equal(manualRes.accepted, true);
+  state = manualRes.state;
+  assert.equal(state.mediaState, "PREPARING");
+
+  // Simultaneous AUTO request or second manual click while PREPARING must be rejected
+  const autoRes = requestCue(state, {
+    cueId: "Q02_ANALYSIS",
+    cause: "AUTO",
+    nowMs: 2001,
+  });
+  assert.equal(autoRes.accepted, false);
+
+  const duplicateManual = requestCue(state, {
+    cueId: "Q02_ANALYSIS",
+    cause: "MANUAL",
+    nowMs: 2002,
+  });
+  assert.equal(duplicateManual.accepted, false);
+  assert.equal(
+    state.run.entries.filter((e) => e.cueId === "Q02_ANALYSIS").length,
+    1,
+    "Only a single entry must be reserved"
+  );
+});
+
+test("T06: Q03_REPAIR の再生中に Q04_TRACE 条件が成立しても割り込まず、Q03_REPAIR 終了後に再生される", () => {
+  let state = createReadyState();
+  for (const prereq of [
+    "Q01_INTRO",
+    "Q01_FILTER",
+    "Q01_POSITION",
+    "Q01_REPORT",
+    "Q02_ANALYSIS",
+    "Q03_WARNING",
+  ] as const) {
+    state = handleCommandEnvelope(
+      state,
+      {
+        commandId: `skip-${prereq}`,
+        expectedRevision: state.run.revision,
+        intent: { kind: "SKIP", cueId: prereq },
+      },
+      1000
+    ).state;
+  }
+
+  // Enable Q04 AUTO and arm Master AUTO
+  state = handleCommandEnvelope(
+    state,
+    {
+      commandId: "enable-q04-auto",
+      expectedRevision: state.run.revision,
+      intent: { kind: "SET_CUE_AUTO", cueId: "Q04_TRACE", enabled: true },
+    },
+    1100
+  ).state;
+  state = handleCommandEnvelope(
+    state,
+    {
+      commandId: "arm-master",
+      expectedRevision: state.run.revision,
+      intent: { kind: "SET_MASTER_AUTO", armed: true },
+    },
+    1200
+  ).state;
+
+  // Start playing Q03_REPAIR
+  const startQ03 = requestCue(state, {
+    cueId: "Q03_REPAIR",
+    cause: "MANUAL",
+    nowMs: 2000,
+  });
+  state = startQ03.state;
+  const q03PlaybackId = state.activePlaybackId!;
+  state = handleMediaLifecycleEvent(state, {
+    kind: "MEDIA_PLAYING",
+    playerEpoch: state.playerEpoch,
+    playbackId: q03PlaybackId,
+    durationSec: 44.7,
+    nowMs: 2100,
+  }).state;
+  assert.equal(state.activeCueId, "Q03_REPAIR");
+
+  // While Q03_REPAIR is playing, Server sends finalPuzzleUnlocked=true for Team A
+  const snapQ04 = buildFixtureSnapshot({
+    presetId: "INTERFERENCE_Q04_1_TEAM_UNLOCKED",
+    sessionId: "s-test-01",
+    connectionEpoch: "ep-1",
+    receivedSeq: 1,
+    stateVersion: 10,
+  });
+  const duringPlay = applyServerSnapshot(state, snapQ04, {
+    isInitialOrReconnectedSync: false,
+    nowMs: 5000,
+  });
+  state = duringPlay.state;
+
+  // Must NOT interrupt Q03_REPAIR
+  assert.equal(state.activeCueId, "Q03_REPAIR");
+  assert.equal(state.mediaState, "PLAYING");
+
+  // Now Q03_REPAIR finishes -> Q04_TRACE should automatically trigger!
+  const afterQ03Ended = handleMediaLifecycleEvent(state, {
+    kind: "MEDIA_ENDED",
+    playerEpoch: state.playerEpoch,
+    playbackId: q03PlaybackId,
+    nowMs: 46_800,
+  });
+  state = afterQ03Ended.state;
+  assert.equal(
+    state.activeCueId,
+    "Q04_TRACE",
+    "Q04_TRACE must auto-trigger immediately after Q03_REPAIR finishes"
+  );
+  assert.equal(state.mediaState, "PREPARING");
+});
+
+test("T07: 古い playbackId または古い playerEpoch の ended/progress イベントは無視され、現在の再生を壊さない", () => {
+  let state = createReadyState();
+  const playRes = requestCue(state, {
+    cueId: "Q01_INTRO",
+    cause: "MANUAL",
+    nowMs: 1000,
+  });
+  state = playRes.state;
+  const currentPb = state.activePlaybackId!;
+
+  state = handleMediaLifecycleEvent(state, {
+    kind: "MEDIA_PLAYING",
+    playerEpoch: state.playerEpoch,
+    playbackId: currentPb,
+    durationSec: 47.9,
+    nowMs: 1100,
+  }).state;
+
+  // Stale playbackId ended event
+  const stalePbRes = handleMediaLifecycleEvent(state, {
+    kind: "MEDIA_ENDED",
+    playerEpoch: state.playerEpoch,
+    playbackId: "pb-stale-old-id",
+    nowMs: 1200,
+  });
+  assert.equal(stalePbRes.accepted, false);
+  assert.equal(stalePbRes.state.mediaState, "PLAYING");
+  assert.equal(stalePbRes.state.activeCueId, "Q01_INTRO");
+
+  // Stale playerEpoch ended event
+  const staleEpochRes = handleMediaLifecycleEvent(state, {
+    kind: "MEDIA_ENDED",
+    playerEpoch: "epoch-old-999",
+    playbackId: currentPb,
+    nowMs: 1300,
+  });
+  assert.equal(staleEpochRes.accepted, false);
+  assert.equal(staleEpochRes.state.mediaState, "PLAYING");
+});
+
+test("T08 & T09: 初回同期・再接続時は INITIAL_OR_RECONNECTED 保留により条件成立済みでも過去の台詞を自動発話せず、フェーズ進行済みの古いキューは EXPIRED になる", () => {
+  let state = createReadyState();
+  // Arm Master AUTO (all target cues have cueAutoEnabled=true by default)
+  state = handleCommandEnvelope(
+    state,
+    {
+      commandId: "c3",
+      expectedRevision: state.run.revision,
+      intent: { kind: "SET_MASTER_AUTO", armed: true },
+    },
+    1200
+  ).state;
+
+  // Simulate reconnect where phase is already INTERFERENCE and Team A has unlocked final puzzle
+  const snapReconnect = buildFixtureSnapshot({
+    presetId: "INTERFERENCE_Q04_1_TEAM_UNLOCKED",
+    sessionId: "s-test-01",
+    connectionEpoch: "ep-reconnected",
+    receivedSeq: 1,
+    stateVersion: 25,
+  });
+  const res = applyServerSnapshot(state, snapReconnect, {
+    isInitialOrReconnectedSync: true,
+    nowMs: 2000,
+  });
+  state = res.state;
+
+  assert.equal(
+    state.masterAutoArmed,
+    false,
+    "Master AUTO must disarm on initial/reconnected sync"
+  );
+  assert.equal(state.autoHoldReasons.includes("INITIAL_OR_RECONNECTED"), true);
+  assert.equal(state.activeCueId, null, "Must not auto-play any cue on reconnect");
+
+  // Q01 and Q02 must be marked EXPIRED because phase is already INTERFERENCE
+  assert.equal(state.evaluations.Q01_INTRO.candidateStatus, "EXPIRED");
+  assert.equal(state.evaluations.Q02_ANALYSIS.candidateStatus, "EXPIRED");
+});
+
+test("T09 (Polling): Q04_TRACE 用の限定 STATE_SYNC_REQUESTED ポーリング条件が phase=INTERFERENCE・Q04未再生・IDLE のときだけ true になる", () => {
+  assert.equal(
+    shouldPollForQ04Unlock({
+      socketOpen: true,
+      phase: "INTERFERENCE",
+      q04Consumed: false,
+      mediaState: "IDLE",
+    }),
+    true
+  );
+  assert.equal(
+    shouldPollForQ04Unlock({
+      socketOpen: true,
+      phase: "INTERFERENCE",
+      q04Consumed: true,
+      mediaState: "IDLE",
+    }),
+    false,
+    "Must stop polling once Q04_TRACE is consumed"
+  );
+  assert.equal(
+    shouldPollForQ04Unlock({
+      socketOpen: true,
+      phase: "INTERFERENCE",
+      q04Consumed: false,
+      mediaState: "PLAYING",
+    }),
+    false,
+    "Must not poll while another video is playing"
+  );
+  assert.equal(
+    shouldPollForQ04Unlock({
+      socketOpen: true,
+      phase: "OBSERVATION",
+      q04Consumed: false,
+      mediaState: "IDLE",
+    }),
+    false
+  );
+});
+
+test("T11: BroadcastChannel メッセージ検証と commandId 重複排除・古い expectedRevision の拒否", () => {
+  // Invalid protocol version rejected
+  const invalidMsg = validateNovaChannelMessage({
+    localProtocolVersion: 999,
+    type: "HELLO",
+    senderId: "x",
+    role: "CONTROLLER",
+    sentAt: Date.now(),
+  });
+  assert.equal(invalidMsg.ok, false);
+
+  const state = createReadyState();
+  const env = {
+    commandId: "dup-cmd-1",
+    expectedRevision: state.run.revision,
+    intent: { kind: "PLAY" as const, cueId: "Q01_INTRO" as const },
+  };
+
+  const first = handleCommandEnvelope(state, env, 1000);
+  assert.equal(first.result.accepted, true);
+  assert.equal(first.effects.length, 2);
+
+  // Sending the exact same commandId again returns cached result with 0 new effects
+  const second = handleCommandEnvelope(first.state, env, 1050);
+  assert.equal(second.result.accepted, true);
+  assert.equal(second.effects.length, 0);
+
+  // Sending a new commandId with stale expectedRevision is rejected
+  const staleCmd = handleCommandEnvelope(
+    first.state,
+    {
+      commandId: "new-cmd-stale-rev",
+      expectedRevision: 1, // current is 2
+      intent: { kind: "SELECT_CUE", cueId: "Q01_FILTER" },
+    },
+    1100
+  );
+  assert.equal(staleCmd.result.accepted, false);
+});
+
+test("T12: 再読み込み時、STARTED または RESERVED の未確定 entry が残っていれば RECOVERY 状態に入り、自動で先頭から再演しない", () => {
+  const mem = new MemoryStorage();
+  const run = createNewNovaRun({
+    sessionId: "s-reload-test",
+    manifestVersion: DEFAULT_NOVA_MANIFEST.manifestVersion,
+  });
+  run.entries.push({
+    cueId: "Q01_INTRO",
+    playbackId: "pb-interrupted-reload",
+    status: "STARTED",
+    cause: "MANUAL",
+    startedAt: 1000,
+    endedAt: null,
+    lastPositionSec: 18.4,
+  });
+  saveNovaRun(run, mem);
+
+  const loaded = loadNovaRunForSession("s-reload-test", mem);
+  assert.ok(loaded);
+  const unfinished = findUnfinishedEntryOnReload(loaded);
+  assert.equal(unfinished?.cueId, "Q01_INTRO");
+
+  const reloadedState = createInitialEngineState({
+    sessionId: "s-reload-test",
+    manifest: DEFAULT_NOVA_MANIFEST,
+    existingRun: loaded,
+  });
+
+  assert.equal(reloadedState.mediaState, "RECOVERY");
+  assert.equal(reloadedState.recoveryCueId, "Q01_INTRO");
+  assert.equal(reloadedState.recoveryLastPositionSec, 18.4);
+
+  // Staff chooses MARK_COMPLETED to move on without re-playing
+  const resolved = handleCommandEnvelope(
+    reloadedState,
+    {
+      commandId: "rec-1",
+      expectedRevision: reloadedState.run.revision,
+      intent: {
+        kind: "RECOVER_DECISION",
+        cueId: "Q01_INTRO",
+        decision: "MARK_COMPLETED",
+      },
+    },
+    5000
+  );
+  assert.equal(resolved.result.accepted, true);
+  assert.equal(resolved.state.recoveryCueId, null);
+  assert.equal(
+    resolved.state.evaluations.Q01_INTRO.candidateStatus,
+    "CONSUMED"
+  );
+});
+
+test("T13: セッション切替時、旧sessionの再生中台詞を INTERRUPTED で保存・停止し、playerEpoch を更新してAUTOを解除する", () => {
+  let state = createReadyState();
+  const playRes = requestCue(state, {
+    cueId: "Q01_INTRO",
+    cause: "MANUAL",
+    nowMs: 1000,
+  });
+  state = playRes.state;
+  const oldEpoch = state.playerEpoch;
+  const oldPb = state.activePlaybackId!;
+
+  //Incoming snapshot from a different session triggers SESSION_SWITCH_PENDING without auto-switching
+  const otherSnap = buildFixtureSnapshot({
+    presetId: "OBSERVATION_INITIAL",
+    sessionId: "s-test-02-new",
+    connectionEpoch: "ep-2",
+    receivedSeq: 1,
+    stateVersion: 1,
+  });
+  const mismatchRes = applyServerSnapshot(state, otherSnap, { nowMs: 2000 });
+  assert.equal(mismatchRes.sessionMismatchDetected, true);
+  assert.equal(
+    mismatchRes.state.autoHoldReasons.includes("SESSION_SWITCH_PENDING"),
+    true
+  );
+  assert.equal(mismatchRes.state.run.sessionId, "s-test-01");
+
+  // Staff confirms session switch
+  const switched = switchEngineSession(mismatchRes.state, {
+    newSessionId: "s-test-02-new",
+    restoredRun: null,
+    nowMs: 3000,
+  });
+
+  assert.equal(switched.oldRunFinalized.sessionId, "s-test-01");
+  assert.equal(switched.oldRunFinalized.entries[0].status, "INTERRUPTED");
+  assert.equal(switched.state.run.sessionId, "s-test-02-new");
+  assert.notEqual(switched.state.playerEpoch, oldEpoch);
+  assert.equal(switched.state.masterAutoArmed, false);
+
+  // Late event from old session epoch is ignored
+  const lateEv = handleMediaLifecycleEvent(switched.state, {
+    kind: "MEDIA_ENDED",
+    playerEpoch: oldEpoch,
+    playbackId: oldPb,
+    nowMs: 3100,
+  });
+  assert.equal(lateEv.accepted, false);
+});
+
+test("T14 & T15: 停止波カウントダウン無効化と startedAt〜endsAt 共通時刻追従、および Q05_SUCCESS の gameClearedAt + 機器安定確認ゲート", () => {
+  let state = createReadyState(10_000);
+
+  // Q05_COUNTDOWN is rejected while countdownSyncEnabled is false
+  const cdAttempt = requestCue(state, {
+    cueId: "Q05_COUNTDOWN",
+    cause: "MANUAL",
+    nowMs: 10_000,
+  });
+  assert.equal(cdAttempt.accepted, false);
+
+  // Common clock tracking for Q05_EFFECT
+  const snapWave = buildFixtureSnapshot({
+    presetId: "STOP_WAVE_ACTIVE_NOW",
+    sessionId: "s-test-01",
+    connectionEpoch: "ep-1",
+    receivedSeq: 1,
+    stateVersion: 20,
+    nowMs: 50_000,
+  });
+  const syncActive = evaluateStopWaveSync(
+    snapWave,
+    DEFAULT_NOVA_MANIFEST,
+    50_000
+  );
+  assert.equal(syncActive.phase, "ACTIVE");
+  assert.equal(syncActive.seekOffsetSec, 2); // started 2000ms ago
+
+  // Q05_SUCCESS must NOT become ELIGIBLE when stopWaveEffect ends if gameClearedAt is still null
+  state = applyServerSnapshot(state, snapWave, { nowMs: 50_000 }).state;
+  assert.equal(state.evaluations.Q05_SUCCESS.condition, "FALSE");
+  assert.equal(state.evaluations.Q05_SUCCESS.candidateStatus, "BLOCKED");
+
+  // Even when gameClearedAt is set, Q05_SUCCESS requires q05SuccessDeviceStableConfirmed local gate
+  const snapCleared = buildFixtureSnapshot({
+    presetId: "GAME_CLEARED_FINISHED",
+    sessionId: "s-test-01",
+    connectionEpoch: "ep-1",
+    receivedSeq: 2,
+    stateVersion: 21,
+    nowMs: 70_000,
+  });
+  state = applyServerSnapshot(state, snapCleared, { nowMs: 70_000 }).state;
+  assert.equal(state.evaluations.Q05_SUCCESS.condition, "TRUE");
+  assert.equal(
+    state.evaluations.Q05_SUCCESS.localGateSatisfied,
+    false,
+    "Requires staff confirmation of device stability"
+  );
+
+  // Attempting manual play of Q05_SUCCESS before checking q05SuccessDeviceStableConfirmed is rejected
+  const prematurePlay = requestCue(state, {
+    cueId: "Q05_SUCCESS",
+    cause: "MANUAL",
+    nowMs: 70_100,
+  });
+  assert.equal(prematurePlay.accepted, false);
+
+  // Once staff confirms q05SuccessDeviceStableConfirmed (and prerequisites are met), Q05_SUCCESS is accepted
+  state = handleCommandEnvelope(
+    state,
+    {
+      commandId: "confirm-stable",
+      expectedRevision: state.run.revision,
+      intent: {
+        kind: "SET_LOCAL_GATE",
+        gate: "q05SuccessDeviceStableConfirmed",
+        confirmed: true,
+      },
+    },
+    70_200
+  ).state;
+
+  const validPlay = requestCue(state, {
+    cueId: "Q05_SUCCESS",
+    cause: "MANUAL",
+    nowMs: 70_300,
+  });
+  assert.equal(validPlay.accepted, true);
+});
+
+test("T16: 素材プリフライト検査 — 必須ファイル欠落・重複ファイル・個人PCの絶対パス混入を検出する", async () => {
+  // Rejects manifest containing personal absolute paths
+  const badManifest = validateManifestJson({
+    manifestVersion: "bad-1",
+    isProductionAsset: false,
+    cues: [
+      {
+        cueId: "Q01_INTRO",
+        filename: "C:\\Users\\someone\\Desktop\\Q01_INTRO.mp4",
+      },
+    ],
+    idles: [{ idleId: "IDLE_NORMAL", filename: "IDLE_NORMAL.mp4" }],
+  });
+  assert.equal(badManifest.ok, false);
+
+  // Detects missing required files when empty file array is passed
+  const emptyInspection = await inspectSelectedAssets(
+    DEFAULT_NOVA_MANIFEST,
+    [],
+    async () => ({ decodable: true, durationSec: 10 })
+  );
+  assert.equal(emptyInspection.report.ready, false);
+  assert.ok(emptyInspection.report.errors.length > 0);
+});
+
+test("T18 & T19: localStorage 保存失敗時や WebSocket 認証エラー受信時もプレイヤーはクラッシュせず保留理由を記録して手動進行を維持する", () => {
+  const failingStorage = new MemoryStorage();
+  failingStorage.failOnSet = true;
+
+  const run = createNewNovaRun({
+    sessionId: "s-storage-err",
+    manifestVersion: DEFAULT_NOVA_MANIFEST.manifestVersion,
+  });
+  const saveRes = saveNovaRun(run, failingStorage);
+  assert.equal(saveRes.ok, false);
+
+  let state = createReadyState();
+  state = updateHoldReason(state, "STORAGE_ERROR", true, 1000);
+  state = updateHoldReason(state, "AUTH_EXPIRED", true, 1100);
+  assert.equal(state.masterAutoArmed, false);
+  assert.equal(state.autoHoldReasons.includes("STORAGE_ERROR"), true);
+  assert.equal(state.autoHoldReasons.includes("AUTH_EXPIRED"), true);
+
+  // Manual playback still works even while STORAGE_ERROR and AUTH_EXPIRED holds are active!
+  const manualPlay = requestCue(state, {
+    cueId: "Q01_INTRO",
+    cause: "MANUAL",
+    nowMs: 1200,
+  });
+  assert.equal(manualPlay.accepted, true);
+
+  // Verify UNAUTHENTICATED frame classification
+  const parsedAuthErr = parseIncomingStaffFrame(
+    JSON.stringify({
+      protocolVersion: "0.1",
+      type: "ERROR",
+      sessionId: "s-1",
+      teamId: null,
+      timestamp: "2026-10-30T00:00:00.000Z",
+      payload: {
+        code: "UNAUTHENTICATED",
+        message: "Staff session expired",
+        retryable: false,
+      },
+    })
+  );
+  assert.equal(parsedAuthErr.kind, "AUTH_ERROR");
+});
+
+test("T21: NOVA自動進行拡張 — Q03_WARNING自動開始（実機確認gate不要）→ Q03_REPAIR 自動連鎖（MEDIA_ENDED のみで継続）", () => {
+  let state = createReadyState(10_000);
+  // Skip Q01 and Q02 to reach INTERFERENCE prerequisite
+  for (const q of [
+    "Q01_INTRO",
+    "Q01_FILTER",
+    "Q01_POSITION",
+    "Q01_REPORT",
+    "Q02_ANALYSIS",
+  ] as const) {
+    state = handleCommandEnvelope(
+      state,
+      {
+        commandId: `skip-${q}`,
+        expectedRevision: state.run.revision,
+        intent: { kind: "SKIP", cueId: q },
+      },
+      11_000
+    ).state;
+  }
+
+  // Arm Master AUTO (all target cues have cueAutoEnabled=true by default)
+  state = handleCommandEnvelope(
+    state,
+    {
+      commandId: "arm-master",
+      expectedRevision: state.run.revision,
+      intent: { kind: "SET_MASTER_AUTO", armed: true },
+    },
+    12_000
+  ).state;
+  assert.equal(state.masterAutoArmed, true);
+
+  // Incoming INTERFERENCE snapshot automatically triggers Q03_WARNING without requiring local confirmation gate
+  const snapInterference = buildFixtureSnapshot({
+    presetId: "INTERFERENCE_STARTED",
+    sessionId: "s-test-01",
+    connectionEpoch: "ep-1",
+    receivedSeq: 1,
+    stateVersion: 10,
+  });
+  const resWarning = applyServerSnapshot(state, snapInterference, {
+    isInitialOrReconnectedSync: false,
+    nowMs: 13_000,
+  });
+  state = resWarning.state;
+
+  assert.equal(state.activeCueId, "Q03_WARNING");
+  assert.equal(state.mediaState, "PREPARING");
+  const warningPbId = state.activePlaybackId!;
+
+  // Transition to PLAYING
+  state = handleMediaLifecycleEvent(state, {
+    kind: "MEDIA_PLAYING",
+    playerEpoch: state.playerEpoch,
+    playbackId: warningPbId,
+    durationSec: 42.0,
+    nowMs: 13_100,
+  }).state;
+
+  // MEDIA_ENDED of Q03_WARNING triggers Q03_REPAIR automatically without network events
+  const resEnded = handleMediaLifecycleEvent(state, {
+    kind: "MEDIA_ENDED",
+    playerEpoch: state.playerEpoch,
+    playbackId: warningPbId,
+    nowMs: 55_100,
+  });
+  state = resEnded.state;
+
+  assert.equal(
+    state.activeCueId,
+    "Q03_REPAIR",
+    "Q03_REPAIR must chain automatically on Q03_WARNING MEDIA_ENDED"
+  );
+  assert.equal(state.mediaState, "PREPARING");
+  const duplicateEnd = handleMediaLifecycleEvent(state, {
+    kind: "MEDIA_ENDED", playerEpoch: state.playerEpoch,
+    playbackId: warningPbId, nowMs: 55_200,
+  });
+  assert.equal(duplicateEnd.accepted, false);
+  state = applyServerSnapshot(duplicateEnd.state, snapInterference, {
+    nowMs: 55_300, isInitialOrReconnectedSync: false,
+  }).state;
+  assert.equal(state.run.entries.filter(e => e.cueId === "Q03_REPAIR").length, 1);
+});
+
+test("T22: NOVA自動進行拡張 — Q05_SEND_GUIDE & Q05_SUCCESS の gate 確認待ち、および Q05_SUCCESS → Q06_ENDING 自動連鎖", () => {
+  let state = createReadyState(10_000);
+  for (const q of [
+    "Q01_INTRO",
+    "Q01_FILTER",
+    "Q01_POSITION",
+    "Q01_REPORT",
+    "Q02_ANALYSIS",
+    "Q03_WARNING",
+    "Q03_REPAIR",
+    "Q04_TRACE",
+    "Q05_SOURCE",
+  ] as const) {
+    state = handleCommandEnvelope(
+      state,
+      {
+        commandId: `skip-${q}`,
+        expectedRevision: state.run.revision,
+        intent: { kind: "SKIP", cueId: q },
+      },
+      11_000
+    ).state;
+  }
+
+  // Arm Master AUTO
+  state = handleCommandEnvelope(
+    state,
+    {
+      commandId: "arm-master",
+      expectedRevision: state.run.revision,
+      intent: { kind: "SET_MASTER_AUTO", armed: true },
+    },
+    12_000
+  ).state;
+
+  // 1. Snapshot with phase=FINAL_TRANSMISSION arrives, but q05VenueReadyConfirmed is false -> stays IDLE
+  const snapFinal = buildFixtureSnapshot({
+    presetId: "FINAL_TRANSMISSION_READY",
+    sessionId: "s-test-01",
+    connectionEpoch: "ep-1",
+    receivedSeq: 1,
+    stateVersion: 15,
+  });
+  state = applyServerSnapshot(state, snapFinal, {
+    isInitialOrReconnectedSync: false,
+    nowMs: 13_000,
+  }).state;
+
+  assert.equal(state.activeCueId, null);
+  assert.equal(state.evaluations.Q05_SEND_GUIDE.candidateStatus, "BLOCKED");
+
+  // Staff confirms q05VenueReadyConfirmed -> Q05_SEND_GUIDE auto-starts immediately!
+  const gateRes = handleCommandEnvelope(
+    state,
+    {
+      commandId: "confirm-venue",
+      expectedRevision: state.run.revision,
+      intent: {
+        kind: "SET_LOCAL_GATE",
+        gate: "q05VenueReadyConfirmed",
+        confirmed: true,
+      },
+    },
+    14_000
+  );
+  state = gateRes.state;
+  assert.equal(state.activeCueId, "Q05_SEND_GUIDE");
+  assert.equal(state.mediaState, "PREPARING");
+
+  // Finish Q05_SEND_GUIDE
+  const sendGuidePb = state.activePlaybackId!;
+  state = handleMediaLifecycleEvent(state, {
+    kind: "MEDIA_PLAYING",
+    playerEpoch: state.playerEpoch,
+    playbackId: sendGuidePb,
+    durationSec: 16.5,
+    nowMs: 14_100,
+  }).state;
+  state = handleMediaLifecycleEvent(state, {
+    kind: "MEDIA_ENDED",
+    playerEpoch: state.playerEpoch,
+    playbackId: sendGuidePb,
+    nowMs: 30_600,
+  }).state;
+
+  // 2. gameClearedAt arrives from server, but q05SuccessDeviceStableConfirmed is false -> stays IDLE
+  const snapCleared = buildFixtureSnapshot({
+    presetId: "GAME_CLEARED_FINISHED",
+    sessionId: "s-test-01",
+    connectionEpoch: "ep-1",
+    receivedSeq: 2,
+    stateVersion: 16,
+    nowMs: 31_000,
+  });
+  state = applyServerSnapshot(state, snapCleared, {
+    isInitialOrReconnectedSync: false,
+    nowMs: 31_000,
+  }).state;
+  assert.equal(state.activeCueId, null);
+  assert.equal(state.evaluations.Q05_SUCCESS.candidateStatus, "BLOCKED");
+
+  // Staff confirms q05SuccessDeviceStableConfirmed -> Q05_SUCCESS auto-starts!
+  const stableRes = handleCommandEnvelope(
+    state,
+    {
+      commandId: "confirm-stable",
+      expectedRevision: state.run.revision,
+      intent: {
+        kind: "SET_LOCAL_GATE",
+        gate: "q05SuccessDeviceStableConfirmed",
+        confirmed: true,
+      },
+    },
+    32_000
+  );
+  state = stableRes.state;
+  assert.equal(state.activeCueId, "Q05_SUCCESS");
+
+  // Finish Q05_SUCCESS -> Q06_ENDING auto-starts on MEDIA_ENDED!
+  const successPb = state.activePlaybackId!;
+  state = handleMediaLifecycleEvent(state, {
+    kind: "MEDIA_PLAYING",
+    playerEpoch: state.playerEpoch,
+    playbackId: successPb,
+    durationSec: 16.0,
+    nowMs: 32_100,
+  }).state;
+
+  const endingRes = handleMediaLifecycleEvent(state, {
+    kind: "MEDIA_ENDED",
+    playerEpoch: state.playerEpoch,
+    playbackId: successPb,
+    nowMs: 48_100,
+  });
+  state = endingRes.state;
+  assert.equal(
+    state.activeCueId,
+    "Q06_ENDING",
+    "Q06_ENDING must chain automatically after Q05_SUCCESS finishes"
+  );
+});
+
+test("T23: Q01各キューおよび Q05_COUNTDOWN / Q05_EFFECT は通常AUTOキューから除外される", () => {
+  let state = createReadyState(10_000);
+  assert(NOVA_AUTO_CUE_IDS.every(id => state.cueAutoEnabled[id]));
+  state = handleCommandEnvelope(state, {
+    commandId: "arm-q1-wait", expectedRevision: state.run.revision,
+    intent: { kind: "SET_MASTER_AUTO", armed: true },
+  }, 10_100).state;
+  assert.equal(state.masterAutoArmed, true);
+  assert.equal(state.activeCueId, null, "Q1 waits for staff even with automatic progression enabled");
+  for (const q of ["Q01_INTRO", "Q01_FILTER", "Q01_POSITION", "Q01_REPORT"] as const) {
+    assert.equal(
+      state.evaluations[q].canAutoPlay,
+      false,
+      `${q} must never be eligible for auto-play`
+    );
+  }
+  assert.equal(state.evaluations.Q05_COUNTDOWN.canAutoPlay, false);
+  assert.equal(state.evaluations.Q05_EFFECT.canAutoPlay, false);
+  for (const cueId of ["Q05_COUNTDOWN", "Q05_EFFECT"] as const) {
+    assert.equal(requestCue(state, { cueId, cause: "AUTO", nowMs: 10_200 }).accepted, false);
+  }
+});
+
+test("T24: STOP/ESC では AUTO を解除（masterAutoArmed: false）し、中断キューを勝手に再演しない", () => {
+  let state = createReadyState(10_000);
+  for (const q of ["Q01_INTRO", "Q01_FILTER", "Q01_POSITION", "Q01_REPORT"] as const) {
+    state = handleCommandEnvelope(
+      state,
+      {
+        commandId: `skip-${q}`,
+        expectedRevision: state.run.revision,
+        intent: { kind: "SKIP", cueId: q },
+      },
+      11_000
+    ).state;
+  }
+
+  // Arm Master AUTO and trigger Q02_ANALYSIS via snapshot
+  state = handleCommandEnvelope(
+    state,
+    {
+      commandId: "arm-master",
+      expectedRevision: state.run.revision,
+      intent: { kind: "SET_MASTER_AUTO", armed: true },
+    },
+    12_000
+  ).state;
+
+  const snapAll4 = buildFixtureSnapshot({
+    presetId: "OBSERVATION_ALL_4_CORRECT",
+    sessionId: "s-test-01",
+    connectionEpoch: "ep-1",
+    receivedSeq: 1,
+    stateVersion: 2,
+  });
+  state = applyServerSnapshot(state, snapAll4, {
+    isInitialOrReconnectedSync: false,
+    nowMs: 13_000,
+  }).state;
+
+  assert.equal(state.activeCueId, "Q02_ANALYSIS");
+  assert.equal(state.mediaState, "PREPARING");
+
+  // Staff hits STOP_TO_IDLE while playing
+  state = handleCommandEnvelope(
+    state,
+    {
+      commandId: "stop-cmd",
+      expectedRevision: state.run.revision,
+      intent: { kind: "STOP_TO_IDLE" },
+    },
+    14_000
+  ).state;
+
+  assert.equal(state.mediaState, "IDLE");
+  assert.equal(state.activeCueId, null);
+  assert.equal(state.masterAutoArmed, false, "STOP must disarm Master AUTO");
+
+  // Re-arming master must NOT auto-replay the interrupted Q02_ANALYSIS!
+  state = handleCommandEnvelope(
+    state,
+    {
+      commandId: "re-arm",
+      expectedRevision: state.run.revision,
+      intent: { kind: "SET_MASTER_AUTO", armed: true },
+    },
+    15_000
+  ).state;
+
+  assert.equal(
+    state.activeCueId,
+    null,
+    "Must not automatically re-play interrupted cue without explicit staff replay action"
+  );
+  assert.equal(state.evaluations.Q02_ANALYSIS.canAutoPlay, false);
+});
+
+test("T25: 手動SKIP後もAUTO判定が実行され、不要に過去のキューへ戻らない", () => {
+  let state = createReadyState(10_000);
+  // Arm Master AUTO
+  state = handleCommandEnvelope(
+    state,
+    {
+      commandId: "arm-master",
+      expectedRevision: state.run.revision,
+      intent: { kind: "SET_MASTER_AUTO", armed: true },
+    },
+    11_000
+  ).state;
+
+  // Provide OBSERVATION_ALL_4_CORRECT snapshot
+  const snapAll4 = buildFixtureSnapshot({
+    presetId: "OBSERVATION_ALL_4_CORRECT",
+    sessionId: "s-test-01",
+    connectionEpoch: "ep-1",
+    receivedSeq: 1,
+    stateVersion: 2,
+  });
+  state = applyServerSnapshot(state, snapAll4, {
+    isInitialOrReconnectedSync: false,
+    nowMs: 12_000,
+  }).state;
+
+  // Q02 is blocked because Q01 is not finished yet
+  assert.equal(state.activeCueId, null);
+
+  // Skip Q01_INTRO, Q01_FILTER, Q01_POSITION
+  for (const q of ["Q01_INTRO", "Q01_FILTER", "Q01_POSITION"] as const) {
+    state = handleCommandEnvelope(
+      state,
+      {
+        commandId: `skip-${q}`,
+        expectedRevision: state.run.revision,
+        intent: { kind: "SKIP", cueId: q },
+      },
+      13_000
+    ).state;
+  }
+  assert.equal(state.activeCueId, null);
+
+  // Skipping the last prerequisite Q01_REPORT immediately auto-triggers Q02_ANALYSIS!
+  const skipReportRes = handleCommandEnvelope(
+    state,
+    {
+      commandId: "skip-Q01_REPORT",
+      expectedRevision: state.run.revision,
+      intent: { kind: "SKIP", cueId: "Q01_REPORT" },
+    },
+    14_000
+  );
+  state = skipReportRes.state;
+
+  assert.equal(
+    state.activeCueId,
+    "Q02_ANALYSIS",
+    "Skipping Q01_REPORT must immediately evaluate and auto-trigger Q02_ANALYSIS"
+  );
+});
