@@ -7,7 +7,7 @@ const T0 = new Date("2026-10-30T10:00:00.000Z");
 /** Routes the three Staff auth endpoints for every page in the context. */
 async function mockStaffAuth(context, initial = {}) {
   const state = {
-    session: "none", // "active" | "none" | "unavailable"
+    session: "none", // "active" | "none" | "unavailable" | "hanging"
     expiresAt: new Date(T0.getTime() + 10 * 3_600_000).toISOString(),
     login: 200,
     logout: 204,
@@ -20,6 +20,7 @@ async function mockStaffAuth(context, initial = {}) {
     status, contentType: "application/json", headers: { "Cache-Control": "no-store" }, body: JSON.stringify(body),
   });
   await context.route("**/api/auth/staff/session", (route) => {
+    if (state.session === "hanging") return new Promise(() => {});
     if (state.session === "active") return json(route, 200, { expiresAt: state.expiresAt });
     if (state.session === "unavailable") return json(route, 503, { error: "UNAVAILABLE" });
     return json(route, 401, { error: "UNAUTHENTICATED" });
@@ -141,6 +142,17 @@ test("照会できないときは操作を止め、再試行できる", async ({
   state.session = "active";
   await page.getByRole("button", { name: "再試行" }).click();
   await expect(logoutButton(page)).toBeVisible();
+});
+
+test("開いた画面の session 照会が止まっても、期限内に操作を止める", async ({ page, context }) => {
+  const state = await mockStaffAuth(context, { session: "active" });
+  await page.clock.install({ time: T0 });
+  await page.goto("/staff");
+  await expect(logoutButton(page)).toBeVisible();
+  state.session = "hanging";
+  await page.clock.runFor(56_000);
+  await expect(page.getByRole("heading", { name: "ログイン状態を確認できません" })).toBeVisible();
+  await expect(logoutButton(page)).toHaveCount(0);
 });
 
 test("ログアウトすると、同じブラウザの別タブもログイン画面に戻る", async ({ page, context }) => {
