@@ -85,6 +85,7 @@ function initialSessionState(sessionId: string): GameSessionState {
 export class GameState extends DurableObject<RuntimeEnv> {
 	private hardwareOutboxFlush: Promise<void> = Promise.resolve();
 	private lifecycleLock: Promise<void> = Promise.resolve();
+	private joinQrLock: Promise<void> = Promise.resolve();
 
 	constructor(ctx: DurableObjectState, env: RuntimeEnv) {
 		super(ctx, env);
@@ -779,6 +780,17 @@ export class GameState extends DurableObject<RuntimeEnv> {
 	 * (message-catalog 7.1 / 7.2). The raw code goes only to the AR; Staff gets the expiry.
 	 */
 	private async handleJoinQrRequest(socket: WebSocket, attachment: ConnectionAttachment, message: StaffRequest): Promise<void> {
+		// External D1 / DeviceManager awaits can interleave WebSocket messages. Serialize
+		// the lookup, authorization and issue so concurrent Staff tabs cannot mint twice.
+		const run = this.joinQrLock.then(async () => {
+			if (socket.readyState !== 1 || !await this.connectionActive(socket, attachment)) return;
+			await this.issueJoinQr(socket, attachment, message);
+		});
+		this.joinQrLock = run.catch(() => undefined);
+		await run;
+	}
+
+	private async issueJoinQr(socket: WebSocket, attachment: ConnectionAttachment, message: StaffRequest): Promise<void> {
 		const { teamId } = message.payload;
 		const pendingStart = await this.ctx.storage.get<StartGameIntent>(START_GAME_INTENT_KEY);
 		if (pendingStart?.action.requestId === message.requestId) {
@@ -836,30 +848,38 @@ export class GameState extends DurableObject<RuntimeEnv> {
 			this.sendError(socket, attachment, message.requestId, "TEAM_NOT_FOUND", "The team is not registered for this session.", false);
 			return;
 		}
-		if (manager !== null && !(await manager.recordQrIssue(managed[0].notice, { issueRequestId: message.requestId, expiresAt: issued.expiresAt }))) {
-			// The device switched away while the code was issued: do not show it on the old assignment.
-			this.sendError(socket, attachment, message.requestId, "INVALID_STATE", "The AR assignment changed while the QR was issued.", false);
-			return;
-		}
-		const config = connectionConfig(this.env.APP_ENV, this.env.DEV_ALLOWED_ORIGINS);
-		const joinUrl = `${config.webOrigin}/join?code=${encodeURIComponent(issued.joinCode)}`;
-		const payload = { ok: true as const, teamId, expiresAt: issued.expiresAt };
-		await this.ctx.storage.put(processedRequestKey(message.requestId), {
-			requestId: message.requestId, requestType: message.type, fingerprint, resultType: "PARTICIPANT_JOIN_QR_REQUESTED_RESULT",
-			resultPayload: payload, stateVersion: state.stateVersion, processedAt: now(),
-		} satisfies ProcessedJoinQrRequest);
-		sendJson(socket, createEnvelope("PARTICIPANT_JOIN_QR_REQUESTED_RESULT", {
-			sessionId: attachment.sessionId, teamId: null, requestId: message.requestId, stateVersion: state.stateVersion, payload,
-		}));
-		// The raw code is not stored, so a reconnecting AR does not get it again in STATE_SYNC; Staff issues a new one.
-		const qr = createEnvelope("PARTICIPANT_JOIN_QR_SET", {
-			sessionId: attachment.sessionId, teamId, stateVersion: state.stateVersion,
-			payload: { issueRequestId: message.requestId, joinUrl, expiresAt: issued.expiresAt },
-		});
-		const targets = manager === null ? arSockets.map(({ target }) => target) : [managed[0].target];
-		for (const target of targets) {
-			const targetAttachment = getAttachment(target);
-			if (target.readyState === 1 && targetAttachment !== null && await this.connectionActive(target, targetAttachment)) sendJson(target, qr);
+		let delivered = false;
+		try {
+			if (manager !== null && !(await manager.recordQrIssue(managed[0].notice, { issueRequestId: message.requestId, expiresAt: issued.expiresAt }))) {
+				// The device switched away while the code was issued: do not show it on the old assignment.
+				this.sendError(socket, attachment, message.requestId, "INVALID_STATE", "The AR assignment changed while the QR was issued.", false);
+				return;
+			}
+			const config = connectionConfig(this.env.APP_ENV, this.env.DEV_ALLOWED_ORIGINS);
+			const joinUrl = `${config.webOrigin}/join?code=${encodeURIComponent(issued.joinCode)}`;
+			const payload = { ok: true as const, teamId, expiresAt: issued.expiresAt };
+			await this.ctx.storage.put(processedRequestKey(message.requestId), {
+				requestId: message.requestId, requestType: message.type, fingerprint, resultType: "PARTICIPANT_JOIN_QR_REQUESTED_RESULT",
+				resultPayload: payload, stateVersion: state.stateVersion, processedAt: now(),
+			} satisfies ProcessedJoinQrRequest);
+			sendJson(socket, createEnvelope("PARTICIPANT_JOIN_QR_REQUESTED_RESULT", {
+				sessionId: attachment.sessionId, teamId: null, requestId: message.requestId, stateVersion: state.stateVersion, payload,
+			}));
+			// The raw code is not stored, so a reconnecting AR does not get it again in STATE_SYNC; Staff issues a new one.
+			const qr = createEnvelope("PARTICIPANT_JOIN_QR_SET", {
+				sessionId: attachment.sessionId, teamId, stateVersion: state.stateVersion,
+				payload: { issueRequestId: message.requestId, joinUrl, expiresAt: issued.expiresAt },
+			});
+			const targets = manager === null ? arSockets.map(({ target }) => target) : [managed[0].target];
+			for (const target of targets) {
+				const targetAttachment = getAttachment(target);
+				if (target.readyState === 1 && targetAttachment !== null && await this.connectionActive(target, targetAttachment)
+					&& target.readyState === 1 && sendJson(target, qr)) delivered = true;
+			}
+		} finally {
+			// The issue was recorded before sending so READY can be verified. If sending
+			// fails, retain its ID but unlock reissue instead of waiting for its expiry.
+			if (manager !== null && !delivered) await manager.recordQrDeliveryFailure(managed[0].notice, message.requestId);
 		}
 	}
 

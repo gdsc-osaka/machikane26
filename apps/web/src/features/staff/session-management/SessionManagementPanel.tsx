@@ -1,26 +1,45 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { QRCodeSVG } from "qrcode.react";
+import { useRef, useState, useSyncExternalStore } from "react";
 import { isMock } from "@/lib/api";
 import { useStaffSession } from "./StaffSessionProvider";
 import { StaffHttpError, staffHttp } from "./http";
 import { mockManagement } from "./mock-management";
+import { participantRecoveryUrl } from "./participant-recovery-url";
+import { isQrPreparation, reconcileQrIssueAttempt } from "./qr-issuance";
 
 const button = "min-h-11 rounded-lg border border-base-line bg-base-panel2 px-5 py-3 text-sm font-semibold text-white transition hover:border-signal-cyan disabled:cursor-not-allowed disabled:opacity-40";
 const statusLabels = { PENDING: "接続待ち", CONNECTED: "ゲーム接続確認済み", READY: "QR表示完了", FAILED: "失敗" };
 type SwitchRequest = { requestId: string; targetSessionId: string; replaceIncomplete: boolean; expectedCurrentSwitchId: string | null };
+const noSubscribe = () => () => {};
+
+function getRecoveryUrl(): string {
+  return participantRecoveryUrl(window.location.origin, window.location.pathname);
+}
+
+function getServerRecoveryUrl(): null {
+  return null;
+}
+
+function hasQrDisplayFailure(errorCode: string | undefined): boolean {
+  return errorCode === "QR_RENDER_FAILED" || errorCode === "QR_UNAVAILABLE" || errorCode === "QR_EXPIRED";
+}
 
 export function SessionManagementPanel() {
-  const { management: serverManagement, fresh, busy, perform, refresh } = useStaffSession();
+  const { management: serverManagement, fresh, busy, perform, refresh, qrIssueAttempts, issueQr } = useStaffSession();
   const management = isMock ? mockManagement : serverManagement;
   const preparationId = useRef<string | null>(null);
   const [confirmation, setConfirmation] = useState<SwitchRequest | null>(null);
   const [unanswered, setUnanswered] = useState<SwitchRequest | null>(null);
+  const [copyFeedback, setCopyFeedback] = useState("");
+  const recoveryUrl = useSyncExternalStore(noSubscribe, getRecoveryUrl, getServerRecoveryUrl);
 
   const current = management?.currentSession;
   const next = management?.nextSession;
   const progress = management?.deviceSwitch;
   const blocked = isMock || !fresh || busy || !management;
+  const qrActionsBlocked = blocked || !isQrPreparation(management);
   const incomplete = progress !== null && progress !== undefined && progress.completedAt === null;
   const uncertain = unanswered !== null && progress?.requestId !== unanswered.requestId;
 
@@ -38,6 +57,16 @@ export function SessionManagementPanel() {
         throw failure;
       }
     })) setUnanswered(null);
+  }
+
+  async function copyRecoveryUrl() {
+    if (!recoveryUrl) return;
+    try {
+      await navigator.clipboard.writeText(recoveryUrl);
+      setCopyFeedback("URLをコピーしました。");
+    } catch {
+      setCopyFeedback("コピーできませんでした。表示中のURLを選択してコピーしてください。");
+    }
   }
 
   return (
@@ -95,18 +124,70 @@ export function SessionManagementPanel() {
           <span className="rounded-lg border border-base-line px-4 py-2 font-mono text-lg text-signal-cyan">準備完了 {progress.readyCount}/4</span>
         </div>
         <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {progress.devices.map((device) => <article key={device.teamId} className="space-y-2 rounded-lg border border-base-line bg-base-bg p-4">
-            <h4 className="font-semibold text-white">チーム {device.teamId}</h4>
-            <p className={device.status === "FAILED" ? "text-signal-red" : device.status === "READY" ? "text-signal-green" : "text-signal-cyan"}>{statusLabels[device.status]}</p>
-            <p className="text-xs text-signal-dim">管理接続：{device.managementOnline ? "接続中" : "未接続"}<br />新ゲーム接続：{device.gameConnected ? "接続中" : "未接続"}<br />QR発行：{device.qrIssueAllowed ? "可能" : "接続確認待ち"}</p>
-            {device.failure && <p className="break-words text-xs text-signal-red">{device.failure.errorCode}{device.failure.retryable ? "（再試行可能）" : "（端末の設定を確認）"}</p>}
-            {device.latestIssue?.expired && <p className="text-xs text-signal-amber">QRの有効期限が切れています。</p>}
-          </article>)}
+          {progress.devices.map((device) => {
+            const currentAttempt = reconcileQrIssueAttempt(qrIssueAttempts[device.teamId], progress.switchId, device);
+            const label = currentAttempt?.status === "sending" ? "QR発行中"
+              : currentAttempt?.status === "accepted" && device.latestIssue === null ? "QR発行受理・状態同期待ち"
+                : device.status === "CONNECTED" && device.latestIssue !== null
+                  ? device.latestIssue.expired ? "QR期限切れ" : "QR送信済み・AR表示待ち"
+                  : currentAttempt?.status === "failed" && device.latestIssue === null ? "QR発行失敗"
+                    : statusLabels[device.status];
+            const tone = device.status === "FAILED" || currentAttempt?.status === "failed" ? "text-signal-red"
+              : device.status === "READY" ? "text-signal-green" : "text-signal-cyan";
+            const canRetry = !qrActionsBlocked && device.assigned && currentAttempt?.status === "failed" && device.latestIssue === null && device.qrIssueAllowed;
+            const canReissue = !qrActionsBlocked && device.assigned && device.qrIssueAllowed
+              && (device.latestIssue?.expired === true || hasQrDisplayFailure(device.failure?.errorCode));
+            return <article key={device.teamId} className="space-y-2 rounded-lg border border-base-line bg-base-bg p-4">
+              <h4 className="font-semibold text-white">チーム {device.teamId}</h4>
+              <p className={tone}>{label}</p>
+              <p className="text-xs text-signal-dim">管理接続：{device.managementOnline ? "接続中" : "未接続"}<br />新ゲーム接続：{device.gameConnected ? "接続中" : "未接続"}<br />QR発行：{device.latestIssue === null ? device.qrIssueAllowed ? "発行待ち" : "接続確認待ち" : device.latestIssue.expired ? "期限切れ" : "送信済み"}</p>
+              {currentAttempt?.status === "failed" && <p role="alert" className="break-words text-xs text-signal-red">{currentAttempt.message}</p>}
+              {canRetry && <button className={button} onClick={() => void perform(() => issueQr(device.teamId, "retry"))}>QR発行を再試行</button>}
+              {canReissue && <button className={button} onClick={() => void perform(() => issueQr(device.teamId, "reissue"))}>QRを再発行</button>}
+              {device.failure && <p className="break-words text-xs text-signal-red">{device.failure.errorCode}{device.failure.retryable ? "（再試行可能）" : "（端末の設定を確認）"}</p>}
+              {device.latestIssue?.expired && <p className="text-xs text-signal-amber">QRの有効期限が切れています。</p>}
+            </article>;
+          })}
         </div>
-        <p className="mt-4 text-xs text-signal-dim">CONNECTEDは新しいゲーム接続の確認、READYはQRの表示完了です。4台の準備が完了してもゲームは自動開始しません。</p>
+        <p className="mt-4 text-xs text-signal-dim">ゲーム接続を確認したチームからQRを自動発行します。READYはAR画面への表示完了です。4台の準備が完了してもゲームは自動開始しません。</p>
+        <p className="mt-2 text-xs text-signal-dim">QRの発行・再発行は、ゲーム開始前の準備中だけ行えます。</p>
         <button className={`${button} mt-4`} disabled={blocked} onClick={() => void perform(() => staffHttp(`/api/admin/device-switches/${encodeURIComponent(progress.switchId)}/retry`, {}))}>同じ切替を再試行</button>
         <p className="mt-2 text-xs text-signal-dim">同じ割当指示を再送します。QR表示の失敗や期限切れには、別途QRの再発行が必要です。</p>
       </div>}
+
+      <div className="mt-6 border-t border-base-line pt-5">
+        <div className="grid gap-5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+          <div className="space-y-2">
+            <h3 className="font-semibold text-white">参加者Web復帰用QR</h3>
+            {recoveryUrl ? (
+              <a href={recoveryUrl} className="block break-all font-mono text-xs text-signal-cyan underline underline-offset-2">
+                {recoveryUrl}
+              </a>
+            ) : (
+              <p className="text-xs text-signal-dim">復帰用URLを準備しています…</p>
+            )}
+            <button className={button} disabled={!recoveryUrl} onClick={() => void copyRecoveryUrl()}>
+              URLをコピー
+            </button>
+            {copyFeedback && <p role="status" className="text-xs text-signal-dim">{copyFeedback}</p>}
+          </div>
+          <div className="justify-self-start rounded-lg bg-white p-3 sm:justify-self-end">
+            {recoveryUrl ? (
+              <QRCodeSVG
+                value={recoveryUrl}
+                size={224}
+                level="M"
+                marginSize={4}
+                title="全チーム共通の参加者Web復帰用QRコード"
+              />
+            ) : (
+              <div aria-label="QRコードを準備しています" className="flex size-56 items-center justify-center text-center text-sm text-slate-700">
+                QRコードを準備しています…
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
     </section>
   );
 }

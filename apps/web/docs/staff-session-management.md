@@ -1,6 +1,6 @@
 # Staffセッション管理
 
-`/staff`の「セッション管理」から、ログイン、新sessionの準備、旧sessionを終了する切替、A〜Dの進捗確認・再試行を行う。`/staff/cue`も同じServer上の現在sessionへ追従する。QR自動要求はStage 4で追加する。
+`/staff`の「セッション管理」から、ログイン、新sessionの準備、旧sessionを終了する切替、A〜Dの進捗確認・再試行を行う。`/staff/cue`も同じServer上の現在sessionへ追従する。各ARの新session接続が確認されると、そのチームの参加QRを自動発行する。
 
 ## 接続と認証
 
@@ -26,6 +26,17 @@ npm.cmd run dev --workspace @machikane26/web
 - 受付結果が不明なHTTP要求は同じrequestIdで再送する。受付済みの切替はswitchIdを指定したretry APIで再開する。新しいsessionや割当世代を作り直さない。
 - Server状態の取得失敗、認証切れ、session終了、切替途中にはゲーム操作を停止する。切替後は旧ゲームsocketを閉じ、session単位の表示・フォーム・キュー履歴を入れ替える。
 - 接続情報がないことを「全接続OK」と表示しない。ARの管理接続・ゲーム接続・QR発行可否はセッション管理欄で確認する。
+
+## QRの自動発行
+
+- 対象sessionが現在の切替先で `WAITING` のとき、DeviceManagerが割当・ARのCONNECTED報告・Server自身のゲーム接続を照合し、QR発行可能になったteamから順に既存の `PARTICIPANT_JOIN_QR_REQUESTED { teamId }` をStaff WebSocketで送る。
+- requestIdはsessionStorageに切替ID・割当version・team単位で保持する。同じ発行の再試行では同じIDを使い、通信結果が不明でも新しいQRで有効な参加コードを不用意に失効させない。
+- 複数のStaff画面から同時に要求されても、ServerがQR発行を直列化し、登録ARに有効なQRがあれば新しい要求を拒否する。再発行できるのは、ARのQR表示失敗・表示不能・期限切れ、またはServer側の配信失敗が確認された場合だけ。
+- Serverはjoin URLを対象teamのARだけへ送り、Staff WebにはURL・join codeを返さない。画面はDeviceManagerの最新発行IDとARのREADY報告をポーリングし、QR送信済み・表示待ち・表示完了を区別する。
+- QR要求の通信エラーは対象teamのカードに表示する。後続のServer状態で今回または別Staffによる発行が確認できたらエラーを解消し、ARの現在状態を表示する。再発行の失敗は、前のQRが残っているだけでは成功扱いにしない。
+- QR表示の失敗・期限切れ・Serverが検出した配信失敗はteamカードの操作から再発行する。再発行は新requestIdで行い、正常表示中のQRは自動で置き換えない。送信に失敗したQRは再接続のCONNECTEDだけでは復旧済みとしない。
+- 発行・再試行・再発行のボタンと送信処理は同じ準備中判定を使い、現在の切替先がWAITINGの場合だけ操作できる。ACTIVE・FINISHEDや置換済みの切替ではボタンを表示しない。
+- 4/4のREADYは切替・QR表示の準備完了を示すだけで、ゲーム開始は別のスタッフ操作とする。
 
 APIとDOの保存キーは[Server手順](../../game-server/docs/session-switch.md)を参照。DB migration・WebSocket protocolの追加はない。
 

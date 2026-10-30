@@ -15,7 +15,12 @@ import type {
   FinalPuzzleStepOverridePayload,
   WsEnvelope,
 } from "@machikane/ts-contracts";
-import type { InterferenceTeamOverridePayload, FinalPuzzleTeamOverridePayload } from "@machikane26/ts-contracts";
+import type {
+  FinalPuzzleTeamOverridePayload,
+  InterferenceTeamOverridePayload,
+  ParticipantJoinQrRequestedPayload,
+} from "@machikane26/ts-contracts";
+import type { TeamId } from "@machikane/core";
 
 /** 封筒を組み立てる。requestId は要求のときだけ付く */
 export function buildEnvelope<T>(
@@ -53,6 +58,16 @@ export const commands = {
   /** ゲームを開始し、phase OBSERVATION のまま sessionStatus を ACTIVE にする */
   startGame: (sessionId: string) =>
     buildEnvelope("GAME_START_REQUESTED", {}, { sessionId, withRequestId: true }),
+
+  /** 対象チームの参加QRを発行し、割当済みARへ送る */
+  requestParticipantJoinQr: (sessionId: string, teamId: TeamId, requestId = crypto.randomUUID()) => ({
+    ...buildEnvelope<ParticipantJoinQrRequestedPayload>(
+      "PARTICIPANT_JOIN_QR_REQUESTED",
+      { teamId },
+      { sessionId }
+    ),
+    requestId,
+  }),
 
   /** 未知信号を発生させる。フェーズが INTERFERENCE へ進む */
   startInterference: (sessionId: string) =>

@@ -7,7 +7,8 @@
 // 拒否し、押したのに直らない理由が分かるようにする。
 
 import { ProtocolRejection, type GameApi } from "./GameApi";
-import type { GameSession, PuzzleConfig, ConnectionStatus } from "@machikane/core";
+import type { GameSession, PuzzleConfig, ConnectionStatus, TeamId } from "@machikane/core";
+import type { ParticipantJoinQrRequestedResultPayload } from "@machikane26/ts-contracts";
 import { commands } from "./commands";
 import { connect, toGameSession, type SocketStatus } from "./socket";
 
@@ -24,13 +25,20 @@ function notConnected(name: string): never {
   );
 }
 
+export type WsGameApi = GameApi & {
+  status: () => SocketStatus;
+  ready: () => boolean;
+  dispose: () => void;
+  requestParticipantJoinQr: (teamId: TeamId, requestId: string) => Promise<ParticipantJoinQrRequestedResultPayload>;
+};
+
 export function createWsGameApi(opts: {
   url: string;
   sessionId: string;
   /** STATE_SYNC に含まれないので外から渡す */
   puzzle: PuzzleConfig;
   connections: ConnectionStatus[];
-}): GameApi & { status: () => SocketStatus; ready: () => boolean; dispose: () => void } {
+}): WsGameApi {
   let session: GameSession | null = null;
   let status: SocketStatus = "connecting";
   let synced = false;
@@ -64,9 +72,10 @@ export function createWsGameApi(opts: {
    * ただし返事の ok はサーバーが受理したという意味で、ARの表示が終わった
    * 保証ではない（protocol 5.3）。スタッフは画面を見て確かめる。
    */
-  async function request(message: { requestId?: string }, name: string) {
+  async function request<T = unknown>(message: { requestId?: string }, name: string): Promise<T> {
+    let result: unknown;
     try {
-      await socket.request(message);
+      result = await socket.request(message);
     } catch (e) {
       // 操作名を足しつつ、retryable は落とさない
       if (e instanceof ProtocolRejection) {
@@ -74,9 +83,21 @@ export function createWsGameApi(opts: {
       }
       throw new Error(`${name}：${e instanceof Error ? e.message : "失敗しました"}`);
     }
+    return result as T;
   }
 
   return {
+    async requestParticipantJoinQr(teamId: TeamId, requestId: string) {
+      const result = await request<ParticipantJoinQrRequestedResultPayload>(
+        commands.requestParticipantJoinQr(opts.sessionId, teamId, requestId),
+        `チーム${teamId}の参加QR発行`
+      );
+      if (result?.ok !== true || result.teamId !== teamId) {
+        throw new Error(`チーム${teamId}のQR発行結果を確認できませんでした。`);
+      }
+      return result;
+    },
+
     async getSnapshot() {
       if (!session) throw new Error("まだ STATE_SYNC を受け取っていません。");
       return session;

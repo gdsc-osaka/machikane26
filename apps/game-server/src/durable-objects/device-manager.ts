@@ -3,8 +3,8 @@ import type { ArIdentity } from "../auth/identity";
 import { sha256Hex } from "../auth/tokens";
 import { TRANSPORT_POLICY } from "../config/transport";
 import {
-	applyStatusReport, connectionVerified, deriveDeviceStatus, planDeviceAssignments, qrIssueAllowed, readyCount,
-	recordGameConnection, recordGameDisconnection, recordQrIssue,
+	applyStatusReport, connectionVerified, deriveDeviceStatus, planDeviceAssignments, qrIssueAllowed, qrIssueNeeded, readyCount,
+	recordGameConnection, recordGameDisconnection, recordQrDeliveryFailure, recordQrIssue,
 	type DeviceSwitch, type DeviceSwitchRecord, type StatusReport,
 } from "../domain/device-switch";
 import { isId, type TeamId } from "../domain/ids";
@@ -256,12 +256,20 @@ export class DeviceManager extends DurableObject<RuntimeEnv> {
 		if (found === null) return { ok: false, message: "The AR is not part of the current device switch." };
 		if (found.device.gameConnection?.connectionId !== notice.connectionId) return { ok: false, message: "The AR game connection is not the verified one." };
 		if (!qrIssueAllowed(found.device)) return { ok: false, message: "The AR has not reported CONNECTED for this assignment." };
+		if (!qrIssueNeeded(found.device, Date.now())) {
+			return { ok: false, message: "A valid QR has already been issued. Reissue is allowed only after a QR failure or expiry." };
+		}
 		return { ok: true, message: "" };
 	}
 
 	/** #34 issued a code: remember the newest issue before the QR reaches the AR, so READY can be matched. */
 	async recordQrIssue(notice: GameConnectionNotice, issue: { readonly issueRequestId: string; readonly expiresAt: string }): Promise<boolean> {
 		return this.updateCurrentDevice(notice, (device) => recordQrIssue(device, { ...issue, issuedAt: now() }));
+	}
+
+	/** The GameState could not send this issue to the AR. Only the matching issue can change. */
+	async recordQrDeliveryFailure(notice: GameConnectionNotice, issueRequestId: string): Promise<boolean> {
+		return this.updateCurrentDevice(notice, (device) => recordQrDeliveryFailure(device, issueRequestId, Date.now()));
 	}
 
 	// ---------- management socket ----------

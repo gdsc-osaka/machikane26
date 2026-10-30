@@ -98,6 +98,7 @@ GET /api/admin/device-switches/{switchId}
 
 - **CONNECTED**: AR の報告と、Server 自身が見たゲーム接続（D1 割当どおりの HELLO が通り、初回 STATE_SYNC を送った）の両方が、同じ switch・version でそろったとき。届く順番は問わない。
 - **QR**: #34 の発行前に、対象チームの AR が登録端末なら `DeviceManager` に確認する（CONNECTED 済みの、その接続だけ）。発行したら発行ID・期限を `DeviceManager` に記録してから、その接続にだけ `PARTICIPANT_JOIN_QR_SET` を送る。共通 token の未登録端末（結合試験・運用 API）は従来どおり。
+- **QRの重複発行防止**: GameStateがQR要求を直列化し、登録ARに期限内のQRがありQR失敗報告もなければ、新しいrequestIdの要求を`INVALID_STATE`で拒否する。同じrequestIdは保存済みRESULTを返す。新規発行できるのは未発行・期限切れ・ARからのQR失敗報告がある場合。別Staff画面からの同時自動発行でも、有効なQRを失効させない。
 - **READY**: 現在の switch・version、検証済みの接続、最新の発行ID、Server 時刻で期限内、の全部がそろったときだけ受ける。古い発行ID・旧 version・旧 switch の報告は `INVALID_STATE`。接続確認待ちのときだけ `retryable: true`。
 - **再送**: 同じ requestId・同じ中身なら保存済み RESULT を返す（いまの割当と合うときだけ。副作用は繰り返さない）。中身が違えば `CONFLICT`。拒否した報告は保存しない。
 - **切断・再接続**: ゲーム接続が切れたら、その端末は CONNECTED・READY から外れる。再接続したら AR がもう一度報告する（前の READY を自動で戻さない）。

@@ -2,6 +2,7 @@
 import type { GameApi } from "./GameApi";
 import { mockGameApi, puzzleConfig } from "./mockApi";
 import { createWsGameApi } from "./wsGameApi";
+import type { TeamId } from "@machikane/core";
 
 export const isMock = process.env.NEXT_PUBLIC_STAFF_MODE === "mock";
 let ws: ReturnType<typeof createWsGameApi> | null = null;
@@ -61,6 +62,15 @@ export const api: GameApi = {
   resetSession: () => active().resetSession(),
   submitObservation: (input) => active().submitObservation(input),
 };
+
+/** QR発行はWAITING中の現sessionに送る運営操作。通常のゲーム操作許可とは分ける。 */
+export function issueParticipantJoinQr(sessionId: string, teamId: TeamId, requestId: string): Promise<void> {
+  if (isMock) return Promise.reject(new Error("モック表示では参加QRを発行できません。"));
+  if (target !== sessionId || ws === null) return Promise.reject(new Error("対象sessionのServer接続を確認できません。"));
+  if (!ws.ready()) return Promise.reject(new Error("Staff WebSocketの同期完了を待っています。"));
+  return ws.requestParticipantJoinQr(teamId, requestId).then(() => undefined);
+}
+
 export function isConnected(): boolean {
   return isMock || ws?.ready() === true;
 }

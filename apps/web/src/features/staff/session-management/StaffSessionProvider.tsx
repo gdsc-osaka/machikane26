@@ -4,9 +4,11 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import type { StaffSessionManagement } from "@machikane/ts-contracts";
-import { isMock, pauseStaffOperations, setStaffSessionTarget } from "@/lib/api";
+import type { TeamId } from "@machikane/core";
+import { isConnected, isMock, issueParticipantJoinQr, pauseStaffOperations, setStaffSessionTarget } from "@/lib/api";
 import { StaffHttpError, staffHttp } from "./http";
 import { useStaffAuth } from "../components/StaffAuthGate";
+import { isQrPreparation, type QrIssueAttempt } from "./qr-issuance";
 
 type StaffContext = {
   management: StaffSessionManagement | null;
@@ -15,7 +17,10 @@ type StaffContext = {
   error: string | null;
   refresh: () => Promise<void>;
   perform: (operation: () => Promise<unknown>) => Promise<boolean>;
+  qrIssueAttempts: Partial<Record<TeamId, QrIssueAttempt>>;
+  issueQr: (teamId: TeamId, mode: QrIssueMode) => Promise<void>;
 };
+type QrIssueMode = "initial" | "retry" | "reissue";
 const Context = createContext<StaffContext | null>(null);
 export function useStaffSession() {
   const context = useContext(Context);
@@ -39,6 +44,8 @@ function SessionManagementProvider({ children }: { children: ReactNode }) {
   const generation = useRef(0);
   const mounted = useRef(false);
   const locked = useRef(false);
+  const qrRequestIds = useRef(new Map<string, string>());
+  const [qrIssueAttempts, setQrIssueAttempts] = useState<Partial<Record<TeamId, QrIssueAttempt>>>({});
 
   const unauthorized = useCallback((failure: unknown) => {
     if (failure instanceof StaffHttpError && failure.status === 401) {
@@ -108,9 +115,94 @@ function SessionManagementProvider({ children }: { children: ReactNode }) {
     return success;
   }, [unauthorized, refresh]);
 
+  const getQrRequestId = useCallback((key: string): string => {
+    const cached = qrRequestIds.current.get(key);
+    if (cached) return cached;
+
+    let requestId: string | null = null;
+    try {
+      const stored = window.sessionStorage.getItem(key);
+      if (stored !== null && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(stored)) {
+        requestId = stored;
+      }
+    } catch {
+      // sessionStorage may be unavailable; the in-memory map still prevents same-page duplicates.
+    }
+    requestId ??= crypto.randomUUID();
+    qrRequestIds.current.set(key, requestId);
+    try { window.sessionStorage.setItem(key, requestId); } catch { /* see above */ }
+    return requestId;
+  }, []);
+
+  const issueQr = useCallback(async (teamId: TeamId, mode: QrIssueMode): Promise<void> => {
+    const currentManagement = management;
+    const deviceSwitch = currentManagement?.deviceSwitch;
+    const currentSession = currentManagement?.currentSession;
+    const device = deviceSwitch?.devices.find((candidate) => candidate.teamId === teamId);
+    if (!isQrPreparation(currentManagement) || deviceSwitch === null || deviceSwitch === undefined
+      || currentSession === null || currentSession === undefined
+      || device === undefined || !device.assigned || !device.qrIssueAllowed) {
+      throw new Error(`チーム${teamId}のQRを発行できる切替状態ではありません。最新状態を確認してください。`);
+    }
+
+    const previousAttempt = qrIssueAttempts[teamId];
+    const attemptMatches = previousAttempt?.switchId === deviceSwitch.switchId
+      && previousAttempt.assignmentVersion === device.assignmentVersion;
+    const qrFailure = device.failure !== null
+      && ["QR_RENDER_FAILED", "QR_UNAVAILABLE", "QR_EXPIRED"].includes(device.failure.errorCode);
+    if (mode === "initial" && (device.status !== "CONNECTED" || device.latestIssue !== null || attemptMatches)) {
+      throw new Error(`チーム${teamId}は初回QR発行の対象ではありません。`);
+    }
+    if (mode === "retry" && (device.latestIssue !== null || !attemptMatches || previousAttempt?.status !== "failed")) {
+      throw new Error(`チーム${teamId}に再試行できるQR発行要求がありません。`);
+    }
+    if (mode === "reissue" && !device.latestIssue?.expired && !qrFailure) {
+      throw new Error(`チーム${teamId}のQRはまだ再発行できません。現在のQRを確認してください。`);
+    }
+
+    const issueKey = `${deviceSwitch.switchId}:${device.assignmentVersion}:${teamId}`;
+    const previousIssueId = device.latestIssue?.issueRequestId ?? device.failure?.issueRequestId ?? "none";
+    const storageKey = `machikane:staff-join-qr:${issueKey}:${mode === "reissue" ? `reissue:${previousIssueId}` : "initial"}`;
+    const requestId = getQrRequestId(storageKey);
+    const attempt: QrIssueAttempt = {
+      switchId: deviceSwitch.switchId,
+      assignmentVersion: device.assignmentVersion,
+      requestId,
+      previousIssueRequestId: device.latestIssue?.issueRequestId ?? null,
+      status: "sending",
+    };
+    setQrIssueAttempts((current) => ({ ...current, [teamId]: attempt }));
+
+    try {
+      await issueParticipantJoinQr(currentSession.sessionId, teamId, requestId);
+      setQrIssueAttempts((current) => ({ ...current, [teamId]: { ...attempt, status: "accepted" } }));
+    } catch (failure) {
+      const message = failure instanceof Error ? failure.message : "QR発行に失敗しました。";
+      setQrIssueAttempts((current) => ({ ...current, [teamId]: { ...attempt, status: "failed", message } }));
+      // The team card reconciles this failure with the next Server snapshot. A global
+      // actionError would outlive a successful issue whose RESULT alone was lost.
+    }
+  }, [getQrRequestId, management, qrIssueAttempts]);
+
+  useEffect(() => {
+    const deviceSwitch = management?.deviceSwitch;
+    if (isMock || !fresh || busy || !isConnected() || !isQrPreparation(management)
+      || deviceSwitch === null || deviceSwitch === undefined) return;
+
+    const eligible = deviceSwitch.devices.filter((device) => device.assigned && device.status === "CONNECTED"
+      && device.qrIssueAllowed && device.latestIssue === null
+      && !(qrIssueAttempts[device.teamId]?.switchId === deviceSwitch.switchId
+        && qrIssueAttempts[device.teamId]?.assignmentVersion === device.assignmentVersion));
+    if (eligible.length === 0) return;
+
+    void perform(async () => {
+      await Promise.all(eligible.map((device) => issueQr(device.teamId, "initial")));
+    });
+  }, [management, fresh, busy, qrIssueAttempts, issueQr, perform]);
+
   const error = actionError ?? connectionError;
   return (
-    <Context.Provider value={{ management, fresh, busy, error, refresh, perform }}>
+    <Context.Provider value={{ management, fresh, busy, error, refresh, perform, qrIssueAttempts, issueQr }}>
       <nav aria-label="スタッフ画面" className="flex flex-wrap items-center justify-between gap-3 border-b border-base-line bg-base-panel px-6 py-3 text-sm">
         <div className="flex gap-5"><Link href="/staff">ダッシュボード</Link><Link href="/staff/cue">演出キュー</Link></div>
         {isMock && <span className="text-signal-amber">モック表示</span>}

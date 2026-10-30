@@ -113,6 +113,11 @@ export function qrIssueAllowed(device: DeviceSwitchRecord): boolean {
 	return connectionVerified(device) && (device.failure === null || QR_ERROR_CODES.includes(device.failure.errorCode));
 }
 
+/** Keep an existing, unexpired QR unless a QR failure has been recorded. */
+export function qrIssueNeeded(device: DeviceSwitchRecord, now: number): boolean {
+	return qrIssueAllowed(device) && (!issueValid(device, now) || device.failure !== null);
+}
+
 export function readyCount(deviceSwitch: DeviceSwitch, now: number): number {
 	return deviceSwitch.devices.filter((device) => deriveDeviceStatus(device, now) === "READY").length;
 }
@@ -149,7 +154,9 @@ export function applyStatusReport(
 	}
 	if (report.status === "CONNECTED") {
 		// The Server's own connection record may arrive later; it is matched when both exist.
-		return { ok: true, device: { ...device, connectedReport: { requestId, at }, failure: null } };
+		// Reconnecting proves the game connection, not that the latest QR is available.
+		const failure = device.failure !== null && QR_ERROR_CODES.includes(device.failure.errorCode) ? device.failure : null;
+		return { ok: true, device: { ...device, connectedReport: { requestId, at }, failure } };
 	}
 	if (report.status === "READY") {
 		if (device.latestIssue === null || report.issueRequestId !== device.latestIssue.issueRequestId) {
@@ -191,4 +198,13 @@ export function recordGameDisconnection(device: DeviceSwitchRecord, connectionId
 /** A new #34 issue replaces the previous QR; its READY must be reported again. */
 export function recordQrIssue(device: DeviceSwitchRecord, issue: QrIssueRecord): DeviceSwitchRecord {
 	return { ...device, latestIssue: issue, ready: null, failure: null };
+}
+
+/** A failed send must allow reissue, without invalidating a newer or already displayed QR. */
+export function recordQrDeliveryFailure(device: DeviceSwitchRecord, issueRequestId: string, now: number): DeviceSwitchRecord {
+	if (device.latestIssue?.issueRequestId !== issueRequestId || device.ready?.issueRequestId === issueRequestId) return device;
+	return {
+		...device,
+		failure: { errorCode: "QR_UNAVAILABLE", retryable: true, issueRequestId, at: new Date(now).toISOString() },
+	};
 }

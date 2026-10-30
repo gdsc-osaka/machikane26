@@ -180,7 +180,12 @@ try {
 	assert.deepEqual(await join.json(), { sessionId, teamId: "A" });
 	const participantCookie = join.headers.get("set-cookie").split(";")[0];
 
-	// A new QR replaces the old READY; a resend of the old READY does not restore it.
+	// A valid QR cannot be replaced by another Staff tab's stale initial request.
+	const duplicate = await request(staff, envelope("PARTICIPANT_JOIN_QR_REQUESTED", sessionId, null, { teamId: "B" }));
+	assert.equal(duplicate.payload.code, "INVALID_STATE");
+	assert.equal((await progress()).readyCount, 4);
+	// An AR QR failure permits a replacement; a resend of the old READY does not restore it.
+	await status("B", { status: "FAILED", issueRequestId: issues.B.issueRequestId, errorCode: "QR_UNAVAILABLE", retryable: true });
 	const reissue = await request(staff, envelope("PARTICIPANT_JOIN_QR_REQUESTED", sessionId, null, { teamId: "B" }));
 	const newQr = await devices.B.game.wait("PARTICIPANT_JOIN_QR_SET");
 	assert.equal(newQr.payload.issueRequestId, reissue.requestId);
