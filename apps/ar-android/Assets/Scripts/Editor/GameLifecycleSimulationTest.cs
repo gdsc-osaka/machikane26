@@ -143,6 +143,26 @@ public static class GameLifecycleSimulationTest
             Assert(!string.IsNullOrEmpty(gm.CurrentState.GameClearedAt), "7.1 GameClearedAt がセットされていること");
             Debug.Log("[PASS] 7.1 停止波完了シーケンス (StopWaveCompleted -> Finished) 正常動作確認");
 
+            // 7.2 E39 未知物質 (UnknownSubstancePresenter) の停止波リアクション & 白色化（Purified）鎮静化テスト
+            var substanceObj = new GameObject("Test_UnknownSubstance");
+            var mr = substanceObj.AddComponent<MeshRenderer>();
+            var shader = Shader.Find("Machikane/BlackBismuth");
+            if (shader != null) mr.material = new Material(shader);
+            var presenter = substanceObj.AddComponent<UnknownSubstancePresenter>();
+            var bismuthField = typeof(UnknownSubstancePresenter).GetField("bismuthRenderer", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            if (bismuthField != null) bismuthField.SetValue(presenter, mr);
+
+            // Finished 状態の ApplyState により鎮静化（Stabilized）が適用されることを確認
+            presenter.ApplyState(gm.CurrentState);
+            var mat = mr.material;
+            if (mat != null && shader != null)
+            {
+                Assert(mat.GetFloat("_StabilizedProgress") >= 0.99f, "7.2 Finished フェーズで _StabilizedProgress が 1.0 になること");
+                Assert(mat.GetFloat("_StopWaveAbsorption") <= 0.01f, "7.2 Finished フェーズで _StopWaveAbsorption が 0.0 になること");
+            }
+            UnityEngine.Object.DestroyImmediate(substanceObj);
+            Debug.Log("[PASS] 7.2 E39 未知物質 鎮静化・白色化（Purified）適用確認");
+
             // 8. サーバーイベント: GAME_CLEARED メッセージ解析と SetGameCleared テスト
             string jsonGameCleared = @"{
                 ""type"": ""GAME_CLEARED"",

@@ -30,6 +30,7 @@ public class UnknownSubstancePresenter : MonoBehaviour
 
     private Material bismuthMaterial;
     private Coroutine activeAnimationCoroutine;
+    private Coroutine stopWaveReactionCoroutine;
     private int lastFinalPuzzleStep = 0;
 
     // PR #35 新演出用ステート
@@ -39,6 +40,11 @@ public class UnknownSubstancePresenter : MonoBehaviour
     private float stopWaveFadeElapsed = 0f;
     private GameManagerScript cachedGameManager;
     private Camera cachedCamera;
+
+    // E39 停止波リアクション・鎮静化演出用ステート
+    private float currentStopWaveAbsorption = 0f;
+    private float currentStabilizedProgress = 0f;
+    private bool isStabilized = false;
 
     private static readonly int NoiseAmountProp = Shader.PropertyToID("_NoiseAmount");
     private static readonly int FilterModeProp = Shader.PropertyToID("_FilterMode");
@@ -55,6 +61,8 @@ public class UnknownSubstancePresenter : MonoBehaviour
     private static readonly int Step3ProgressProp = Shader.PropertyToID("_Step3Progress");
     private static readonly int ScreenCenterUVProp = Shader.PropertyToID("_ScreenCenterUV");
     private static readonly int ScreenColorRadiusProp = Shader.PropertyToID("_ScreenColorRadius");
+    private static readonly int StopWaveAbsorptionProp = Shader.PropertyToID("_StopWaveAbsorption");
+    private static readonly int StabilizedProgressProp = Shader.PropertyToID("_StabilizedProgress");
 
     private void Awake()
     {
@@ -91,14 +99,22 @@ public class UnknownSubstancePresenter : MonoBehaviour
         }
 
         // 2. 小謎正解方向（Yaw 210°付近・仰角不問）の赤強発光演出 (PR #35)
-        if (cachedGameManager == null) cachedGameManager = Object.FindAnyObjectByType<GameManagerScript>();
+        if (cachedGameManager == null)
+        {
+            var gm = Object.FindAnyObjectByType<GameManagerScript>();
+            if (gm != null)
+            {
+                BindGameManager(gm);
+            }
+        }
+
         if (cachedGameManager != null)
         {
             var state = cachedGameManager.CurrentState;
             float targetGlow = 0f;
 
             // Step 1未着手（小謎フェーズ）かつ RED フィルター装着時
-            if (state.FinalPuzzleStep == 0 && state.CurrentFilter == MarkerFilter.Red)
+            if (state.FinalPuzzleStep == 0 && state.CurrentFilter == MarkerFilter.Red && !isStabilized)
             {
                 if (cachedGameManager.TryGetAngleMeasurement(out var angle, cachedCamera))
                 {
@@ -133,6 +149,25 @@ public class UnknownSubstancePresenter : MonoBehaviour
                 bismuthMaterial.SetFloat(ConstellationEmissionProp, 0f);
                 bismuthMaterial.SetFloat(Step3ProgressProp, 0f);
             }
+        }
+    }
+
+    private void BindGameManager(GameManagerScript gm)
+    {
+        if (cachedGameManager != null)
+        {
+            cachedGameManager.StopWaveStarted -= OnStopWaveStarted;
+            cachedGameManager.StopWaveCompleted -= OnStopWaveCompleted;
+        }
+
+        cachedGameManager = gm;
+
+        if (cachedGameManager != null)
+        {
+            cachedGameManager.StopWaveStarted -= OnStopWaveStarted;
+            cachedGameManager.StopWaveStarted += OnStopWaveStarted;
+            cachedGameManager.StopWaveCompleted -= OnStopWaveCompleted;
+            cachedGameManager.StopWaveCompleted += OnStopWaveCompleted;
         }
     }
 
@@ -245,7 +280,145 @@ public class UnknownSubstancePresenter : MonoBehaviour
                 stopWaveFadeElapsed = 0f;
             }
         }
+
+        // E39 鎮静化状態の復元・整合 (Finished フェーズまたは GameClearedAt が設定済みの場合)
+        if (state.Phase == GamePhase.Finished || !string.IsNullOrEmpty(state.GameClearedAt))
+        {
+            if (!isStabilized)
+            {
+                isStabilized = true;
+                currentStopWaveAbsorption = 0.0f;
+                currentStabilizedProgress = 1.0f;
+                bismuthMaterial.SetFloat(StopWaveAbsorptionProp, 0.0f);
+                bismuthMaterial.SetFloat(StabilizedProgressProp, 1.0f);
+                bismuthMaterial.SetFloat(NoiseAmountProp, 0.0f);
+            }
+        }
+        else
+        {
+            // 新セッションリセット時等の初期化
+            if (isStabilized && state.Phase != GamePhase.Finished)
+            {
+                isStabilized = false;
+                currentStabilizedProgress = 0.0f;
+                currentStopWaveAbsorption = 0.0f;
+                bismuthMaterial.SetFloat(StopWaveAbsorptionProp, 0.0f);
+                bismuthMaterial.SetFloat(StabilizedProgressProp, 0.0f);
+            }
+        }
     }
+
+    #region Stop Wave & E39 Stabilization Handlers
+
+    private void OnStopWaveStarted(double seekSeconds)
+    {
+        if (stopWaveReactionCoroutine != null) StopCoroutine(stopWaveReactionCoroutine);
+        stopWaveReactionCoroutine = StartCoroutine(CoStopWaveReaction(seekSeconds));
+    }
+
+    private IEnumerator CoStopWaveReaction(double seekSeconds)
+    {
+        float t = (float)seekSeconds;
+
+        // 停止波照射タイムライン (5.0s 以降にビーム直撃・マゼンタ励起)
+        while (t < 15.0f)
+        {
+            t += Time.deltaTime;
+
+            if (t >= 5.0f)
+            {
+                // 5.0s〜5.4s で急速に 1.0 へ上昇、その後パルス
+                float beamIntensity = Mathf.Clamp01((t - 5.0f) / 0.4f);
+                float pulse = 0.85f + 0.15f * Mathf.Sin((t - 5.0f) * 20f);
+                currentStopWaveAbsorption = beamIntensity * pulse;
+            }
+            else
+            {
+                currentStopWaveAbsorption = 0f;
+            }
+
+            if (bismuthMaterial != null)
+            {
+                bismuthMaterial.SetFloat(StopWaveAbsorptionProp, currentStopWaveAbsorption);
+            }
+
+            yield return null;
+        }
+
+        stopWaveReactionCoroutine = null;
+    }
+
+    private void OnStopWaveCompleted()
+    {
+        if (stopWaveReactionCoroutine != null)
+        {
+            StopCoroutine(stopWaveReactionCoroutine);
+            stopWaveReactionCoroutine = null;
+        }
+
+        PlayStabilizeAnimation();
+    }
+
+    /// <summary>
+    /// E39 鎮静化・白色化（Purified）アニメーション
+    /// 停止波照射完了時に物質全体が純白・安定結晶へと浄化される
+    /// </summary>
+    public void PlayStabilizeAnimation(System.Action onComplete = null)
+    {
+        if (activeAnimationCoroutine != null) StopCoroutine(activeAnimationCoroutine);
+        activeAnimationCoroutine = StartCoroutine(CoStabilize(onComplete));
+    }
+
+    private IEnumerator CoStabilize(System.Action onComplete)
+    {
+        isStabilized = true;
+
+        // パーティクルを純白・シアンの浄化カラーで放出
+        if (peelParticles != null)
+        {
+            var main = peelParticles.main;
+            main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.8f, 0.95f, 1.0f), new Color(1.0f, 1.0f, 1.0f));
+            peelParticles.Play();
+        }
+
+        float duration = 1.8f;
+        float elapsed = 0f;
+        float startAbsorption = currentStopWaveAbsorption;
+        float startStabilized = currentStabilizedProgress;
+
+        while (elapsed < duration)
+        {
+            elapsed += Time.deltaTime;
+            float p = Mathf.Clamp01(elapsed / duration);
+            float smoothP = p * p * (3f - 2f * p);
+
+            // 照射エネルギー消散 ＆ 結晶白色化へのシフト
+            currentStopWaveAbsorption = Mathf.Lerp(startAbsorption, 0.0f, smoothP);
+            currentStabilizedProgress = Mathf.Lerp(startStabilized, 1.0f, smoothP);
+
+            if (bismuthMaterial != null)
+            {
+                bismuthMaterial.SetFloat(StopWaveAbsorptionProp, currentStopWaveAbsorption);
+                bismuthMaterial.SetFloat(StabilizedProgressProp, currentStabilizedProgress);
+            }
+
+            yield return null;
+        }
+
+        currentStopWaveAbsorption = 0.0f;
+        currentStabilizedProgress = 1.0f;
+        if (bismuthMaterial != null)
+        {
+            bismuthMaterial.SetFloat(StopWaveAbsorptionProp, 0.0f);
+            bismuthMaterial.SetFloat(StabilizedProgressProp, 1.0f);
+            bismuthMaterial.SetFloat(NoiseAmountProp, 0.0f);
+        }
+
+        activeAnimationCoroutine = null;
+        onComplete?.Invoke();
+    }
+
+    #endregion
 
     /// <summary>
     /// 中謎正解時の干渉除去演出 (E14: 清掃波によるノイズ消去)
@@ -332,5 +505,14 @@ public class UnknownSubstancePresenter : MonoBehaviour
 
         activeAnimationCoroutine = null;
         onComplete?.Invoke();
+    }
+
+    private void OnDestroy()
+    {
+        if (cachedGameManager != null)
+        {
+            cachedGameManager.StopWaveStarted -= OnStopWaveStarted;
+            cachedGameManager.StopWaveCompleted -= OnStopWaveCompleted;
+        }
     }
 }

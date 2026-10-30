@@ -82,6 +82,16 @@ PR #34, #36, #37 で確定した最新プロトコルに対応し、現場運用
 
 ## 完了済みタスク記録
 
+- [x] **未知物質（Black Bismuth）の停止波リアクション・白色化（Purified）鎮静化演出（E39仕様）の実装** (完了日: 2026-10-30)
+  - BlackBismuth.shader: 停止波ビーム吸収・励起マゼンタ発光（_StopWaveAbsorption）および鎮静化・白色結晶化・シアンオーラ（_StabilizedProgress）のシェーダー計算を追加。
+  - UnknownSubstancePresenter.cs: 停止波照射中（5.0s〜15.0s）の吸収励起リアクション（CoStopWaveReaction）と、停止波完了時（1.8秒間）の白色化・鎮静化アニメーション（CoStabilize）および浄化光粒子放出を実装。Finished フェーズでの状態復元冪等性を保証。
+  - GameLifecycleSimulationTest.cs: 停止波完了から未知物質の鎮静化プロパティ反映を検証するテストケース 7.2 を追加し、全パスを確認。
+
+- [x] **サーバークリアイベント (GAME_CLEARED) および停止波完了イベント統合** (完了日: 2026-10-30)
+  - GameServerProtocol.cs, GameServerClient.cs: サーバーからの GAME_CLEARED（clearedAt）メッセージ受信・デシリアライズ処理およびイベント通知を追加。
+  - GameManagerScript.cs, GamePhaseManager.cs: 停止波完了（CompleteStopWave）によるローカル Finished 遷移、およびサーバー GAME_CLEARED 受信ハンドラ・状態保存を実装。
+  - StopWavePresenter.cs: 停止波ビーム完了（15.0s 到達）時に GameManagerScript.CompleteStopWave() を呼び出すイベントトリガーを接続。
+
 - [x] **新環境移行時のメタデータ・全シェーダーGUID復元、フォントGUID整合およびバッチモード起動検証** (完了日: 2026-10-30)
   - リモートブランチ（fe6463b）の取り込みにより、Unityの全アセット・スクリプト・設定の .meta ファイル群および .gitignore のホワイトリスト定義を完全適用。
   - ZenKakuGothicNew SDF.asset.meta の GUID を SampleScene.unity 上で参照されている正本 GUID（1e396f8562c9ce24b8d14a65ec836f70）に整合させ、LiberationSans SDF.asset の Fallback リストも同期。
@@ -119,3 +129,4 @@ PR #34, #36, #37 で確定した最新プロトコルに対応し、現場運用
   - `UnknownSubstancePresenter.cs` との連携により、Step前進時に剥離＆光粒子アニメーション（`PlayPeelAnimation`）を自動トリガー。
 - [x] **全画面干渉ノイズおよび色収差グリッチ演出の実装** (完了日: 2026-10-27)
   - `InterferencePostProcess.shader`、`InterferencePresenter.cs` を実装し、iOS Metal `offline_interference` の帯状変位・赤シアン色収差・走査線ノイズ・清掃波リング除去演出を完全再現。New Input System 例外も解消。
+

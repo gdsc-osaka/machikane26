@@ -19,6 +19,8 @@ Shader "Machikane/BlackBismuth"
         _Step3Progress ("Step 3 Reveal Progress (65-100%)", Range(0, 1)) = 0.0
         _ScreenCenterUV ("Screen Center UV", Vector) = (0.5, 0.5, 0, 0)
         _ScreenColorRadius ("Screen Color Radius", Float) = 2.0
+        _StopWaveAbsorption ("Stop Wave Beam Absorption", Range(0, 1)) = 0.0
+        _StabilizedProgress ("Stabilized / Purified Progress", Range(0, 1)) = 0.0
     }
 
     SubShader
@@ -85,6 +87,8 @@ Shader "Machikane/BlackBismuth"
                 float _Step3Progress;
                 float4 _ScreenCenterUV;
                 float _ScreenColorRadius;
+                float _StopWaveAbsorption;
+                float _StabilizedProgress;
             CBUFFER_END
 
             // --- 幾何計算ヘルパー ---
@@ -427,6 +431,27 @@ Shader "Machikane/BlackBismuth"
                 {
                     float glitchStripe = step(0.65, sin(input.positionWS.y * 60.0 + _Time.y * 40.0));
                     surface = lerp(surface, float3(1.0, 0.1, 0.2) * (surface.r + 0.5), glitchStripe * _NoiseAmount);
+                }
+
+                // 7. 停止波ビーム吸収・励起リアクション (5.0s〜15.0s)
+                if (_StopWaveAbsorption > 0.001)
+                {
+                    float beamPulse = 1.0 + 0.25 * sin(_Time.y * 25.0);
+                    float3 beamImpactColor = float3(1.0, 0.1, 0.6) * 2.5 * beamPulse;
+                    float3 beamCoreWhite = float3(1.0, 0.9, 1.0) * pow(facing, 2.0) * 1.5;
+                    surface += (beamImpactColor + beamCoreWhite) * _StopWaveAbsorption * (oxide * 2.0 + 0.3);
+                }
+
+                // 8. E39 鎮静化・白色化（Purified / Stabilized）演出
+                if (_StabilizedProgress > 0.001)
+                {
+                    float3 pureWhite = float3(0.95, 0.98, 1.00);
+                    float3 stableCyanGlow = float3(0.4, 0.9, 1.0) * 0.5 * (1.0 + 0.15 * sin(_Time.y * 2.0));
+                    float3 whiteSurface = pureWhite * (0.6 + 0.5 * NdotL) + coldSpec * 2.0 + stableCyanGlow * facing;
+                    surface = lerp(surface, whiteSurface, _StabilizedProgress);
+
+                    float3 stableAura = float3(0.6, 0.95, 1.0) * 0.4 * pow(1.0 - facing, 2.0) * _StabilizedProgress;
+                    surface += stableAura;
                 }
 
                 return float4(surface, 1.0);
