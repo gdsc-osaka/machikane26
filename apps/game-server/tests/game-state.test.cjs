@@ -109,6 +109,58 @@ const arIdentity = { role: "AR", clientId: "ar-01", assignment: { sessionId: "se
 const staff = { role: "STAFF_WEB", staffSessionId: "staff-01", expiresAt: "2099-01-01T00:00:00Z" };
 const hardware = { role: "HARDWARE", clientId: "hardware-01", expiresAt: null };
 
+function startEnvironment(ready = true) {
+  let source = null;
+  let calls = 0;
+  const currentSwitch = ready ? {
+    current: true, replacedAt: null, targetSessionId: "session-01", completedAt: "2026-10-30T00:00:00.000Z",
+  } : null;
+  return {
+    env: {
+      DEVICE_MANAGER: { getByName: () => ({ getSwitch: async () => currentSwitch }) },
+      HARDWARE_HUB: { getByName: () => ({
+        readRouteState: async () => ({ activeSessionId: source, stateVersion: calls }),
+        setActiveSourceSession: async ({ expectedSessionId, targetSessionId }) => {
+          calls++;
+          if (source !== expectedSessionId) return { status: "conflict", activeSessionId: source, stateVersion: calls };
+          source = targetSessionId;
+          return { status: "accepted", activeSessionId: source, stateVersion: calls };
+        },
+        relayHardwareEvent: async () => ({ status: "accepted", stateVersion: 1 }),
+      }) },
+    },
+    source: () => source, calls: () => calls,
+  };
+}
+
+test("game start requires a completed current switch and sends ACTIVE state to Staff and Participant", async () => {
+  const ready = startEnvironment();
+  const { state, socket, sockets, values } = setup(staff, undefined, ready.env);
+  await state.prepareSession("session-01");
+  const participantSocket = makeSocket(participant);
+  sockets.push(participantSocket);
+  const request = message("GAME_START_REQUESTED", { sessionId: "session-01", teamId: null, payload: {} });
+  await state.webSocketMessage(socket, JSON.stringify(request));
+  assert.equal(socket.sent[0].type, "GAME_START_REQUESTED_RESULT");
+  assert.equal(socket.sent[0].payload.ok, true);
+  assert.equal(values.get("game_session_state").status, "ACTIVE");
+  assert.equal(participantSocket.sent.at(-1).type, "STATE_SYNC");
+  assert.equal(participantSocket.sent.at(-1).payload.sessionStatus, "ACTIVE");
+  assert.equal(ready.source(), "session-01");
+
+  await state.webSocketMessage(socket, JSON.stringify(request));
+  assert.equal(ready.calls(), 1);
+  const unready = startEnvironment(false);
+  const waiting = setup(staff, undefined, unready.env);
+  await waiting.state.prepareSession("session-01");
+  await waiting.state.webSocketMessage(waiting.socket, JSON.stringify(message("GAME_START_REQUESTED", {
+    sessionId: "session-01", teamId: null, payload: {},
+  })));
+  assert.equal(waiting.socket.sent.at(-1).payload.code, "INVALID_STATE");
+  assert.equal(waiting.values.get("game_session_state").status, "WAITING");
+  assert.equal(unready.calls(), 0);
+});
+
 test("an already connected Staff socket closes before handling messages after revocation", async () => {
   const { state, socket } = setup(staff);
   state.env.game_server_db.prepare = () => ({ bind: () => ({ first: async () => ({ expires_at: "2099-01-01T00:00:00Z", revoked_at: "2026-10-30T00:00:00Z" }) }) });
