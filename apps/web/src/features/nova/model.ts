@@ -1,0 +1,274 @@
+import type { Phase, SessionStatus, TeamId } from "@machikane26/ts-contracts";
+
+export const NOVA_CHANNEL_NAME = "machikane:nova:v1";
+export const NOVA_LOCAL_PROTOCOL_VERSION = 1 as const;
+
+export const NOVA_CUE_IDS = [
+  "Q01_INTRO",
+  "Q01_FILTER",
+  "Q01_POSITION",
+  "Q01_REPORT",
+  "Q02_ANALYSIS",
+  "Q03_WARNING",
+  "Q03_REPAIR",
+  "Q04_TRACE",
+  "Q05_SOURCE",
+  "Q05_SEND_GUIDE",
+  "Q05_COUNTDOWN",
+  "Q05_EFFECT",
+  "Q05_SUCCESS",
+  "Q06_ENDING",
+] as const;
+
+export type NovaCueId = (typeof NOVA_CUE_IDS)[number];
+
+export const NOVA_IDLE_IDS = [
+  "IDLE_NORMAL",
+  "IDLE_ALERT",
+  "IDLE_POST_EFFECT",
+  "IDLE_WAVE_END",
+] as const;
+
+export type NovaIdleId = (typeof NOVA_IDLE_IDS)[number];
+
+export type NovaAutoAllowedCueId = "Q02_ANALYSIS" | "Q04_TRACE";
+
+export type NovaObservationStatus = "UNKNOWN" | "UNSUBMITTED" | "INCORRECT" | "CORRECT";
+
+export type NovaTeamSnapshot = {
+  teamId: TeamId;
+  observationStatus: NovaObservationStatus;
+  interferenceCleared: boolean;
+  finalPuzzleUnlocked: boolean;
+  coordinatesRevealed: boolean;
+  ready: boolean;
+};
+
+export type NovaSnapshot = {
+  sessionId: string;
+  connectionEpoch: string;
+  receivedSeq: number;
+  stateVersion: number;
+  receivedAt: number;
+  sessionStatus: SessionStatus;
+  phase: Phase;
+  teams: NovaTeamSnapshot[];
+  stopWaveEffectStarted: boolean;
+  stopWaveEffectStartedAt: string | null;
+  stopWaveEffectEndsAt: string | null;
+  gameClearedAt: string | null;
+};
+
+export type NovaConditionValue = "TRUE" | "FALSE" | "UNKNOWN";
+
+export type NovaCandidateStatus = "BLOCKED" | "ELIGIBLE" | "EXPIRED" | "CONSUMED";
+
+export type NovaLocalGateKey =
+  | "q03WarningOutputConfirmed"
+  | "q05TimeLimitRescueConfirmed"
+  | "q05VenueReadyConfirmed"
+  | "q05SuccessDeviceStableConfirmed"
+  | "q05ManualSuccessWithoutServerConfirmed";
+
+export type NovaLocalGates = Record<NovaLocalGateKey, boolean>;
+
+export type NovaCueEvaluation = {
+  cueId: NovaCueId;
+  condition: NovaConditionValue;
+  candidateStatus: NovaCandidateStatus;
+  reason: string;
+  waitingDetail: string;
+  requiresLocalGate: NovaLocalGateKey | null;
+  localGateSatisfied: boolean;
+  canAutoPlay: boolean;
+};
+
+export type NovaMediaState =
+  | "SETUP"
+  | "IDLE"
+  | "PREPARING"
+  | "PLAYING"
+  | "PAUSED"
+  | "BLOCKED"
+  | "RECOVERY";
+
+export type NovaAutoHoldReason =
+  | "INITIAL_OR_RECONNECTED"
+  | "DISCONNECTED"
+  | "SYNC_TIMEOUT"
+  | "AUTH_EXPIRED"
+  | "CONTROLLER_MISSING"
+  | "STORAGE_ERROR"
+  | "SESSION_SWITCH_PENDING"
+  | "MANIFEST_CHANGED";
+
+export type NovaEntryStatus =
+  | "RESERVED"
+  | "STARTED"
+  | "COMPLETED"
+  | "SKIPPED"
+  | "INTERRUPTED"
+  | "FAILED";
+
+export type NovaPlayCause = "MANUAL" | "AUTO" | "REPLAY";
+
+export type NovaRunEntry = {
+  cueId: NovaCueId;
+  playbackId: string;
+  status: NovaEntryStatus;
+  cause: NovaPlayCause;
+  startedAt: number | null;
+  endedAt: number | null;
+  lastPositionSec?: number;
+  note?: string;
+};
+
+export type NovaRun = {
+  formatVersion: 1;
+  runId: string;
+  sessionId: string;
+  manifestVersion: string;
+  revision: number;
+  selectedCueId: NovaCueId | null;
+  localShowStartedAt: number | null;
+  entries: NovaRunEntry[];
+};
+
+export type NovaCueManifestItem = {
+  cueId: NovaCueId;
+  phaseLabel: string;
+  title: string;
+  shortSummary: string;
+  scriptExcerpt: string;
+  filename: string;
+  expectedDurationSec: number;
+  expectedByteSize?: number;
+  sha256?: string;
+  afterIdleId: NovaIdleId;
+  validPhases: Phase[];
+  prerequisiteCueId: NovaCueId | null;
+  supportsAutoToggle: boolean;
+  requiresStaffConfirmation: NovaLocalGateKey | null;
+  sendMarkerMs?: number;
+  optionalAsset?: boolean;
+};
+
+export type NovaIdleManifestItem = {
+  idleId: NovaIdleId;
+  title: string;
+  filename: string;
+  expectedDurationSec?: number;
+  expectedByteSize?: number;
+  sha256?: string;
+};
+
+export type NovaManifest = {
+  manifestVersion: string;
+  isProductionAsset: boolean;
+  description: string;
+  combinedQ03WarningAndRepair?: boolean;
+  countdownSyncEnabled: boolean;
+  cues: NovaCueManifestItem[];
+  idles: NovaIdleManifestItem[];
+};
+
+export type NovaAssetInspectionItem = {
+  key: string;
+  filename: string;
+  required: boolean;
+  found: boolean;
+  duplicate: boolean;
+  byteSize: number | null;
+  sizeMatched: boolean;
+  durationSec: number | null;
+  durationMatched: boolean;
+  decodable: boolean;
+  sha256?: string | null;
+  shaMatched: boolean;
+  error: string | null;
+};
+
+export type NovaAssetInspectionReport = {
+  manifestVersion: string;
+  isProductionAsset: boolean;
+  ready: boolean;
+  checkedAt: number;
+  items: NovaAssetInspectionItem[];
+  errors: string[];
+};
+
+export type NovaStopWaveSyncState = {
+  reservationKey: string | null;
+  startedAtMs: number | null;
+  endsAtMs: number | null;
+  phase: "NONE" | "WAITING" | "ACTIVE" | "ENDED";
+  seekOffsetSec: number;
+  countdownSuppressedReason: string | null;
+};
+
+export type NovaIntentPayload =
+  | { kind: "PLAY"; cueId: NovaCueId; interruptCurrent?: boolean; manualWithoutServerConfirm?: boolean }
+  | { kind: "PAUSE" }
+  | { kind: "RESUME" }
+  | { kind: "STOP_TO_IDLE" }
+  | { kind: "EMERGENCY_ESC" }
+  | { kind: "REPLAY"; cueId: NovaCueId }
+  | { kind: "SKIP"; cueId: NovaCueId; reason?: string }
+  | { kind: "SELECT_CUE"; cueId: NovaCueId }
+  | { kind: "SET_CUE_AUTO"; cueId: NovaAutoAllowedCueId; enabled: boolean }
+  | { kind: "SET_MASTER_AUTO"; armed: boolean }
+  | { kind: "SET_LOCAL_GATE"; gate: NovaLocalGateKey; confirmed: boolean }
+  | { kind: "RECOVER_DECISION"; cueId: NovaCueId; decision: "RESUME_POSITION" | "REPLAY_FROM_START" | "MARK_COMPLETED" }
+  | { kind: "SWITCH_SESSION"; sessionId: string; mode: "NEW_RUN" | "RESTORE_EXISTING" }
+  | { kind: "CLEAR_BLOCKED" }
+  | { kind: "MARK_SHOW_STARTED"; startedAt: number }
+  | { kind: "TIMER_CONTROL"; action: "TOGGLE" | "START" | "PAUSE" | "ADJUST" | "RESET" | "HIDE"; deltaSec?: number };
+
+export type NovaShutdownTimerState = {
+  active: boolean;
+  running: boolean;
+  remainingSec: number;
+  formatted: string;
+};
+
+export type NovaCommandEnvelope = {
+  commandId: string;
+  expectedRevision: number;
+  intent: NovaIntentPayload;
+};
+
+export type NovaCommandResult = {
+  commandId: string;
+  accepted: boolean;
+  revision: number;
+  reason?: string;
+  playbackId?: string | null;
+};
+
+export type NovaPlayerRuntimeSummary = {
+  playerEpoch: string;
+  mediaState: NovaMediaState;
+  activeCueId: NovaCueId | null;
+  activePlaybackId: string | null;
+  activeIdleId: NovaIdleId;
+  currentTimeSec: number;
+  durationSec: number;
+  audioUnlocked: boolean;
+  assetsReady: boolean;
+  blockedReason: string | null;
+  recoveryCueId: NovaCueId | null;
+  recoveryLastPositionSec: number;
+  masterAutoArmed: boolean;
+  cueAutoEnabled: Record<NovaAutoAllowedCueId, boolean>;
+  autoHoldReasons: NovaAutoHoldReason[];
+  localGates: NovaLocalGates;
+  nextCandidateCueId: NovaCueId | null;
+  evaluations: Record<NovaCueId, NovaCueEvaluation>;
+  stopWaveSync: NovaStopWaveSyncState;
+  run: NovaRun;
+  snapshot: NovaSnapshot | null;
+  localControlOverride: boolean;
+  pendingRemoteAttachControllerId: string | null;
+  shutdownTimer?: NovaShutdownTimerState;
+  live3dReady?: boolean;
+};
