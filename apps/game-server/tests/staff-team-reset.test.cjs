@@ -132,3 +132,14 @@ test("開始前または終了後のリセット拒否は観測を消さない",
 	}
 });
 
+test("D1 の削除失敗では DO の進捗と requestId を変更しない", async () => {
+	const storage = memoryStorage({
+		game_session_state: session(), "team_state:A": team({ interferenceCleared: true }),
+		"participant_progress:A": { observation: { yaw: 210, correct: true }, coordinatesSubmission: null },
+	});
+	const before = structuredClone([...storage.values]);
+	const db = { prepare() { throw new Error("D1 unavailable"); } };
+	await assert.rejects(run(storage, db, request("TEAM_RESET_REQUESTED", { teamId: "A" })), /D1 unavailable/);
+	assert.deepEqual([...storage.values], before);
+});
+
