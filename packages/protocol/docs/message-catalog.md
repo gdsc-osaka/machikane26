@@ -911,6 +911,14 @@ Server → 送信元Staff Web:
 
 Staffが対象sessionの全Participant Webを「停止波を送信」ボタンの表示画面へ遷移させるときに送ります。ARはphaseを反映して停止波演出の待機・準備へ移ります。全teamのreadyは画面遷移の必須条件にしません。
 
+受理条件:
+
+- 認証済みStaffが対象sessionの接続から要求し、`sessionStatus=ACTIVE`かつ`phase=INTERFERENCE`であれば受理します。対象teamの進捗・ready・resultは変更しません。
+- `ACTIVE / FINAL_TRANSMISSION`への再要求は成功扱いとし、phase・stateVersionを変更せず、開始eventも再配信しません。
+- 開始前、`OBSERVATION`・`ANALYSIS`、ゲームクリア確定後（`gameClearedAt`あり）、session終了後は`INVALID_STATE`で拒否します。
+- 同じrequestIdの再送は保存済みRESULTを返します。同じrequestIdで異なる操作・呼出元を指定した場合は`CONFLICT`です。
+- 保存後に通知を取り逃した端末は`STATE_SYNC_REQUESTED`で現在のphaseを復元します。参加者ボタンの押下はServerの受理条件に含めません。
+
 Staff Web → Server:
 
 ```json
@@ -950,6 +958,10 @@ Server → 対象sessionの全Participant Web / 対象sessionのStaff Web / 対�
 ### 6.2 STOP_WAVE_EFFECT_REQUESTED / RESULT / STARTED
 
 Staffが運営上よいタイミングで全体演出を開始するときに送ります。参加者ボタンの押下状態は開始条件にしません。
+
+認証済みStaffからの`ACTIVE / FINAL_TRANSMISSION`に対する最初の要求で予約します。Serverの初期設定は準備猶予2秒・演出15秒で、実機測定後に変更可能です。同じrequestIdは保存済みRESULTを返し、別requestIdでも予約済みなら元のstartedAt／endsAtを返すだけで再配信・再予約しません。演出終了後も予約済み時刻を返せますが、正式終了済みのsessionに対する新規要求は拒否します。
+
+演出終了時はreadyに関係なく全teamをCLEAREDとします。演出・クリア画面・後日談は全team共通です。readyは各teamの座標正解の進捗として保持します。
 
 `STOP_WAVE_EFFECT_STARTED` は、受信した瞬間に演出を即時再生する通知ではなく、少し未来の共通開始時刻 `startedAt` を予約・確定して一斉開始するためのeventです。今回はServer指定の絶対時刻方式を採用します。Serverは配信時点より少し未来の共通絶対開始時刻 `startedAt` と終了時刻 `endsAt` を確定・保存し、`STOP_WAVE_EFFECT_REQUESTED_RESULT` と `STOP_WAVE_EFFECT_STARTED` で同一の `startedAt` / `endsAt` を返します。requestの受信瞬間や各クライアントのイベント受信時刻を開始時刻としません。配信から `startedAt` までの準備猶予時間（ms）や許容誤差の具体値は固定せず、通信遅延、時計差、演出の準備時間を含め、実際の開始時刻差が許容範囲に収まるかをスマートフォン（Web）、iPad（AR）、Hardwareを用いた実機試験で確認して決定します。
 
@@ -1025,6 +1037,8 @@ ARは再接続時に `STATE_SYNC` の既存項目（`phase`、`stopWaveEffectSta
 
 Participant Webはクリア画面へ遷移します。`GAME_CLEARED`と、参加者入れ替えを表す`SESSION_FINISHED`は別の状態です。
 
+Serverは演出終了時に`gameClearedAt=endsAt`、`phase=FINISHED`を保存し、sessionStatusはACTIVEを維持します。Alarmが遅れて実行されても、clearedAtは元のendsAtから動かしません。全teamのresultをCLEAREDとして同時に保存し、次のSTATE_SYNCから参照できます。正式なsession終了はStaffの次枠切替操作に組み込む後続処理で行います。
+
 ## 7. 参加用QR
 
 Participant Webはsession・team固有のQRから参加します（protocol-design 3.2）。Staffの操作でServerがteamのjoin codeを発行し、そのteamに割り当てられたARが参加URLをQRコードにして表示します。参加者がQRを読むとParticipant Webの `/join?code=...` が開き、HTTPの `POST /api/auth/participant/join` でjoin codeをParticipant Cookieへ交換します（WebSocket messageではありません）。
@@ -1086,7 +1100,7 @@ ARは `joinUrl` の中身を解釈せず、そのままQRコードにして表�
 
 1teamの進捗（TeamStateのフラグとObservation）を消します。**sessionの `phase` は変えません。** そのteamは現在のphaseから再開します。
 
-公演中に1teamだけ時間を巻き戻すことはできないため、「参加前へ戻す」ではなく「進捗を消す」操作として定義します。回ごとのやり直しはsession全体の切り替えで扱います（[open-decisions 2.5](./open-decisions.md)）。
+公演中に1teamだけ時間を巻き戻すことはできないため、「参加前へ戻す」ではなく「進捗を消す」操作として定義します。回ごとのやり直しはsession全体の切り替えで扱います（[open-decisions 2.4](./open-decisions.md)）。
 
 参加者セッション（Cookie）は失効させません。端末ごと配り直す場合は、QRの再発行で別途行います。
 

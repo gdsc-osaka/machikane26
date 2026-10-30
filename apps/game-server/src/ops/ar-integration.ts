@@ -53,7 +53,7 @@ function rpc(env: RuntimeEnv, sessionId: string): GameStateRpc {
 export async function handleArIntegrationOpsRequest(request: Request, env: RuntimeEnv): Promise<Response> {
 	const url = new URL(request.url);
 	if (!isArIntegrationOpsPath(url.pathname)) return json({ error: "Not found" }, 404);
-	const match = /^\/api\/ops\/ar-integration\/sessions\/([^/]+)\/(prepare|interference\/start|teams\/([^/]+)\/(interference\/clear|interference\/force-clear|final-puzzle\/step))$/.exec(url.pathname);
+	const match = /^\/api\/ops\/ar-integration\/sessions\/([^/]+)\/(prepare|interference\/start|final-transmission\/start|stop-wave\/start|teams\/([^/]+)\/(interference\/clear|interference\/force-clear|final-puzzle\/step))$/.exec(url.pathname);
 	if (match === null) return json({ error: "Not found" }, 404);
 	if (request.method !== "POST") return json({ error: "Method not allowed" }, 405, { Allow: "POST" });
 
@@ -100,6 +100,10 @@ export async function handleArIntegrationOpsRequest(request: Request, env: Runti
 		};
 		const action: GameAction = operation === "interference/start"
 			? { ...base, kind: "startInterference" }
+			: operation === "final-transmission/start"
+				? { ...base, kind: "startFinalTransmission" }
+				: operation === "stop-wave/start"
+					? { ...base, kind: "startStopWaveEffect" }
 			: stepOverride
 				? { ...base, kind: "setFinalPuzzleStep", teamId: teamId!, targetStep: body.targetStep! }
 				: { ...base, kind: match[4] === "interference/force-clear" ? "forceClearInterference" : "confirmInterferenceCleared", teamId: teamId! };
@@ -111,6 +115,7 @@ export async function handleArIntegrationOpsRequest(request: Request, env: Runti
 			stateVersion: execution.response.stateVersion,
 			changed: execution.changed, replayed: execution.replayed,
 			...(stepOverride ? { targetStep: body.targetStep } : {}),
+			...(execution.response.stopWave === undefined ? {} : { stopWave: execution.response.stopWave }),
 			state: { session: execution.session, ...(team === null ? {} : { team }) },
 		});
 	} catch {
