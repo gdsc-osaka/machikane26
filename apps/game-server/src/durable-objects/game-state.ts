@@ -28,7 +28,7 @@ import { findAfterStoryAvailableUntil } from "../storage/game-sessions";
 import { isStaffSessionActive } from "../storage/staff-session";
 import { INTERFERENCE_DURATION_MS } from "../config/game";
 import {
-	executeGameAction, prepareIntegrationSession, processedRequestKey, sha256Fingerprint,
+	executeGameAction, prepareIntegrationSession, processedRequestKey, requestFingerprint, sha256Fingerprint,
 	type GameActionExecution, type IntegrationPreparationExecution, type ProcessedRequestBase,
 } from "../storage/processed-requests";
 import {
@@ -48,6 +48,13 @@ import {
 /** Used only when D1 has no row for the session (test sessions) or cannot be read (protocol default). */
 const DEFAULT_AFTER_STORY_AVAILABLE_UNTIL = "2026-12-31T15:00:00.000Z";
 const AFTER_STORY_KEY = "after_story_available_until";
+const START_GAME_INTENT_KEY = "start_game_intent";
+const START_GAME_RETRY_MS = 1_000;
+
+interface StartGameIntent {
+	action: Extract<GameAction, { kind: "startGame" }>;
+	fingerprint: string;
+}
 
 function isSessionId(value: string | null): value is string {
 	return isId(value);
@@ -107,6 +114,9 @@ export class GameState extends DurableObject<RuntimeEnv> {
 	 */
 	async finishForSessionSwitch(sessionId: string): Promise<GameSessionState> {
 		return this.withLifecycleLock(async () => {
+			// A switch that has begun wins over an unfinished start for this session.
+			const pending = await this.ctx.storage.get<StartGameIntent>(START_GAME_INTENT_KEY);
+			if (pending !== undefined) await this.cancelStartGameIntent(pending);
 			await this.clearHardwareSourceForSession(sessionId);
 			const state = await finishPreviousSessionForSwitch(this.ctx.storage, sessionId, now());
 			for (const socket of this.ctx.getWebSockets()) {
@@ -152,22 +162,71 @@ export class GameState extends DurableObject<RuntimeEnv> {
 
 	private async executeStartGame(action: Extract<GameAction, { kind: "startGame" }>): Promise<GameActionExecution> {
 		return this.withLifecycleLock(async () => {
-			const current = await this.getState();
-			if (current?.sessionId === action.sessionId && current.status === "WAITING" && current.phase === "OBSERVATION") {
-				const deviceSwitch = await deviceManager(this.env).getSwitch("current");
-				const currentDeviceSwitchReady = deviceSwitch !== null
-					&& deviceSwitch.current
-					&& deviceSwitch.replacedAt === null
-					&& deviceSwitch.targetSessionId === action.sessionId
-					&& deviceSwitch.completedAt !== null;
-				if (!currentDeviceSwitchReady) {
+			const fingerprint = await requestFingerprint(action);
+			const reservation = await this.ctx.storage.transaction(async (tx) => {
+				const processed = await tx.get<ProcessedRequestBase>(processedRequestKey(action.requestId));
+				if (processed !== undefined) return "processed" as const;
+				const pending = await tx.get<StartGameIntent>(START_GAME_INTENT_KEY);
+				if (pending !== undefined) return pending.fingerprint === fingerprint ? "pending" as const : "busy" as const;
+				const current = await tx.get<GameSessionState>("game_session_state");
+				if (current?.sessionId !== action.sessionId || current.status !== "WAITING" || current.phase !== "OBSERVATION"
+					|| action.actor.kind !== "staff" || action.actor.teamId !== null) return "not-ready" as const;
+				return "new" as const;
+			});
+			if (reservation === "processed" || reservation === "not-ready") return this.executeAction(action);
+			if (reservation === "busy") return this.startGameBusy();
+			if (reservation === "new") {
+				if (!await this.currentDeviceSwitchReady(action.sessionId)) {
 					return this.executeAction(action, { currentDeviceSwitchReady: false });
 				}
-				await this.setHardwareSourceForGameStart(action.sessionId);
-				return this.executeAction(action, { currentDeviceSwitchReady: true });
+				const reserved = await this.ctx.storage.transaction(async (tx) => {
+					if (await tx.get(START_GAME_INTENT_KEY) !== undefined || await tx.get(processedRequestKey(action.requestId)) !== undefined) return false;
+					await tx.put(START_GAME_INTENT_KEY, { action, fingerprint } satisfies StartGameIntent);
+					const next = Date.now() + START_GAME_RETRY_MS;
+					const alarm = await tx.getAlarm();
+					if (alarm === null || next < alarm) await tx.setAlarm(next);
+					return true;
+				});
+				if (!reserved) return this.executeAction(action);
 			}
-			return this.executeAction(action);
+			return this.completeStartGameIntent({ action, fingerprint });
 		});
+	}
+
+	private startGameBusy(): GameActionExecution {
+		return { response: { ok: false, code: "INVALID_STATE", stateVersion: 0 }, events: [], changed: false,
+			replayed: false, session: null, teams: [] };
+	}
+
+	private async currentDeviceSwitchReady(sessionId: string): Promise<boolean> {
+		const deviceSwitch = await deviceManager(this.env).getSwitch("current");
+		return deviceSwitch !== null && deviceSwitch.current && deviceSwitch.replacedAt === null
+			&& deviceSwitch.targetSessionId === sessionId && deviceSwitch.completedAt !== null;
+	}
+
+	private async completeStartGameIntent(intent: StartGameIntent): Promise<GameActionExecution> {
+		if (await this.ctx.storage.get(processedRequestKey(intent.action.requestId)) !== undefined) {
+			await this.ctx.storage.delete(START_GAME_INTENT_KEY);
+			return this.executeAction(intent.action);
+		}
+		if (!await this.currentDeviceSwitchReady(intent.action.sessionId)) {
+			await this.cancelStartGameIntent(intent);
+			return this.executeAction(intent.action, { currentDeviceSwitchReady: false });
+		}
+		await this.setHardwareSourceForGameStart(intent.action.sessionId);
+		if (!await this.currentDeviceSwitchReady(intent.action.sessionId)) {
+			await this.cancelStartGameIntent(intent);
+			return this.executeAction(intent.action, { currentDeviceSwitchReady: false });
+		}
+		const execution = await this.executeAction(intent.action, { currentDeviceSwitchReady: true });
+		if (!execution.response.ok) throw new Error("Reserved game start could not be committed");
+		await this.ctx.storage.delete(START_GAME_INTENT_KEY);
+		return execution;
+	}
+
+	private async cancelStartGameIntent(intent: StartGameIntent): Promise<void> {
+		await this.clearHardwareSourceForSession(intent.action.sessionId);
+		await this.ctx.storage.delete(START_GAME_INTENT_KEY);
 	}
 
 	private async withLifecycleLock<T>(operation: () => Promise<T>): Promise<T> {
@@ -481,6 +540,9 @@ export class GameState extends DurableObject<RuntimeEnv> {
 		for (const record of outbox.values()) {
 			if (Date.now() - Date.parse(record.createdAt) <= HARDWARE_RELAY_MAX_AGE_MS) deadlines.push(record.nextAttemptAt);
 		}
+		if (await this.ctx.storage.get<StartGameIntent>(START_GAME_INTENT_KEY) !== undefined) {
+			deadlines.push(Date.now() + START_GAME_RETRY_MS);
+		}
 		const events = await reconcileGameDeadlines(this.ctx.storage, deadlines);
 		for (const event of events) {
 			await this.dispatchGameActionEvents(event.sessionId, [createGameActionEventDelivery(event)]);
@@ -488,6 +550,13 @@ export class GameState extends DurableObject<RuntimeEnv> {
 	}
 
 	async alarm(): Promise<void> {
+		try {
+			const recovered = await this.withLifecycleLock(async () => {
+				const intent = await this.ctx.storage.get<StartGameIntent>(START_GAME_INTENT_KEY);
+				return intent === undefined ? null : { action: intent.action, execution: await this.completeStartGameIntent(intent) };
+			});
+			if (recovered?.execution.changed) await this.publishAction(recovered.action, recovered.execution);
+		} catch { console.error("Could not recover a pending game start"); }
 		for (const socket of this.ctx.getWebSockets()) {
 			const attachment = getAttachment(socket);
 			if (socket.readyState !== 1 || attachment === null || !helloExpired(attachment)) continue;

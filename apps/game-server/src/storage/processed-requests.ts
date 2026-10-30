@@ -64,7 +64,7 @@ function actorFingerprint(action: GameAction): readonly unknown[] {
 	return [actor.kind, actor.principalId, actor.sessionId, actor.teamId];
 }
 
-async function requestFingerprint(action: GameAction): Promise<string> {
+export async function requestFingerprint(action: GameAction): Promise<string> {
 	const canonicalRequest = JSON.stringify([
 		action.kind,
 		action.sessionId,
@@ -102,6 +102,12 @@ export async function executeGameAction(
 	const requestKey = processedRequestKey(action.requestId);
 
 	return storage.transaction(async (transaction) => {
+		const pendingStart = await transaction.get<{ action: { requestId: string }; fingerprint: string }>("start_game_intent");
+		if (pendingStart?.action.requestId === action.requestId && pendingStart.fingerprint !== fingerprint) {
+			const current = await transaction.get<GameSessionState>(SESSION_STATE_KEY) ?? null;
+			return { response: { ok: false, stateVersion: current?.stateVersion ?? 0, code: "CONFLICT" },
+				events: [], changed: false, replayed: false, session: current, teams: [] };
+		}
 		const existing = await transaction.get<ProcessedRequestRecord>(requestKey);
 		if (existing !== undefined) {
 			const session = await transaction.get<GameSessionState>(SESSION_STATE_KEY) ?? null;
