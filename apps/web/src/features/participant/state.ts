@@ -57,6 +57,8 @@ export function applyServerMessage(
   const snapshot = state.snapshot;
   // STATE_SYNC を受け取るまでは進行を確定しない（protocol-design 4）
   if (!snapshot) return state;
+  // A delayed event from the previous game must not clear or advance the new session.
+  if (state.sessionId !== null && message.sessionId !== state.sessionId) return state;
 
   const patch = snapshotPatch(message);
   return patch ? { ...state, snapshot: { ...snapshot, ...patch } } : state;
