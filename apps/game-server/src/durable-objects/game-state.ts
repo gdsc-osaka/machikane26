@@ -37,6 +37,7 @@ import {
 } from "../storage/hardware-outbox";
 import type { RelayHardwareEventRequest } from "./hardware-hub-routing";
 import type { HardwareHub } from "./hardware-hub";
+import { reconcileGameDeadlines } from "../storage/game-deadlines";
 import {
 	getAttachment, helloExpired, INTERNAL_WEB_CONNECTION_HEADER, readWebConnection,
 	receivesSessionEvent, receivesTeamEvent, ASSIGNMENT_CHANGED_CLOSE_CODE, REPLACED_CONNECTION_CLOSE_CODE, REVOKED_ACCESS_CLOSE_CODE,
@@ -141,6 +142,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 	}
 
 	private async executeAction(action: GameAction): Promise<GameActionExecution> {
+		await this.recoverGameDeadlines();
 		const mayEnqueueHardwareEvent = action.kind === "startInterference"
 			|| action.kind === "interferenceRemovalPresented" || action.kind === "forceClearInterference";
 		// Arm the retry before committing the event outbox so a crash after the transaction cannot strand it.
@@ -285,7 +287,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 				identity: webConnection?.identity ?? null,
 				...(webConnection === null ? { helloDeadline: Date.now() + TRANSPORT_POLICY.helloTimeoutMs } : {}),
 			} satisfies ConnectionAttachment);
-			if (webConnection === null) await this.scheduleHelloAlarm();
+			if (webConnection === null) await this.recoverGameDeadlines();
 			if (webConnection !== null) await this.sendStateSync(server, getAttachment(server)!);
 
 			return new Response(null, { status: 101, webSocket: client });
@@ -322,6 +324,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 			if (message.type === "STATE_SYNC_REQUESTED") return await this.sendStateSync(socket, attachment);
 			if (message.type === "OBSERVATION_SUBMITTED" || message.type === "INTERFERENCE_SETTINGS_SUBMITTED"
 				|| message.type === "COORDINATES_SUBMITTED") {
+				await this.recoverGameDeadlines();
 				return await this.handleParticipantRequest(socket, attachment, message);
 			}
 			if (message.type === "PARTICIPANT_JOIN_QR_REQUESTED") return await this.handleJoinQrRequest(socket, attachment, message);
@@ -346,7 +349,8 @@ export class GameState extends DurableObject<RuntimeEnv> {
 				sendJson(socket, result);
 				return;
 			}
-			if (message.type === "INTERFERENCE_START_REQUESTED"
+			if (message.type === "INTERFERENCE_START_REQUESTED" || message.type === "FINAL_TRANSMISSION_REQUESTED"
+				|| message.type === "STOP_WAVE_EFFECT_REQUESTED"
 				|| message.type === "INTERFERENCE_CLEAR_OVERRIDE_REQUESTED"
 				|| message.type === "TEAM_READY_OVERRIDE_REQUESTED"
 				|| message.type === "FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED") {
@@ -369,6 +373,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 				return;
 			}
 			// Recognized and authorized, but handlers for other game messages are not implemented yet.
+			await this.recoverGameDeadlines();
 			this.sendError(socket, attachment, requestIdOf(message), "INVALID_STATE", "This operation is not available yet.", false);
 		} catch {
 			this.sendError(socket, attachment, requestIdOf(message), "INTERNAL_ERROR", "Request processing failed.", true);
@@ -384,6 +389,10 @@ export class GameState extends DurableObject<RuntimeEnv> {
 	webSocketError(socket: WebSocket): void { safeClose(socket, 1011, "WebSocket error"); }
 
 	private async scheduleHelloAlarm(): Promise<void> {
+		await this.recoverGameDeadlines();
+	}
+
+	private async recoverGameDeadlines(): Promise<void> {
 		const deadlines = this.ctx.getWebSockets().flatMap((socket) => {
 			const attachment = getAttachment(socket);
 			return socket.readyState === 1 && attachment?.identity === null ? [attachment.helloDeadline ?? Date.now()] : [];
@@ -392,13 +401,10 @@ export class GameState extends DurableObject<RuntimeEnv> {
 		for (const record of outbox.values()) {
 			if (Date.now() - Date.parse(record.createdAt) <= HARDWARE_RELAY_MAX_AGE_MS) deadlines.push(record.nextAttemptAt);
 		}
-		if (deadlines.length === 0) {
-			await this.ctx.storage.deleteAlarm();
-			return;
+		const events = await reconcileGameDeadlines(this.ctx.storage, deadlines);
+		for (const event of events) {
+			await this.dispatchGameActionEvents(event.sessionId, [createGameActionEventDelivery(event)]);
 		}
-		const next = Math.min(...deadlines);
-		const existing = await this.ctx.storage.getAlarm();
-		if (existing === null || next < existing) await this.ctx.storage.setAlarm(next);
 	}
 
 	async alarm(): Promise<void> {
@@ -413,7 +419,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 			console.error("Could not read or update the Hardware event outbox during alarm retry");
 			await this.armHardwareOutboxAlarm();
 		}
-		await this.scheduleHelloAlarm();
+		await this.recoverGameDeadlines();
 	}
 
 	private async handleClientHello(
@@ -671,11 +677,14 @@ export class GameState extends DurableObject<RuntimeEnv> {
 		if (!await this.connectionActive(socket, attachment)) return;
 		const identity = attachment.identity;
 		if (identity === null || isIdentityExpired(identity)) return;
+		await this.recoverGameDeadlines();
 		const state = (await this.getState()) ?? (await this.initialize(attachment.sessionId));
 		let payload: MessageOf<"STATE_SYNC">["payload"];
 		const stopWave = {
-			stopWaveEffectStarted: false as const, stopWaveEffectStartedAt: null,
-			stopWaveEffectEndsAt: null, gameClearedAt: null,
+			stopWaveEffectStarted: state.stopWaveEffectStartedAt !== undefined,
+			stopWaveEffectStartedAt: state.stopWaveEffectStartedAt ?? null,
+			stopWaveEffectEndsAt: state.stopWaveEffectEndsAt ?? null,
+			gameClearedAt: state.gameClearedAt ?? null,
 		};
 		const teamId = identityTeamId(identity);
 		const teamState = teamId === null ? null : await this.getTeamState(teamId);

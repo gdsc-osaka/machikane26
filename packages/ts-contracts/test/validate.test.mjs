@@ -94,6 +94,20 @@ test("知らない type と余分な field を弾く", () => {
   assert.equal(validate({ ...envelope("STATE_SYNC", participantSync, { stateVersion: 1 }), extra: 1 }), false);
 });
 
+test("Staffの中謎設定は片方だけでも指定できるが、空の設定や不正な値は拒否する", () => {
+  for (const settings of [{ wavelength: 450 }, { sensitivity: "High" }, { wavelength: 420, sensitivity: "Low" }]) {
+    assert.equal(validate(envelope("INTERFERENCE_SETTINGS_OVERRIDE_REQUESTED", { teamId: "A", ...settings }, { requestId, teamId: null })), true);
+  }
+  for (const settings of [{}, { wavelength: 451 }, { sensitivity: "Unknown" }]) {
+    assert.equal(validate(envelope("INTERFERENCE_SETTINGS_OVERRIDE_REQUESTED", { teamId: "A", ...settings }, { requestId, teamId: null })), false);
+  }
+});
+
+test("session Schemaのチームリセット要求も生成されたvalidatorで検証する", () => {
+  assert.equal(validate(envelope("TEAM_RESET_REQUESTED", { teamId: "A" }, { requestId, teamId: null })), true);
+  assert.equal(validate(envelope("TEAM_RESET_REQUESTED", { teamId: "E" }, { requestId, teamId: null })), false);
+});
+
 test("日時と UUID の形式を検証する", () => {
   const badTime = envelope("STATE_SYNC", participantSync, { stateVersion: 1, timestamp: "yesterday" });
   const badId = envelope("OBSERVATION_SUBMITTED", { pointId: "A-1", yaw: 210 }, { requestId: "abc" });
