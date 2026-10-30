@@ -16,6 +16,10 @@ Status: Draft
 ```text
 参加・端末割り当て
   ↓
+Staffがゲームスタート
+  ↓
+ServerがsessionをACTIVEにし、参加者Webを観測画面へ進める
+  ↓
 観測結果を集める
   ↓
 Analysis
@@ -56,6 +60,8 @@ Participant Webはsession・team固有のQRから参加します。QRはStaffの
 StaffはStaff Webへログインし、AR端末をsession・teamへ割り当てます。Hardwareは特定teamへ割り当てません。
 
 接続後、各clientは `STATE_SYNC` で現在状態を受け取ります。
+
+Staffが「ゲームスタート」を押すと、ServerはDeviceManagerの現在の切替先が対象sessionで、切替完了済みであることを確認します。切替完了とは、割当AR端末の接続と最新QRの表示準備が済んだ状態です。その後HardwareHubの配信元sessionを切り替え、`WAITING / OBSERVATION`を`ACTIVE / OBSERVATION`にします。参加者のいるteam数やゲーム進行上の`TEAM_READY`数は開始条件にしません。Participant Webは`STATE_SYNC`に従って待機画面から観測画面へ進みます。次sessionへの切替時、旧sessionがHardwareHubの配信元ならServerが解除します。
 
 ## 4. 観測
 

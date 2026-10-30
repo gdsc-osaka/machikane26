@@ -130,6 +130,8 @@ export interface Team {
 }
 
 export interface GlobalState {
+  /** Serverが管理するこのsession全体の開始・終了状態 */
+  sessionStatus: "WAITING" | "ACTIVE" | "FINISHED";
   phase: GlobalPhase;
   sessionId: string;
   /**

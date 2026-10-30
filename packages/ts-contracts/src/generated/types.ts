@@ -454,6 +454,14 @@ export type ArSessionSwitchStatusResultPayload = {
 
 // ---------- session.schema.json ----------
 
+export type GameStartPayload = Record<string, never>;
+
+export type GameStartResultPayload = {
+  ok: true;
+  sessionStatus: "ACTIVE";
+  phase: "OBSERVATION";
+};
+
 /** 対象teamの進捗（フラグ・観測）を消す。sessionのphaseは変えない。Envelopeのteam idはnullにする。 */
 export type TeamResetPayload = {
   teamId: TeamId;
@@ -524,6 +532,8 @@ export const MESSAGE_TYPES = [
   "AR_SESSION_ASSIGNMENT_SET",
   "AR_SESSION_SWITCH_STATUS",
   "AR_SESSION_SWITCH_STATUS_RESULT",
+  "GAME_START_REQUESTED",
+  "GAME_START_REQUESTED_RESULT",
   "TEAM_RESET_REQUESTED",
   "TEAM_RESET_REQUESTED_RESULT",
   "TEAM_RESET",
@@ -582,6 +592,8 @@ export interface PayloadByType {
   AR_SESSION_ASSIGNMENT_SET: ArSessionAssignmentSetPayload;
   AR_SESSION_SWITCH_STATUS: ArSessionSwitchStatusPayload;
   AR_SESSION_SWITCH_STATUS_RESULT: ArSessionSwitchStatusResultPayload;
+  GAME_START_REQUESTED: GameStartPayload;
+  GAME_START_REQUESTED_RESULT: GameStartResultPayload;
   TEAM_RESET_REQUESTED: TeamResetPayload;
   TEAM_RESET_REQUESTED_RESULT: TeamResetResultPayload;
   TEAM_RESET: TeamResetEventPayload;

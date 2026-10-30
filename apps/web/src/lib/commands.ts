@@ -49,6 +49,10 @@ export function stateSyncRequested(sessionId: string) {
 
 /** スタッフ画面が送る4つの要求 */
 export const commands = {
+  /** ゲームを開始し、phase OBSERVATION のまま sessionStatus を ACTIVE にする */
+  startGame: (sessionId: string) =>
+    buildEnvelope("GAME_START_REQUESTED", {}, { sessionId, withRequestId: true }),
+
   /** 未知信号を発生させる。フェーズが INTERFERENCE へ進む */
   startInterference: (sessionId: string) =>
     buildEnvelope("INTERFERENCE_START_REQUESTED", {}, { sessionId, withRequestId: true }),

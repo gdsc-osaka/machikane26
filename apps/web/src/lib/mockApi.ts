@@ -52,6 +52,7 @@ function uid() {
 const MOCK_CORRECT_OBSERVATION_YAW = 90;
 
 let globalState: GlobalState = {
+  sessionStatus: "WAITING",
   phase: "OBSERVATION",
   sessionId: uid(),
   sharedObservations: mkInitialObservations(),
@@ -273,6 +274,15 @@ export async function getEvents(limit = 50): Promise<GameEvent[]> {
 
 // ---------- 通常運用系の操作 ----------
 
+/** ゲームを開始する。参加チーム数・READY数は開始条件にしない。 */
+export async function startGame(): Promise<void> {
+  if (globalState.sessionStatus !== "WAITING" || globalState.phase !== "OBSERVATION") {
+    throw new ProtocolRejection("ゲームを開始できる状態ではありません", false);
+  }
+  globalState = { ...globalState, sessionStatus: "ACTIVE" };
+  emitChange();
+}
+
 /** PATCH /staff/team/:id 相当 */
 /**
  * POST /join 相当（フローPhase 0）。
@@ -360,6 +370,7 @@ export async function startStopWaveEffect(): Promise<void> {
  */
 export async function resetSession(): Promise<void> {
   globalState = {
+    sessionStatus: "WAITING",
     phase: "OBSERVATION",
     sessionId: globalState.sessionId,
     sharedObservations: [],
@@ -521,6 +532,7 @@ export async function submitObservation(input: {
  * HttpGameApi を作って lib/api.ts で差し替える。
  */
 export const mockGameApi: GameApi = {
+  startGame,
   getSnapshot: async () => snapshot(),
   subscribe,
   joinTeam,

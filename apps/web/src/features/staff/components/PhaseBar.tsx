@@ -11,10 +11,11 @@ import { useAction } from "@/features/staff/hooks/useAction";
 /**
  * 進行確認用のヘッダー。
  *
- * 手動の演出（Analysis・未知信号・停止波）は別端末の /staff/cue が持つので、
- * ここには置かない。残っているのは状況の表示と、全体をやり直すリセットだけ。
+ * ゲーム開始と全体の進行状況を表示する。Analysis以降の演出キューは別端末の
+ * /staff/cue で操作する。
  */
-export function PhaseBar({ session }: { session: GameSession }) {
+export function PhaseBar({ session, stale }: { session: GameSession; stale: boolean }) {
+  const [confirmStart, setConfirmStart] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const { run, error, retryable, busy } = useAction();
   const hint = retryHint(retryable);
@@ -42,6 +43,47 @@ export function PhaseBar({ session }: { session: GameSession }) {
         <div className="flex flex-wrap items-center gap-3">
           <span className="text-xs text-signal-dim">全体フェーズ</span>
           <Badge tone={PHASE_TONE[globalState.phase]}>{PHASE_LABEL[globalState.phase]}</Badge>
+
+          {globalState.sessionStatus === "WAITING" && globalState.phase === "OBSERVATION" ? (
+            !confirmStart ? (
+              <button
+                onClick={() => setConfirmStart(true)}
+                disabled={stale || busy}
+                className="min-h-11 rounded border border-signal-cyan/50 bg-signal-cyan/15 px-4 py-2 text-sm font-semibold text-signal-cyan transition hover:bg-signal-cyan/25 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                ゲームスタート
+              </button>
+            ) : (
+              <div className="flex flex-wrap items-center gap-2 rounded border border-signal-amber/40 bg-signal-amber/10 px-3 py-2">
+                <span className="max-w-sm text-xs text-signal-amber">
+                  Serverが現在のAR切替とQR準備完了を確認してから開始します。開始後、参加者Webは観測画面へ進み、Hardwareはこのsessionの演出信号を受け取ります。開始しますか？
+                </span>
+                <button
+                  onClick={async () => {
+                    await run(() => api.startGame());
+                    setConfirmStart(false);
+                  }}
+                  disabled={stale || busy}
+                  className="min-h-11 rounded bg-signal-cyan px-3 py-2 text-sm font-semibold text-base-bg disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  開始する
+                </button>
+                <button
+                  onClick={() => setConfirmStart(false)}
+                  disabled={busy}
+                  className="min-h-11 px-3 py-2 text-sm text-signal-dim transition hover:text-white disabled:opacity-50"
+                >
+                  取消
+                </button>
+              </div>
+            )
+          ) : (
+            <span className="rounded border border-base-line bg-base-panel2 px-3 py-1.5 text-xs text-signal-dim">
+              {globalState.sessionStatus === "ACTIVE"
+                ? "ゲーム開始済み"
+                : globalState.sessionStatus === "FINISHED" ? "セッション終了済み" : "ゲーム開始待ち"}
+            </span>
+          )}
 
           {/* 演出端末が Analysis を出せる条件なので、進行側でも見えるようにしておく */}
           <span className="rounded border border-base-line bg-base-panel2 px-2 py-1 font-mono text-xs text-signal-dim">

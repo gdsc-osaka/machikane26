@@ -95,7 +95,9 @@ export async function executeGameAction(
 ): Promise<GameActionExecution> {
 	const stopWaveTiming = typeof timingOrFacts === "function"
 		? { startDelayMs: STOP_WAVE_EFFECT_START_DELAY_MS, durationMs: STOP_WAVE_EFFECT_DURATION_MS } : timingOrFacts;
-	const evaluateFacts = typeof timingOrFacts === "function" ? timingOrFacts : () => ({ targetArConnected: false });
+	const evaluateFacts = typeof timingOrFacts === "function" ? timingOrFacts : () => ({
+		targetArConnected: false, currentDeviceSwitchReady: false,
+	});
 	const fingerprint = await requestFingerprint(action);
 	const requestKey = processedRequestKey(action.requestId);
 

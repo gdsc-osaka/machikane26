@@ -31,6 +31,8 @@ function makeSocket(identity = null, deadline = Date.now() + 10_000, sessionId =
 function setup(identity = null, deadline = Date.now() + 10_000, extraEnv = {}) {
   const values = new Map();
   const hardwareRelays = [];
+  let activeHardwareSessionId = null;
+  let hardwareRouteVersion = 0;
   let alarm = null;
   const socket = makeSocket(identity, deadline);
   const sockets = [socket];
@@ -64,10 +66,23 @@ function setup(identity = null, deadline = Date.now() + 10_000, extraEnv = {}) {
   };
   const database = extraEnv.game_server_db;
   const env = { AR_DEVICE_TOKEN: "ar-token", HARDWARE_DEVICE_TOKEN: "hw-token", ...extraEnv,
-    HARDWARE_HUB: extraEnv.HARDWARE_HUB ?? { getByName: () => ({ relayHardwareEvent: async (request) => {
-      hardwareRelays.push(request);
-      return { status: "accepted", stateVersion: hardwareRelays.length };
-    } }) },
+    HARDWARE_HUB: extraEnv.HARDWARE_HUB ?? { getByName: () => ({
+      readRouteState: async () => ({ activeSessionId: activeHardwareSessionId, stateVersion: hardwareRouteVersion }),
+      setActiveSourceSession: async (request) => {
+        if (request.expectedSessionId !== activeHardwareSessionId) {
+          return { status: "conflict", activeSessionId: activeHardwareSessionId, stateVersion: hardwareRouteVersion };
+        }
+        if (request.targetSessionId !== activeHardwareSessionId) {
+          activeHardwareSessionId = request.targetSessionId;
+          hardwareRouteVersion += 1;
+        }
+        return { status: "accepted", activeSessionId: activeHardwareSessionId, stateVersion: hardwareRouteVersion };
+      },
+      relayHardwareEvent: async (request) => {
+        hardwareRelays.push(request);
+        return { status: "accepted", stateVersion: hardwareRelays.length };
+      },
+    }) },
     game_server_db: {
       batch(statements) { return database ? database.batch(statements) : Promise.resolve([]); },
       prepare(sql) {

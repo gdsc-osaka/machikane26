@@ -14,7 +14,7 @@ export default function StaffPage() {
 
   return (
     <div className="min-h-screen bg-base-bg">
-      <PhaseBar session={session} />
+      <PhaseBar session={session} stale={stale} />
 
       {/* いま見ている表示が本物かモックか、生きているか死んでいるかを明示する */}
       {(stale || isMock) && (

@@ -89,6 +89,9 @@ export function createWsGameApi(opts: {
     },
 
     // ---- protocol に送り先があるもの ----
+    async startGame() {
+      await request(commands.startGame(opts.sessionId), "ゲームスタート");
+    },
     async startInterference() {
       await request(commands.startInterference(opts.sessionId), "未知信号の発生");
     },

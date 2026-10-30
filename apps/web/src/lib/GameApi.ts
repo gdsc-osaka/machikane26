@@ -49,6 +49,8 @@ export interface GameApi {
   subscribe(listener: () => void): () => void;
 
   // ---- 通常運用 ----
+  /** HardwareHubの配信元を設定してから、待機中のsessionを開始する */
+  startGame(): Promise<void>;
   /**
    * チームが参加した。
    *

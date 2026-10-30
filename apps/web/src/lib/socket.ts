@@ -83,6 +83,7 @@ export function toGameSession(
   const updatedAt = extras.receivedAt ?? new Date().toISOString();
   return {
     global: {
+      sessionStatus: payload.sessionStatus,
       phase: payload.phase,
       sessionId: extras.sessionId,
       // 観測データの中身は STATE_SYNC に無い。件数だけ別途受け取る形になる
