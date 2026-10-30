@@ -18,6 +18,8 @@ test("unified deployment targets the existing Web Worker/domain and D1 without t
   assert.equal(config.preview_urls, false);
   assert.equal(config.assets.directory, "./apps/web/.open-next/assets");
   assert.ok(config.assets.run_worker_first.includes("/ws"));
+  assert.ok(config.assets.run_worker_first.includes("/after-story"));
+  assert.ok(config.assets.run_worker_first.includes("/after-story/*"));
   assert.deepEqual(config.services, [{ binding: "WORKER_SELF_REFERENCE", service: config.name }]);
   assert.deepEqual(config.durable_objects.bindings, [
     { name: "GAME_STATE", class_name: "GameState" },
