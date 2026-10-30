@@ -100,6 +100,7 @@ export function toGameSession(
   });
   return {
     global: {
+      sessionStatus: payload.sessionStatus,
       phase: payload.phase,
       sessionId: extras.sessionId,
       // 各チームの最後の観測から組み立てる。誰も入力していなければ空配列で、

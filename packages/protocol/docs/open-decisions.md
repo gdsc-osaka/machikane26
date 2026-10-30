@@ -42,7 +42,8 @@ Status: Open
 
 - 新規session作成・一括切替HTTP APIの詳細入力、操作進捗APIの最終形式
 - 管理用DO・管理入口・D1割当更新の実装と、timeout・再試行間隔の具体値
-- 切替準備後のゲーム開始・終了通知、例外開始の条件
+- 新sessionの開始要求`GAME_START_REQUESTED`、HardwareHub配信元更新後に`WAITING / OBSERVATION`から`ACTIVE / OBSERVATION`へ進める順序、開始時に全team READYを要求しない方針は確定済み（[message-catalog 10.1](./message-catalog.md)）。
+- 旧sessionの正式終了は次sessionへの切替に含め、現在の配信元だった場合はHubから解除する。
 
 Staffが次sessionを準備し、固定AR4台へ指示するフローは採用済み。割当指示・CONNECTED／READY／FAILED・受理RESULTは[メッセージカタログ](./message-catalog.md)と[Schema](../schemas/device-control.schema.json)へ確定済みとして移した。代替message名で再設計しない。
 

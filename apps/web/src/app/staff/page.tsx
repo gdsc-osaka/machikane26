@@ -15,7 +15,8 @@ export default function StaffPage() {
 
   return (
     <div className="min-h-screen bg-base-bg">
-      {session && <PhaseBar key={session.global.sessionId} session={session} />}
+      {session && <PhaseBar key={session.global.sessionId} session={session}
+        startUnavailable={stale || (!isMock && (!fresh || busy || management?.currentSession?.sessionId !== session.global.sessionId))} />}
 
       {/* いま見ている表示が本物かモックか、生きているか死んでいるかを明示する */}
       {((stale && session) || isMock) && (

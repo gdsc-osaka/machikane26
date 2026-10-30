@@ -21,12 +21,15 @@ export function isFinalPuzzleStep(value: unknown): value is FinalPuzzleStep {
 	return value === 1 || value === 2 || value === 3;
 }
 
-/** Live connection facts supplied by the application, never read from sockets here. */
+/** Runtime facts supplied by application adapters; domain rules do not call other Durable Objects. */
 export interface GameActionFacts {
 	targetArConnected: boolean;
+	/** The DeviceManager's current session switch matches and has completed AR/QR readiness. */
+	currentDeviceSwitchReady: boolean;
 }
 
 export type GameAction =
+	| (GameActionBase & { kind: "startGame" })
 	| (GameActionBase & { kind: "startInterference" })
 	| (GameActionBase & { kind: "startFinalTransmission" })
 	| (GameActionBase & { kind: "startStopWaveEffect" })
@@ -121,6 +124,7 @@ export function planIntegrationSessionPreparation(
 
 function actionAllowed(action: GameAction): boolean {
 	if (action.actor.sessionId !== action.sessionId) return false;
+	if (action.kind === "startGame") return action.actor.kind === "staff" && action.actor.teamId === null;
 	if (action.kind === "startInterference") return (action.actor.kind === "staff" || action.actor.kind === "operator") && action.actor.teamId === null;
 	// The original operator clear tests the AR removal round trip; Staff force-clear bypasses it.
 	if (action.kind === "confirmInterferenceCleared") {
@@ -159,11 +163,17 @@ export function planGameAction(
 	storedTeams: readonly TeamState[],
 	timestamp: string,
 	stopWaveTiming: StopWaveTiming,
-	facts: GameActionFacts = { targetArConnected: false },
+	facts: GameActionFacts = { targetArConnected: false, currentDeviceSwitchReady: false },
 ): GameActionPlan {
 	const teams = TEAM_IDS.map((teamId) => storedTeams.find((team) => team.teamId === teamId) ?? createInitialTeamState(teamId, session.updatedAt));
 	if (!actionAllowed(action)) return rejected(session, teams, "FORBIDDEN");
 	if (session.sessionId !== action.sessionId) return rejected(session, teams, "SESSION_NOT_FOUND");
+	if (action.kind === "startGame") {
+		if (session.status === "ACTIVE" && session.phase === "OBSERVATION") return accepted(session, teams, [], false);
+		if (session.status !== "WAITING" || session.phase !== "OBSERVATION") return rejected(session, teams);
+		if (!facts.currentDeviceSwitchReady) return rejected(session, teams);
+		return accepted({ ...session, status: "ACTIVE", stateVersion: session.stateVersion + 1, updatedAt: timestamp }, teams, [], true);
+	}
 	if (session.status !== "ACTIVE") return rejected(session, teams);
 	if (action.kind === "startStopWaveEffect") return planStopWaveStart(session, teams, timestamp, stopWaveTiming);
 	if (session.gameClearedAt !== undefined) return rejected(session, teams);

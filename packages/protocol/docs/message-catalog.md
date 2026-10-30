@@ -1159,3 +1159,35 @@ Server → 対象teamのParticipant Web / 割り当て済みAR / Staff Web:
 ## 9. 未確定のため本カタログへ未収録の信号
 
 未収録の信号は [open-decisions.md](./open-decisions.md) で管理します。名前・payload・配信先を確定してから、本カタログとJSON Schemaへ同時に追加します。
+
+## 10. ゲーム開始
+
+### 10.1 GAME_START_REQUESTED / GAME_START_REQUESTED_RESULT
+
+Staff Webが準備中のsessionを開始するときに送ります。sessionは`WAITING / OBSERVATION`である必要があります。開始を受け付ける前にServerが共有HardwareHubの配信元sessionを切り替えます。Hubへの更新に失敗した場合はゲーム状態を開始済みにせず、再試行可能なERRORを返します。
+
+チーム数、AR接続数、参加QRの表示数、READY数は開始条件にしません。開始できるのは現在準備中のsessionだけです。同じrequestIdの再送は保存済みRESULTを返し、Hub切替やstateVersion更新を繰り返しません。
+
+Staff Web → Server:
+
+```json
+{
+  "type": "GAME_START_REQUESTED",
+  "payload": {}
+}
+```
+
+Server → 送信元Staff Web:
+
+```json
+{
+  "type": "GAME_START_REQUESTED_RESULT",
+  "payload": {
+    "ok": true,
+    "sessionStatus": "ACTIVE",
+    "phase": "OBSERVATION"
+  }
+}
+```
+
+保存後、Serverは対象sessionのParticipant Web・Staff Web・ARへ完全な`STATE_SYNC`を送ります。Participant Webは`sessionStatus=ACTIVE`と`phase=OBSERVATION`を受け、待機画面から観測画面へ進みます。Hardwareにはsession用の開始eventを送らず、共有Hub内部の配信元選択と現在出力のsnapshot更新を行います。

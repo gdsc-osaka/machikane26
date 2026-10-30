@@ -48,6 +48,7 @@ export const api: GameApi = {
     return () => { listeners.delete(listener); };
   },
   joinTeam: (team) => active().joinTeam(team),
+  startGame: () => active().startGame(),
   startAnalysis: () => active().startAnalysis(),
   startInterference: () => active().startInterference(),
   requestFinalTransmission: () => active().requestFinalTransmission(),

@@ -64,7 +64,7 @@ function actorFingerprint(action: GameAction): readonly unknown[] {
 	return [actor.kind, actor.principalId, actor.sessionId, actor.teamId];
 }
 
-async function requestFingerprint(action: GameAction): Promise<string> {
+export async function requestFingerprint(action: GameAction): Promise<string> {
 	const canonicalRequest = JSON.stringify([
 		action.kind,
 		action.sessionId,
@@ -95,11 +95,19 @@ export async function executeGameAction(
 ): Promise<GameActionExecution> {
 	const stopWaveTiming = typeof timingOrFacts === "function"
 		? { startDelayMs: STOP_WAVE_EFFECT_START_DELAY_MS, durationMs: STOP_WAVE_EFFECT_DURATION_MS } : timingOrFacts;
-	const evaluateFacts = typeof timingOrFacts === "function" ? timingOrFacts : () => ({ targetArConnected: false });
+	const evaluateFacts = typeof timingOrFacts === "function" ? timingOrFacts : () => ({
+		targetArConnected: false, currentDeviceSwitchReady: false,
+	});
 	const fingerprint = await requestFingerprint(action);
 	const requestKey = processedRequestKey(action.requestId);
 
 	return storage.transaction(async (transaction) => {
+		const pendingStart = await transaction.get<{ action: { requestId: string }; fingerprint: string }>("start_game_intent");
+		if (pendingStart?.action.requestId === action.requestId && pendingStart.fingerprint !== fingerprint) {
+			const current = await transaction.get<GameSessionState>(SESSION_STATE_KEY) ?? null;
+			return { response: { ok: false, stateVersion: current?.stateVersion ?? 0, code: "CONFLICT" },
+				events: [], changed: false, replayed: false, session: current, teams: [] };
+		}
 		const existing = await transaction.get<ProcessedRequestRecord>(requestKey);
 		if (existing !== undefined) {
 			const session = await transaction.get<GameSessionState>(SESSION_STATE_KEY) ?? null;
@@ -177,6 +185,11 @@ export async function prepareIntegrationSession(
 	const requestKey = processedRequestKey(requestId);
 
 	return storage.transaction(async (transaction) => {
+		const pendingStart = await transaction.get<{ action: { requestId: string } }>("start_game_intent");
+		if (pendingStart?.action.requestId === requestId) {
+			return { response: { ok: false, stateVersion: 0, code: "CONFLICT" },
+				session: null, teams: [], changed: false, replayed: false };
+		}
 		const existingRequest = await transaction.get<ProcessedRequestRecord>(requestKey);
 		if (existingRequest !== undefined) {
 			if (existingRequest.fingerprint !== fingerprint || existingRequest.requestType !== "prepareIntegrationSession") {
