@@ -51,12 +51,12 @@ Status: Review (2026-10-27 更新)
 
 ### 2.2 管理接続
 
-| type | いつ | 送信内容 |
+| type | いつ | 送信内容（Envelope: `sessionId: null, teamId: null` 必須） |
 |---|---|---|
-| `CLIENT_HELLO` | 管理接続確立直後 | `role: "AR"`, `deviceToken: "<端末固定トークン>"` |
-| `AR_SESSION_SWITCH_STATUS` (CONNECTED) | 新セッションのゲーム接続が HELLO・初回 `STATE_SYNC` を完了したとき | `status: "CONNECTED"`, `switchId`, `generation` |
-| `AR_SESSION_SWITCH_STATUS` (READY) | `PARTICIPANT_JOIN_QR_SET` を受け取り QR を画面に描画したとき | `status: "READY"`, `switchId`, `generation`, `issueRequestId` |
-| `AR_SESSION_SWITCH_STATUS` (FAILED) | 切替処理または接続に回復不能なエラーが発生したとき | `status: "FAILED"`, `errorCode`, `reason` |
+| `CLIENT_HELLO` | 管理接続確立直後 | payload: `role: "AR", clientId, clientVersion, deviceToken` |
+| `AR_SESSION_SWITCH_STATUS` (CONNECTED) | 新セッションのゲーム接続が HELLO・初回 `STATE_SYNC` を完了したとき | payload: `switchId, assignmentVersion, status: "CONNECTED", issueRequestId: null` |
+| `AR_SESSION_SWITCH_STATUS` (READY) | `PARTICIPANT_JOIN_QR_SET` を受け取り QR を画面に描画したとき | payload: `switchId, assignmentVersion, status: "READY", issueRequestId: "<issueId>"` |
+| `AR_SESSION_SWITCH_STATUS` (FAILED) | 切替処理・接続・QR描画にエラーが発生したとき | payload: `switchId, assignmentVersion, status: "FAILED", issueRequestId, errorCode, retryable` |
 
 ## 3. STATE_SYNC の反映
 

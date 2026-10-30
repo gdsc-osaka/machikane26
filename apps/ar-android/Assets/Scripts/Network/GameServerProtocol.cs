@@ -353,6 +353,9 @@ namespace Network
         [JsonProperty("switchId")]
         public string switchId;
 
+        [JsonProperty("assignmentVersion")]
+        public int assignmentVersion;
+
         [JsonProperty("sessionId")]
         public string sessionId;
 
@@ -378,11 +381,12 @@ namespace Network
         [JsonProperty("requestId")]
         public string requestId;
 
-        [JsonProperty("sessionId")]
-        public string sessionId;
+        // Envelope の sessionId, teamId は null 必須
+        [JsonProperty("sessionId", NullValueHandling = NullValueHandling.Include)]
+        public string sessionId = null;
 
-        [JsonProperty("teamId")]
-        public string teamId;
+        [JsonProperty("teamId", NullValueHandling = NullValueHandling.Include)]
+        public string teamId = null;
 
         [JsonProperty("timestamp")]
         public string timestamp;
@@ -397,17 +401,39 @@ namespace Network
         [JsonProperty("switchId")]
         public string switchId;
 
+        [JsonProperty("assignmentVersion")]
+        public int assignmentVersion;
+
         [JsonProperty("status")]
         public string status; // "CONNECTED" | "READY" | "FAILED"
 
-        [JsonProperty("issueRequestId")]
+        [JsonProperty("issueRequestId", NullValueHandling = NullValueHandling.Include)]
         public string issueRequestId;
 
-        [JsonProperty("error")]
-        public string error;
+        [JsonProperty("errorCode", NullValueHandling = NullValueHandling.Ignore)]
+        public string errorCode;
 
-        [JsonProperty("retryable")]
-        [NonSerialized]
+        [JsonProperty("retryable", NullValueHandling = NullValueHandling.Ignore)]
         public bool? retryable;
+    }
+
+    [Serializable]
+    public class ArSessionSwitchStatusResultMessage : BaseMessage
+    {
+        [JsonProperty("payload")]
+        public ArSessionSwitchStatusResultPayload payload;
+    }
+
+    [Serializable]
+    public class ArSessionSwitchStatusResultPayload
+    {
+        [JsonProperty("ok")]
+        public bool ok;
+
+        [JsonProperty("switchId")]
+        public string switchId;
+
+        [JsonProperty("assignmentVersion")]
+        public int assignmentVersion;
     }
 }

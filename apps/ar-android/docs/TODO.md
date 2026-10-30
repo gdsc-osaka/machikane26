@@ -35,7 +35,9 @@ PR #64（メイン向け）に寄せられた指摘コメント（計13件）に
 - [x] **[3] (ID: 4421641879) DeviceControlClient: 管理接続CLIENT_HELLO認証メッセージおよびCLIENT_HELLO_RESULT受信を共通契約に準拠** (完了日: 2026-10-30)
   - **GameServerProtocol.cs**: `ClientHelloEnvelope` の `sessionId` および `teamId` に `NullValueHandling = NullValueHandling.Include` を指定し、管理接続・ハンドシェイクにおいてサーバー要求仕様である `"sessionId": null, "teamId": null` を確実にエンコードするよう改修。
   - **DeviceControlClient.cs**: `SendHelloAsync()` を共通 `ClientHelloEnvelope` / `ClientHelloPayload`（role: "AR", clientId, clientVersion, deviceToken, sessionId: null, teamId: null）に刷新。さらに受信ハンドラで `CLIENT_HELLO_RESULT` を受信・認証成功判定（accepted: true, role: "AR"）する処理を実装し、古い独自型・非標準イベント（HELLO, HELLO_ACK）を完全排除。
-- [ ] **[4] (ID: 4421641882) DeviceControlClient: 管理接続ステータス通知（CONNECTED / READY / FAILED）のSchema準拠（assignmentVersion, errorCode等）**
+- [x] **[4] (ID: 4421641882) DeviceControlClient: 管理接続切替状況通知（AR_SESSION_SWITCH_STATUS）のSchema完全準拠** (完了日: 2026-10-30)
+  - **GameServerProtocol.cs**: `ArSessionSwitchStatusEnvelope` の `sessionId` / `teamId` を必ず明示的な `null` としてシリアライズするよう改修。`ArSessionSwitchStatusPayload` に必須フィールド `assignmentVersion` を追加し、エラープロパティ名を Schema 正本に合わせて `errorCode` に修正、`retryable` のシリアライズ設定を適正化。受理応答 `AR_SESSION_SWITCH_STATUS_RESULT` のメッセージ型を追加。
+  - **DeviceControlClient.cs**: `ReportSwitchStatus` において、Envelope に実session/teamではなく `null` を設定し、割当から `assignmentVersion` を自動設定。CONNECTED時は `issueRequestId: null`、FAILED時は `errorCode` を送出するよう Schema（`device-control.schema.json`）に完全適合。
 - [ ] **[5] (ID: 4421641893) GameServerClient: 新しい割当（SwitchSessionAsync）でのURLクエリ（session/team）の構造的置換**
 - [ ] **[6] (ID: 4421641898) DeviceControlClient: 参加QR専用通知（PARTICIPANT_JOIN_QR_SET）の購読とREADY報告への連動**
 - [ ] **[7] (ID: 4421641906) QRCodeGenerator: 誤り訂正符号およびバージョンブロック符号化を含む規格準拠QRエンコーダへの置換**

@@ -416,6 +416,18 @@ namespace Network
                             Debug.LogWarning($"[DeviceControlClient] Management authentication rejected for client {clientId}.");
                         }
                         break;
+
+                    case "AR_SESSION_SWITCH_STATUS_RESULT":
+                        var statusResult = jobj.ToObject<ArSessionSwitchStatusResultMessage>();
+                        if (statusResult != null && statusResult.payload != null && statusResult.payload.ok)
+                        {
+                            Debug.Log($"[DeviceControlClient] Switch status report accepted: switchId={statusResult.payload.switchId}, version={statusResult.payload.assignmentVersion}");
+                        }
+                        else
+                        {
+                            Debug.LogWarning($"[DeviceControlClient] Switch status report rejected or unconfirmed: {json}");
+                        }
+                        break;
                 }
             }
             catch (Exception ex)
@@ -498,36 +510,48 @@ namespace Network
         {
             if (currentQrIssueId != null)
             {
-                ReportSwitchStatus("FAILED", currentQrIssueId, error: "QR_UNAVAILABLE", retryable: true);
+                ReportSwitchStatus("FAILED", currentQrIssueId, errorCode: "QR_UNAVAILABLE", retryable: true);
                 currentQrIssueId = null;
             }
         }
 
-        private void ReportSwitchStatus(string status, string issueRequestId, string error = null, bool? retryable = null)
+        private void ReportSwitchStatus(string status, string issueRequestId, string errorCode = null, bool? retryable = null)
         {
             if (currentAssignment == null) return;
+
+            int version = currentAssignment.assignmentVersion > 0
+                ? currentAssignment.assignmentVersion
+                : (currentAssignment.generation > 0 ? currentAssignment.generation : 1);
+
+            // CONNECTED のときは issueRequestId は必ず null (Schema要件)
+            string reqIdForPayload = status == "CONNECTED" ? null : issueRequestId;
 
             var envelope = new ArSessionSwitchStatusEnvelope
             {
                 protocolVersion = "0.1",
                 type = "AR_SESSION_SWITCH_STATUS",
                 requestId = Guid.NewGuid().ToString(),
-                sessionId = currentAssignment.sessionId,
-                teamId = currentAssignment.teamId,
+                sessionId = null, // 管理接続Schema: 必ず null
+                teamId = null,    // 管理接続Schema: 必ず null
                 timestamp = DateTimeOffset.UtcNow.ToString("o"),
                 payload = new ArSessionSwitchStatusPayload
                 {
                     switchId = currentAssignment.switchId,
+                    assignmentVersion = version,
                     status = status,
-                    issueRequestId = issueRequestId,
-                    error = error,
+                    issueRequestId = reqIdForPayload,
+                    errorCode = errorCode,
                     retryable = retryable
                 }
             };
 
-            string json = JsonConvert.SerializeObject(envelope);
+            var settings = new JsonSerializerSettings
+            {
+                NullValueHandling = NullValueHandling.Include
+            };
+            string json = JsonConvert.SerializeObject(envelope, settings);
             _ = SendRawAsync(json);
-            Debug.Log($"[DeviceControlClient] Reported Switch Status: {status} (SwitchId: {currentAssignment.switchId}, IssueId: {issueRequestId})");
+            Debug.Log($"[DeviceControlClient] Reported Switch Status: {status} (SwitchId: {currentAssignment.switchId}, Version: {version}, IssueId: {reqIdForPayload}, Error: {errorCode})");
         }
     }
 }
