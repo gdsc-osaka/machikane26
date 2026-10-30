@@ -1,6 +1,8 @@
 import type { WebRole } from "../auth/identity";
 
 export const WEBSOCKET_PATH = "/ws";
+export const HARDWARE_WEBSOCKET_PATH = "/ws/hardware";
+export const HARDWARE_HUB_INSTANCE_NAME = "venue-main";
 export const AUTH_HTTP_PREFIX = "/api/auth/";
 
 export const WEB_COOKIE_NAMES: Readonly<Record<WebRole, string>> = {

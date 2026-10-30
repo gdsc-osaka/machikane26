@@ -639,10 +639,17 @@
           "const": "HARDWARE"
         },
         "activeEffects": {
-          "description": "継続中の演出だけを含む。具体的なeffect schemaは未決。",
+          "description": "現在有効な継続出力のsnapshot。空配列は通常出力を意味し、一度限りの音は含めない。",
           "type": "array",
           "items": {
-            "type": "object"
+            "type": "object",
+            "required": ["effectType"],
+            "properties": {
+              "effectType": {
+                "enum": ["INTERFERENCE_WARNING_LIGHT", "DIM_LIGHT"]
+              }
+            },
+            "additionalProperties": false
           }
         }
       },

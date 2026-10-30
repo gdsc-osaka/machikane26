@@ -53,14 +53,12 @@ Staffが次sessionを準備し、固定AR4台へ指示するフローは採用�
 
 ## 3. Hardware
 
-- `SUCCESS_SOUND` / `DIM_LIGHT` 以外に追加するeffect typeの一覧
-- `SUCCESS_SOUND` / `DIM_LIGHT` 以外のeffectごとのparameters
+- `INTERFERENCE_WARNING_LIGHT` / `DIM_LIGHT` 以外に追加する継続出力のeffect typeとparameters
 - 完了通知が必要な演出
 - Hardware再起動後にeffectIdを保持する期間
-- session非依存Hardwareへ送るEnvelopeのsessionId
 - 取り逃した一度限りの演出を再送する必要があるか
 
-実機試験までは、継続中の演出だけを `STATE_SYNC` へ含め、一度限りの演出は自動再実行しない方針です。
+`INTERFERENCE_WARNING_LIGHT`（干渉中のLED警告点灯）と `DIM_LIGHT`（全team完了後の減光）は `STATE_SYNC.activeEffects` で復元します。成功音など一度限りの演出は自動再実行しません。時間制限のある停止波の復元は段階4で定義します。
 
 ## 4. 認証・端末運用
 

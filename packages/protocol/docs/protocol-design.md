@@ -72,6 +72,7 @@ Serverは、クライアントがmessageへ書いたrole・sessionId・teamIdだ
 - [採用したsession切替フロー](../../../docs/qr-session-ar-spec.md)では管理接続を維持し、ゲーム用WebSocketは新sessionへ接続し直す。新しいゲーム接続では `CLIENT_HELLO` と初回 `STATE_SYNC` が必要。上の規則は同じ接続を維持した割当変更についてのものであり、新規接続の認証を省略する意味ではない。管理messageのSchemaは確定済みで、管理DO・公開入口は後続実装。
 - Hardwareはteamへ個別割り当てせず、session内の全teamで共有する1台の共通演出端末として扱う。
 - `INTERFERENCE_COMPLETED` は完了teamごとに共有Hardwareへ1回送り、`INTERFERENCE_ALL_TEAMS_COMPLETED` は全team完了時に共有Hardwareへ1回だけ送る。
+- Hardware向け `STATE_SYNC.activeEffects` は現在の継続出力の完全snapshotとする。`INTERFERENCE_STARTED`の警告点灯と`INTERFERENCE_ALL_TEAMS_COMPLETED`の減光を復元し、成功音など一度限りの音は再接続時に再実行しない。
 
 ## 4. 接続と再接続
 
