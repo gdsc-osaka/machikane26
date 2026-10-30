@@ -94,3 +94,41 @@ test("teamリセットはそのteamの進捗と観測だけを消し、処理済
 	} finally { db.close(); }
 });
 
+test("リセットの再送や requestId 衝突は、その後に届いた観測を消さない", async () => {
+	const db = seededDb();
+	try {
+		const storage = memoryStorage({ game_session_state: session(), "team_state:A": team() });
+		const original = request("TEAM_RESET_REQUESTED", { teamId: "A" });
+		assert.equal((await run(storage, db, original)).kind, "result");
+		db.prepare(`INSERT INTO observations (observation_id, request_id, session_id, team_id, point_id, yaw, submitted_at)
+			VALUES ('later', 'later-request', 's1', 'A', 'A-1', 210, 'now')`).run();
+		storage.values.set("participant_progress:A", { observation: { yaw: 210, correct: true }, coordinatesSubmission: null });
+		const version = storage.values.get("game_session_state").stateVersion;
+
+		const replay = await run(storage, db, original);
+		assert.equal(replay.kind, "result");
+		assert.deepEqual(replay.deliveries, []);
+		const collision = await run(storage, db, { ...original, payload: { teamId: "B" } });
+		assert.equal(collision.kind, "error");
+		assert.equal(collision.code, "CONFLICT");
+		assert.equal(db.prepare("SELECT COUNT(*) AS count FROM observations WHERE observation_id = 'later'").get().count, 1);
+		assert.deepEqual(storage.values.get("participant_progress:A").observation, { yaw: 210, correct: true });
+		assert.equal(storage.values.get("game_session_state").stateVersion, version);
+	} finally { db.close(); }
+});
+
+test("開始前または終了後のリセット拒否は観測を消さない", async () => {
+	for (const state of [{ status: "WAITING" }, { phase: "FINISHED" }]) {
+		const db = seededDb();
+		try {
+			db.prepare(`INSERT INTO observations (observation_id, request_id, session_id, team_id, point_id, yaw, submitted_at)
+				VALUES ('kept', 'kept-request', 's1', 'A', 'A-1', 210, 'now')`).run();
+			const storage = memoryStorage({ game_session_state: session(state), "team_state:A": team() });
+			const outcome = await run(storage, db, request("TEAM_RESET_REQUESTED", { teamId: "A" }));
+			assert.equal(outcome.kind, "error");
+			assert.equal(outcome.code, "INVALID_STATE");
+			assert.equal(db.prepare("SELECT COUNT(*) AS count FROM observations WHERE observation_id = 'kept'").get().count, 1);
+		} finally { db.close(); }
+	}
+});
+
