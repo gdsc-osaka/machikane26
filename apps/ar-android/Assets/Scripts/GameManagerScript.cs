@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using UnityEngine;
 using GameState;
@@ -43,6 +43,7 @@ public class GameManagerScript : MonoBehaviour
     public event Action<ScanResult> ScanEvaluated;
 
     private Coroutine stopWaveWaitCoroutine;
+    private FinaleResultPresenter finaleResultPresenter;
 
     private void Awake()
     {
@@ -117,6 +118,12 @@ public class GameManagerScript : MonoBehaviour
         if (injectorPresenter != null)
         {
             injectorPresenter.Init(this);
+        }
+
+        finaleResultPresenter = FindAnyObjectByType<FinaleResultPresenter>();
+        if (finaleResultPresenter != null)
+        {
+            finaleResultPresenter.Init(this);
         }
 
         // 初期状態を適用
@@ -200,6 +207,11 @@ public class GameManagerScript : MonoBehaviour
         {
             StopCoroutine(stopWaveWaitCoroutine);
             stopWaveWaitCoroutine = null;
+        }
+
+        if (finaleResultPresenter != null)
+        {
+            finaleResultPresenter.ApplyState(currentState);
         }
 
         StateChanged?.Invoke(currentState);

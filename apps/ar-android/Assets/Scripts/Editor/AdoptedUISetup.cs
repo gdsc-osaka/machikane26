@@ -478,8 +478,7 @@ public static class AdoptedUISetup
         var glowImg = glowLineObj.AddComponent<Image>();
         glowImg.color = new Color(0.0f, 0.94f, 1.0f, 0.85f);
 
-        // E37 停止波ビーム（外層マゼンタ光束）
-        var beamObj = new GameObject(BeamEffect);
+        var beamObj = new GameObject("BeamEffect");
         beamObj.transform.SetParent(slitObj.transform, false);
         var beamRect = beamObj.AddComponent<RectTransform>();
         beamRect.anchorMin = new Vector2(0.2f, 0.45f);
@@ -488,117 +487,20 @@ public static class AdoptedUISetup
         beamRect.offsetMax = Vector2.zero;
         var beamImg = beamObj.AddComponent<Image>();
         beamImg.color = new Color(1.0f, 0.0f, 0.6f, 0.85f);
-        beamImg.raycastTarget = false;
         beamObj.SetActive(false);
 
-        // E37 停止波ビーム（内層白コア芯）
-        var beamCoreObj = new GameObject(BeamCore);
-        beamCoreObj.transform.SetParent(slitObj.transform, false);
-        var beamCoreRect = beamCoreObj.AddComponent<RectTransform>();
-        beamCoreRect.anchorMin = new Vector2(0.2f, 0.48f);
-        beamCoreRect.anchorMax = new Vector2(0.8f, 0.52f);
-        beamCoreRect.offsetMin = Vector2.zero;
-        beamCoreRect.offsetMax = Vector2.zero;
-        var beamCoreImg = beamCoreObj.AddComponent<Image>();
-        beamCoreImg.color = Color.white;
-        beamCoreImg.raycastTarget = false;
-        beamCoreObj.SetActive(false);
-
-        // E37 照準サイトレーザー (4.55s〜5.0s)
-        var sightLaserObj = new GameObject(SightLaser);
-        sightLaserObj.transform.SetParent(slitObj.transform, false);
-        var sightLaserRect = sightLaserObj.AddComponent<RectTransform>();
-        sightLaserRect.anchorMin = new Vector2(0.0f, 0.498f);
-        sightLaserRect.anchorMax = new Vector2(1.0f, 0.502f);
-        sightLaserRect.offsetMin = Vector2.zero;
-        sightLaserRect.offsetMax = Vector2.zero;
-        var sightLaserImg = sightLaserObj.AddComponent<Image>();
-        sightLaserImg.color = new Color(0.0f, 0.94f, 1.0f, 0.9f);
-        sightLaserImg.raycastTarget = false;
-        sightLaserObj.SetActive(false);
-
-        // E37 3段リングチャージ HUD (2.6s〜4.35s)
-        var ringContainerObj = new GameObject(ChargeRingContainer);
-        ringContainerObj.transform.SetParent(slitObj.transform, false);
-        var ringContainerRect = ringContainerObj.AddComponent<RectTransform>();
-        ringContainerRect.anchorMin = new Vector2(0.5f, 0.5f);
-        ringContainerRect.anchorMax = new Vector2(0.5f, 0.5f);
-        ringContainerRect.sizeDelta = new Vector2(160, 160);
-        ringContainerObj.SetActive(false);
-
-        var ringImages = new Image[3];
-        int[] ringSizes = new int[] { 80, 120, 160 };
-        for (int r = 0; r < 3; r++)
-        {
-            var rObj = new GameObject($ChargeRing_{r + 1});
-            rObj.transform.SetParent(ringContainerObj.transform, false);
-            var rRect = rObj.AddComponent<RectTransform>();
-            rRect.anchorMin = new Vector2(0.5f, 0.5f);
-            rRect.anchorMax = new Vector2(0.5f, 0.5f);
-            rRect.sizeDelta = new Vector2(ringSizes[r], ringSizes[r]);
-            var rImg = rObj.AddComponent<Image>();
-            rImg.color = r == 0 ? new Color(0.0f, 0.94f, 1.0f, 0.8f) : r == 1 ? new Color(0.8f, 0.1f, 1.0f, 0.8f) : Color.white;
-            rImg.raycastTarget = false;
-            rObj.SetActive(false);
-            ringImages[r] = rImg;
-        }
-
-        // E37 発射白閃光フラッシュ (5.0s)
-        var flashObj = new GameObject(WhiteFlashOverlay);
-        flashObj.transform.SetParent(slitObj.transform, false);
-        var flashRect = flashObj.AddComponent<RectTransform>();
-        flashRect.anchorMin = Vector2.zero;
-        flashRect.anchorMax = Vector2.one;
-        flashRect.offsetMin = Vector2.zero;
-        flashRect.offsetMax = Vector2.zero;
-        var flashImg = flashObj.AddComponent<Image>();
-        flashImg.color = new Color(1, 1, 1, 0);
-        flashImg.raycastTarget = false;
-        flashObj.SetActive(false);
-
-        // E37 右側方位角コンソール (Azimuth Console)
-        var azObj = new GameObject(AzimuthConsole);
-        azObj.transform.SetParent(slitObj.transform, false);
-        var azRect = azObj.AddComponent<RectTransform>();
-        azRect.anchorMin = new Vector2(1, 1);
-        azRect.anchorMax = new Vector2(1, 1);
-        azRect.pivot = new Vector2(1, 1);
-        azRect.anchoredPosition = new Vector2(-24, -24);
-        azRect.sizeDelta = new Vector2(300, 48);
-        var azText = azObj.AddComponent<TextMeshProUGUI>();
-        azText.fontSize = 15;
-        azText.fontStyle = FontStyles.Bold;
-        azText.alignment = TextAlignmentOptions.Right;
-        azText.color = new Color(0.0f, 0.94f, 1.0f, 0.9f);
-        azText.text = AZ 168.40° [STANDBY];
-        if (fontAsset != null) azText.font = fontAsset;
-
         var stopWavePresenter = slitObj.AddComponent<StopWavePresenter>();
-        var slitTopField = typeof(StopWavePresenter).GetField(slitTop, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-        var slitBottomField = typeof(StopWavePresenter).GetField(slitBottom, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-        var glowField = typeof(StopWavePresenter).GetField(slitGlowLine, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-        var beamField = typeof(StopWavePresenter).GetField(beamEffect, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-        var beamCoreField = typeof(StopWavePresenter).GetField(beamCore, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-        var sightLaserField = typeof(StopWavePresenter).GetField(sightLaser, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-        var flashField = typeof(StopWavePresenter).GetField(whiteFlashOverlay, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-        var rootField = typeof(StopWavePresenter).GetField(presentationRoot, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-        var ringContainerField = typeof(StopWavePresenter).GetField(ringStageContainer, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-        var chargeRingsField = typeof(StopWavePresenter).GetField(chargeRings, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-        var telemField = typeof(StopWavePresenter).GetField(telemetryText, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-        var azField = typeof(StopWavePresenter).GetField(azimuthReadout, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        var slitTopField = typeof(StopWavePresenter).GetField("slitTop", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        var slitBottomField = typeof(StopWavePresenter).GetField("slitBottom", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        var glowField = typeof(StopWavePresenter).GetField("slitGlowLine", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        var beamField = typeof(StopWavePresenter).GetField("beamEffect", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        var telemField = typeof(StopWavePresenter).GetField("telemetryText", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
 
         if (slitTopField != null) slitTopField.SetValue(stopWavePresenter, topRect);
         if (slitBottomField != null) slitBottomField.SetValue(stopWavePresenter, bottomRect);
         if (glowField != null) glowField.SetValue(stopWavePresenter, glowImg);
         if (beamField != null) beamField.SetValue(stopWavePresenter, beamImg);
-        if (beamCoreField != null) beamCoreField.SetValue(stopWavePresenter, beamCoreImg);
-        if (sightLaserField != null) sightLaserField.SetValue(stopWavePresenter, sightLaserImg);
-        if (flashField != null) flashField.SetValue(stopWavePresenter, flashImg);
-        if (rootField != null) rootField.SetValue(stopWavePresenter, slitRect);
-        if (ringContainerField != null) ringContainerField.SetValue(stopWavePresenter, ringContainerObj);
-        if (chargeRingsField != null) chargeRingsField.SetValue(stopWavePresenter, ringImages);
         if (telemField != null) telemField.SetValue(stopWavePresenter, statusText);
-        if (azField != null) azField.SetValue(stopWavePresenter, azText);
 
         slitObj.SetActive(false); // 初期状態は非アクティブ
 

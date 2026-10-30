@@ -154,7 +154,7 @@ public static class GameLifecycleSimulationTest
 
             // Finished 状態の ApplyState により鎮静化（Stabilized）が適用されることを確認
             presenter.ApplyState(gm.CurrentState);
-            var mat = mr.material;
+            var mat = mr.sharedMaterial;
             if (mat != null && shader != null)
             {
                 Assert(mat.GetFloat("_StabilizedProgress") >= 0.99f, "7.2 Finished フェーズで _StabilizedProgress が 1.0 になること");
@@ -164,25 +164,91 @@ public static class GameLifecycleSimulationTest
             Debug.Log("[PASS] 7.2 E39 未知物質 鎮静化・白色化（Purified）適用確認");
 
             // 7.3 E37 停止波演出（ズーム・シェイク・光糸収束・アフターグロー）のタイムライン計算検証
-            Assert(Mathf.Approximately(StopWavePresenter.PreLaunchZoom(2.0f), 1.0f), 7.3 PreLaunchZoom(2.0s) は 1.0 であること);
-            Assert(StopWavePresenter.PreLaunchZoom(4.9f) > 1.05f, 7.3 PreLaunchZoom(4.9s) は 1.05 超でズームインしていること);
-            Assert(Mathf.Approximately(StopWavePresenter.PreLaunchZoom(5.5f), 1.0f), 7.3 PreLaunchZoom(5.5s) は 1.0 にスナップ復帰すること);
+            Assert(Mathf.Approximately(StopWavePresenter.PreLaunchZoom(2.0f), 1.0f), "7.3 PreLaunchZoom(2.0s) は 1.0 であること");
+            Assert(StopWavePresenter.PreLaunchZoom(4.9f) > 1.05f, "7.3 PreLaunchZoom(4.9s) は 1.05 超でズームインしていること");
+            Assert(Mathf.Approximately(StopWavePresenter.PreLaunchZoom(5.5f), 1.0f), "7.3 PreLaunchZoom(5.5s) は 1.0 にスナップ復帰すること");
 
-            Assert(StopWavePresenter.PreLaunchShake(2.0f).sqrMagnitude < 0.001f, 7.3 PreLaunchShake(2.0s) は 0 であること);
-            Assert(StopWavePresenter.PreLaunchShake(4.95f).sqrMagnitude > 1.0f, 7.3 PreLaunchShake(4.95s) はシェイクしていること);
-            Assert(StopWavePresenter.PreLaunchShake(6.0f).sqrMagnitude < 0.001f, 7.3 PreLaunchShake(6.0s) は 0 であること);
+            Assert(StopWavePresenter.PreLaunchShake(2.0f).sqrMagnitude < 0.001f, "7.3 PreLaunchShake(2.0s) は 0 であること");
+            Assert(StopWavePresenter.PreLaunchShake(4.95f).sqrMagnitude > 1.0f, "7.3 PreLaunchShake(4.95s) はシェイクしていること");
+            Assert(StopWavePresenter.PreLaunchShake(6.0f).sqrMagnitude < 0.001f, "7.3 PreLaunchShake(6.0s) は 0 であること");
 
-            Assert(StopWavePresenter.BeamThinFactor(4.0f) == 0.0f, 7.3 BeamThinFactor(4.0s) は 0 であること);
-            Assert(Mathf.Approximately(StopWavePresenter.BeamThinFactor(6.0f), 1.0f), 7.3 BeamThinFactor(6.0s) は 1.0 であること);
+            Assert(StopWavePresenter.BeamThinFactor(4.0f) == 0.0f, "7.3 BeamThinFactor(4.0s) は 0 であること");
+            Assert(Mathf.Approximately(StopWavePresenter.BeamThinFactor(6.0f), 1.0f), "7.3 BeamThinFactor(6.0s) は 1.0 であること");
             float thin9s = StopWavePresenter.BeamThinFactor(9.0f);
-            Assert(thin9s > 0.35f && thin9s < 0.9f, 7.3 BeamThinFactor(9.0s) は第1段階細線化されていること);
+            Assert(thin9s > 0.35f && thin9s < 0.9f, "7.3 BeamThinFactor(9.0s) は第1段階細線化されていること");
             float thin11s = StopWavePresenter.BeamThinFactor(11.0f);
-            Assert(thin11s > 0.15f && thin11s < 0.35f, 7.3 BeamThinFactor(11.0s) は第2段階光糸収束されていること);
-            Assert(StopWavePresenter.BeamThinFactor(13.0f) == 0.0f, 7.3 BeamThinFactor(13.0s) は 0 (完全消失) であること);
+            Assert(thin11s > 0.15f && thin11s < 0.35f, "7.3 BeamThinFactor(11.0s) は第2段階光糸収束されていること");
+            Assert(StopWavePresenter.BeamThinFactor(13.0f) == 0.0f, "7.3 BeamThinFactor(13.0s) は 0 (完全消失) であること");
 
-            Assert(StopWavePresenter.AfterglowFade(5.0f) == 0.0f, 7.3 AfterglowFade(5.0s) は 0 であること);
-            Assert(StopWavePresenter.AfterglowFade(12.0f) > 0.5f, 7.3 AfterglowFade(12.0s) は残光表示中であること);
-            Debug.Log([PASS] 7.3 E37 停止波演出 (ズーム・シェイク・光糸収束・アフターグロー) タイムライン計算確認);
+            Assert(StopWavePresenter.AfterglowFade(5.0f) == 0.0f, "7.3 AfterglowFade(5.0s) は 0 であること");
+            Assert(StopWavePresenter.AfterglowFade(12.0f) > 0.5f, "7.3 AfterglowFade(12.0s) は残光表示中であること");
+            Debug.Log("[PASS] 7.3 E37 停止波演出 (ズーム・シェイク・光糸収束・アフターグロー) タイムライン計算確認");
+
+            // 7.4 E40/E42 フィナーレ・リザルト演出 (MISSION COMPLETE モーダル) 検証
+            var finaleObj = new GameObject("TestFinalePresenter");
+            var finalePresenter = finaleObj.AddComponent<FinaleResultPresenter>();
+            var modalRoot = new GameObject("ModalRoot", typeof(RectTransform));
+            modalRoot.transform.SetParent(finaleObj.transform);
+            var cg = modalRoot.AddComponent<CanvasGroup>();
+            var titleGO = new GameObject("TitleText");
+            titleGO.transform.SetParent(modalRoot.transform);
+            var titleTmp = titleGO.AddComponent<TMPro.TextMeshProUGUI>();
+            var subTitleGO = new GameObject("SubTitleText");
+            subTitleGO.transform.SetParent(modalRoot.transform);
+            var subTitleTmp = subTitleGO.AddComponent<TMPro.TextMeshProUGUI>();
+            var cardGO = new GameObject("SummaryCard");
+            cardGO.transform.SetParent(modalRoot.transform);
+            var targetGO = new GameObject("TargetDetailText");
+            targetGO.transform.SetParent(cardGO.transform);
+            var targetTmp = targetGO.AddComponent<TMPro.TextMeshProUGUI>();
+            var sessionGO = new GameObject("SessionInfoText");
+            sessionGO.transform.SetParent(cardGO.transform);
+            var sessionTmp = sessionGO.AddComponent<TMPro.TextMeshProUGUI>();
+            var closeBtnGO = new GameObject("CloseButton", typeof(RectTransform));
+            closeBtnGO.transform.SetParent(cardGO.transform);
+            var closeBtn = closeBtnGO.AddComponent<UnityEngine.UI.Button>();
+            var reopenBtnGO = new GameObject("ReopenButton", typeof(RectTransform));
+            reopenBtnGO.transform.SetParent(finaleObj.transform);
+            var reopenBtn = reopenBtnGO.AddComponent<UnityEngine.UI.Button>();
+
+            SetPrivateField(finalePresenter, "modalRoot", modalRoot.GetComponent<RectTransform>());
+            SetPrivateField(finalePresenter, "canvasGroup", cg);
+            SetPrivateField(finalePresenter, "titleText", titleTmp);
+            SetPrivateField(finalePresenter, "subTitleText", subTitleTmp);
+            SetPrivateField(finalePresenter, "summaryCard", cardGO);
+            SetPrivateField(finalePresenter, "targetDetailText", targetTmp);
+            SetPrivateField(finalePresenter, "sessionInfoText", sessionTmp);
+            SetPrivateField(finalePresenter, "closeButton", closeBtn);
+            SetPrivateField(finalePresenter, "reopenButton", reopenBtn);
+
+            // 7.4-a: FinishedフェーズでInitされた場合、即座にリザルト復元されること
+            finalePresenter.Init(gm);
+            Assert(modalRoot.activeSelf, "7.4 Finished状態下でInitされた場合、即座にモーダルがアクティブになること");
+            Assert(titleTmp.text.Contains("MISSION COMPLETE"), "7.4 タイトルに MISSION COMPLETE が含まれること");
+            Assert(targetTmp.text.Contains("PROXIMA CENTAURI b"), "7.4 目標天体に PROXIMA CENTAURI b が含まれること");
+            Assert(sessionTmp.text.Contains("OBSERVATION TEAM"), "7.4 サマリーにチーム情報が含まれること");
+
+            // 閉じるボタンで最小化
+            closeBtn.onClick.Invoke();
+            Assert(finalePresenter.IsCardMinimized, "7.4 閉じるボタン押下で最小化フラグが true になること");
+            Assert(!modalRoot.activeSelf, "7.4 最小化時にモーダルが非表示になること");
+            Assert(reopenBtnGO.activeSelf, "7.4 最小化時に再表示ボタンがアクティブになること");
+
+            // 再表示ボタンで復帰
+            reopenBtn.onClick.Invoke();
+            Assert(!finalePresenter.IsCardMinimized, "7.4 再表示ボタン押下で最小化フラグが false になること");
+            Assert(modalRoot.activeSelf, "7.4 再表示時にモーダルが再表示されること");
+            Assert(!reopenBtnGO.activeSelf, "7.4 再表示時に再表示ボタンが非表示になること");
+
+            // 7.4-b: 進行中フェーズ（Observation）適用時は非表示になること
+            var ongoingState = new ArGameState { Phase = GamePhase.Observation };
+            finalePresenter.ApplyState(ongoingState);
+            Assert(!modalRoot.activeSelf, "7.4 観測中フェーズではリザルトモーダルは非表示であること");
+            Assert(!reopenBtnGO.activeSelf, "7.4 観測中フェーズでは再表示ボタンも非表示であること");
+
+            finalePresenter.UnbindEvents();
+            UnityEngine.Object.DestroyImmediate(finaleObj);
+            Debug.Log("[PASS] 7.4 E40/E42 フィナーレ・リザルト演出 (MISSION COMPLETE モーダル) 検証確認");
 
             // 8. サーバーイベント: GAME_CLEARED メッセージ解析と SetGameCleared テスト
             string jsonGameCleared = @"{
@@ -276,6 +342,15 @@ public static class GameLifecycleSimulationTest
         if (!condition)
         {
             throw new Exception($"[ASSERT FAILED] {message}");
+        }
+    }
+
+    private static void SetPrivateField(object target, string fieldName, object value)
+    {
+        var field = target.GetType().GetField(fieldName, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        if (field != null)
+        {
+            field.SetValue(target, value);
         }
     }
 }

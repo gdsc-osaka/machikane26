@@ -53,10 +53,7 @@ PR #34, #36, #37 で確定した最新プロトコルに対応し、現場運用
 
 ### フェーズ 5: 停止波送信後フィナーレ・ゲームクリア演出の正式実装
 
-停止波照射（E37）から送信完了後の未知物質リアクション（E39）、フィナーレシステム報告（E40）、およびゲームクリア大団円画面（E42）の完全実装を行います。（タスク5.1, 5.2, 5.3 完了）
-
-- [ ] **5.4 フィナーレ・リザルト演出（E40/E42: MISSION COMPLETE モーダル、大団円HUD）の実装**
-  - 停止波完了後の UNKNOWN SIGNAL TERMINATED / SYSTEM STABILIZED システム報告と、勝利モーダル・観測成功リザルト画面の描画演出。
+停止波照射（E37）から送信完了後の未知物質リアクション（E39）、フィナーレシステム報告（E40）、およびゲームクリア大団円画面（E42）の完全実装を行います。（フェーズ5の全タスク完了）
 
 ---
 ### フェーズ 4: 実機ビルド・現場検証・パフォーマンスチューニング
@@ -77,6 +74,12 @@ PR #34, #36, #37 で確定した最新プロトコルに対応し、現場運用
 ---
 
 ## 完了済みタスク記録
+- [x] **フィナーレ・リザルト演出（E40/E42: MISSION COMPLETE モーダル、大団円HUD）の実装** (完了日: 2026-10-30)
+  - FinaleResultPresenter.cs: 停止波完了・GameCleared イベントから始まる映画的フィナーレ演出（Phase 1: UNKNOWN SIGNAL TERMINATED / 異常重力場崩壊 -> Phase 2: SYSTEM STABILIZED / 全系安定平衡 -> Phase 3: MISSION COMPLETE モーダルカード展開）を実装。観測目標天体情報（PROXIMA CENTAURI b, HIP 70890, RA 214.80°, DEC -43.20°）、観測チーム・クリア時刻サマリーの表示、閉じる（最小化して鎮静化Black BismuthをAR鑑賞可能）および再表示ボタン機能を実装。再接続時やFinishedフェーズでの即時状態復元（ShowImmediateResult）を保証。
+  - AdoptedUISetup.cs: FinaleResultModal, ResultCard, TitleText, SubTitleText, SummaryContent, CloseButton, ReopenResultButton を含むUIヒエラルキーを Canvas 配下に自動構築し、バインド。
+  - GameManagerScript.cs: FinaleResultPresenter の初期化と ApplyState() による Finished 状態復元処理を統合。
+  - GameLifecycleSimulationTest.cs: テストケース 7.4 を追加し、初期状態・Finishedフェーズ即時復元・タイトル/天体サマリー/チーム情報表示・閉じる/再表示ボタン動作・他フェーズでの非表示化を完全検証。
+
 - [x] **E37 停止波演出（スリット・白閃光・カメラシェイク・3段リングチャージ・光糸収束）の拡張** (完了日: 2026-10-30)
   - StopWavePresenter.cs: iOS確定版（E37 v7: 15秒版）に基づき、0〜2.2s 旋回照準（方位角スルー 168.4°->214.8°・Vernier微動）、2.2〜2.6s ベクトルロック、2.6〜4.35s 3段リングチャージ＆オーバーフロー警告、3.6〜5.0s 「グググ」カメラシェイク（±7.8px）＆ズームイン溜め（+7.8%）、4.55〜5.0s サイトレーザー、5.0s 発射白閃光（1フレームホワイトフラッシュ）＆スナップ急開放、5.0〜8.0s 高出力ビーム照射、8.0〜12.45s 2段階光糸収束（BeamThinFactor 1.0->0.36->0.16->0.0）と消失、11.5〜15.0s 余韻アフターグローを完全実装。
   - AdoptedUISetup.cs: StopWaveOverlay に白閃光オーバーレイ、白コア芯、照準サイトレーザー、3段チャージリングHUD、および右側方位角コンソール（AZ 168.4°）を自動配置・バインド。

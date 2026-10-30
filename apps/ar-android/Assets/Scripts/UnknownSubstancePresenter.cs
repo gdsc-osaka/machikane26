@@ -178,7 +178,7 @@ public class UnknownSubstancePresenter : MonoBehaviour
     {
         if (bismuthMaterial == null && bismuthRenderer != null)
         {
-            bismuthMaterial = bismuthRenderer.material;
+            bismuthMaterial = Application.isPlaying ? bismuthRenderer.material : bismuthRenderer.sharedMaterial;
             UpdateProjectorAngles();
         }
         if (bismuthMaterial == null) return;
