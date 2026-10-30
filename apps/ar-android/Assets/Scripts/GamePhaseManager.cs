@@ -130,6 +130,7 @@ public class GamePhaseManager : MonoBehaviour
         client.FinalPuzzleCompletedResultReceived += OnFinalPuzzleCompletedResult;
         client.FinalTransmissionStartedReceived += OnFinalTransmissionStarted;
         client.StopWaveEffectStartedReceived += OnStopWaveEffectStarted;
+        client.GameClearedReceived += OnGameCleared;
         client.ErrorReceived += OnErrorReceived;
     }
 
@@ -225,6 +226,11 @@ public class GamePhaseManager : MonoBehaviour
         {
             gameManager?.ScheduleStopWave(startedAt, endsAt);
         }
+    }
+
+    private void OnGameCleared(string clearedAt)
+    {
+        gameManager?.SetGameCleared(clearedAt);
     }
 
     private void OnErrorReceived(string code, string message, bool retryable)

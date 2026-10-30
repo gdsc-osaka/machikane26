@@ -26,6 +26,7 @@ Status: Review (2026-10-27 更新)
 | `FINAL_PUZZLE_STEP_SET` | Staff が進捗を強制変更（`step: 1|2|3`） | `overrideRequestId` が未適用なら Step を設定。Step 3 の場合は保持している固定座標を表示（§4） |
 | `FINAL_TRANSMISSION_STARTED` | Staff が最終送信画面へ遷移 | phase を `FINAL_TRANSMISSION` に更新し、停止波演出の待機・準備状態へ移る（この時点では演出を開始しない） |
 | `STOP_WAVE_EFFECT_STARTED` | Staff が全体演出を開始 | Server 指定の共通絶対開始時刻 `startedAt` / `endsAt` に従って演出を同期（§5） |
+| `GAME_CLEARED` | 停止波演出の `endsAt` 到達・ゲームクリア確定時 | phase を `FINISHED` に更新し、`clearedAt` を反映してクリア演出・リザルトを表示 |
 | `ERROR` | 処理失敗 | `retryable` に応じて再送 or UI 表示 |
 
 ### 1.2 管理接続（DeviceManager DO 向け WebSocket: `/ws/device-control`）
@@ -108,6 +109,7 @@ AR 向け `STATE_SYNC` の項目と、ローカル状態への反映方法です
 `FINAL_TRANSMISSION_STARTED` を受信した AR は、フェーズを `FINAL_TRANSMISSION` に進め、停止波演出の待機・リソース準備（プリロード）を行います。この時点では演出を開始しません。
 
 `STOP_WAVE_EFFECT_STARTED` は即時再生指示ではなく、少し未来の共通開始時刻 `startedAt` を予約・確定して一斉開始するためのイベントです。AR は各自の端末時計と Server 指定の `startedAt` / `endsAt`（ISO 8601 文字列）を比較して共通タイムラインを扱います。
+| `GAME_CLEARED` | 停止波演出の `endsAt` 到達・ゲームクリア確定時 | phase を `FINISHED` に更新し、`clearedAt` を反映してクリア演出・リザルトを表示 |
 
 通常接続時および再接続時（`STATE_SYNC` による復元時）の動作ルール:
 
@@ -165,6 +167,7 @@ AR 向け `STATE_SYNC` の項目と、ローカル状態への反映方法です
 | `INTERFERENCE_CLEARED` | `INTERFERENCE_CLEARED`（同じ） |
 | `FINAL_TRANSMISSION` | `FINAL_TRANSMISSION_STARTED`（phaseを更新し待機・準備へ移行） |
 | - | `STOP_WAVE_EFFECT_STARTED`（startedAt に合わせて停止波演出を一斉開始） |
+| `GAME_CLEARED` | 停止波演出の `endsAt` 到達・ゲームクリア確定時 | phase を `FINISHED` に更新し、`clearedAt` を反映してクリア演出・リザルトを表示 |
 | `SESSION_RESET` | session 切り替え（未決: `SESSION_ASSIGNED` など） |
 | `OnSectionCorrect` / `OnSectionIncorrect` | 大謎の Step 判定（AR 内で完結。通信なし） |
 | `FILTER_CHANGED` / `STAR_PATTERN_OBSERVED` / `SECTION_OBSERVED` | 送信しない（AR 内で完結） |

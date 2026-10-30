@@ -287,6 +287,20 @@ namespace Network
         public string endsAt;
     }
 
+    [Serializable]
+    public class GameClearedMessage : BaseMessage
+    {
+        [JsonProperty("payload")]
+        public GameClearedPayload payload;
+    }
+
+    [Serializable]
+    public class GameClearedPayload
+    {
+        [JsonProperty("clearedAt")]
+        public string clearedAt;
+    }
+
     // ==========================================
     // 管理用接続 (/ws/device-control) メッセージ (PR #34, #36)
     // ==========================================

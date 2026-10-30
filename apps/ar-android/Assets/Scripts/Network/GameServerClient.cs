@@ -43,6 +43,7 @@ namespace Network
         public event Action<bool> FinalPuzzleCompletedResultReceived;
         public event Action FinalTransmissionStartedReceived;
         public event Action<bool, string, string> StopWaveEffectStartedReceived;
+        public event Action<string> GameClearedReceived;
         public event Action<string, string, bool> ErrorReceived;
 
         private string clientId;
@@ -431,6 +432,13 @@ namespace Network
                         if (stopWave?.payload != null)
                         {
                             mainThreadActions.Enqueue(() => StopWaveEffectStartedReceived?.Invoke(stopWave.payload.started, stopWave.payload.startedAt, stopWave.payload.endsAt));
+                        }
+                        break;
+                    case "GAME_CLEARED":
+                        var clearedMsg = JsonConvert.DeserializeObject<GameClearedMessage>(json);
+                        if (clearedMsg?.payload != null)
+                        {
+                            mainThreadActions.Enqueue(() => GameClearedReceived?.Invoke(clearedMsg.payload.clearedAt));
                         }
                         break;
 

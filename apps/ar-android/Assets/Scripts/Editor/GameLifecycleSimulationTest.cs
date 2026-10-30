@@ -129,10 +129,35 @@ public static class GameLifecycleSimulationTest
             Assert(gm.CurrentState.StopWaveEffectStarted, "7. StopWaveEffectStarted が true になること");
             Debug.Log("[PASS] 7. 停止波演出スケジュール確認");
 
-            // 8. サーバーイベント: GAME_CLEARED
-            gm.SetPhase(GamePhase.Finished);
+            // 7.1 停止波完了 (CompleteStopWave) による Finished 遷移・StopWaveCompleted イベント発火確認
+            bool stopWaveCompletedFired = false;
+            bool gameClearedFired = false;
+            string clearedAtCaptured = null;
+            gm.StopWaveCompleted += () => stopWaveCompletedFired = true;
+            gm.GameCleared += (ts) => { gameClearedFired = true; clearedAtCaptured = ts; };
+
+            gm.CompleteStopWave();
+            Assert(stopWaveCompletedFired, "7.1 CompleteStopWave で StopWaveCompleted イベントが発火すること");
+            Assert(gameClearedFired, "7.1 CompleteStopWave で GameCleared イベントが発火すること");
+            Assert(gm.CurrentState.Phase == GamePhase.Finished, "7.1 フェーズが Finished に自動遷移すること");
+            Assert(!string.IsNullOrEmpty(gm.CurrentState.GameClearedAt), "7.1 GameClearedAt がセットされていること");
+            Debug.Log("[PASS] 7.1 停止波完了シーケンス (StopWaveCompleted -> Finished) 正常動作確認");
+
+            // 8. サーバーイベント: GAME_CLEARED メッセージ解析と SetGameCleared テスト
+            string jsonGameCleared = @"{
+                ""type"": ""GAME_CLEARED"",
+                ""payload"": {
+                    ""clearedAt"": ""2026-10-30T10:15:00.000Z""
+                }
+            }";
+            var clearedMsg = Newtonsoft.Json.JsonConvert.DeserializeObject<Network.GameClearedMessage>(jsonGameCleared);
+            Assert(clearedMsg != null && clearedMsg.type == "GAME_CLEARED", "8. GAME_CLEARED パース成功");
+            Assert(clearedMsg.payload.clearedAt == "2026-10-30T10:15:00.000Z", "8. clearedAt 正しいこと");
+
+            gm.SetGameCleared(clearedMsg.payload.clearedAt);
             Assert(gm.CurrentState.Phase == GamePhase.Finished, "8. フェーズが Finished になること");
-            Debug.Log("[PASS] 8. ゲームクリア確認");
+            Assert(gm.CurrentState.GameClearedAt == "2026-10-30T10:15:00.000Z", "8. GameClearedAt が更新されること");
+            Debug.Log("[PASS] 8. サーバーイベント GAME_CLEARED パース & クリア状態適用確認");
 
             // 9. セッションリセット
             gm.ResetForNewSession("sim-session-002", "B");

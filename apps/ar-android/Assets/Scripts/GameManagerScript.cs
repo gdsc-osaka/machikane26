@@ -37,6 +37,7 @@ public class GameManagerScript : MonoBehaviour
     public event Action<DateTimeOffset> StopWaveScheduled;
     public event Action<double> StopWaveStarted;
     public event Action StopWaveCompleted;
+    public event Action<string> GameCleared;
     public event Action<string, MarkerMode, MarkerEventType> MarkerStateChanged;
     public event Action<ArGameState> StateChanged;
     public event Action<ScanResult> ScanEvaluated;
@@ -448,6 +449,22 @@ public class GameManagerScript : MonoBehaviour
 
     public void StartStopWave(string startedAt, string endsAt) => ScheduleStopWave(startedAt, endsAt);
 
+    public void CompleteStopWave()
+    {
+        StopWaveCompleted?.Invoke();
+        SetGameCleared(DateTimeOffset.UtcNow.ToString("o"));
+    }
+
+    public void SetGameCleared(string clearedAt = null)
+    {
+        string timestamp = !string.IsNullOrEmpty(clearedAt) ? clearedAt : DateTimeOffset.UtcNow.ToString("o");
+        var target = currentState.Clone();
+        target.Phase = GamePhase.Finished;
+        target.GameClearedAt = timestamp;
+        ApplyState(target);
+        GameCleared?.Invoke(timestamp);
+    }
+
     private void HandleStopWaveState(ArGameState state)
     {
         var now = DateTimeOffset.UtcNow;
@@ -481,7 +498,7 @@ public class GameManagerScript : MonoBehaviour
                 StopCoroutine(stopWaveWaitCoroutine);
                 stopWaveWaitCoroutine = null;
             }
-            StopWaveCompleted?.Invoke();
+            CompleteStopWave();
         }
     }
 
@@ -509,7 +526,11 @@ public class GameManagerScript : MonoBehaviour
             {
                 yield return new WaitForSecondsRealtime(0.1f);
             }
-            StopWaveCompleted?.Invoke();
+            CompleteStopWave();
+        }
+        else
+        {
+            CompleteStopWave();
         }
     }
 

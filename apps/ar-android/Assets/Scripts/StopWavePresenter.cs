@@ -41,6 +41,8 @@ public class StopWavePresenter : MonoBehaviour
         {
             gameManager.StopWaveStarted -= OnStopWaveStarted;
             gameManager.StopWaveStarted += OnStopWaveStarted;
+            gameManager.StopWaveCompleted -= OnStopWaveCompleted;
+            gameManager.StopWaveCompleted += OnStopWaveCompleted;
         }
 
         ResetVisuals();
@@ -59,6 +61,26 @@ public class StopWavePresenter : MonoBehaviour
     {
         if (activeStopWaveCoroutine != null) StopCoroutine(activeStopWaveCoroutine);
         activeStopWaveCoroutine = StartCoroutine(CoPlayStopWave(seekSeconds));
+    }
+
+    private void OnStopWaveCompleted()
+    {
+        if (activeStopWaveCoroutine != null)
+        {
+            StopCoroutine(activeStopWaveCoroutine);
+            activeStopWaveCoroutine = null;
+        }
+
+        // スリット全開固定
+        if (slitTop != null) slitTop.anchorMin = new Vector2(0, 1.0f);
+        if (slitBottom != null) slitBottom.anchorMax = new Vector2(1, 0.0f);
+        if (slitGlowLine != null) slitGlowLine.gameObject.SetActive(false);
+        if (beamEffect != null) beamEffect.gameObject.SetActive(false);
+
+        if (telemetryText != null)
+        {
+            telemetryText.text = "<color=#44FF44><b>STOP WAVE TRANSMISSION COMPLETED</b></color>\n<size=85%><color=#44FFFF>SYSTEM STABILIZED // MISSION ACCOMPLISHED</color></size>";
+        }
     }
 
     private IEnumerator CoPlayStopWave(double seekSeconds)
@@ -113,11 +135,10 @@ public class StopWavePresenter : MonoBehaviour
             yield return null;
         }
 
-        // 完了
-        if (beamEffect != null) beamEffect.gameObject.SetActive(false);
-        if (telemetryText != null) telemetryText.text = "<color=#44FF44><b>STOP WAVE TRANSMISSION COMPLETED</b></color>";
-
         activeStopWaveCoroutine = null;
+
+        // 照射終了・完了状態へ反映
+        OnStopWaveCompleted();
     }
 
     private void OnDestroy()
@@ -125,6 +146,7 @@ public class StopWavePresenter : MonoBehaviour
         if (gameManager != null)
         {
             gameManager.StopWaveStarted -= OnStopWaveStarted;
+            gameManager.StopWaveCompleted -= OnStopWaveCompleted;
         }
     }
 }
