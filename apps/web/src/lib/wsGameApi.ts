@@ -115,6 +115,9 @@ export function createWsGameApi(opts: {
     async startGame() {
       await request(commands.startGame(opts.sessionId), "ゲームスタート");
     },
+    async startAnalysis() {
+      await request(commands.startAnalysis(opts.sessionId), "解析開始");
+    },
     async startInterference() {
       await request(commands.startInterference(opts.sessionId), "未知信号の発生");
     },
@@ -138,9 +141,6 @@ export function createWsGameApi(opts: {
     },
 
     // ---- 実Serverへの接続が未実装のもの ----
-    async startAnalysis() {
-      notConnected("Analysis の実行");
-    },
     async joinTeam() {
       notConnected("参加の代理操作");
     },

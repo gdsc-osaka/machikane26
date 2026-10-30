@@ -53,6 +53,7 @@
           "type": {
             "enum": [
               "GAME_START_REQUESTED",
+              "ANALYSIS_START_REQUESTED",
               "TEAM_RESET_REQUESTED"
             ]
           }
@@ -78,6 +79,7 @@
           "type": {
             "enum": [
               "GAME_START_REQUESTED_RESULT",
+              "ANALYSIS_START_REQUESTED_RESULT",
               "TEAM_RESET_REQUESTED_RESULT"
             ]
           }
@@ -165,6 +167,50 @@
       "if": {
         "properties": {
           "type": {
+            "const": "ANALYSIS_START_REQUESTED"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "teamId": {
+            "type": "null"
+          },
+          "payload": {
+            "$ref": "#/$defs/analysisStartPayload"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "ANALYSIS_START_REQUESTED_RESULT"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "teamId": {
+            "type": "null"
+          },
+          "payload": {
+            "$ref": "#/$defs/analysisStartResultPayload"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
             "const": "TEAM_RESET_REQUESTED"
           }
         },
@@ -235,6 +281,8 @@
       "enum": [
         "GAME_START_REQUESTED",
         "GAME_START_REQUESTED_RESULT",
+        "ANALYSIS_START_REQUESTED",
+        "ANALYSIS_START_REQUESTED_RESULT",
         "TEAM_RESET_REQUESTED",
         "TEAM_RESET_REQUESTED_RESULT",
         "TEAM_RESET"
@@ -261,6 +309,27 @@
         },
         "phase": {
           "const": "OBSERVATION"
+        }
+      },
+      "additionalProperties": false
+    },
+    "analysisStartPayload": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "analysisStartResultPayload": {
+      "type": "object",
+      "required": [
+        "ok",
+        "phase"
+      ],
+      "properties": {
+        "ok": {
+          "const": true
+        },
+        "phase": {
+          "const": "ANALYSIS"
         }
       },
       "additionalProperties": false
