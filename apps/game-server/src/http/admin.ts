@@ -19,7 +19,7 @@ import { hasAllowedOrigin, json, readJsonObject } from "./common";
 //   GET  /api/admin/devices
 //   POST /api/admin/devices                        { clientId, teamSlot }   → credential (shown once)
 //   POST /api/admin/devices/{clientId}/revoke
-//   POST /api/admin/device-switches                { requestId, targetSessionId, replaceIncomplete?, allowActivePreviousSession? }
+//   POST /api/admin/device-switches                { requestId, targetSessionId, replaceIncomplete? }
 //   GET  /api/admin/device-switches/current
 //   GET  /api/admin/device-switches/{switchId}
 //
@@ -159,11 +159,17 @@ async function startSwitch(request: Request, env: RuntimeEnv): Promise<Response>
 		|| (body.allowActivePreviousSession !== undefined && typeof body.allowActivePreviousSession !== "boolean")) {
 		return json({ error: "INVALID_REQUEST" }, 400);
 	}
-	const options = { replaceIncomplete: body.replaceIncomplete === true, allowActivePreviousSession: body.allowActivePreviousSession === true };
+	const options = { replaceIncomplete: body.replaceIncomplete === true };
+	// Keep the original hash format so persisted requests can be retried across deployments.
+	// This deprecated field identifies the old request only; every switch still finishes prior sessions.
+	const fingerprint = {
+		targetSessionId: body.targetSessionId, ...options,
+		allowActivePreviousSession: body.allowActivePreviousSession === true,
+	};
 	// The RPC stub's wrapped return type loses the union narrowing; the value is a plain StartSwitchResult.
 	const result = await deviceManager(env).startSwitch({
 		requestId: body.requestId, targetSessionId: body.targetSessionId,
-		requestHash: await sha256Hex(canonicalJson({ targetSessionId: body.targetSessionId, ...options })), ...options,
+		requestHash: await sha256Hex(canonicalJson(fingerprint)), ...options,
 	}) as StartSwitchResult;
 	// HTTP success means the switch was accepted, not that the devices finished switching.
 	if (!result.ok) return json({ error: result.code, ...(result.details ?? {}) }, result.code === "SESSION_NOT_PREPARED" ? 404 : 409);

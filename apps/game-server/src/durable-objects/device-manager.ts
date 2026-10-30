@@ -45,7 +45,7 @@ export type StartSwitchResult =
 	| { readonly ok: true; readonly replayed: boolean; readonly deviceSwitch: DeviceSwitchView }
 	| {
 		readonly ok: false;
-		readonly code: "CONFLICT" | "SESSION_NOT_PREPARED" | "SWITCH_IN_PROGRESS" | "DEVICES_NOT_READY" | "PREVIOUS_SESSION_ACTIVE";
+		readonly code: "CONFLICT" | "SESSION_NOT_PREPARED" | "SWITCH_IN_PROGRESS" | "DEVICES_NOT_READY";
 		readonly details?: Record<string, unknown>;
 	};
 
@@ -166,7 +166,7 @@ export class DeviceManager extends DurableObject<RuntimeEnv> {
 
 	/**
 	 * Starts a session switch for the four registered AR devices (docs/session-preparation-web-be-guide.md 6).
-	 * Saved in this order: the switch and wanted assignments → D1 assignments → instructions to the devices,
+	 * Saved in this order: switch record, previous-session finish, D1 assignments, then device instructions.
 	 * so no device is told before it is allowed to connect. The same requestId resumes the same switch.
 	 */
 	async startSwitch(input: {
@@ -174,7 +174,6 @@ export class DeviceManager extends DurableObject<RuntimeEnv> {
 		readonly requestHash: string;
 		readonly targetSessionId: string;
 		readonly replaceIncomplete: boolean;
-		readonly allowActivePreviousSession: boolean;
 	}): Promise<StartSwitchResult> {
 		const run = this.switchLock.then(() => this.startSwitchLocked(input));
 		this.switchLock = run.catch(() => undefined);
@@ -333,17 +332,10 @@ export class DeviceManager extends DurableObject<RuntimeEnv> {
 		const plan = planDeviceAssignments(registered);
 		if (!plan.ok) return { ok: false, code: "DEVICES_NOT_READY", details: { missingTeams: plan.missingTeams } };
 
-		// A session still in play must be ended first (qr-session-ar-spec 5.1).
+		// Save the switch below before ending any previous sessions, so retries can resume this
+		// cross-DO operation even if a previous session finishes but assignment updates fail.
 		const previousSessionIds = [...new Set(registered.flatMap((device) =>
 			device.assignment !== null && device.assignment.sessionId !== input.targetSessionId ? [device.assignment.sessionId] : []))];
-		const active: string[] = [];
-		for (const sessionId of previousSessionIds) {
-			const state = await gameState(this.env, sessionId).getState();
-			if (state?.status === "ACTIVE") active.push(sessionId);
-		}
-		if (active.length > 0 && !input.allowActivePreviousSession) {
-			return { ok: false, code: "PREVIOUS_SESSION_ACTIVE", details: { sessionIds: active } };
-		}
 
 		const at = now();
 		const deviceSwitch: DeviceSwitch = {
@@ -360,8 +352,12 @@ export class DeviceManager extends DurableObject<RuntimeEnv> {
 		return { ok: true, replayed: false, deviceSwitch: await this.applyAndInstruct(deviceSwitch, previousSessionIds) };
 	}
 
-	/** D1 assignments → close the devices' old game sockets → send the instruction to each device. */
+	/** Finish prior sessions → update D1 assignments → close old game sockets → instruct each device. */
 	private async applyAndInstruct(deviceSwitch: DeviceSwitch, previousSessionIds: readonly string[]): Promise<DeviceSwitchView> {
+		for (const sessionId of previousSessionIds) {
+			await gameState(this.env, sessionId).finishForSessionSwitch(sessionId);
+		}
+
 		const pending = deviceSwitch.devices.filter((device) => !device.assigned);
 		let updated = deviceSwitch;
 		if (pending.length > 0) {

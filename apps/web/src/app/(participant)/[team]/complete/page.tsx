@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { parseTeamSegment } from "@/content/participant/routes";
 import { ClearTime } from "./clear-time";
+import { CompletionState } from "./completion-state";
 import { BalancedContent, Card, PageHeading, SunkenPanel } from "@/app/(participant)/_components/ui";
 
 function buildScreen(teamId: string) {
@@ -24,10 +25,9 @@ export async function generateMetadata({
   params: Promise<{ team: string }>;
 }): Promise<Metadata> {
   const { team } = await params;
-  const screen = buildScreen(parseTeamSegment(team) ?? "A");
   return {
-  title: screen.title,
-  description: screen.description.join(""),
+  title: "セッション結果 | PROXIMA b",
+  description: `チーム ${parseTeamSegment(team) ?? "A"} のセッション結果を表示します。`,
   };
 }
 
@@ -42,7 +42,8 @@ export default async function MissionCompletePage({
 
   return (
     <div className="flex flex-1 flex-col">
-      <BalancedContent>
+      <CompletionState>
+       <BalancedContent>
         <PageHeading
           eyebrow={screen.eyebrow}
           title={screen.title}
@@ -80,7 +81,8 @@ export default async function MissionCompletePage({
             </p>
           ))}
         </div>
-      </BalancedContent>
+       </BalancedContent>
+      </CompletionState>
     </div>
   );
 }
