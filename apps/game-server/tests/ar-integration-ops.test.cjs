@@ -7,6 +7,7 @@ const { handleArIntegrationOpsRequest, isArIntegrationOpsPath } = require("../sr
 
 const BASE = "/api/ops/ar-integration/sessions/ops-session";
 const TOKEN = "operator-test-secret";
+const SCHEDULE = { startedAt: "2026-10-28T00:00:02.000Z", endsAt: "2026-10-28T00:00:17.000Z" };
 
 function createEnv(overrides = {}) {
   const calls = [];
@@ -24,8 +25,8 @@ function createEnv(overrides = {}) {
         async applyGameAction(action) {
           calls.push(action);
           return {
-            response: { ok: true, stateVersion: 2 }, events: [], changed: true, replayed: false,
-            session: { ...session, status: "ACTIVE", phase: "INTERFERENCE", stateVersion: 2 },
+            response: { ok: true, stateVersion: 2, ...(action.kind === "startStopWaveEffect" ? { stopWave: SCHEDULE } : {}) }, events: [], changed: true, replayed: false,
+            session: { ...session, status: "ACTIVE", phase: ["startFinalTransmission", "startStopWaveEffect"].includes(action.kind) ? "FINAL_TRANSMISSION" : "INTERFERENCE", stateVersion: 2 },
             teams: [{ teamId: "A", interferenceCleared: true }],
           };
         },
@@ -61,6 +62,71 @@ test("operator API is isolated under its prefix and fails closed before RPC", as
     const response = await handleArIntegrationOpsRequest(input, setup.env);
     assert.equal(response.status, status);
     assert.deepEqual(setup.calls, []);
+  }
+});
+
+test("new operator routes enforce authentication, session scope and request validation before RPC", async () => {
+  for (const route of ["final-transmission/start", "stop-wave/start"]) {
+    for (const [input, setup, status] of [
+      [request(`${BASE}/${route}`, { token: "wrong" }), createEnv(), 401],
+      [request(`${BASE}/${route}`), createEnv({ AR_INTEGRATION_OPERATOR_TOKEN: undefined }), 503],
+      [request(`${BASE}/${route}`), createEnv({ AR_INTEGRATION_SESSION_ID: undefined }), 503],
+      [request(`${BASE.replace("ops-session", "other-session")}/${route}`), createEnv(), 404],
+      [request(`${BASE}/${route}`, { method: "GET" }), createEnv(), 405],
+      [request(`${BASE}/${route}`, { body: { requestId: "invalid" } }), createEnv(), 400],
+      [request(`${BASE}/${route}`, { body: { requestId: randomUUID(), teamId: "A" } }), createEnv(), 400],
+    ]) {
+      assert.equal((await handleArIntegrationOpsRequest(input, setup.env)).status, status);
+      assert.deepEqual(setup.calls, []);
+    }
+  }
+});
+
+test("operator final/stop-wave routes invoke existing actions and return the reserved schedule", async () => {
+  const { env, calls } = createEnv();
+  for (const [route, kind] of [["final-transmission/start", "startFinalTransmission"], ["stop-wave/start", "startStopWaveEffect"]]) {
+    const requestId = randomUUID();
+    const response = await handleArIntegrationOpsRequest(request(`${BASE}/${route}`, { body: { requestId } }), env);
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.state.session.phase, "FINAL_TRANSMISSION");
+    assert.equal(body.teamId, null);
+    assert.deepEqual(calls.at(-1), {
+      kind, requestId, sessionId: "ops-session",
+      actor: { kind: "operator", principalId: "ar-integration-operator", sessionId: "ops-session", teamId: null },
+    });
+    if (kind === "startStopWaveEffect") assert.deepEqual(body.stopWave, SCHEDULE);
+    else assert.equal(Object.hasOwn(body, "stopWave"), false);
+  }
+  env.GAME_STATE.getByName = () => ({ applyGameAction: async () => ({ response: { ok: false, code: "INVALID_STATE", stateVersion: 1 } }) });
+  assert.equal((await handleArIntegrationOpsRequest(request(`${BASE}/stop-wave/start`), env)).status, 409);
+});
+
+test("CLI maps commands to bounded HTTP routes and rejects unexpected arguments", () => {
+  const harness = `
+    import assert from 'node:assert/strict';
+    import { pathToFileURL } from 'node:url';
+    globalThis.fetch = async (url, options) => {
+      assert.equal(options.method, 'POST');
+      assert.equal(options.headers.Authorization, 'Bearer operator-test-secret');
+      assert.match(JSON.parse(options.body).requestId, /^[0-9a-f-]{36}$/);
+      return Response.json({ path: new URL(url).pathname });
+    };
+    await import(pathToFileURL(process.argv[1]).href);
+  `;
+  const run = (...args) => spawnSync(process.execPath, ["--input-type=module", "--eval", harness, resolve(__dirname, "../scripts/ar-integration.mjs"), ...args], {
+    encoding: "utf8", env: { ...process.env, AR_INTEGRATION_BASE_URL: "https://example.test", AR_INTEGRATION_SESSION_ID: "ops-session", AR_INTEGRATION_OPERATOR_TOKEN: TOKEN },
+  });
+  for (const [args, route] of [
+    [["prepare"], "prepare"], [["start"], "interference/start"], [["clear", "A"], "teams/A/interference/clear"],
+    [["final"], "final-transmission/start"], [["stop-wave"], "stop-wave/start"],
+  ]) {
+    const result = run(...args);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(JSON.parse(result.stdout).path, `${BASE}/${route}`);
+  }
+  for (const args of [["unknown"], ["clear", "Z"], ["final", "A"], ["stop-wave", "extra"]]) {
+    assert.equal(run(...args).status, 2);
   }
 });
 

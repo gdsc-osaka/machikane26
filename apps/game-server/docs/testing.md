@@ -30,6 +30,8 @@ npm run typecheck
 
 `npm test` はSchema生成物の同期、認証・role／session／team検証、DOのHELLO・状態同期・期限・保存失敗、座標を送らない契約、文書のJSON例を検証します。
 
+停止波については、readyに関係なく全teamがCLEAREDになること、ready自体を変更しないこと、同時要求・再送・設定変更後も同じ時刻を返すこと、保存・Alarm失敗のrollback、HELLO期限との共存、開始前／演出中／終了後のSTATE_SYNC、終了時のphase／status／team結果、GAME_CLEAREDの配信先と二重実行防止を確認します。
+
 D1を使う単体試験は、`node:sqlite` にmigrationをすべて適用したものをD1の代わりにします（`tests/support/fake-d1.cjs`）。`tests/participant-access.test.cjs` は同じQRの同時交換（同じミリ秒）、`tests/participant-requests.test.cjs` は参加者の回答のユースケース（終了後の拒否、D1の保存済みの入力との照合、再送とCONFLICT、正解後のロック、監査ログに入力・正解を書かないこと、最後の送信の保存）を検証します。
 
 Schemaを変更した場合は `npm run protocol:generate` を実行し、`src/protocol/generated/` もcommitします。`npm run protocol:check` は書き込まず同期を検査します。型とvalidatorを手で編集しません。
@@ -52,7 +54,7 @@ npm run test:websocket
 
 固定のローカル接続先は `http://127.0.0.1:8788`。状態は `.wrangler/integration-tests` に保存し、各実行は別の試験sessionを使います。本番URLを渡す設定はありません。試験終了後はターミナル1をCtrl+Cで停止します。
 
-- `tests/websocket-integration.mjs`: Participant A/B・Staff・AR・Hardware、HELLOのrequestId、初回同期・再同期、同sessionへの配信・別sessionへの非配信。
+- `tests/websocket-integration.mjs`: Participant A/B・Staff・AR・Hardware、HELLOのrequestId、初回同期・再同期、同sessionへの配信・別sessionへの非配信。最終送信→停止波の予約・再送→通信しない状態でのworkerd Alarm終了→保存済み結果のSTATE_SYNCも確認する。初期設定では停止波の開始猶予2秒＋演出15秒を待つ。
 - `tests/websocket-errors.mjs`: 不正JSON・Schema・version・role・対象の拒否、状態非更新、サイズ超過・未認証・HELLO期限による切断。
 - `tests/participant-integration.mjs`: ローカルD1を使うParticipant Webの通信。QR参加登録（Origin・未知・使用済み）、観測の保存と全チームへの共有、中謎の不正解・正解・正解後の拒否とARへの `INTERFERENCE_CLEARED`、座標の未公開時の拒否・片側だけ正解・正解で `TEAM_READY`、同じrequestIdの再送・`CONFLICT`、同じCookieの重複接続（4000）、QRの再登録で旧Accessの接続が閉じて再接続が401になること、Staffの `PARTICIPANT_JOIN_QR_REQUESTED` でteamのARだけに参加URLが届き、そのcodeで参加登録できること（新しいQRで古いQRが失効、AR未接続のteamは `INVALID_STATE`）、別sessionでも共通正解が使われること。
 - `tests/device-switch-integration.mjs`: セッション準備・AR切替（[session-switch.md](./session-switch.md)）。Staffログイン、session準備の冪等・CONFLICT、AR 4台の登録と管理接続、切替指示、登録端末のゲーム接続（別teamは拒否）、CONNECTED前のQR拒否、CONNECTED → #34のQR → READY で 4/4、QRの出し直しで古いREADYが戻らないこと、切断で数から外れること、次の切替で旧ゲーム接続が4001で閉じ旧報告を拒否すること、管理接続の再接続で最新割当が届くこと。Staffのパスワードは `local-staff-password`（`tests/wrangler.jsonc`）。
@@ -60,6 +62,7 @@ npm run test:websocket
 - `tests/staff-rescue-integration.mjs`: AR未接続の中謎強制突破、Web解放、接続ARの同期、実CLI、遅いAR表示完了の重複排除、最後のteamのHardware減光。
 - `tests/staff-login-integration.mjs`: D1のStaff Cookieでログインし、接続済みWebSocketの失効と再接続拒否を確認。
 - `tests/support/websocket-client.mjs`: 接続・受信待機と全返信のSchema検証を共通化。
+- `tests/hardware-stop-wave-integration.mjs`: 専用ポート8792のWorkerで音PC・LEDの2接続へ同じ停止波時刻を配信し、開始前・演出中・終了後の再接続、要求再送、出力解除とゲームクリアを確認する。[実行手順](./hardware-stop-wave.md)。
 
 試験専用の `tests/worker-entry.ts` がfixture Cookie認証（fixtureでなければローカルD1のCookie）とtoken付きHTTP操作を受け、`tests/game-state-fixture.ts` が試験状態を更新します。`POST /_test/sessions/:id/interference/start` は未知信号を開始してイベントを配信し、`POST /_test/sessions/:id/state` はStaff操作・AR通知の代わりにstatus・phase・teamの状態を直接書き換えます（イベントは送りません）。HTTP操作のtoken不一致・同じ状態への二重開始も検証します。これらはゲーム本番handlerではありません。`src/` からimportせず、`tests/wrangler.jsonc` はデプロイしないでください。
 

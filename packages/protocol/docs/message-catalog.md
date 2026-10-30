@@ -229,8 +229,11 @@ Hardware向け:
 |---|---|---|
 | `INTERFERENCE_WARNING_LIGHT` | LEDの警告点灯を継続 | `INTERFERENCE_STARTED` |
 | `DIM_LIGHT` | LEDを減光した状態で維持 | `INTERFERENCE_ALL_TEAMS_COMPLETED` |
+| `STOP_WAVE` | `startedAt`から`endsAt`までの停止波。開始前も予約として含む | `STOP_WAVE_EFFECT_STARTED` |
 
-`INTERFERENCE_STARTED`を受けたときは警告音もその場で再生できますが、音は一度限りとして扱い、snapshotには含めません。`INTERFERENCE_COMPLETED`の成功音も再接続時に再生しません。空配列は通常出力を意味します。継続出力を変更するeventで保存状態を置き換えるため、減光は警告点灯を置き換えます。時間制限のある停止波の復元は段階4で定義します。
+`INTERFERENCE_STARTED`を受けたときは警告音もその場で再生できますが、音は一度限りとして扱い、snapshotには含めません。`INTERFERENCE_COMPLETED`の成功音も再接続時に再生しません。空配列は通常出力を意味します。減光は警告点灯を置き換えます。
+
+`STOP_WAVE`は`{ "effectType": "STOP_WAVE", "startedAt": "2026-10-30T00:00:02Z", "endsAt": "2026-10-30T00:00:17Z" }`の形で同期します。開始前は直前の警告点灯／減光と予約を一緒に含み、開始時刻で停止波がそれらを置き換えます。演出中はSTOP_WAVEだけ、終了後は空配列にします。機器は受信時刻ではなく同じ絶対時刻で開始・終了し、演出中の再接続は途中状態へ復元します。音PCは対応する音源の経過位置から再開し、LEDは同じ時刻範囲の出力を復元します。snapshotは再生開始指示の追加発火ではなく、同じ予約・現在状態の置換です。重複受信で最初から再生し直しません。
 
 警告点灯中のsnapshot例:
 
@@ -911,6 +914,14 @@ Server → 送信元Staff Web:
 
 Staffが対象sessionの全Participant Webを「停止波を送信」ボタンの表示画面へ遷移させるときに送ります。ARはphaseを反映して停止波演出の待機・準備へ移ります。全teamのreadyは画面遷移の必須条件にしません。
 
+受理条件:
+
+- 認証済みStaffが対象sessionの接続から要求し、`sessionStatus=ACTIVE`かつ`phase=INTERFERENCE`であれば受理します。対象teamの進捗・ready・resultは変更しません。
+- `ACTIVE / FINAL_TRANSMISSION`への再要求は成功扱いとし、phase・stateVersionを変更せず、開始eventも再配信しません。
+- 開始前、`OBSERVATION`・`ANALYSIS`、ゲームクリア確定後（`gameClearedAt`あり）、session終了後は`INVALID_STATE`で拒否します。
+- 同じrequestIdの再送は保存済みRESULTを返します。同じrequestIdで異なる操作・呼出元を指定した場合は`CONFLICT`です。
+- 保存後に通知を取り逃した端末は`STATE_SYNC_REQUESTED`で現在のphaseを復元します。参加者ボタンの押下はServerの受理条件に含めません。
+
 Staff Web → Server:
 
 ```json
@@ -950,6 +961,10 @@ Server → 対象sessionの全Participant Web / 対象sessionのStaff Web / 対�
 ### 6.2 STOP_WAVE_EFFECT_REQUESTED / RESULT / STARTED
 
 Staffが運営上よいタイミングで全体演出を開始するときに送ります。参加者ボタンの押下状態は開始条件にしません。
+
+認証済みStaffからの`ACTIVE / FINAL_TRANSMISSION`に対する最初の要求で予約します。Serverの初期設定は準備猶予2秒・演出15秒で、実機測定後に変更可能です。同じrequestIdは保存済みRESULTを返し、別requestIdでも予約済みなら元のstartedAt／endsAtを返すだけで再配信・再予約しません。演出終了後も予約済み時刻を返せますが、正式終了済みのsessionに対する新規要求は拒否します。
+
+演出終了時はreadyに関係なく全teamをCLEAREDとします。演出・クリア画面・後日談は全team共通です。readyは各teamの座標正解の進捗として保持します。
 
 `STOP_WAVE_EFFECT_STARTED` は、受信した瞬間に演出を即時再生する通知ではなく、少し未来の共通開始時刻 `startedAt` を予約・確定して一斉開始するためのeventです。今回はServer指定の絶対時刻方式を採用します。Serverは配信時点より少し未来の共通絶対開始時刻 `startedAt` と終了時刻 `endsAt` を確定・保存し、`STOP_WAVE_EFFECT_REQUESTED_RESULT` と `STOP_WAVE_EFFECT_STARTED` で同一の `startedAt` / `endsAt` を返します。requestの受信瞬間や各クライアントのイベント受信時刻を開始時刻としません。配信から `startedAt` までの準備猶予時間（ms）や許容誤差の具体値は固定せず、通信遅延、時計差、演出の準備時間を含め、実際の開始時刻差が許容範囲に収まるかをスマートフォン（Web）、iPad（AR）、Hardwareを用いた実機試験で確認して決定します。
 
@@ -1008,7 +1023,7 @@ Web / ARの表示・再生は次のルールで扱い、再接続時は既存の
 
 ARは再接続時に `STATE_SYNC` の既存項目（`phase`、`stopWaveEffectStarted`、`stopWaveEffectStartedAt`、`stopWaveEffectEndsAt`）を使用し、復元した共通開始・終了時刻に上記のWeb/AR向けルールを適用します。`stopWaveEffectStarted: true` だけで即時再生を開始せず、共通開始時刻が未来であれば待機します。
 
-共有Hardwareの `STATE_SYNC.activeEffects` は、警告点灯・減光という継続出力の完全snapshotです。再接続時にHardwareはsnapshotに合わせ、過去の成功音など一度限りの演出を再実行しません。時間制限のある停止波は `startedAt` / `endsAt` を維持して同期する別段階で扱います。
+共有Hardwareの `STATE_SYNC.activeEffects` は、警告点灯・減光と時刻付きSTOP_WAVEの完全snapshotです。再接続時にHardwareはsnapshotに合わせ、過去の成功音など一度限りの演出を再実行しません。停止波は元の `startedAt` / `endsAt` を維持して復元し、終了後に再生し直しません。配信元sessionの切替・解除は空snapshotで予約を含めて解除します。
 
 ### 6.3 GAME_CLEARED
 
@@ -1024,6 +1039,8 @@ ARは再接続時に `STATE_SYNC` の既存項目（`phase`、`stopWaveEffectSta
 ```
 
 Participant Webはクリア画面へ遷移します。`GAME_CLEARED`と、参加者入れ替えを表す`SESSION_FINISHED`は別の状態です。
+
+Serverは演出終了時に`gameClearedAt=endsAt`、`phase=FINISHED`を保存し、sessionStatusはACTIVEを維持します。Alarmが遅れて実行されても、clearedAtは元のendsAtから動かしません。全teamのresultをCLEAREDとして同時に保存し、次のSTATE_SYNCから参照できます。正式なsession終了はStaffの次枠切替操作に組み込む後続処理で行います。
 
 ## 7. 参加用QR
 
@@ -1086,7 +1103,7 @@ ARは `joinUrl` の中身を解釈せず、そのままQRコードにして表�
 
 1teamの進捗（TeamStateのフラグとObservation）を消します。**sessionの `phase` は変えません。** そのteamは現在のphaseから再開します。
 
-公演中に1teamだけ時間を巻き戻すことはできないため、「参加前へ戻す」ではなく「進捗を消す」操作として定義します。回ごとのやり直しはsession全体の切り替えで扱います（[open-decisions 2.5](./open-decisions.md)）。
+公演中に1teamだけ時間を巻き戻すことはできないため、「参加前へ戻す」ではなく「進捗を消す」操作として定義します。回ごとのやり直しはsession全体の切り替えで扱います（[open-decisions 2.4](./open-decisions.md)）。
 
 参加者セッション（Cookie）は失効させません。端末ごと配り直す場合は、QRの再発行で別途行います。
 
