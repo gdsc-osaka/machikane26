@@ -29,7 +29,9 @@ PR #64（メイン向け）に寄せられた指摘コメント（計13件）に
   - **ConnectionSettingsModal.cs**: iOS版の `DeviceControlSetupSection` および `DebugMenuView` を参考に、初回起動時（未設定時）およびプレイ中いつでも手動で `sessionId` / `clientId` / `teamId` / サーバーURL / トークンを変更・再接続できるモーダルダイアログを新設。新規セッションUUID生成ボタンも配備。
   - **ButtonGamePhaseManager.cs**: スタッフ緊急操作メニュー内に「⚙ 接続・端末設定」ボタンを追加し、プレイ中いつでも設定モーダルを呼び出し可能に改修。ステータステキストに Client ID 表示を追加。
   - **SampleScene.unity**: シーン内の固定テスト値（`sessionId="ar-integration-20261028-run-01"`, `clientId="ipad-test-20261030-01"`, 固定クエリ付きURL）を完全排除し、空文字・ベースURLにクリーンアップ。
-- [ ] **[2] (ID: 4421641871) DeviceControlClient: 管理接続起動（Connect/Reconnect呼び出し）の実装**
+- [x] **[2] (ID: 4421641871) DeviceControlClient: 管理接続自動起動（Start()でのConnect呼び出し・指数バックオフ再接続）の実装** (完了日: 2026-10-30)
+  - **DeviceControlClient.cs**: `Start()` において設定ロード（`LoadDeviceSettings`）後に `autoConnect` 条件で `Connect()` を自動実行するよう改修。切断時や起動失敗時に備えた指数バックオフ自動再接続（`ScheduleReconnect`）および `reconnectCts` のクリーンアップ機構を実装。未設定時の端末固有IDフォールバックおよびベースURL自動補完を追加。
+  - **AdoptedUISetup.cs**: シーンセットアップ時に `DeviceControlClient` の `autoConnect` および `autoReconnect` を確実に有効化しシーンに保存。
 - [ ] **[3] (ID: 4421641879) DeviceControlClient: 管理接続CLIENT_HELLO認証メッセージを共通Envelope契約に準拠**
 - [ ] **[4] (ID: 4421641882) DeviceControlClient: 管理接続ステータス通知（CONNECTED / READY / FAILED）のSchema準拠（assignmentVersion, errorCode等）**
 - [ ] **[5] (ID: 4421641893) GameServerClient: 新しい割当（SwitchSessionAsync）でのURLクエリ（session/team）の構造的置換**

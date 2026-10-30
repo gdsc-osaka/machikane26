@@ -1005,6 +1005,8 @@ public static class AdoptedUISetup
         var gm = Object.FindAnyObjectByType<GameManagerScript>();
         SetFieldValue(typeof(Network.DeviceControlClient), devClient, "gameManager", gm);
         SetFieldValue(typeof(Network.DeviceControlClient), devClient, "qrModal", qrModal);
+        SetFieldValue(typeof(Network.DeviceControlClient), devClient, "autoConnect", true);
+        SetFieldValue(typeof(Network.DeviceControlClient), devClient, "autoReconnect", true);
 
         // 4. UIManager と ButtonGamePhaseManager へのコンポーネント参照バインド
         var uiManager = Object.FindAnyObjectByType<UIManager>();

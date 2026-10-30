@@ -34,6 +34,17 @@ namespace Network
         [SerializeField]
         private string deviceToken = "";
 
+        [Tooltip("起動時に自動的に管理接続を開始するか")]
+        [SerializeField]
+        private bool autoConnect = true;
+
+        [Tooltip("切断時に自動再接続を試行するか")]
+        [SerializeField]
+        private bool autoReconnect = true;
+
+        private int reconnectAttempt = 0;
+        private CancellationTokenSource reconnectCts;
+
         [Header("References")]
         [SerializeField]
         private GameManagerScript gameManager;
@@ -82,9 +93,24 @@ namespace Network
                 qrModal.ExperienceEntered += OnQRExperienceEntered;
             }
 
+            if (gameServerClient == null)
+            {
+                var gpm = FindAnyObjectByType<GamePhaseManager>();
+                if (gpm != null)
+                {
+                    gameServerClient = gpm.Client;
+                }
+            }
+
             if (gameServerClient != null)
             {
                 gameServerClient.StateSyncReceived += OnGameStateSyncReceived;
+            }
+
+            // 管理接続の自動起動 (コメント [2] 対応)
+            if (autoConnect && !string.IsNullOrWhiteSpace(managementUrl))
+            {
+                Connect();
             }
         }
 
@@ -142,6 +168,33 @@ namespace Network
                     slot = secretConfig.slot.Trim();
                 }
             }
+
+            if (string.IsNullOrWhiteSpace(clientId))
+            {
+                var gpm = FindAnyObjectByType<GamePhaseManager>();
+                if (gpm != null && !string.IsNullOrWhiteSpace(gpm.ClientId))
+                {
+                    clientId = gpm.ClientId;
+                }
+                else
+                {
+                    string uniqueSuffix = SystemInfo.deviceUniqueIdentifier;
+                    if (string.IsNullOrWhiteSpace(uniqueSuffix) || uniqueSuffix == SystemInfo.unsupportedIdentifier)
+                    {
+                        uniqueSuffix = Guid.NewGuid().ToString("N").Substring(0, 8);
+                    }
+                    else if (uniqueSuffix.Length > 8)
+                    {
+                        uniqueSuffix = uniqueSuffix.Substring(0, 8);
+                    }
+                    clientId = $"ar-android-{uniqueSuffix}";
+                }
+            }
+
+            if (string.IsNullOrWhiteSpace(managementUrl))
+            {
+                managementUrl = "wss://machikane26-game-server.gdsc-osaka.workers.dev/ws/device-control";
+            }
         }
 
         private void SaveDeviceSettings()
@@ -180,11 +233,22 @@ namespace Network
                 Debug.LogWarning($"[DeviceControlClient] Connection failed: {ex.Message}");
                 isConnected = false;
                 isConnecting = false;
+                if (autoReconnect && (cts == null || !cts.IsCancellationRequested))
+                {
+                    ScheduleReconnect();
+                }
             }
         }
 
         public void Disconnect()
         {
+            if (reconnectCts != null)
+            {
+                reconnectCts.Cancel();
+                reconnectCts.Dispose();
+                reconnectCts = null;
+            }
+
             if (cts != null)
             {
                 cts.Cancel();
@@ -271,6 +335,38 @@ namespace Network
             }
 
             isConnected = false;
+            if (autoReconnect && !token.IsCancellationRequested)
+            {
+                ScheduleReconnect();
+            }
+        }
+
+        private void ScheduleReconnect()
+        {
+            if (reconnectCts != null)
+            {
+                reconnectCts.Cancel();
+                reconnectCts.Dispose();
+            }
+            reconnectCts = new CancellationTokenSource();
+
+            reconnectAttempt++;
+            float delay = Mathf.Min(30f, Mathf.Pow(2f, Mathf.Min(reconnectAttempt, 5)));
+            _ = ReconnectDelayedAsync(delay, reconnectCts.Token);
+        }
+
+        private async Task ReconnectDelayedAsync(float delaySeconds, CancellationToken token)
+        {
+            try
+            {
+                await Task.Delay((int)(delaySeconds * 1000), token);
+                if (!token.IsCancellationRequested && !isConnected && !isConnecting)
+                {
+                    Debug.Log($"[DeviceControlClient] Attempting auto-reconnect (attempt {reconnectAttempt})...");
+                    Connect();
+                }
+            }
+            catch (TaskCanceledException) { }
         }
 
         private void HandleIncomingMessage(string json)
