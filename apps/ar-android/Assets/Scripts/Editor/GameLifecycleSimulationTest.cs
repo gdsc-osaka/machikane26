@@ -557,9 +557,17 @@ public static class GameLifecycleSimulationTest
             bgm.OnCloseStaffMenuClicked();
             Assert(!bgm.IsStaffModeActive, "17.4 停止波演出中であってもスタッフメニューを閉じられること");
 
+            // 17.5 停止波演出の実行中であっても、画面左上を7回タップして再度スタッフモードを有効化できること
+            for (int t = 1; t <= 7; t++)
+            {
+                bgm.OnSecretTapAreaClicked();
+            }
+            Assert(bgm.IsStaffModeActive, "17.5 停止波演出中であっても7回タップでスタッフ緊急操作モードを有効化できること");
+            bgm.OnCloseStaffMenuClicked();
+
             stopWavePres.ResetVisuals();
             UnityEngine.Object.DestroyImmediate(stopWaveObj);
-            Debug.Log("[PASS] 17. 停止波演出中のスタッフ緊急操作最前面維持・ボタン操作疎通確認");
+            Debug.Log("[PASS] 17. 停止波演出中のスタッフ緊急操作最前面維持・7回タップ起動・ボタン操作疎通確認");
 
             // 18. 実サーバープロトコル互換性（INTERFERENCE_REMOVAL_PRESENTED_RESULT の ok/accepted パース検証）
             string serverJsonWithOk = @"{""protocolVersion"":""0.1"",""type"":""INTERFERENCE_REMOVAL_PRESENTED_RESULT"",""requestId"":""req-123"",""sessionId"":""sim-001"",""teamId"":""A"",""timestamp"":""2026-10-30T00:00:00Z"",""stateVersion"":5,""payload"":{""ok"":true,""finalPuzzleUnlocked"":true}}";
