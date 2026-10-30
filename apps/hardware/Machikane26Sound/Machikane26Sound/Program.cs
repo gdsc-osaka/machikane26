@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using System.Security.Cryptography;
 using System.Windows.Forms;
+using DotNetEnv;
 
 namespace Machikane26Sound
 {
@@ -18,8 +19,10 @@ namespace Machikane26Sound
         {
             MMDevice userSelectDevice = SoundManager.GetUserSelectDevice();
 
+            Env.Load();
+
             var ws = new ClientWebSocket();
-            var uri = new Uri("ws://127.0.0.1:8791/ws/hardware");
+            var uri = new Uri(Environment.GetEnvironmentVariable("GAME_SERVER_URL"));
             await ws.ConnectAsync(uri, CancellationToken.None);
 
             // WebSocket接続・再接続直後の最初の処理
@@ -68,7 +71,7 @@ namespace Machikane26Sound
                     ["role"] = "HARDWARE",
                     ["clientId"] = "sound-pc-01",
                     ["clientVersion"] = "0.1.0",
-                    ["deviceToken"] = "hardware-local-token"
+                    ["deviceToken"] = Environment.GetEnvironmentVariable("DEVICE_TOKEN")
                 }
             };
 
