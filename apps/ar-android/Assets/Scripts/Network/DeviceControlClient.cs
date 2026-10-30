@@ -79,7 +79,7 @@ namespace Network
         private void Awake()
         {
             if (gameManager == null) gameManager = FindAnyObjectByType<GameManagerScript>();
-            if (qrModal == null) qrModal = FindAnyObjectByType<DeviceJoinQRModal>();
+            if (qrModal == null) qrModal = FindAnyObjectByType<DeviceJoinQRModal>(FindObjectsInactive.Include);
             if (gameServerClient == null && gameManager != null && gameManager.PhaseManager != null)
             {
                 gameServerClient = gameManager.PhaseManager.Client;

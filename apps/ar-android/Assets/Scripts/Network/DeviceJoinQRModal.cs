@@ -46,7 +46,19 @@ namespace Network
             {
                 enterExperienceButton.onClick.AddListener(OnEnterExperienceClicked);
             }
-            if (modalRoot != null)
+
+            // modalRoot が未設定、または自分自身を指している場合の自動分離・解決 (PR #64 コメント[8]対応)
+            if (modalRoot == null || modalRoot == gameObject)
+            {
+                var childRoot = transform.Find("ModalRoot") ?? transform.Find("QRCard");
+                if (childRoot != null)
+                {
+                    modalRoot = childRoot.gameObject;
+                }
+            }
+
+            // 自分自身（コントローラー）でなければ非表示化（自身を非アクティブ化してコルーチンが止まるのを防止）
+            if (modalRoot != null && modalRoot != gameObject)
             {
                 modalRoot.SetActive(false);
             }
@@ -66,6 +78,12 @@ namespace Network
         /// </summary>
         public void ShowQR(string joinUrl, string expiresAtIso, string issueRequestId, string teamId)
         {
+            // コントローラー本体が非アクティブな場合は有効化してコルーチン起動を保証 (PR #64 コメント[8]対応)
+            if (!gameObject.activeSelf)
+            {
+                gameObject.SetActive(true);
+            }
+
             currentIssueId = issueRequestId;
 
             if (teamText != null)
@@ -138,9 +156,19 @@ namespace Network
                 expiryCoroutine = null;
             }
 
-            if (modalRoot != null)
+            // 表示対象パネルのみを非表示化し、コントローラー自身はアクティブを維持
+            if (modalRoot != null && modalRoot != gameObject)
             {
                 modalRoot.SetActive(false);
+            }
+            else if (modalRoot == gameObject)
+            {
+                // 自身と同じだった場合は子要素を非表示化
+                var childRoot = transform.Find("ModalRoot") ?? transform.Find("QRCard");
+                if (childRoot != null)
+                {
+                    childRoot.gameObject.SetActive(false);
+                }
             }
 
             DestroyCurrentTexture();

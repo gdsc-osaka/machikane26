@@ -53,7 +53,18 @@ PR #64（メイン向け）に寄せられた指摘コメント（計13件）に
     - **ジグザグ走査とマスキング**: 右下からの正規ジグザグ走査によるデータ配置、8種類の標準マスクパターンの試行とペナルティ評価（N1同色連続、N2同色2x2、N4明暗比率）、最小ペナルティマスクの自動選択と BCH(15,5) フォーマット情報の正確な配置。
     - **クワイエットゾーン**: ISO 規格準拠の最低 4 モジュール余白を確保した `Texture2D` 描画。
   - **GameLifecycleSimulationTest.cs**: テスト 11 において、クワイエットゾーン（白）およびファインダーパターン（黒）のアサーションを追加。さらに生成された RGBA32 バイト列を `jsQR` に入力し、通信仕様の65文字参加URLが 100% 正確に復元されることを実証完了。
-- [ ] **[8] (ID: 4421641908) DeviceJoinQRModal: モーダル本体と表示対象の分離および初回表示時の自己非表示バグ解消**
+- [x] **[8] (ID: 4421641908) DeviceJoinQRModal: モーダル本体と表示対象の分離および初回表示時の自己非表示バグ解消** (完了日: 2026-10-30)
+  - **DeviceJoinQRModal.cs**:
+    - `Awake()` において、`modalRoot` が未設定または `gameObject` 自身を指している場合に子要素（`ModalRoot` または `QRCard`）を自動探索して `modalRoot` に割り当てる安全機構を追加。
+    - `modalRoot != gameObject` の場合のみ `modalRoot.SetActive(false)` を呼び出すよう制御し、初回表示時にコンポーネント自身が非アクティブ化されてコルーチンが停止するバグを防止。
+    - `ShowQR()` 呼び出し時に `if (!gameObject.activeSelf) gameObject.SetActive(true);` を実行し、コントローラー本体の生存と有効期限コルーチンの実行を保証。
+    - `HideQR()` では表示パネル（`modalRoot`）のみを非表示化し、コントローラー自身はアクティブ状態を維持。
+  - **DeviceControlClient.cs**:
+    - `Awake()` での `DeviceJoinQRModal` 取得時に `FindAnyObjectByType<DeviceJoinQRModal>(FindObjectsInactive.Include)` を使用し、非アクティブ状態であっても安全に参照を取得できるよう改修。
+  - **AdoptedUISetup.cs**:
+    - UI構築時に、コントローラー本体 GameObject（`DeviceJoinQRModal`、常時アクティブ）と、その配下の表示対象パネル GameObject（`ModalRoot`、初期非アクティブ）に階層を分離し、`modalRoot` に子要素パネルを明示的に紐付け。
+  - **SampleScene.unity**:
+    - シーン上の階層を再構築・保存し、コントローラー常時アクティブ・表示パネル初期非アクティブの構成を反映。全20件のライフサイクルシミュレーションテスト合格を確認。
 - [ ] **[9] (ID: 4421641917) InterferencePresenter: 解除済み状態からの初回同期・再接続時における除去演出と完了通知の確実な起動**
 - [ ] **[10] (ID: 4421641923) InterferencePresenter: 大謎解放フラグのローカル先行更新廃止とサーバー受理結果（RESULT / STATE_SYNC）待機への適正化**
 - [ ] **[11] (ID: 4421641928) GameManagerScript: Step 3 SCAN成功と座標解禁の分離（FINAL_PUZZLE_COMPLETED_RESULT受理前の先行解禁防止）**

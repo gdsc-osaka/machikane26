@@ -880,6 +880,7 @@ public static class AdoptedUISetup
         slitObj.SetActive(false); // 通常待機時は非アクティブ
 
         // --- 3.6 PR #34 / #36 参加者用 QR コード表示モーダル (DeviceJoinQRModal) ---
+        // コントローラー本体 (常時アクティブ) と表示対象パネル (初期非表示) を分離 (PR #64 コメント[8]対応)
         var qrModalObj = new GameObject("DeviceJoinQRModal");
         qrModalObj.transform.SetParent(hudRoot.transform, false);
         var qrModalRect = qrModalObj.AddComponent<RectTransform>();
@@ -888,12 +889,21 @@ public static class AdoptedUISetup
         qrModalRect.offsetMin = Vector2.zero;
         qrModalRect.offsetMax = Vector2.zero;
 
-        var qrBgImg = qrModalObj.AddComponent<Image>();
+        // モーダル表示対象パネル (ModalRoot: 暗背景 + カードコンテナ)
+        var modalContentObj = new GameObject("ModalRoot");
+        modalContentObj.transform.SetParent(qrModalObj.transform, false);
+        var modalContentRect = modalContentObj.AddComponent<RectTransform>();
+        modalContentRect.anchorMin = Vector2.zero;
+        modalContentRect.anchorMax = Vector2.one;
+        modalContentRect.offsetMin = Vector2.zero;
+        modalContentRect.offsetMax = Vector2.zero;
+
+        var qrBgImg = modalContentObj.AddComponent<Image>();
         qrBgImg.color = new Color(0.02f, 0.05f, 0.08f, 0.92f); // 暗背景
 
         // QR コンテナ (中央配置)
         var qrCardObj = new GameObject("QRCard");
-        qrCardObj.transform.SetParent(qrModalObj.transform, false);
+        qrCardObj.transform.SetParent(modalContentObj.transform, false);
         var qrCardRect = qrCardObj.AddComponent<RectTransform>();
         qrCardRect.anchorMin = new Vector2(0.5f, 0.5f);
         qrCardRect.anchorMax = new Vector2(0.5f, 0.5f);
@@ -967,13 +977,14 @@ public static class AdoptedUISetup
         enterBtnText.text = "<b>観測を開始する</b>";
 
         var qrModal = qrModalObj.AddComponent<Network.DeviceJoinQRModal>();
-        SetFieldValue(typeof(Network.DeviceJoinQRModal), qrModal, "modalRoot", qrModalObj);
+        SetFieldValue(typeof(Network.DeviceJoinQRModal), qrModal, "modalRoot", modalContentObj);
         SetFieldValue(typeof(Network.DeviceJoinQRModal), qrModal, "teamText", teamText);
         SetFieldValue(typeof(Network.DeviceJoinQRModal), qrModal, "qrCodeImage", qrRawImg);
         SetFieldValue(typeof(Network.DeviceJoinQRModal), qrModal, "guideText", guideText);
         SetFieldValue(typeof(Network.DeviceJoinQRModal), qrModal, "enterExperienceButton", enterBtn);
 
-        qrModalObj.SetActive(false); // 初期は非表示
+        qrModalObj.SetActive(true); // コントローラー本体は常時アクティブ (コルーチン・参照探索の保証)
+        modalContentObj.SetActive(false); // 表示対象パネルのみ初期非表示
 
         // --- 3.65 接続・端末設定モーダル (ConnectionSettingsModal) ---
         var connModalObj = GameObject.Find("ConnectionSettingsModal");
