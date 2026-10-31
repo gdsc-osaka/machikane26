@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActionButton,
   Card,
@@ -47,6 +47,8 @@ export function ReserveFlow() {
   const [slots, setSlots] = useState<SlotAvailability[] | null>(null);
   const [day, setDay] = useState<string | null>(null);
   const [detail, setDetail] = useState<ReservationDetail | null>(null);
+  // 枠を押しただけでは予約しない。確認してから送る。
+  const [pending, setPending] = useState<SlotAvailability | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [unavailable, setUnavailable] = useState(false);
@@ -110,6 +112,7 @@ export function ReserveFlow() {
       const result = await book({ slotId, partySize, difficulty });
       if (!result.ok) {
         // 競合でこの枠が埋まった。最新の空き状況に取り直して選び直してもらう。
+        setPending(null);
         setNotice(
           result.reason === "FULL"
             ? "この枠は埋まりました。別の枠を選んでください。"
@@ -126,6 +129,7 @@ export function ReserveFlow() {
         difficulty: result.difficulty,
         status: "booked",
       });
+      setPending(null);
       setStage("done");
     } catch (error) {
       if (error instanceof ReserveUnavailableError) setUnavailable(true);
@@ -146,6 +150,7 @@ export function ReserveFlow() {
       setDay(null);
       setPartySize(null);
       setDifficulty(null);
+      setPending(null);
       setStage("choose");
       setNotice("予約をキャンセルしました。");
     } catch (error) {
@@ -256,14 +261,26 @@ export function ReserveFlow() {
       </Card>
 
       {stage === "slots" && slots !== null ? (
-        <SlotPicker
-          slots={slots}
-          days={days}
-          day={day}
-          busy={busy}
-          onSelectDay={setDay}
-          onReserve={reserve}
-        />
+        <>
+          <SlotPicker
+            slots={slots}
+            days={days}
+            day={day}
+            busy={busy}
+            onSelectDay={setDay}
+            onPick={setPending}
+          />
+          {pending !== null && partySize !== null && difficulty !== null ? (
+            <ConfirmDialog
+              slot={pending}
+              partySize={partySize}
+              difficulty={difficulty}
+              busy={busy}
+              onConfirm={() => reserve(pending.slotId)}
+              onCancel={() => setPending(null)}
+            />
+          ) : null}
+        </>
       ) : (
         <ActionButton
           state={busy ? "busy" : partySize === null || difficulty === null ? "disabled" : "ready"}
@@ -286,14 +303,15 @@ function SlotPicker({
   day,
   busy,
   onSelectDay,
-  onReserve,
+  onPick,
 }: {
   slots: SlotAvailability[];
   days: string[];
   day: string | null;
   busy: boolean;
   onSelectDay: (day: string) => void;
-  onReserve: (slotId: string) => void;
+  /** 選ぶだけ。実際に送るのは確認のあと。 */
+  onPick: (slot: SlotAvailability) => void;
 }) {
   const shown = slots.filter((slot) => slot.day === day);
 
@@ -327,7 +345,7 @@ function SlotPicker({
               <button
                 type="button"
                 disabled={!selectable || busy}
-                onClick={() => onReserve(slot.slotId)}
+                onClick={() => onPick(slot)}
                 className={`flex min-h-[52px] w-full items-center justify-between gap-3 rounded-chip border px-4 py-2 text-left transition ${
                   selectable
                     ? "border-line-chip bg-surface-sunken hover:border-accent hover:bg-accent/10 active:scale-[0.99]"
@@ -354,6 +372,87 @@ function SlotPicker({
         })}
       </ul>
     </Card>
+  );
+}
+
+/**
+ * 枠を押してから予約を送るまでのワンクッション。押し間違いをここで止める。
+ * 背景を押しても閉じられるが、確定は「予約する」だけにする。
+ */
+function ConfirmDialog({
+  slot,
+  partySize,
+  difficulty,
+  busy,
+  onConfirm,
+  onCancel,
+}: {
+  slot: SlotAvailability;
+  partySize: number;
+  difficulty: Difficulty;
+  busy: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  const confirmRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    confirmRef.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !busy) onCancel();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [busy, onCancel]);
+
+  return (
+    <div className="fixed inset-0 z-20 flex items-end justify-center bg-bg-bottom/80 px-4 pb-6 pt-16 backdrop-blur-sm sm:items-center">
+      <button
+        type="button"
+        aria-label="閉じる"
+        tabIndex={-1}
+        disabled={busy}
+        onClick={onCancel}
+        className="absolute inset-0 cursor-default"
+      />
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="confirm-title"
+        className="relative w-full max-w-[361px] rounded-card border border-line bg-surface p-5 shadow-card"
+      >
+        <h2 id="confirm-title" className="text-sub font-bold tracking-[0.04em] text-text-strong">
+          この時間帯でよろしいですか？
+        </h2>
+
+        <div className="mt-3 flex flex-col gap-2 rounded-chip border border-line-sunken bg-surface-sunken px-4 py-3">
+          <Row label="日時" value={`${formatDate(slot.day)} ${formatTime(slot.startAtMs)}`} />
+          <Row label="難易度" value={DIFFICULTY_LABEL[difficulty]} />
+          <Row label="人数" value={`${partySize}名`} />
+        </div>
+
+        <p className="mt-3 text-caption text-text-muted">
+          予約すると予約番号が表示されます。料金は当日、受付でお支払いください。
+        </p>
+
+        <div className="mt-4 flex flex-col gap-2">
+          <ActionButton state={busy ? "busy" : "ready"} onClick={onConfirm}>
+            この時間で予約する
+          </ActionButton>
+          <button
+            type="button"
+            onClick={onCancel}
+            disabled={busy}
+            className={`${subButtonClass} mx-auto disabled:cursor-not-allowed disabled:opacity-50`}
+          >
+            選び直す
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 
