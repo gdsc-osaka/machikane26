@@ -52,6 +52,9 @@ function cueList(session: GameSession, management: StaffSessionManagement | null
   const ready = readyTeamIds(session);
   const phase = session.global.phase;
   const startWaiting = startGameWaiting(session, management, fresh);
+  // core の can* はフェーズしか見ない。開始前は phase が OBSERVATION のままなので、
+  // ここで止めないと「解析開始」が押せてしまう（Server は拒否するが、押せるのは紛らわしい）
+  const started = session.global.sessionStatus !== "WAITING";
 
   return [
     {
@@ -72,9 +75,8 @@ function cueList(session: GameSession, management: StaffSessionManagement | null
         correct === null
           ? "回答状況を確認して、スタッフ操作で解析へ進みます"
           : `観測 ${observed === null ? "—" : `${observed.done} / ${observed.total}`}、正解 ${correct.done} / ${correct.total}。スタッフ操作で解析へ進みます`,
-      ready: canStartAnalysis(session),
-      // ready は観測フェーズのあいだ常に true なので、ここは出ない
-      waiting: "観測フェーズではありません",
+      ready: started && canStartAnalysis(session),
+      waiting: started ? "観測フェーズではありません" : "ゲーム開始の実行待ち",
       done: phase !== "OBSERVATION",
       fire: () => api.startAnalysis(),
     },
