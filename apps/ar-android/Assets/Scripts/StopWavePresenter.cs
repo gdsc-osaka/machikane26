@@ -162,7 +162,7 @@ public class StopWavePresenter : MonoBehaviour
 
         if (adoptedHud == null)
         {
-            var hudHost = new GameObject("AdoptedStopWaveHUD-" + GetInstanceID()) { hideFlags = HideFlags.DontSave };
+            var hudHost = new GameObject("AdoptedStopWaveHUD-" + GetEntityId()) { hideFlags = HideFlags.DontSave };
             adoptedHud = hudHost.AddComponent<AdoptedStopWaveHud>();
             adoptedHud.Failed += OnAdoptedHudFailed;
             adoptedHud.Initialize();

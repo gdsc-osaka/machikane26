@@ -29,10 +29,10 @@ Material:
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
-    - _Elapsed: 3.6028168
+    - _Elapsed: 3.6017618
     - _Intensity: 1
     - _Mode: 0
     m_Colors:
-    - _Center: {r: 0.49704427, g: 0.55897176, b: 0, a: 0}
+    - _Center: {r: 0.40721214, g: 0.6194954, b: 0, a: 0}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
