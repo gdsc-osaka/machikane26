@@ -11,6 +11,7 @@ namespace UnityEngine {
  public class Transform {public Vector3 position;}
  public class MonoBehaviour:Object {
   public GameObject gameObject=new GameObject();
+  public bool isActiveAndEnabled=true;
   public Transform transform=new Transform();public readonly List<Coroutine> Running=new List<Coroutine>();
   public Coroutine StartCoroutine(IEnumerator e){var c=new Coroutine{e=e};if(e.MoveNext())Running.Add(c);return c;}
   public void StopCoroutine(Coroutine c)=>Running.Remove(c);

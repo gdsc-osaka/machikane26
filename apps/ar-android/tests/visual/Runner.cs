@@ -57,5 +57,12 @@ static class Runner {
  Check(F(renderer,"_OfflineMode")==0 && F(renderer,"_ConstellationEmission")==0,"new session cancels old visual timelines");
  var restored=new UnknownSubstancePresenter();var r=new MeshRenderer();Set(restored,"bismuthRenderer",r);state.FinalPuzzleUnlocked=true;state.FinalPuzzleStep=2;restored.ApplyState(state);
  Check(restored.Running.Count==0 && F(r,"_PeelA")==1 && F(r,"_PeelB")==1,"initial snapshot restores peeled layers without replay");
+ var inactive=new UnknownSubstancePresenter();var inactiveRenderer=new MeshRenderer();Set(inactive,"bismuthRenderer",inactiveRenderer);
+ Application.isPlaying=true;inactive.isActiveAndEnabled=false;
+ state.FinalPuzzleStep=1;inactive.ApplyState(state);state.FinalPuzzleStep=2;inactive.ApplyState(state);
+ Check(inactive.Running.Count==0 && F(inactiveRenderer,"_PeelA")==0,"inactive marker defers visual state and starts no coroutines");
+ inactive.isActiveAndEnabled=true;inactive.GetType().GetMethod("OnEnable",BindingFlags.NonPublic|BindingFlags.Instance).Invoke(inactive,null);
+ Check(inactive.Running.Count==0 && F(inactiveRenderer,"_PeelA")==1 && F(inactiveRenderer,"_PeelB")==1,"reactivated marker restores the latest snapshot without replay");
+ Application.isPlaying=false;
  }
 }

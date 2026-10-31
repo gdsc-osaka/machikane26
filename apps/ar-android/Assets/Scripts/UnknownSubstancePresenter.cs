@@ -58,6 +58,7 @@ public class UnknownSubstancePresenter : MonoBehaviour
     private bool isPeeling = false;
     private Coroutine resonanceCoroutine;
     private bool hasAppliedState;
+    private ArGameState pendingVisualState;
     private string visualSessionId;
     private string visualTeamId;
     private bool identificationSuppressed;
@@ -106,6 +107,25 @@ public class UnknownSubstancePresenter : MonoBehaviour
         if (cavityRenderer != null)
             cavityMaterial = Application.isPlaying ? cavityRenderer.material : cavityRenderer.sharedMaterial;
         UpdateOpeningMaterials();
+    }
+
+    private void OnEnable()
+    {
+        if (pendingVisualState == null) return;
+        var state = pendingVisualState;
+        pendingVisualState = null;
+        ApplyState(state);
+    }
+
+    private void OnDisable()
+    {
+        if (!Application.isPlaying) return;
+        if (cachedGameManager != null) pendingVisualState = cachedGameManager.CurrentState;
+        if (activeAnimationCoroutine != null) StopCoroutine(activeAnimationCoroutine);
+        if (resonanceCoroutine != null) StopCoroutine(resonanceCoroutine);
+        activeAnimationCoroutine = resonanceCoroutine = null;
+        isPeeling = false;
+        hasAppliedState = false;
     }
 
     private void UpdateOpeningMaterials()
@@ -284,6 +304,12 @@ public class UnknownSubstancePresenter : MonoBehaviour
     /// </summary>
     public void ApplyState(ArGameState state)
     {
+        if (state == null) return;
+        if (Application.isPlaying && !isActiveAndEnabled)
+        {
+            pendingVisualState = state.Clone();
+            return;
+        }
         if (bismuthMaterial == null && bismuthRenderer != null)
         {
             bismuthMaterial = Application.isPlaying ? bismuthRenderer.material : bismuthRenderer.sharedMaterial;

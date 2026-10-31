@@ -268,8 +268,8 @@ public static class AdoptedUISetup
         var centralFilmObj = new GameObject("CentralFilmFrame");
         centralFilmObj.transform.SetParent(hudRoot.transform, false);
         var filmRect = centralFilmObj.AddComponent<RectTransform>();
-        filmRect.anchorMin = new Vector2(0.37f, 0.33f);
-        filmRect.anchorMax = new Vector2(0.63f, 0.59f);
+        filmRect.anchorMin = new Vector2(0.37f, 0.41f);
+        filmRect.anchorMax = new Vector2(0.63f, 0.67f);
         filmRect.offsetMin = Vector2.zero;
         filmRect.offsetMax = Vector2.zero;
 

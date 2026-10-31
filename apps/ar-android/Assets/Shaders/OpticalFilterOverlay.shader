@@ -2,6 +2,7 @@ Shader "Machikane/OpticalFilterOverlay"
 {
     Properties
     {
+        [PerRendererData] _MainTex ("Sprite Texture", 2D) = "white" {}
         _BaseTransmission ("Current Transmission", Color) = (1,1,1,1)
         _IncomingTransmission ("Incoming Transmission", Color) = (1,1,1,1)
         _FilmActive ("Film Active", Float) = 0

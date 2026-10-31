@@ -69,6 +69,7 @@ public class StopWavePresenter : MonoBehaviour
     private TextMeshProUGUI azimuthReadout;
 
     private AdoptedStopWaveHud adoptedHud;
+    private AdoptedStopWaveVideo adoptedVideo;
     private bool usingAdoptedHud;
     private Texture2D fallbackBeamTexture;
     private Sprite fallbackBeamSprite;
@@ -169,6 +170,15 @@ public class StopWavePresenter : MonoBehaviour
             adoptedHud.Initialize();
             ConfigureFallbackWindow();
         }
+#if UNITY_EDITOR
+        if (adoptedVideo == null)
+        {
+            var videoHost = new GameObject("AdoptedStopWaveVideo", typeof(RectTransform));
+            adoptedVideo = videoHost.AddComponent<AdoptedStopWaveVideo>();
+            adoptedVideo.Initialize(transform, telemetryText != null ? telemetryText.font : null);
+            adoptedVideo.Failed += OnAdoptedHudFailed;
+        }
+#endif
         ResetVisuals();
     }
 
@@ -204,6 +214,7 @@ public class StopWavePresenter : MonoBehaviour
     {
         usingAdoptedHud = false;
         adoptedHud?.Hide();
+        adoptedVideo?.Hide();
         if (presentationRoot != null) presentationRoot.gameObject.SetActive(true);
         if (activeStopWaveCoroutine != null)
         {
@@ -318,7 +329,9 @@ public class StopWavePresenter : MonoBehaviour
         gameObject.SetActive(true);
         if (activeStopWaveCoroutine != null) StopCoroutine(activeStopWaveCoroutine);
         adoptedHud?.Play(seekSeconds, GetPresentationDuration());
-        usingAdoptedHud = adoptedHud != null && adoptedHud.IsNativeAvailable;
+        bool nativeHud = adoptedHud != null && adoptedHud.IsNativeAvailable;
+        bool videoHud = !nativeHud && adoptedVideo != null && adoptedVideo.Play(seekSeconds, GetPresentationDuration());
+        usingAdoptedHud = nativeHud || videoHud;
         if (presentationRoot != null) presentationRoot.gameObject.SetActive(!usingAdoptedHud);
         activeStopWaveCoroutine = StartCoroutine(usingAdoptedHud ? CoAdoptedClock(seekSeconds) : CoPlayStopWave(seekSeconds));
     }
@@ -351,13 +364,14 @@ public class StopWavePresenter : MonoBehaviour
 
     private void OnStopWaveCompleted()
     {
+        gameObject.SetActive(true);
         adoptedHud?.HoldEnd(GetPresentationDuration());
-        if (adoptedHud != null && adoptedHud.IsNativeAvailable)
+        adoptedVideo?.HoldEnd(GetPresentationDuration());
+        if ((adoptedHud != null && adoptedHud.IsNativeAvailable) || (adoptedVideo != null && adoptedVideo.IsAvailable))
         {
             usingAdoptedHud = true;
             if (presentationRoot != null) presentationRoot.gameObject.SetActive(false);
         }
-        gameObject.SetActive(true);
         if (activeStopWaveCoroutine != null)
         {
             StopCoroutine(activeStopWaveCoroutine);
@@ -942,6 +956,7 @@ public class StopWavePresenter : MonoBehaviour
             adoptedHud.Failed -= OnAdoptedHudFailed;
             ReleaseRuntimeObject(adoptedHud.gameObject);
         }
+        if (adoptedVideo != null) adoptedVideo.Failed -= OnAdoptedHudFailed;
         UnbindEvents();
     }
 }

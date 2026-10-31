@@ -245,29 +245,6 @@ public class ButtonGamePhaseManager : MonoBehaviour
         }
 #endif
 
-        // 3. 大謎進行中に画面タップされた場合、UI要素以外のタップならSCAN判定を実行
-        bool pointerDown = false;
-#if ENABLE_INPUT_SYSTEM
-        if (UnityEngine.InputSystem.Pointer.current != null)
-        {
-            pointerDown = UnityEngine.InputSystem.Pointer.current.press.wasPressedThisFrame;
-        }
-#elif ENABLE_LEGACY_INPUT_MANAGER
-        pointerDown = Input.GetMouseButtonDown(0);
-#endif
-
-        if (gameManager != null && pointerDown)
-        {
-            var state = gameManager.CurrentState;
-            if (state.Phase == GamePhase.Interference && state.FinalPuzzleUnlocked && state.FinalPuzzleStep < 3)
-            {
-                // UI上のタップでなければSCAN判定を試行
-                if (UnityEngine.EventSystems.EventSystem.current == null || !UnityEngine.EventSystems.EventSystem.current.IsPointerOverGameObject())
-                {
-                    OnScanClicked();
-                }
-            }
-        }
     }
 
     #region Staff Emergency Mode Logic

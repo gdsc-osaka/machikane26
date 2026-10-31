@@ -2,7 +2,6 @@ using System;
 using System.Collections;
 using UnityEngine;
 using UnityEngine.UI;
-using UnityEngine.Rendering.Universal;
 using GameState;
 
 public class InterferencePresenter : MonoBehaviour
@@ -38,14 +37,8 @@ public class InterferencePresenter : MonoBehaviour
             interferenceMaterial = runtimeMaterial;
             if (overlayImage != null) overlayImage.material = runtimeMaterial;
         }
-        EnsureSceneColor();
-    }
-
-    private void EnsureSceneColor()
-    {
-        if (Camera.main == null) return;
-        // Sample the rendered AR camera + opaque geometry, never RawImage's white default.
-        Camera.main.GetUniversalAdditionalCameraData().requiresColorTexture = true;
+        if (overlayImage != null) overlayImage.enabled = false;
+        InterferenceRenderFeature.Mode = 0f;
     }
 
     private void EnsureOverlayReference()
@@ -81,12 +74,11 @@ public class InterferencePresenter : MonoBehaviour
     private void Update()
     {
         if (interferenceMaterial == null) return;
-        if (currentMode != 0) EnsureSceneColor();
-
         if (currentMode == 1)
         {
             interferenceElapsed += Time.deltaTime;
             interferenceMaterial.SetFloat(ElapsedProp, interferenceElapsed);
+            InterferenceRenderFeature.Elapsed = interferenceElapsed;
 
             // 観測孔マーカーが存在すればその画面位置を中心とし、なければ画面中心 (0.5, 0.5)
             Vector4 center = new Vector4(0.5f, 0.5f, 0, 0);
@@ -104,6 +96,7 @@ public class InterferencePresenter : MonoBehaviour
                 }
             }
             interferenceMaterial.SetVector(CenterProp, center);
+            InterferenceRenderFeature.Center = center;
         }
     }
 
@@ -134,15 +127,13 @@ public class InterferencePresenter : MonoBehaviour
                     StopCoroutine(clearingCoroutine);
                     clearingCoroutine = null;
                 }
-                if (overlayImage != null) overlayImage.enabled = true;
                 currentMode = 1;
                 interferenceElapsed = 0f;
                 interferenceMaterial.SetFloat(ModeProp, 1.0f);
                 interferenceMaterial.SetFloat(ElapsedProp, 0f);
-                if (overlayImage != null && !overlayImage.gameObject.activeSelf)
-                {
-                    overlayImage.gameObject.SetActive(true);
-                }
+                InterferenceRenderFeature.Mode = 1f;
+                InterferenceRenderFeature.Elapsed = 0f;
+                InterferenceRenderFeature.Intensity = interferenceMaterial.GetFloat(IntensityProp);
             }
         }
         else if (state.Phase == GamePhase.Interference && state.InterferenceCleared && !state.FinalPuzzleUnlocked)
@@ -169,6 +160,7 @@ public class InterferencePresenter : MonoBehaviour
             }
             currentMode = 0;
             interferenceMaterial.SetFloat(ModeProp, 0.0f);
+            InterferenceRenderFeature.Mode = 0f;
             // コントローラー自身は生存させ、表示オーバーレイのみ非表示にする
             if (overlayImage != null && overlayImage.gameObject != gameObject)
             {
@@ -188,14 +180,8 @@ public class InterferencePresenter : MonoBehaviour
     private IEnumerator CoClearingWave()
     {
         currentMode = 2;
-        if (overlayImage != null)
-        {
-            overlayImage.enabled = true;
-            if (!overlayImage.gameObject.activeSelf)
-            {
-                overlayImage.gameObject.SetActive(true);
-            }
-        }
+        InterferenceRenderFeature.Mode = 2f;
+        InterferenceRenderFeature.Intensity = interferenceMaterial.GetFloat(IntensityProp);
 
         float duration = 3.6f;
         float elapsed = 0f;
@@ -214,17 +200,20 @@ public class InterferencePresenter : MonoBehaviour
         }
         interferenceMaterial.SetVector(CenterProp, center);
         interferenceMaterial.SetFloat(ModeProp, 2.0f);
+        InterferenceRenderFeature.Center = center;
 
         while (elapsed < duration)
         {
             elapsed += Time.deltaTime;
             interferenceMaterial.SetFloat(ElapsedProp, elapsed);
+            InterferenceRenderFeature.Elapsed = elapsed;
             yield return null;
         }
 
         // 清掃完了
         currentMode = 0;
         interferenceMaterial.SetFloat(ModeProp, 0.0f);
+        InterferenceRenderFeature.Mode = 0f;
         if (overlayImage != null && overlayImage.gameObject != gameObject)
         {
             overlayImage.gameObject.SetActive(false);
@@ -245,6 +234,7 @@ public class InterferencePresenter : MonoBehaviour
 
     private void OnDestroy()
     {
+        InterferenceRenderFeature.Mode = 0f;
         if (gameManager != null)
         {
             gameManager.StateChanged -= OnStateChanged;

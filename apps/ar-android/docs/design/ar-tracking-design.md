@@ -15,6 +15,8 @@ Status: Fixed（実機検証を経て、ARTrackedImage 子要素方式を正式�
 | 表示制御 | `ARTrackedImage.trackingState == TrackingState.Tracking` の間だけ表示。画面外に出た際は非表示 |
 | 大謎の角度計測 | マーカーのローカル座標系におけるカメラ位置を `img.transform.InverseTransformPoint(camPos)` で直接計測可能 |
 
+`trackablesChanged` は変化通知であり、静止中のマーカーに毎フレーム通知される保証はない。無通知の経過時間だけで表示を消さず、保持中の `ARTrackedImage.trackingState` と削除通知で追跡喪失を判定する。`Holding` は非表示・角度計測不可とし、再び `Tracking` になれば現在の状態で表示を復元する。
+
 ### 階層と座標
 
 ```text

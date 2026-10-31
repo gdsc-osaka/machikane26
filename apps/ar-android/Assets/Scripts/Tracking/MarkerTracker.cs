@@ -32,6 +32,8 @@ namespace Tracking
 
         // 状態追跡用タイマー
         private float lastObservationTime = -1f;
+        private ARTrackedImage trackedImage;
+        private TrackableId trackedImageId;
 
         // イベント
         private readonly Action<MarkerEvent> eventCallback;
@@ -79,6 +81,8 @@ namespace Tracking
             }
 
             Observations.Clear();
+            trackedImage = null;
+            trackedImageId = default;
         }
 
         private static void SafeDestroy(UnityEngine.Object obj)
@@ -102,6 +106,8 @@ namespace Tracking
         {
             if (img == null) return;
 
+            trackedImage = img;
+            trackedImageId = img.trackableId;
             RawPose = new Pose(img.transform.position, img.transform.rotation);
             RawTrackingState = img.trackingState;
             lastObservationTime = Time.time;
@@ -162,13 +168,33 @@ namespace Tracking
         /// </summary>
         public void Tick(float dt, CameraMotionTracker motionTracker, ARAnchorManager anchorManager, PlaneSnapper snapper)
         {
-            // 一定時間観測が途絶えた場合のフォールバック（画面外への退場）
-            if (Mode == MarkerMode.Visible && Time.time - lastObservationTime > 0.35f)
+            // trackablesChanged is a change notification, not a per-frame heartbeat.
+            // A stationary image remains visible while AR Foundation still reports Tracking.
+            if (Mode == MarkerMode.Visible &&
+                ((trackedImage == null && Time.time - lastObservationTime > 0.35f) ||
+                 (trackedImage != null && trackedImage.trackingState != TrackingState.Tracking)))
             {
-                ChangeMode(MarkerMode.Holding);
-                if (MarkerRoot != null) MarkerRoot.gameObject.SetActive(false);
-                NotifyEvent(MarkerEventType.BecameHidden);
+                if (trackedImage != null) RawTrackingState = trackedImage.trackingState;
+                else RawTrackingState = TrackingState.None;
+                HideTrackedImage();
             }
+        }
+
+        public void OnImageRemoved(TrackableId id)
+        {
+            if (trackedImageId != id) return;
+            trackedImage = null;
+            trackedImageId = default;
+            RawTrackingState = TrackingState.None;
+            HideTrackedImage();
+        }
+
+        private void HideTrackedImage()
+        {
+            if (Mode != MarkerMode.Visible) return;
+            ChangeMode(MarkerMode.Holding);
+            if (MarkerRoot != null) MarkerRoot.gameObject.SetActive(false);
+            NotifyEvent(MarkerEventType.BecameHidden);
         }
 
         private void ChangeMode(MarkerMode newMode)

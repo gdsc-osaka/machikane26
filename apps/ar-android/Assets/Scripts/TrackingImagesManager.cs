@@ -88,7 +88,7 @@ public class TrackingImagesManager : MonoBehaviour
     }
 
     /// <summary>
-    /// 現在トラッキング中（Visible または Holding）の観測孔マーカーが存在するか
+    /// 現在表示可能な（Visible の）観測孔マーカーが存在するか
     /// </summary>
     public bool IsObservationHoleTracked
     {
@@ -96,8 +96,7 @@ public class TrackingImagesManager : MonoBehaviour
         {
             for (int i = 0; i < ObservationHoleImageNames.Length; i++)
             {
-                if (trackers.TryGetValue(ObservationHoleImageNames[i], out var t) &&
-                    (t.Mode == MarkerMode.Visible || t.Mode == MarkerMode.Holding))
+                if (trackers.TryGetValue(ObservationHoleImageNames[i], out var t) && t.Mode == MarkerMode.Visible)
                 {
                     return true;
                 }
@@ -233,7 +232,7 @@ public class TrackingImagesManager : MonoBehaviour
 
         foreach (var kvp in eventArgs.removed)
         {
-            // Removed
+            foreach (var tracker in trackers.Values) tracker.OnImageRemoved(kvp.Key);
         }
     }
 
