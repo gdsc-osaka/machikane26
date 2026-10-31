@@ -267,6 +267,8 @@ export function buildFixtureSnapshot(params: {
     sessionStatus,
     phase,
     teams: teams as StaffTeamState[],
+    // モックは4チーム前提の通し確認に使うので、全チームが参加している扱いにする
+    participatingTeamIds: ["A", "B", "C", "D"],
     stopWaveEffectStarted,
     stopWaveEffectStartedAt,
     stopWaveEffectEndsAt,

@@ -4,6 +4,7 @@ import {
   type Envelope,
   type StaffStateSyncPayload,
   type StaffTeamState,
+  type TeamId,
 } from "@machikane26/ts-contracts";
 import type {
   NovaObservationStatus,
@@ -89,6 +90,9 @@ export function toNovaSnapshot(params: {
     teams: Array.isArray(payload.teams)
       ? payload.teams.map((t) => toNovaTeamSnapshot(t as StaffTeamStateWithOptionalObservation))
       : [],
+    participatingTeamIds: Array.isArray(payload.participatingTeamIds)
+      ? (payload.participatingTeamIds as TeamId[])
+      : null,
     stopWaveEffectStarted: Boolean(payload.stopWaveEffectStarted),
     stopWaveEffectStartedAt: payload.stopWaveEffectStartedAt ?? null,
     stopWaveEffectEndsAt: payload.stopWaveEffectEndsAt ?? null,

@@ -675,6 +675,18 @@ export interface StaffStateSyncPayload {
   stopWaveEffectStartedAt: string | null;
   stopWaveEffectEndsAt: string | null;
   gameClearedAt: string | null;
+  /**
+   * QRから入場したチーム。完了判定や演出の条件を、参加していないチームに引きずられないようにする
+   *
+   * @minItems 0
+   * @maxItems 4
+   */
+  participatingTeamIds:
+    | []
+    | ["A" | "B" | "C" | "D"]
+    | ["A" | "B" | "C" | "D", "A" | "B" | "C" | "D"]
+    | ["A" | "B" | "C" | "D", "A" | "B" | "C" | "D", "A" | "B" | "C" | "D"]
+    | ["A" | "B" | "C" | "D", "A" | "B" | "C" | "D", "A" | "B" | "C" | "D", "A" | "B" | "C" | "D"];
 }
 /**
  * 参加者が最後に入れた観測・座標も持つ。代理入力の前に何が入っているかを見るため。正解の値は含めない。

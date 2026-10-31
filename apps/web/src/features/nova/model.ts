@@ -74,6 +74,13 @@ export type NovaSnapshot = {
   sessionStatus: SessionStatus;
   phase: Phase;
   teams: NovaTeamSnapshot[];
+  /**
+   * QRから入場したチーム。Server が送らない古い版では null。
+   *
+   * 参加していないチームの状態で自動進行が止まらないようにするために使う。
+   * 空配列（誰も入場していない）と null（分からない）を区別する。
+   */
+  participatingTeamIds: TeamId[] | null;
   stopWaveEffectStarted: boolean;
   stopWaveEffectStartedAt: string | null;
   stopWaveEffectEndsAt: string | null;

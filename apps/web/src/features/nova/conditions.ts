@@ -94,12 +94,20 @@ export function summarizeObservations(snapshot: NovaSnapshot | null): Observatio
     };
   }
 
+  // 判定はQRから入場したチームだけで行う。参加していないチームは観測を出しようがなく、
+  // 4チーム揃うまで待つと、それ以降の台詞（Q03以降）まで永久に進まない。
+  // Server が送ってこない場合（null）は従来どおり4チームで見る。
+  const participating = snapshot.participatingTeamIds;
+  const judged = participating !== null && participating.length > 0
+    ? CANONICAL_TEAMS.filter((id) => participating.includes(id))
+    : CANONICAL_TEAMS;
+
   let correctCount = 0;
   let incorrectCount = 0;
   let unsubmittedCount = 0;
   let unknownCount = 0;
 
-  for (const id of CANONICAL_TEAMS) {
+  for (const id of judged) {
     const st = teamCheck.byTeam[id].observationStatus;
     if (st === "UNKNOWN") unknownCount++;
     else if (st === "CORRECT") correctCount++;
@@ -119,14 +127,16 @@ export function summarizeObservations(snapshot: NovaSnapshot | null): Observatio
   }
 
   const submittedCount = correctCount + incorrectCount;
-  if (correctCount === 4) {
+  const total = judged.length;
+  const scope = judged.length === CANONICAL_TEAMS.length ? "全4チーム（A〜D）" : `参加 ${judged.join("・")}`;
+  if (correctCount === total) {
     return {
       state: "ALL_CORRECT",
       submittedCount,
       correctCount,
       incorrectCount,
       unsubmittedCount,
-      detail: "全4チーム（A〜D）の最新観測が正解",
+      detail: `${scope}の最新観測が正解`,
     };
   }
 
@@ -136,7 +146,7 @@ export function summarizeObservations(snapshot: NovaSnapshot | null): Observatio
     correctCount,
     incorrectCount,
     unsubmittedCount,
-    detail: `小謎 正解 ${correctCount}/4（入力済 ${submittedCount}/4・不正解 ${incorrectCount}・未入力 ${unsubmittedCount}）`,
+    detail: `小謎 正解 ${correctCount}/${total}（${scope}・入力済 ${submittedCount}/${total}・不正解 ${incorrectCount}・未入力 ${unsubmittedCount}）`,
   };
 }
 
@@ -310,7 +320,7 @@ export function evaluateAllCues(params: {
       if (!snapshot) {
         condition = "UNKNOWN";
         reason = "Server未接続（手動再生は可能）";
-        waitingDetail = "A〜Dの小謎全チーム正解待ち（Server未接続）";
+        waitingDetail = "参加チームの小謎 全チーム正解待ち（Server未接続）";
       } else if (snapshot.sessionStatus !== "ACTIVE") {
         condition = "FALSE";
         reason = `sessionStatus が ACTIVE ではありません (${snapshot.sessionStatus})`;
@@ -325,7 +335,7 @@ export function evaluateAllCues(params: {
         waitingDetail = obsSummary.detail;
       } else if (obsSummary.state === "ALL_CORRECT") {
         condition = "TRUE";
-        reason = "A〜D全4チームの最新 observation.correct が true";
+        reason = obsSummary.detail;
         waitingDetail = "条件成立（再生可能）";
       } else {
         condition = "FALSE";

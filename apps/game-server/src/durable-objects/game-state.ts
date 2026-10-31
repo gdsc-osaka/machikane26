@@ -1007,6 +1007,11 @@ export class GameState extends DurableObject<RuntimeEnv> {
 						observation: progress.observation,
 						coordinatesSubmission: progress.coordinatesSubmission,
 					})) as StaffStateSyncPayload["teams"],
+				// QRから入場したチーム。NOVAの自動進行や完了判定が、参加していないチームに
+				// 引きずられないようにするための正本（domain/game-actions.ts も同じ値を使う）。
+				// teams と同じく、4つの固定IDの部分集合しか作れない。送信前のSchema検証でも
+				// maxItems を確認している（生成型は長さごとのタプルになるため型だけ合わせる）。
+				participatingTeamIds: (await this.participatingTeamIds()) as StaffStateSyncPayload["participatingTeamIds"],
 				...stopWave,
 			};
 		} else if (identity.assignment === null) {

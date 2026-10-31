@@ -107,6 +107,8 @@ export type StaffStateSyncPayload = {
   stopWaveEffectStartedAt: NullableTimestamp;
   stopWaveEffectEndsAt: NullableTimestamp;
   gameClearedAt: NullableTimestamp;
+  /** QRから入場したチーム。完了判定や演出の条件を、参加していないチームに引きずられないようにする */
+  participatingTeamIds: Array<TeamId>;
 };
 
 export type AssignedArStateSyncPayload = {
