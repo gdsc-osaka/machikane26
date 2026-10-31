@@ -10,8 +10,11 @@ export {
   useParticipantState,
 } from "./provider";
 export { StageGuard } from "./components/stage-guard";
+export { StopWaveOverlay } from "./components/stop-wave-overlay";
 export { ConnectionOverlay } from "./components/connection-overlay";
 export { DevPanel } from "./components/dev-panel";
+export { AfterStoryAccessGate } from "./components/after-story-access-gate";
+export { useAfterStoryDeadline } from "./use-after-story-deadline";
 export { clearMockProgress } from "./mock/mock-client";
 export { isServerMode } from "./server-url";
 export {

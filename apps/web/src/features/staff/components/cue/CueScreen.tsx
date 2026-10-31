@@ -7,7 +7,7 @@ import {
   canStartInterference,
   canRequestFinalTransmission,
   canStartStopWaveEffect,
-  observationProgress,
+  correctObservationProgress,
   readyTeamIds,
 } from "@machikane/core";
 import { api, isMock } from "@/lib/api";
@@ -30,20 +30,23 @@ type Cue = {
 
 function cueList(session: GameSession): Cue[] {
   // null は件数が分からない。サーバーが観測を送ってこない間はこちら
-  const observed = observationProgress(session);
+  const correct = correctObservationProgress(session);
   const ready = readyTeamIds(session);
   const phase = session.global.phase;
 
   return [
     {
       id: "analysis",
-      label: "Analysis",
-      detail: "解析結果を参加者画面へ出す",
+      label: "解析開始",
+      // 押す条件にはしないが、全チームが解けたかは見えるようにする。Q02を始めて
+      // よいかの判断材料で、揃っていなくても会場を見てStaffが決める
+      detail:
+        correct === null
+          ? "回答状況を確認して、スタッフ操作で解析へ進みます"
+          : `正解 ${correct.done} / ${correct.total}。スタッフ操作で解析へ進みます`,
       ready: canStartAnalysis(session),
-      waiting:
-        observed === null
-          ? "観測データはサーバーから届きません。会場を見て判断してください"
-          : `観測データ待ち ${observed.done} / ${observed.total}`,
+      // ready は観測フェーズのあいだ常に true なので、ここは出ない
+      waiting: "観測フェーズではありません",
       done: phase !== "OBSERVATION",
       fire: () => api.startAnalysis(),
     },
@@ -117,10 +120,10 @@ export function CueScreen({ session, stale }: { session: GameSession; stale: boo
     // 進行画面と同じ暗い配色。見やすさは明暗の差で出す
     <div className="flex min-h-screen flex-col bg-base-bg text-signal-dim">
       <header className="border-b border-base-line bg-base-panel px-5 py-3">
-        <div className="flex items-baseline justify-between">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h1 className="text-sm font-semibold tracking-tight text-white">演出キュー</h1>
-          <span className="font-mono text-[11px] text-signal-dim">
-            {session.global.sessionId.slice(0, 8)}
+          <span className="break-all font-mono text-[11px] text-signal-dim">
+            {session.global.sessionId}
           </span>
         </div>
 
@@ -140,7 +143,7 @@ export function CueScreen({ session, stale }: { session: GameSession; stale: boo
 
       {stale && (
         <p className="mx-5 mt-4 rounded-lg border border-signal-red/40 bg-signal-red/10 px-3 py-2 text-center text-xs text-signal-red">
-          接続が切れています。画面の状態が古い可能性があるため、送信を止めています
+          現在は送信できません。接続状態と、ゲームが開始前・終了後ではないか確認してください。
         </p>
       )}
 

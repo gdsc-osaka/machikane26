@@ -5,6 +5,7 @@ import {
   DevPanel,
   ParticipantGameProvider,
   StageGuard,
+  StopWaveOverlay,
 } from "@/features/participant";
 import {
   TEAM_SEGMENTS,
@@ -34,7 +35,8 @@ export default async function TeamLayout({
   return (
     <ParticipantGameProvider teamId={teamId}>
       <StageGuard segment={team} />
-      {children}
+      <div id="participant-stage-content" className="contents">{children}</div>
+      <StopWaveOverlay />
       <ConnectionOverlay />
       <DevPanel />
     </ParticipantGameProvider>

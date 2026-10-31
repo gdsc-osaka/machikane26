@@ -15,6 +15,12 @@ import type {
   FinalPuzzleStepOverridePayload,
   WsEnvelope,
 } from "@machikane/ts-contracts";
+import type {
+  FinalPuzzleTeamOverridePayload,
+  InterferenceTeamOverridePayload,
+  ParticipantJoinQrRequestedPayload,
+} from "@machikane26/ts-contracts";
+import type { TeamId } from "@machikane/core";
 
 /** 封筒を組み立てる。requestId は要求のときだけ付く */
 export function buildEnvelope<T>(
@@ -47,8 +53,26 @@ export function stateSyncRequested(sessionId: string) {
   return buildEnvelope("STATE_SYNC_REQUESTED", {}, { sessionId, withRequestId: true });
 }
 
-/** スタッフ画面が送る4つの要求 */
+/** スタッフ画面から既存protocolへ送る要求 */
 export const commands = {
+  /** ゲームを開始し、phase OBSERVATION のまま sessionStatus を ACTIVE にする */
+  startGame: (sessionId: string) =>
+    buildEnvelope("GAME_START_REQUESTED", {}, { sessionId, withRequestId: true }),
+
+  /** ObservationからAnalysisへの遷移をスタッフの判断で開始する */
+  startAnalysis: (sessionId: string) =>
+    buildEnvelope("ANALYSIS_START_REQUESTED", {}, { sessionId, withRequestId: true }),
+
+  /** 対象チームの参加QRを発行し、割当済みARへ送る */
+  requestParticipantJoinQr: (sessionId: string, teamId: TeamId, requestId = crypto.randomUUID()) => ({
+    ...buildEnvelope<ParticipantJoinQrRequestedPayload>(
+      "PARTICIPANT_JOIN_QR_REQUESTED",
+      { teamId },
+      { sessionId }
+    ),
+    requestId,
+  }),
+
   /** 未知信号を発生させる。フェーズが INTERFERENCE へ進む */
   startInterference: (sessionId: string) =>
     buildEnvelope("INTERFERENCE_START_REQUESTED", {}, { sessionId, withRequestId: true }),
@@ -60,6 +84,14 @@ export const commands = {
   /** 停止波の全体演出を始める。終了時刻にサーバーがクリアを確定する */
   startStopWaveEffect: (sessionId: string) =>
     buildEnvelope("STOP_WAVE_EFFECT_REQUESTED", {}, { sessionId, withRequestId: true }),
+
+  /** ARの応答を待たず、中謎解除と大謎解放をServerで確定する */
+  forceClearInterference: (sessionId: string, payload: InterferenceTeamOverridePayload) =>
+    buildEnvelope("INTERFERENCE_CLEAR_OVERRIDE_REQUESTED", payload, { sessionId, withRequestId: true }),
+
+  /** 座標表示済みの対象teamを、解答値を書き換えずREADYにする */
+  markTeamReady: (sessionId: string, payload: FinalPuzzleTeamOverridePayload) =>
+    buildEnvelope("TEAM_READY_OVERRIDE_REQUESTED", payload, { sessionId, withRequestId: true }),
 
   /**
    * 大謎の進捗を、完了済みStep数を指定してARへ戻す。

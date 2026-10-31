@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://machikane26.example/protocol/v0.1/session.schema.json",
-  "title": "machikane26 session recovery messages v0.1",
-  "description": "進行が止まったteamの進捗をStaffが消すmessage定義。sessionのphaseは変えない。session全体の切り替えはopen-decisions 2.5で扱う。",
+  "title": "machikane26 session lifecycle and recovery messages v0.1",
+  "description": "Staffによるゲーム開始とteam進捗の復旧message定義。",
   "type": "object",
   "required": [
     "protocolVersion",
@@ -52,6 +52,8 @@
         "properties": {
           "type": {
             "enum": [
+              "GAME_START_REQUESTED",
+              "ANALYSIS_START_REQUESTED",
               "TEAM_RESET_REQUESTED"
             ]
           }
@@ -76,6 +78,8 @@
         "properties": {
           "type": {
             "enum": [
+              "GAME_START_REQUESTED_RESULT",
+              "ANALYSIS_START_REQUESTED_RESULT",
               "TEAM_RESET_REQUESTED_RESULT"
             ]
           }
@@ -112,6 +116,94 @@
           "required": [
             "requestId"
           ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "GAME_START_REQUESTED"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "teamId": {
+            "type": "null"
+          },
+          "payload": {
+            "$ref": "#/$defs/gameStartPayload"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "GAME_START_REQUESTED_RESULT"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "teamId": {
+            "type": "null"
+          },
+          "payload": {
+            "$ref": "#/$defs/gameStartResultPayload"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "ANALYSIS_START_REQUESTED"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "teamId": {
+            "type": "null"
+          },
+          "payload": {
+            "$ref": "#/$defs/analysisStartPayload"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "ANALYSIS_START_REQUESTED_RESULT"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "teamId": {
+            "type": "null"
+          },
+          "payload": {
+            "$ref": "#/$defs/analysisStartResultPayload"
+          }
         }
       }
     },
@@ -187,10 +279,60 @@
     "messageType": {
       "type": "string",
       "enum": [
+        "GAME_START_REQUESTED",
+        "GAME_START_REQUESTED_RESULT",
+        "ANALYSIS_START_REQUESTED",
+        "ANALYSIS_START_REQUESTED_RESULT",
         "TEAM_RESET_REQUESTED",
         "TEAM_RESET_REQUESTED_RESULT",
         "TEAM_RESET"
       ]
+    },
+    "gameStartPayload": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "gameStartResultPayload": {
+      "type": "object",
+      "required": [
+        "ok",
+        "sessionStatus",
+        "phase"
+      ],
+      "properties": {
+        "ok": {
+          "const": true
+        },
+        "sessionStatus": {
+          "const": "ACTIVE"
+        },
+        "phase": {
+          "const": "OBSERVATION"
+        }
+      },
+      "additionalProperties": false
+    },
+    "analysisStartPayload": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "analysisStartResultPayload": {
+      "type": "object",
+      "required": [
+        "ok",
+        "phase"
+      ],
+      "properties": {
+        "ok": {
+          "const": true
+        },
+        "phase": {
+          "const": "ANALYSIS"
+        }
+      },
+      "additionalProperties": false
     },
     "teamResetPayload": {
       "description": "対象teamの進捗（フラグ・観測）を消す。sessionのphaseは変えない。Envelopeのteam idはnullにする。",

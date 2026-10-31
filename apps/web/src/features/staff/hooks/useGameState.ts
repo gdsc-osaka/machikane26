@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { api, isConnected } from "@/lib/api";
 import { GameSession } from "@machikane/core";
 
@@ -18,19 +18,28 @@ import { GameSession } from "@machikane/core";
 export function useGameState() {
   const [session, setSession] = useState<GameSession | null>(null);
   const [stale, setStale] = useState(false);
+  const version = useRef(0);
 
   const refresh = useCallback(async () => {
+    const current = ++version.current;
     try {
-      setSession(await api.getSnapshot());
+      const snapshot = await api.getSnapshot();
+      if (current !== version.current) return;
+      setSession(snapshot);
       // 届いた状態は残したまま、信用できないことだけを伝える
       setStale(!isConnected());
     } catch {
+      if (current !== version.current) return;
+      setSession(null);
       setStale(true);
     }
   }, []);
 
   // 購読すると直後に1回届くので、初回の取得をここで別に呼ぶ必要はない
-  useEffect(() => api.subscribe(refresh), [refresh]);
+  useEffect(() => {
+    const unsubscribe = api.subscribe(refresh);
+    return () => { version.current += 1; unsubscribe(); };
+  }, [refresh]);
 
   return { session, stale, refresh };
 }

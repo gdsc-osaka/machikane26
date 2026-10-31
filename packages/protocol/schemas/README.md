@@ -40,6 +40,7 @@ Schemaが決めるのは、実際に通信へ流すJSONの形です。確定済�
 | `STOP_WAVE_EFFECT_REQUESTED`、そのRESULT・開始通知 | [`final-transmission.schema.json`](./final-transmission.schema.json) |
 | `GAME_CLEARED` | [`final-transmission.schema.json`](./final-transmission.schema.json) |
 | `PARTICIPANT_JOIN_QR_REQUESTED`、そのRESULT・ARへのQR表示指示 | [`participant-join.schema.json`](./participant-join.schema.json) |
+| `ANALYSIS_START_REQUESTED`、そのRESULT | [`session.schema.json`](./session.schema.json) |
 | `TEAM_RESET_REQUESTED`、そのRESULT、`TEAM_RESET` | [`session.schema.json`](./session.schema.json) |
 
 [`common.schema.json`](./common.schema.json) は単独で送信する信号ではありません。各messageから共通利用するID、日時、座標などの部品を定義しています。たとえば `coordinates` はParticipant Webの `COORDINATES_SUBMITTED` で使う、`ra`・`dec`を持つ座標の共通型です。

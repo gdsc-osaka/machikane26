@@ -1,13 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import {
-  Team,
-  Wavelength,
-  Sensitivity,
-  WAVELENGTHS,
-  SENSITIVITIES,
-} from "@machikane/core";
+import { Team } from "@machikane/core";
 import {
   PROGRESS_LABEL,
   PROGRESS_TONE,
@@ -25,13 +19,6 @@ import { Badge } from "@/components/ui/Badge";
 import { api } from "@/lib/api";
 import { useAction } from "@/features/staff/hooks/useAction";
 
-/** 代理入力の水平角。0〜360の整数だけを通し、それ以外は null */
-function parseYaw(input: string): number | null {
-  if (input.trim() === "") return null;
-  const yaw = Number(input);
-  return Number.isInteger(yaw) && yaw >= 0 && yaw <= 360 ? yaw : null;
-}
-
 export function TeamCard({ team, session }: { team: Team; session: GameSession }) {
   const [recoveryOpen, setRecoveryOpen] = useState(false);
   const { run, error, retryable, busy } = useAction();
@@ -40,24 +27,15 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
   const observations = observationByPoint(session).filter(
     (r) => teamOfPoint(session, r.pointId) === team.teamId
   );
-  /*
-    代理入力のフォームは、サーバーの値で初期化しない。
-    useState の初期値は初回描画のときしか効かないので、あとから参加者が
-    入力しても古いまま残る。その状態で「上書き」を押すと、空欄が null として
-    送られて参加者の入力を消してしまう。
-    空欄は「変更しない」として扱い、入っている値は下の表示とプレースホルダで見る。
-  */
-  // 観測孔ごとに別の入力。1チーム1孔だが、ループで出している以上まとめて持たない
-  const [obsYaw, setObsYaw] = useState<Record<string, string>>({});
   const puzzle = teamPuzzle(session, team.teamId);
   // null は「情報が無い」。切断と区別する
   const arConnected = isArConnected(session, team.teamId);
   /**
    * ARの接続を要求するのは大謎のStep指定だけ（database-design 6.3）。
    *
-   * あれは接続中のAR端末へ直接送る指示なので、未接続では届かない。ほかの代理操作は
+   * あれは接続中のAR端末へ直接送る指示なので、未接続では届かない。ほかの強制操作は
    * サーバーの状態を書き換えるだけなのでARが落ちていても通る。一括で止めると、
-   * AR障害のときにこそ必要な観測の代理登録やリセットまで使えなくなる。
+   * AR障害のときにこそ必要な救済操作まで使えなくなる。
    *
    * 止めるのは切断が分かっているときだけ。接続一覧が STATE_SYNC に無い間は
    * 情報が無いので止めない。押させて、サーバーの INVALID_STATE を画面に出す。
@@ -68,6 +46,9 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
     arConnected === false
       ? "対象チームのAR端末が接続していません。接続後に押し直してください"
       : undefined;
+  const interferenceResolved = team.interferenceCleared && team.finalPuzzleUnlocked;
+  const canForceClear = session.global.phase === "INTERFERENCE" && !interferenceResolved;
+  const canMarkReady = session.global.phase !== "FINISHED" && team.coordinatesRevealed && !team.ready;
   /*
     中謎の正解は全チーム共通。両方合っていなければ不一致。
     正解が未取得（STATE_SYNCにまだ入っていない）なら判定しない。
@@ -78,13 +59,8 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
     (team.wavelength !== puzzle.correctWavelength ||
       team.sensitivity !== puzzle.correctSensitivity);
   // 表示は進行管理側と同じ桁数に揃える。生の浮動小数点をそのまま出すと読めない
-  const [wavelengthInput, setWavelengthInput] = useState("");
-  const [sensitivityInput, setSensitivityInput] = useState("");
-  const [raInput, setRaInput] = useState("");
-  const [decInput, setDecInput] = useState("");
-
   return (
-    <div className="rounded-lg border border-base-line bg-base-panel">
+    <div role="region" aria-label={`チーム ${team.teamId} の進行状況`} className="rounded-lg border border-base-line bg-base-panel">
       {/* ヘッダー */}
       <div className="flex items-center justify-between border-b border-base-line px-4 py-3">
         <div className="flex items-baseline gap-2">
@@ -115,7 +91,22 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
                 <span className="w-10 text-signal-dim">入力</span>
                 {observation ? (
                   <>
-                    <span className="text-signal-green">入力済み</span>
+                    {/* 保存されたことと正解したことは別。不正解でも観測は残る */}
+                    <span
+                      className={
+                        observation.correct === true
+                          ? "text-signal-green"
+                          : observation.correct === false
+                            ? "text-signal-red"
+                            : "text-signal-dim"
+                      }
+                    >
+                      {observation.correct === true
+                        ? "正解"
+                        : observation.correct === false
+                          ? "不正解"
+                          : "入力済み"}
+                    </span>
                     <span className="text-white">
                       {observation.yaw !== null ? `${observation.yaw}°` : "—"}
                     </span>
@@ -188,13 +179,13 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
 
           {arConnected === false && (
             <div className="border-t border-signal-red/40 bg-signal-red/10 px-3 py-2 text-xs text-signal-red">
-              AR未接続。大謎のStep指定だけ止めています。ほかの代理操作は使えます
+              AR未接続。大謎のStep指定は停止中です。中謎の強制突破・READY指定はAR接続を必要としません
             </div>
           )}
 
           {/* 押したのに何も起きない、を防ぐ。拒否された理由をそのまま出す */}
           {error && (
-            <div className="border-t border-signal-red/40 bg-signal-red/10 px-3 py-2 text-xs text-signal-red">
+            <div role="alert" className="border-t border-signal-red/40 bg-signal-red/10 px-3 py-2 text-xs text-signal-red">
               {error}
               {hint && `（${hint}）`}
             </div>
@@ -202,191 +193,13 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
 
           {recoveryOpen && (
             <div className="space-y-3 border-t border-base-line px-3 py-3">
-              {/* 参加者が解けているのに入力できない時。値を書くだけで進行は動かない */}
+              <p className="text-xs text-signal-dim">
+                参加者の回答を代わりに送信する操作はありません。進行が止まったときは、下の強制操作で状態を進めます。
+              </p>
+
+              {/* 回答の値は変えず、Serverの進行状態だけを強制的に動かす */}
               <div className="border-b border-base-line pb-1 text-xs font-medium text-white">
-                答えを代わりに入れる
-              </div>
-
-              {/*
-                小謎で参加者が入れるのは水平角だけ。反応色はAR端末が認識するので
-                こちらは値を持たない（protocol の OBSERVATION_SUBMITTED も同じ）
-              */}
-              <div>
-                <div className="mb-1 text-xs text-signal-dim">小謎（水平角）</div>
-                {observations.map(({ pointId, observation }) => {
-                  const input = obsYaw[pointId] ?? "";
-                  const yaw = parseYaw(input);
-                  // 空欄は「変更しない」。範囲外は押させず、理由をその場に出す
-                  const invalid = input !== "" && yaw === null;
-                  return (
-                    <div key={pointId} className="space-y-1">
-                      <div className="flex items-end gap-2">
-                        <label className="flex min-w-0 flex-1 flex-col gap-1 text-xs text-signal-dim">
-                          水平角（0〜360）
-                          <input
-                            value={input}
-                            onChange={(e) =>
-                              setObsYaw((prev) => ({ ...prev, [pointId]: e.target.value }))
-                            }
-                            inputMode="numeric"
-                            type="number"
-                            min={0}
-                            max={360}
-                            placeholder={
-                              observation?.yaw !== null && observation?.yaw !== undefined
-                                ? `いまの値 ${observation.yaw} のまま`
-                                : "0〜360"
-                            }
-                            className={`w-full min-w-0 rounded border bg-base-panel2 px-2 py-1 font-mono text-xs text-white ${
-                              invalid ? "border-signal-red" : "border-base-line"
-                            }`}
-                          />
-                        </label>
-                        <button
-                          onClick={() =>
-                            run(async () => {
-                              if (yaw === null) return;
-                              await api.submitObservation({ pointId, yaw });
-                              setObsYaw((prev) => ({ ...prev, [pointId]: "" }));
-                            })
-                          }
-                          disabled={busy || yaw === null}
-                          className="shrink-0 whitespace-nowrap rounded border border-base-line bg-base-panel2 px-3 py-1.5 text-xs text-white transition hover:border-signal-amber disabled:opacity-50"
-                        >
-                          上書き
-                        </button>
-                      </div>
-                      {invalid && (
-                        <p className="text-xs text-signal-red">0〜360 の整数を入れてください</p>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-
-
-              {/* 中謎：どちらも4択なのでセレクトで選ぶ */}
-              <div>
-                <div className="mb-1 text-xs text-signal-dim">中謎（波長・感度）</div>
-                <div className="flex items-end gap-2">
-                  <label className="flex min-w-0 flex-1 flex-col gap-1 text-xs text-signal-dim">
-                    波長 nm
-                    <select
-                      value={wavelengthInput}
-                      onChange={(e) => setWavelengthInput(e.target.value)}
-                      className="w-full min-w-0 rounded border border-base-line bg-base-panel2 px-2 py-1 font-mono text-xs text-white"
-                    >
-                      <option value="">
-                        {team.wavelength !== null
-                          ? `いまの値（${team.wavelength}）のまま`
-                          : "選んでください"}
-                      </option>
-                      {WAVELENGTHS.map((w) => (
-                        <option key={w} value={w}>
-                          {w}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="flex min-w-0 flex-1 flex-col gap-1 text-xs text-signal-dim">
-                    感度
-                    <select
-                      value={sensitivityInput}
-                      onChange={(e) => setSensitivityInput(e.target.value)}
-                      className="w-full min-w-0 rounded border border-base-line bg-base-panel2 px-2 py-1 font-mono text-xs text-white"
-                    >
-                      <option value="">
-                        {team.sensitivity !== null
-                          ? `いまの値（${team.sensitivity}）のまま`
-                          : "選んでください"}
-                      </option>
-                      {SENSITIVITIES.map((v) => (
-                        <option key={v} value={v}>
-                          {v}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <button
-                    onClick={() =>
-                      run(async () => {
-                        // 空欄は「変更しない」。触っていない側を null で消さない
-                        const patch = {
-                          ...(wavelengthInput !== "" && {
-                            wavelength: Number(wavelengthInput) as Wavelength,
-                          }),
-                          ...(sensitivityInput !== "" && {
-                            sensitivity: sensitivityInput as Sensitivity,
-                          }),
-                        };
-                        if (Object.keys(patch).length === 0) return;
-                        await api.updateSettings(team.teamId, patch);
-                        setWavelengthInput("");
-                        setSensitivityInput("");
-                      })
-                    }
-                    disabled={busy || (wavelengthInput === "" && sensitivityInput === "")}
-                    className="shrink-0 whitespace-nowrap rounded border border-base-line bg-base-panel2 px-3 py-1.5 text-xs text-white transition hover:border-signal-amber disabled:opacity-50"
-                  >
-                    上書き
-                  </button>
-                </div>
-              </div>
-
-
-              {/* 大謎：ARに座標が出ない時、代わりに入れる */}
-              <div>
-                <div className="mb-1 text-xs text-signal-dim">
-                  大謎（赤経・赤緯）
-                </div>
-                <div className="flex items-end gap-2">
-                  <label className="flex min-w-0 flex-1 flex-col gap-1 text-xs text-signal-dim">
-                    赤経 ra
-                    <input
-                      value={raInput}
-                      onChange={(e) => setRaInput(e.target.value)}
-                      inputMode="numeric"
-                      type="number"
-                      placeholder={team.ra !== null ? `いまの値 ${team.ra} のまま` : "未入力"}
-                      className="w-full min-w-0 rounded border border-base-line bg-base-panel2 px-2 py-1 font-mono text-xs text-white"
-                    />
-                  </label>
-                  <label className="flex min-w-0 flex-1 flex-col gap-1 text-xs text-signal-dim">
-                    赤緯 dec
-                    <input
-                      value={decInput}
-                      onChange={(e) => setDecInput(e.target.value)}
-                      inputMode="numeric"
-                      type="number"
-                      placeholder={team.dec !== null ? `いまの値 ${team.dec} のまま` : "未入力"}
-                      className="w-full min-w-0 rounded border border-base-line bg-base-panel2 px-2 py-1 font-mono text-xs text-white"
-                    />
-                  </label>
-                  <button
-                    onClick={() =>
-                      run(async () => {
-                        const patch = {
-                          ...(raInput !== "" && { ra: Number(raInput) }),
-                          ...(decInput !== "" && { dec: Number(decInput) }),
-                        };
-                        if (Object.keys(patch).length === 0) return;
-                        await api.updateSettings(team.teamId, patch);
-                        setRaInput("");
-                        setDecInput("");
-                      })
-                    }
-                    disabled={busy || (raInput === "" && decInput === "")}
-                    className="shrink-0 whitespace-nowrap rounded border border-base-line bg-base-panel2 px-3 py-1.5 text-xs text-white transition hover:border-signal-amber disabled:opacity-50"
-                  >
-                    上書き
-                  </button>
-                </div>
-              </div>
-
-
-              {/* 謎そのものが今は解けない時。答えは記録せず段階だけ動かす */}
-              <div className="border-b border-base-line pb-1 text-xs font-medium text-white">
-                先へ進める
+                強制遷移
               </div>
 
               <div className="space-y-2">
@@ -395,11 +208,12 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
                     中謎（突破扱いにして大謎を解放する）
                   </div>
                   <button
-                    onClick={() => run(() => api.sendArEventOnBehalf(team.teamId, "STAR_PATTERN_OBSERVED"))}
-                    disabled={busy}
-                    className="w-full rounded border border-signal-cyan/40 bg-signal-cyan/10 px-2 py-1.5 text-xs text-signal-cyan transition hover:bg-signal-cyan/20 disabled:opacity-50"
+                    onClick={() => run(() => api.forceClearInterference(team.teamId))}
+                    disabled={busy || !canForceClear}
+                    title={interferenceResolved ? "中謎解除と大謎解放は確定済みです" : canForceClear ? "ARの応答を待たず、中謎解除と大謎解放を確定します" : "干渉中に操作できます"}
+                    className="min-h-11 w-full rounded border border-signal-cyan/40 bg-signal-cyan/10 px-3 py-3 text-xs text-signal-cyan transition hover:bg-signal-cyan/20 disabled:opacity-50"
                   >
-                    中謎クリア扱いにする
+                    {interferenceResolved ? "中謎解除済み" : "中謎クリア扱いにする"}
                   </button>
                 </div>
 
@@ -432,35 +246,19 @@ export function TeamCard({ team, session }: { team: Team; session: GameSession }
 
                 <div>
                   <div className="mb-1 text-xs text-signal-dim">
-                    座標入力（正解扱いにしてREADYまで進める）
+                    座標が表示済みなら、回答値を変えずREADYまで進める
                   </div>
                   <button
-                    onClick={() => run(() => api.acceptCoordinates(team.teamId))}
-                    disabled={busy}
-                    className="w-full rounded border border-signal-green/40 bg-signal-green/10 px-2 py-1.5 text-xs text-signal-green transition hover:bg-signal-green/20 disabled:opacity-50"
+                    onClick={() => run(() => api.markTeamReady(team.teamId))}
+                    disabled={busy || !canMarkReady}
+                    title={team.ready ? "READYは確定済みです" : team.coordinatesRevealed ? "解答値を変更せずREADYを確定します" : "座標表示の解禁後に操作できます"}
+                    className="min-h-11 w-full rounded border border-signal-green/40 bg-signal-green/10 px-3 py-3 text-xs text-signal-green transition hover:bg-signal-green/20 disabled:opacity-50"
                   >
-                    READYにする
+                    {team.ready ? "READY済み" : "READYにする"}
                   </button>
+                  {!team.coordinatesRevealed && <p className="mt-1 text-xs text-signal-dim">座標表示が解禁されると操作できます。</p>}
                 </div>
               </div>
-
-
-              {/*
-                上のどれでも直らない時。全部を初期値へ戻すだけなので、途中状態を
-                任意に書き換える操作（進み具合の直接変更）は置かない
-              */}
-              <div className="border-b border-base-line pb-1 text-xs font-medium text-white">
-                応急処置
-              </div>
-
-              {/* 個別リセット */}
-              <button
-                onClick={() => run(() => api.resetTeam(team.teamId))}
-                disabled={busy}
-                className="w-full rounded border border-signal-red/40 bg-signal-red/10 px-2 py-1.5 text-xs text-signal-red hover:bg-signal-red/20 disabled:opacity-50"
-              >
-                このチームだけリセット
-              </button>
             </div>
           )}
         </div>

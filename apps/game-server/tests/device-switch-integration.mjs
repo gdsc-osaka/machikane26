@@ -180,7 +180,12 @@ try {
 	assert.deepEqual(await join.json(), { sessionId, teamId: "A" });
 	const participantCookie = join.headers.get("set-cookie").split(";")[0];
 
-	// A new QR replaces the old READY; a resend of the old READY does not restore it.
+	// A valid QR cannot be replaced by another Staff tab's stale initial request.
+	const duplicate = await request(staff, envelope("PARTICIPANT_JOIN_QR_REQUESTED", sessionId, null, { teamId: "B" }));
+	assert.equal(duplicate.payload.code, "INVALID_STATE");
+	assert.equal((await progress()).readyCount, 4);
+	// An AR QR failure permits a replacement; a resend of the old READY does not restore it.
+	await status("B", { status: "FAILED", issueRequestId: issues.B.issueRequestId, errorCode: "QR_UNAVAILABLE", retryable: true });
 	const reissue = await request(staff, envelope("PARTICIPANT_JOIN_QR_REQUESTED", sessionId, null, { teamId: "B" }));
 	const newQr = await devices.B.game.wait("PARTICIPANT_JOIN_QR_SET");
 	assert.equal(newQr.payload.issueRequestId, reissue.requestId);
@@ -197,7 +202,22 @@ try {
 	assert.equal(view.devices.find((device) => device.teamId === "C").status, "PENDING");
 
 	// 8. The next switch moves the devices on; the old game sockets close and old reports are refused.
-	const next = await http("/api/admin/sessions", { method: "POST", body: { ...sessionRequest, requestId: crypto.randomUUID() }, cookie: staffCookie });
+	// Separate staff browsers share the same pending session, including after a reload.
+	const anotherLogin = await http("/api/auth/staff/login", { method: "POST", body: { password: "local-staff-password" } });
+	const anotherCookie = anotherLogin.headers.get("set-cookie").split(";")[0];
+	assert.equal((await http("/api/admin/session-management")).status, 401);
+	const nextRequestId = crypto.randomUUID();
+	const [preparedNext, sameNext] = await Promise.all([
+		http("/api/admin/sessions/next", { method: "POST", body: { requestId: nextRequestId }, cookie: staffCookie }),
+		http("/api/admin/sessions/next", { method: "POST", body: { requestId: crypto.randomUUID() }, cookie: anotherCookie }),
+	]);
+	assert.equal(preparedNext.status, 200);
+	assert.equal(sameNext.body.preparation.sessionId, preparedNext.body.preparation.sessionId);
+	const next = { body: { sessionId: preparedNext.body.preparation.sessionId } };
+	const management = (await http("/api/admin/session-management", { cookie: anotherCookie })).body;
+	assert.equal(management.currentSession.sessionId, sessionId);
+	assert.equal(management.nextSession.sessionId, next.body.sessionId);
+	assert.equal(management.deviceSwitch.requestId, switchRequest.requestId);
 	// The first switch reached 4/4 once, so the next one needs no replaceIncomplete.
 	assert.equal((await http(`/_test/sessions/${sessionId}/state`, {
 		method: "POST", body: { status: "ACTIVE", phase: "INTERFERENCE" },
@@ -209,7 +229,10 @@ try {
 		method: "POST", headers: { "X-Test-Signal-Token": "local-test-signal" },
 	})).status, 204);
 	// The deprecated flag remains accepted for old clients, but never skips finishing the old session.
-	const replacementRequest = { requestId: crypto.randomUUID(), targetSessionId: next.body.sessionId, allowActivePreviousSession: true };
+	const staleConfirmation = await http("/api/admin/device-switches", { method: "POST", cookie: staffCookie,
+		body: { requestId: crypto.randomUUID(), targetSessionId: next.body.sessionId, replaceIncomplete: true, expectedCurrentSwitchId: "stale-switch" } });
+	assert.equal(staleConfirmation.body.error, "CONFLICT");
+	const replacementRequest = { requestId: crypto.randomUUID(), targetSessionId: next.body.sessionId, allowActivePreviousSession: true, expectedCurrentSwitchId: switchId };
 	const interrupted = await http("/api/admin/device-switches", { method: "POST", body: replacementRequest, cookie: staffCookie });
 	assert.equal(interrupted.status, 503, "a failure after finishing is reported without losing the saved switch request");
 	const endedBeforeRetry = await oldParticipant.wait((value) => value.type === "STATE_SYNC" && value.payload.sessionStatus === "FINISHED");
@@ -217,9 +240,21 @@ try {
 	assert.equal(devices.A.control.queue.some((value) => value.type === "AR_SESSION_ASSIGNMENT_SET" && value.payload.sessionId === next.body.sessionId), false,
 		"assignment is not applied until previous sessions have been finished");
 	assert.equal(devices.A.game.socket.readyState, 1);
-	const replaced = await http("/api/admin/device-switches", { method: "POST", body: replacementRequest, cookie: staffCookie });
+	const interruptedSwitch = (await http("/api/admin/session-management", { cookie: anotherCookie })).body;
+	assert.equal(interruptedSwitch.currentSession.status, "FINISHED");
+	assert.equal(interruptedSwitch.nextSession, null);
+	const replaced = await http(`/api/admin/device-switches/${interruptedSwitch.deviceSwitch.switchId}/retry`, { method: "POST", body: {}, cookie: anotherCookie });
 	assert.equal(replaced.status, 202);
 	assert.equal(replaced.body.replayed, true);
+	assert.equal((await http("/api/admin/device-switches", { method: "POST", body: replacementRequest, cookie: staffCookie })).body.replayed, true);
+	const newManagement = (await http("/api/admin/session-management", { cookie: anotherCookie })).body;
+	assert.equal(newManagement.currentSession.sessionId, next.body.sessionId);
+	assert.equal(newManagement.currentSession.status, "WAITING");
+	assert.equal(newManagement.nextSession, null);
+	const latePreparation = await http("/api/admin/sessions/next", { method: "POST", body: { requestId: nextRequestId }, cookie: anotherCookie });
+	assert.equal(latePreparation.body.preparation.sessionId, next.body.sessionId);
+	assert.equal((await http("/api/admin/session-management", { cookie: anotherCookie })).body.nextSession, null);
+	assert.equal((await http(`/api/admin/device-switches/${switchId}/retry`, { method: "POST", body: {}, cookie: staffCookie })).status, 409);
 	// (The resend of the first switch request re-sent version 1; the device ignores a repeat.)
 	const second = await devices.A.control.wait((value) => value.type === "AR_SESSION_ASSIGNMENT_SET" && value.payload.assignmentVersion === 2);
 	assert.equal(second.payload.sessionId, next.body.sessionId);

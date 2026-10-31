@@ -1,9 +1,9 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { ArrowRightIcon } from "@/app/(participant)/_components/icons";
 import { stopMissionTimer } from "@/app/(participant)/_components/mission-timer";
+import { WaitingNotice } from "@/app/(participant)/_components/waiting-notice";
 
 /** スワイプ完了とみなす縦の移動量 */
 const TRAVEL = 150;
@@ -24,14 +24,11 @@ export function SwipeSend({
   label,
   hint,
   doneLabel,
-  nextHref,
 }: {
   label: string;
   hint: string;
   doneLabel: string;
-  nextHref: string;
 }) {
-  const router = useRouter();
   const [progress, setProgress] = useState(0);
   const [sent, setSent] = useState(false);
   // 引き上げている間は指にそのまま追従させ、離したとき・送信したときだけアニメーションさせる
@@ -44,12 +41,6 @@ export function SwipeSend({
     setSent(true);
     setProgress(1);
   }, []);
-
-  useEffect(() => {
-    if (!sent) return;
-    const id = setTimeout(() => router.push(nextHref), 900);
-    return () => clearTimeout(id);
-  }, [sent, nextHref, router]);
 
   const move = (clientY: number) => {
     if (startY.current === null || sent) return;
@@ -72,6 +63,7 @@ export function SwipeSend({
 
   return (
     <div className="flex flex-col items-center gap-2">
+      {sent ? <WaitingNotice title="研究室の合図を待っています" detail="停止波は全チームいっせいに発射されます。" /> : null}
       <div
         role="button"
         tabIndex={sent ? -1 : 0}
@@ -120,7 +112,7 @@ export function SwipeSend({
             {sent ? doneLabel : label}
           </span>
           <span className="mt-0.5 block whitespace-nowrap text-caption font-bold text-white/85">
-            {sent ? "送信完了" : hint}
+            {sent ? "操作済み・結果待ち" : hint}
           </span>
         </span>
 

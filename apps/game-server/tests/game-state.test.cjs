@@ -31,11 +31,14 @@ function makeSocket(identity = null, deadline = Date.now() + 10_000, sessionId =
 function setup(identity = null, deadline = Date.now() + 10_000, extraEnv = {}) {
   const values = new Map();
   const hardwareRelays = [];
+  let activeHardwareSessionId = null;
+  let hardwareRouteVersion = 0;
   let alarm = null;
   const socket = makeSocket(identity, deadline);
   const sockets = [socket];
   const ctx = {
     getWebSockets: () => sockets,
+    blockConcurrencyWhile: async (callback) => callback(),
     storage: {
       get: async (key) => values.get(key), put: async (key, value) => {
         if (typeof key === "object") for (const [name, item] of Object.entries(key)) values.set(name, item);
@@ -64,10 +67,23 @@ function setup(identity = null, deadline = Date.now() + 10_000, extraEnv = {}) {
   };
   const database = extraEnv.game_server_db;
   const env = { AR_DEVICE_TOKEN: "ar-token", HARDWARE_DEVICE_TOKEN: "hw-token", ...extraEnv,
-    HARDWARE_HUB: extraEnv.HARDWARE_HUB ?? { getByName: () => ({ relayHardwareEvent: async (request) => {
-      hardwareRelays.push(request);
-      return { status: "accepted", stateVersion: hardwareRelays.length };
-    } }) },
+    HARDWARE_HUB: extraEnv.HARDWARE_HUB ?? { getByName: () => ({
+      readRouteState: async () => ({ activeSessionId: activeHardwareSessionId, stateVersion: hardwareRouteVersion }),
+      setActiveSourceSession: async (request) => {
+        if (request.expectedSessionId !== activeHardwareSessionId) {
+          return { status: "conflict", activeSessionId: activeHardwareSessionId, stateVersion: hardwareRouteVersion };
+        }
+        if (request.targetSessionId !== activeHardwareSessionId) {
+          activeHardwareSessionId = request.targetSessionId;
+          hardwareRouteVersion += 1;
+        }
+        return { status: "accepted", activeSessionId: activeHardwareSessionId, stateVersion: hardwareRouteVersion };
+      },
+      relayHardwareEvent: async (request) => {
+        hardwareRelays.push(request);
+        return { status: "accepted", stateVersion: hardwareRelays.length };
+      },
+    }) },
     game_server_db: {
       batch(statements) { return database ? database.batch(statements) : Promise.resolve([]); },
       prepare(sql) {
@@ -93,6 +109,203 @@ const participant = { role: "PARTICIPANT_WEB", participantAccessId: "access-01",
 const arIdentity = { role: "AR", clientId: "ar-01", assignment: { sessionId: "session-01", teamId: "A" }, expiresAt: null };
 const staff = { role: "STAFF_WEB", staffSessionId: "staff-01", expiresAt: "2099-01-01T00:00:00Z" };
 const hardware = { role: "HARDWARE", clientId: "hardware-01", expiresAt: null };
+
+function startEnvironment(ready = true) {
+  let source = null;
+  let calls = 0;
+  let currentSwitch = ready ? {
+    current: true, replacedAt: null, targetSessionId: "session-01", completedAt: "2026-10-30T00:00:00.000Z",
+  } : null;
+  let afterUpdate = null;
+  return {
+    env: {
+      DEVICE_MANAGER: { getByName: () => ({ getSwitch: async () => currentSwitch }) },
+      HARDWARE_HUB: { getByName: () => ({
+        readRouteState: async () => ({ activeSessionId: source, stateVersion: calls }),
+        setActiveSourceSession: async ({ expectedSessionId, targetSessionId }) => {
+          calls++;
+          if (source !== expectedSessionId) return { status: "conflict", activeSessionId: source, stateVersion: calls };
+          source = targetSessionId;
+          if (afterUpdate) { const callback = afterUpdate; afterUpdate = null; await callback(); }
+          return { status: "accepted", activeSessionId: source, stateVersion: calls };
+        },
+        relayHardwareEvent: async () => ({ status: "accepted", stateVersion: 1 }),
+      }) },
+    },
+    source: () => source, calls: () => calls,
+    afterNextUpdate(callback) { afterUpdate = callback; },
+    switchAway() { currentSwitch = null; },
+  };
+}
+
+const startAction = (requestId = randomUUID()) => ({
+  kind: "startGame", requestId, sessionId: "session-01",
+  actor: { kind: "staff", principalId: "staff-01", sessionId: "session-01", teamId: null },
+});
+
+test("game start requires a completed current switch and sends ACTIVE state to Staff and Participant", async () => {
+  const ready = startEnvironment();
+  const { state, socket, sockets, values } = setup(staff, undefined, ready.env);
+  await state.prepareSession("session-01");
+  const participantSocket = makeSocket(participant);
+  sockets.push(participantSocket);
+  const request = message("GAME_START_REQUESTED", { sessionId: "session-01", teamId: null, payload: {} });
+  await state.webSocketMessage(socket, JSON.stringify(request));
+  assert.equal(socket.sent[0].type, "GAME_START_REQUESTED_RESULT");
+  assert.equal(socket.sent[0].payload.ok, true);
+  assert.equal(values.get("game_session_state").status, "ACTIVE");
+  assert.equal(participantSocket.sent.at(-1).type, "STATE_SYNC");
+  assert.equal(participantSocket.sent.at(-1).payload.sessionStatus, "ACTIVE");
+  assert.equal(ready.source(), "session-01");
+
+  await state.webSocketMessage(socket, JSON.stringify(request));
+  assert.equal(ready.calls(), 1);
+  const unready = startEnvironment(false);
+  const waiting = setup(staff, undefined, unready.env);
+  await waiting.state.prepareSession("session-01");
+  await waiting.state.webSocketMessage(waiting.socket, JSON.stringify(message("GAME_START_REQUESTED", {
+    sessionId: "session-01", teamId: null, payload: {},
+  })));
+  assert.equal(waiting.socket.sent.at(-1).payload.code, "INVALID_STATE");
+  assert.equal(waiting.values.get("game_session_state").status, "WAITING");
+  assert.equal(unready.calls(), 0);
+});
+
+test("a conflicting game-start request ID cannot switch the Hardware source", async () => {
+  const ready = startEnvironment();
+  const { state, values } = setup(staff, undefined, ready.env);
+  await state.prepareSession("session-01");
+  const action = startAction();
+  values.set(`processed_request:${action.requestId}`, {
+    requestId: action.requestId, requestType: "other", fingerprint: "other", stateVersion: 0,
+    processedAt: "2026-10-30T00:00:00.000Z", response: { ok: true, stateVersion: 0 },
+  });
+  const result = await state.applyGameAction(action);
+  assert.equal(result.response.code, "CONFLICT");
+  assert.equal(ready.calls(), 0);
+  assert.equal(ready.source(), null);
+  assert.equal(values.get("game_session_state").status, "WAITING");
+});
+
+test("an uncertain Hub reply is recovered from a saved start intent after DO restart", async () => {
+  const ready = startEnvironment();
+  const { state, values, ctx } = setup(staff, undefined, ready.env);
+  await state.prepareSession("session-01");
+  const action = startAction();
+  ready.afterNextUpdate(() => { throw new Error("reply lost"); });
+  await assert.rejects(state.applyGameAction(action), /reply lost/);
+  assert.equal(values.get("game_session_state").status, "WAITING");
+  assert.equal(ready.source(), "session-01");
+  assert.equal(values.get("start_game_intent").action.requestId, action.requestId);
+  const restored = new GameState(ctx, state.env);
+  await restored.alarm();
+  assert.equal(values.get("game_session_state").status, "ACTIVE");
+  assert.equal(values.has("start_game_intent"), false);
+  assert.equal(ready.calls(), 1);
+  assert.equal((await restored.applyGameAction(action)).replayed, true);
+  assert.equal(ready.calls(), 1);
+});
+
+test("a crash after ACTIVE commit still republishes STATE_SYNC on recovery", async () => {
+  const ready = startEnvironment();
+  const { state, socket, values, ctx } = setup(staff, undefined, ready.env);
+  await state.prepareSession("session-01");
+  const action = startAction();
+  state.publishAction = async () => { throw new Error("process stopped before sync"); };
+  await assert.rejects(state.applyGameAction(action), /process stopped before sync/);
+  assert.equal(values.get("game_session_state").status, "ACTIVE");
+  assert.equal(values.has("start_game_intent"), true);
+  await new GameState(ctx, state.env).alarm();
+  assert.equal(socket.sent.at(-1).type, "STATE_SYNC");
+  assert.equal(socket.sent.at(-1).payload.sessionStatus, "ACTIVE");
+  assert.equal(values.has("start_game_intent"), false);
+  assert.equal(ready.calls(), 1);
+});
+
+test("a different Staff principal cannot replay a pending start publication", async () => {
+  const ready = startEnvironment();
+  const { state, values, ctx } = setup(staff, undefined, ready.env);
+  await state.prepareSession("session-01");
+  const action = startAction();
+  const publish = state.publishAction.bind(state);
+  state.publishAction = async () => { throw new Error("publish interrupted"); };
+  await assert.rejects(state.applyGameAction(action), /publish interrupted/);
+  state.publishAction = publish;
+  const collision = await state.applyGameAction({ ...action, actor: { ...action.actor, principalId: "staff-02" } });
+  assert.equal(collision.response.code, "CONFLICT");
+  assert.equal(values.has("start_game_intent"), true);
+  await new GameState(ctx, state.env).alarm();
+  assert.equal(values.has("start_game_intent"), false);
+  assert.equal(ready.calls(), 1);
+});
+
+test("a QR request cannot reuse a pending start ID after an uncertain Hub failure", async () => {
+  const ready = startEnvironment();
+  const { state, socket, values } = setup(staff, undefined, ready.env);
+  await state.prepareSession("session-01");
+  const action = startAction();
+  ready.afterNextUpdate(() => { throw new Error("Hub reply lost"); });
+  await assert.rejects(state.applyGameAction(action), /Hub reply lost/);
+  await state.webSocketMessage(socket, JSON.stringify(message("PARTICIPANT_JOIN_QR_REQUESTED", {
+    requestId: action.requestId, sessionId: "session-01", teamId: null, payload: { teamId: "A" },
+  })));
+  assert.equal(socket.sent.at(-1).payload.code, "CONFLICT");
+  assert.equal(values.has(`processed_request:${action.requestId}`), false);
+  assert.equal(values.has("start_game_intent"), true);
+});
+
+test("another game action cannot claim a reserved start request ID during Hub I/O", async () => {
+  const ready = startEnvironment();
+  const { state, values } = setup(staff, undefined, ready.env);
+  await state.prepareSession("session-01");
+  let release;
+  let entered;
+  const enteredPromise = new Promise((resolve) => { entered = resolve; });
+  ready.afterNextUpdate(() => { entered(); return new Promise((resolve) => { release = resolve; }); });
+  const action = startAction();
+  const starting = state.applyGameAction(action);
+  await enteredPromise;
+  const collision = await state.applyGameAction({ ...action, kind: "startInterference" });
+  assert.equal(collision.response.code, "CONFLICT");
+  release();
+  assert.equal((await starting).response.ok, true);
+  assert.equal(values.get("game_session_state").status, "ACTIVE");
+  assert.equal(ready.source(), "session-01");
+  assert.equal(values.get(`processed_request:${action.requestId}`).requestType, "startGame");
+});
+
+test("a DO commit failure after Hub update recovers without routing Hardware twice", async () => {
+  const ready = startEnvironment();
+  const { state, values, ctx } = setup(staff, undefined, ready.env);
+  await state.prepareSession("session-01");
+  const transaction = ctx.storage.transaction;
+  let fail = true;
+  ctx.storage.transaction = (callback) => transaction((tx) => callback({ ...tx, put: async (key, value) => {
+    if (fail && key === "game_session_state") throw new Error("DO write failed");
+    return tx.put(key, value);
+  } }));
+  const action = startAction();
+  await assert.rejects(state.applyGameAction(action), /DO write failed/);
+  assert.equal(values.get("game_session_state").status, "WAITING");
+  assert.equal(values.has("start_game_intent"), true);
+  fail = false;
+  await new GameState(ctx, state.env).alarm();
+  assert.equal(values.get("game_session_state").status, "ACTIVE");
+  assert.equal(ready.calls(), 1);
+  assert.equal(values.has("start_game_intent"), false);
+});
+
+test("a switch that changes during Hub routing cancels the pending game start", async () => {
+  const ready = startEnvironment();
+  const { state, values } = setup(staff, undefined, ready.env);
+  await state.prepareSession("session-01");
+  ready.afterNextUpdate(() => ready.switchAway());
+  const result = await state.applyGameAction(startAction());
+  assert.equal(result.response.code, "INVALID_STATE");
+  assert.equal(values.get("game_session_state").status, "WAITING");
+  assert.equal(ready.source(), null);
+  assert.equal(values.has("start_game_intent"), false);
+});
 
 test("an already connected Staff socket closes before handling messages after revocation", async () => {
   const { state, socket } = setup(staff);
@@ -460,6 +673,116 @@ test("force clear sends RESULT before ordered effects and syncs the unlocked AR/
   assert.equal(hw.sent.length, count);
   await state.webSocketMessage(socket, JSON.stringify(input));
   assert.equal(hw.sent.length, count);
+});
+
+test("参加者が回答すると、Staffの接続へ STATE_SYNC が押し出される", async () => {
+  // 参加者の回答は D1 の正解設定を読むので、migration 済みのDBを用意する
+  const db = migratedDatabase();
+  db.prepare("INSERT INTO game_sessions VALUES ('session-01', NULL, NULL, '2099-01-01T00:00:00.000Z', 'now', 'now')").run();
+  db.prepare("INSERT INTO session_teams VALUES ('session-01', 'A', 'now')").run();
+  db.prepare("INSERT INTO observation_point_configs VALUES ('A-1', 'DEV', 'DEV', 'DEV')").run();
+  db.prepare(`INSERT INTO game_puzzle_configs (id, correct_observation_yaw, correct_wavelength, correct_sensitivity, correct_ra, correct_dec)
+    VALUES (1, 210, 590, 'High', 200, -25)`).run();
+  const { state, socket: participantSocket, sockets, values } = setup(participant, undefined, { game_server_db: fakeD1(db) });
+  const staffSocket = makeSocket(staff, undefined, "session-01", null);
+  const arSocket = makeSocket(arIdentity, undefined, "session-01", null);
+  sockets.push(staffSocket, arSocket);
+  values.set("game_session_state", {
+    sessionId: "session-01", status: "ACTIVE", phase: "OBSERVATION", stateVersion: 3,
+    updatedAt: "2026-10-30T00:00:00.000Z",
+  });
+
+  await state.webSocketMessage(participantSocket, JSON.stringify({
+    protocolVersion: "0.1", type: "OBSERVATION_SUBMITTED", requestId: randomUUID(),
+    sessionId: "session-01", teamId: "A", timestamp: "2026-10-30T00:00:00.000Z",
+    payload: { pointId: "A-1", yaw: 210 },
+  }));
+
+  // 小謎の結果は送信元にだけ返るので、Staffには RESULT もeventも飛ばない。
+  // 画面を更新させるのは押し出した STATE_SYNC だけ
+  const pushed = staffSocket.sent.filter(({ type }) => type === "STATE_SYNC");
+  assert.equal(pushed.length, 1);
+  assert.equal(pushed[0].payload.role, "STAFF_WEB");
+  assert.equal(pushed[0].requestId, undefined);
+  // 参加者には結果が返り、ARには何も行かない
+  assert.equal(participantSocket.sent.at(-1).type, "OBSERVATION_SUBMITTED_RESULT");
+  assert.equal(arSocket.sent.length, 0);
+  db.close();
+});
+
+test("team リセットは保存後に対象端末と Staff へ配信し、再接続時に初期状態を返す", async () => {
+  const db = migratedDatabase();
+  try {
+    db.prepare("INSERT INTO game_sessions VALUES ('session-01', NULL, NULL, '2099-01-01T00:00:00.000Z', 'now', 'now')").run();
+    db.prepare("INSERT INTO session_teams VALUES ('session-01', 'A', 'now')").run();
+    const { state, socket, sockets, values, ctx } = setup(staff, undefined, { game_server_db: fakeD1(db) });
+    const target = makeSocket(participant);
+    const ar = makeSocket(arIdentity);
+    const otherTeam = makeSocket({ ...participant, teamId: "B" }, undefined, "session-01", "B");
+    const otherSession = makeSocket(staff, undefined, "other", null);
+    sockets.push(target, ar, otherTeam, otherSession);
+    values.set("game_session_state", { sessionId: "session-01", status: "ACTIVE", phase: "OBSERVATION", stateVersion: 3, updatedAt: "2026-10-30T00:00:00.000Z" });
+    values.set("participant_progress:A", { observation: { yaw: 210, correct: true }, coordinatesSubmission: null });
+    await state.webSocketMessage(socket, JSON.stringify(message("TEAM_RESET_REQUESTED", {
+      sessionId: "session-01", teamId: null, payload: { teamId: "A" },
+    })));
+    assert.equal(socket.sent[0].type, "TEAM_RESET_REQUESTED_RESULT");
+    for (const recipient of [socket, target, ar]) assert.equal(recipient.sent.filter(({ type }) => type === "TEAM_RESET").length, 1);
+    assert.deepEqual(otherTeam.sent, []);
+    assert.deepEqual(otherSession.sent, []);
+    assert.equal(values.get("game_session_state").stateVersion, 4);
+    const restored = new GameState(ctx, state.env);
+    const reconnect = makeSocket(participant);
+    sockets.push(reconnect);
+    await restored.webSocketMessage(reconnect, JSON.stringify(message("STATE_SYNC_REQUESTED", {
+      sessionId: "session-01", teamId: "A", payload: {},
+    })));
+    assert.equal(reconnect.sent.at(-1).payload.observation, null);
+  } finally { db.close(); }
+});
+
+test("処理中の観測が終わってからリセットし、現在の回答だけを消す", async () => {
+  const db = migratedDatabase();
+  try {
+    db.prepare("INSERT INTO game_sessions VALUES ('session-01', NULL, NULL, '2099-01-01T00:00:00.000Z', 'now', 'now')").run();
+    db.prepare("INSERT INTO session_teams VALUES ('session-01', 'A', 'now')").run();
+    db.prepare("INSERT INTO observation_point_configs VALUES ('A-1', 'DEV', 'DEV', 'DEV')").run();
+    db.prepare(`INSERT INTO game_puzzle_configs (id, correct_observation_yaw, correct_wavelength, correct_sensitivity, correct_ra, correct_dec)
+      VALUES (1, 210, 590, 'High', 200, -25)`).run();
+    const delegate = fakeD1(db);
+    let releaseInsert;
+    let reachedInsert;
+    const reached = new Promise((resolve) => { reachedInsert = resolve; });
+    const pausedDb = { ...delegate, prepare(sql) {
+      const statement = delegate.prepare(sql);
+      if (!sql.includes("INSERT INTO observations")) return statement;
+      return { ...statement, bind(...values) {
+        const bound = statement.bind(...values);
+        return { ...bound, run: async () => {
+          reachedInsert();
+          await new Promise((resolve) => { releaseInsert = resolve; });
+          return bound.run();
+        } };
+      } };
+    } };
+    const { state, socket, sockets, values } = setup(staff, undefined, { game_server_db: pausedDb });
+    const participantSocket = makeSocket(participant);
+    sockets.push(participantSocket);
+    values.set("game_session_state", { sessionId: "session-01", status: "ACTIVE", phase: "OBSERVATION", stateVersion: 3, updatedAt: "2026-10-30T00:00:00.000Z" });
+    const submitting = state.webSocketMessage(participantSocket, JSON.stringify(message("OBSERVATION_SUBMITTED", {
+      sessionId: "session-01", teamId: "A", payload: { pointId: "A-1", yaw: 210 },
+    })));
+    await reached;
+    const resetting = state.webSocketMessage(socket, JSON.stringify(message("TEAM_RESET_REQUESTED", {
+      sessionId: "session-01", teamId: null, payload: { teamId: "A" },
+    })));
+    releaseInsert();
+    await Promise.all([submitting, resetting]);
+    assert.equal(participantSocket.sent.some(({ type }) => type === "OBSERVATION_SUBMITTED_RESULT"), true);
+    assert.equal(socket.sent.some(({ type }) => type === "TEAM_RESET_REQUESTED_RESULT"), true);
+    assert.equal(values.get("participant_progress:A").observation, null);
+    assert.equal(db.prepare("SELECT COUNT(*) AS count FROM observations WHERE team_id = 'A'").get().count, 1);
+  } finally { db.close(); }
 });
 
 test("Staff final transmission is persisted before delivery, scoped to its session, and restored on reconnect", async () => {
@@ -965,7 +1288,7 @@ test("the Participant time limit is fixed once at the interference start and sur
   });
   await start(randomUUID());
   const endsAt = values.get("game_session_state").interferenceEndsAt;
-  assert.equal(Date.parse(endsAt) - Date.parse(values.get("game_session_state").updatedAt), 20 * 60 * 1000);
+  assert.equal(Date.parse(endsAt) - Date.parse(values.get("game_session_state").updatedAt), 18 * 60 * 1000);
   await start(randomUUID()); // already INTERFERENCE: accepted without an event, the deadline does not move
   assert.equal(values.get("game_session_state").interferenceEndsAt, endsAt);
 
@@ -974,6 +1297,96 @@ test("the Participant time limit is fixed once at the interference start and sur
   assert.equal(sync.type, "STATE_SYNC");
   assert.equal(sync.payload.interferenceEndsAt, endsAt);
   assert.deepEqual([sync.payload.observation, sync.payload.coordinatesSubmission], [null, null]);
+});
+
+test("at the time limit the Alarm moves all teams to FINAL_TRANSMISSION after the HELLO timeout keeps working", async (t) => {
+  const clock = Date.parse("2026-10-29T00:00:00.000Z");
+  t.mock.timers.enable({ apis: ["Date"], now: clock });
+  const { state, socket, sockets, values, ctx, alarm } = setup(staff);
+  await state.prepareIntegrationSession("session-01", randomUUID());
+  const webA = makeSocket(participant);
+  const webB = makeSocket({ ...participant, participantAccessId: "access-02", teamId: "B" }, undefined, "session-01", "B");
+  const ar = makeSocket(arIdentity);
+  const pending = makeSocket(null, clock + 10_000);
+  sockets.push(webA, webB, ar, pending);
+  await state.applyGameAction({
+    kind: "startInterference", requestId: randomUUID(), sessionId: "session-01",
+    actor: { kind: "operator", principalId: "test-operator", sessionId: "session-01", teamId: null },
+  });
+  const endsAt = new Date(clock + 18 * 60 * 1000).toISOString();
+  assert.equal(values.get("game_session_state").interferenceEndsAt, endsAt);
+  const teamsBefore = ["A", "B", "C", "D"].map((teamId) => structuredClone(values.get(`team_state:${teamId}`)));
+  const versionBefore = values.get("game_session_state").stateVersion;
+  assert.equal(alarm(), clock + 10_000);
+
+  t.mock.timers.setTime(clock + 10_000);
+  await state.alarm();
+  assert.equal(pending.closed[0].code, 1008);
+  assert.equal(alarm(), Date.parse(endsAt));
+  assert.equal(values.get("game_session_state").phase, "INTERFERENCE");
+
+  t.mock.timers.setTime(Date.parse(endsAt) - 1);
+  await state.alarm();
+  assert.equal(values.get("game_session_state").phase, "INTERFERENCE");
+
+  t.mock.timers.setTime(Date.parse(endsAt));
+  await state.alarm();
+  const session = values.get("game_session_state");
+  assert.equal(session.phase, "FINAL_TRANSMISSION");
+  assert.equal(session.stateVersion, versionBefore + 1);
+  assert.equal(session.stopWaveEffectStartedAt, undefined);
+  assert.equal(session.gameClearedAt, undefined);
+  assert.deepEqual(["A", "B", "C", "D"].map((teamId) => values.get(`team_state:${teamId}`)), teamsBefore);
+  for (const recipient of [webA, webB, socket, ar]) {
+    const started = recipient.sent.filter(({ type }) => type === "FINAL_TRANSMISSION_STARTED");
+    assert.equal(started.length, 1);
+    assert.equal(started[0].stateVersion, versionBefore + 1);
+  }
+  for (const recipient of [webA, webB, socket, ar]) {
+    assert.equal(recipient.sent.some(({ type }) => type === "STOP_WAVE_EFFECT_STARTED" || type === "GAME_CLEARED"), false);
+  }
+  assert.equal(alarm(), null);
+
+  await state.alarm();
+  await state.webSocketMessage(socket, JSON.stringify(message("FINAL_TRANSMISSION_REQUESTED", {
+    sessionId: "session-01", teamId: null, payload: {},
+  })));
+  assert.equal(socket.sent.at(-1).type, "FINAL_TRANSMISSION_REQUESTED_RESULT");
+  assert.equal(values.get("game_session_state").stateVersion, versionBefore + 1);
+  for (const recipient of [webA, webB, socket, ar]) {
+    assert.equal(recipient.sent.filter(({ type }) => type === "FINAL_TRANSMISSION_STARTED").length, 1);
+  }
+});
+
+test("with no Participant Web open, the time limit still advances and a reconnect restores the transmission screen", async (t) => {
+  const clock = Date.parse("2026-10-29T00:00:00.000Z");
+  t.mock.timers.enable({ apis: ["Date"], now: clock });
+  const { state, sockets, values, ctx, alarm } = setup(participant);
+  sockets.length = 0;
+  await state.prepareIntegrationSession("session-01", randomUUID());
+  await state.applyGameAction({
+    kind: "startInterference", requestId: randomUUID(), sessionId: "session-01",
+    actor: { kind: "operator", principalId: "test-operator", sessionId: "session-01", teamId: null },
+  });
+  const endsAt = values.get("game_session_state").interferenceEndsAt;
+  assert.equal(alarm(), Date.parse(endsAt));
+
+  // The Alarm runs on a fresh DO instance (eviction) after the deadline.
+  t.mock.timers.setTime(Date.parse(endsAt) + 5_000);
+  await new GameState(ctx, state.env).alarm();
+  assert.equal(values.get("game_session_state").phase, "FINAL_TRANSMISSION");
+
+  const reconnected = makeSocket(participant);
+  sockets.push(reconnected);
+  await new GameState(ctx, state.env).webSocketMessage(reconnected, JSON.stringify(message("STATE_SYNC_REQUESTED", {
+    sessionId: "session-01", teamId: "A", payload: {},
+  })));
+  assert.deepEqual(reconnected.sent.map(({ type }) => type), ["STATE_SYNC"]);
+  const sync = reconnected.sent[0].payload;
+  assert.equal(sync.phase, "FINAL_TRANSMISSION");
+  assert.equal(sync.finalPuzzleUnlocked, false);
+  assert.equal(sync.stopWaveEffectStarted, false);
+  assert.equal(sync.interferenceEndsAt, endsAt);
 });
 
 test("a participant answer recovers an overdue stop wave before accepting further progress", async (t) => {

@@ -158,7 +158,13 @@ Staff Web向け:
         "finalPuzzleUnlocked": false,
         "coordinatesRevealed": false,
         "ready": false,
-        "result": null
+        "result": null,
+        "observation": { "yaw": 210, "correct": true },
+        "coordinatesSubmission": {
+          "coordinates": { "ra": 200, "dec": -25 },
+          "raCorrect": true,
+          "decCorrect": false
+        }
       }
     ],
     "stopWaveEffectStarted": false,
@@ -1098,13 +1104,13 @@ ARは `joinUrl` の中身を解釈せず、そのままQRコードにして表�
 
 ### 8.1 TEAM_RESET_REQUESTED / RESULT / TEAM_RESET
 
-1teamの進捗（TeamStateのフラグとObservation）を消します。**sessionの `phase` は変えません。** そのteamは現在のphaseから再開します。
+1teamの現在の進捗（TeamStateのフラグと、最後に送ったObservation・座標）を消します。D1の観測履歴は残します。**sessionの `phase` は変えません。** そのteamは現在のphaseから再開します。
 
 公演中に1teamだけ時間を巻き戻すことはできないため、「参加前へ戻す」ではなく「進捗を消す」操作として定義します。回ごとのやり直しはsession全体の切り替えで扱います（[open-decisions 2.4](./open-decisions.md)）。
 
 参加者セッション（Cookie）は失効させません。端末ごと配り直す場合は、QRの再発行で別途行います。
 
-ServerはそのteamのTeamStateとObservationを初期化し、保存後に対象teamのParticipant Web・割り当て済みAR・Staff Webへ `TEAM_RESET` を送ります。
+ServerはそのteamのTeamStateと現在の回答を初期化し、保存後に対象teamのParticipant Web・割り当て済みAR・Staff Webへ `TEAM_RESET` を送ります。
 
 `TEAM_RESET` はそれ自体がローカル状態の破棄の指示です。`STATE_SYNC` にObservationは含まれないため、取り直すだけでは各clientが持つ古い観測が消えません。受け取ったclientは次を行います。
 
@@ -1153,3 +1159,64 @@ Server → 対象teamのParticipant Web / 割り当て済みAR / Staff Web:
 ## 9. 未確定のため本カタログへ未収録の信号
 
 未収録の信号は [open-decisions.md](./open-decisions.md) で管理します。名前・payload・配信先を確定してから、本カタログとJSON Schemaへ同時に追加します。
+
+## 10. ゲーム開始
+
+### 10.1 GAME_START_REQUESTED / GAME_START_REQUESTED_RESULT
+
+Staff Webが準備中のsessionを開始するときに送ります。sessionは`WAITING / OBSERVATION`である必要があります。開始を受け付ける前にServerが共有HardwareHubの配信元sessionを切り替えます。Hubへの更新に失敗した場合はゲーム状態を開始済みにせず、再試行可能なERRORを返します。
+
+チーム数、AR接続数、参加QRの表示数、READY数は開始条件にしません。開始できるのは現在準備中のsessionだけです。同じrequestIdの再送は保存済みRESULTを返し、Hub切替やstateVersion更新を繰り返しません。
+
+Staff Web → Server:
+
+```json
+{
+  "type": "GAME_START_REQUESTED",
+  "payload": {}
+}
+```
+
+Server → 送信元Staff Web:
+
+```json
+{
+  "type": "GAME_START_REQUESTED_RESULT",
+  "payload": {
+    "ok": true,
+    "sessionStatus": "ACTIVE",
+    "phase": "OBSERVATION"
+  }
+}
+```
+
+保存後、Serverは対象sessionのParticipant Web・Staff Web・ARへ完全な`STATE_SYNC`を送ります。Participant Webは`sessionStatus=ACTIVE`と`phase=OBSERVATION`を受け、待機画面から観測画面へ進みます。Hardwareにはsession用の開始eventを送らず、共有Hub内部の配信元選択と現在出力のsnapshot更新を行います。
+
+### 10.2 ANALYSIS_START_REQUESTED / ANALYSIS_START_REQUESTED_RESULT
+
+Staff Webが観測フェーズから解析フェーズへ進めると判断したときに送ります。自動開始は行わず、チームの正解数をStaff Webで確認してから操作します。Serverは回答値を書き換えず、`ACTIVE / OBSERVATION`から`ACTIVE / ANALYSIS`へphaseを進めます。4チームすべての正解は必須条件にしません。
+
+同じrequestIdの再送には保存済みRESULTを返します。すでに`ANALYSIS`の場合は状態を再更新せず成功扱いにします。それ以外のphaseや`WAITING`では`INVALID_STATE`を返します。
+
+Staff Web → Server:
+
+```json
+{
+  "type": "ANALYSIS_START_REQUESTED",
+  "payload": {}
+}
+```
+
+Server → 送信元Staff Web:
+
+```json
+{
+  "type": "ANALYSIS_START_REQUESTED_RESULT",
+  "payload": {
+    "ok": true,
+    "phase": "ANALYSIS"
+  }
+}
+```
+
+phase保存後、Serverは対象sessionのParticipant WebとStaff Webへ`STATE_SYNC`を送ります。解析開始専用のHardware演出やAR操作eventは送らず、次にHardware・ARが動くのは既存の干渉開始signalです。

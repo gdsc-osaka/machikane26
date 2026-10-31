@@ -42,6 +42,14 @@
   --color-danger-soft: #ff8a9b;
   --color-planet-edge: #6fb8ff;
 
+  /* 後日談（design/web_redesign_svg/svg/23_after_story_*.svg）。物語は紫、本当の宇宙の解説は緑 */
+  --color-story: #b79bff;
+  --color-story-line: #5b45a8;
+  --color-story-surface: #1a1440;
+  --color-real: #4fe3b0;
+  --color-real-line: #2a9e7a;
+  --color-real-surface: #0f2a24;
+
   --text-label: 0.625rem;
   --text-label--line-height: 1.2;
   --text-caption: 0.75rem;
@@ -72,6 +80,7 @@
 
   --shadow-card: 0 0 26px rgb(40 90 230 / 0.45);
   --shadow-raised: 0 0 18px rgb(40 90 230 / 0.35);
+  --shadow-story: 0 0 26px rgb(110 70 230 / 0.45);
 }
 
 /* スタッフ画面の計器盤カラー（旧 tailwind.config.ts から移設）。

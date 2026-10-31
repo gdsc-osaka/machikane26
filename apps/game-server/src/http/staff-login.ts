@@ -2,10 +2,11 @@ import { isRecord } from "../auth/identity";
 import { verifyStaffPassword } from "../auth/staff-password";
 import { cookieValue, sessionCookieAttributes, WEB_COOKIE_NAMES, type ConnectionConfig } from "../config/connection";
 import type { RuntimeEnv } from "../env";
-import { createStaffSession, revokeStaffSession } from "../storage/staff-session";
+import { createStaffSession, revokeStaffSession, verifyStaffSession } from "../storage/staff-session";
 
 export const STAFF_LOGIN_PATH = "/api/auth/staff/login";
 export const STAFF_LOGOUT_PATH = "/api/auth/staff/logout";
+export const STAFF_SESSION_PATH = "/api/auth/staff/session";
 
 const MAX_BODY_BYTES = 1024;
 
@@ -52,7 +53,7 @@ async function readPassword(request: Request): Promise<string | null> {
  *
  *   POST /api/auth/staff/login   { "password": "..." }
  *   200 { expiresAt } + Set-Cookie
- *   400 INVALID_REQUEST / 401 UNAUTHENTICATED / 403 FORBIDDEN (Origin) / 503 UNAVAILABLE
+ *   400 INVALID_REQUEST / 401 UNAUTHENTICATED / 403 FORBIDDEN (Origin) / 429 RATE_LIMITED / 503 UNAVAILABLE
  *
  * Staff share one credential; there are no per-person accounts. Its hash lives in the
  * `STAFF_PASSWORD_HASH` Secret and never in D1. The password and the Cookie token are never logged.
@@ -109,9 +110,11 @@ export async function handleStaffLogin(request: Request, env: RuntimeEnv, config
  * Revokes the Staff session and clears the Cookie.
  *
  *   POST /api/auth/staff/logout   204 + Set-Cookie (Max-Age=0)
+ *   403 FORBIDDEN (Origin) / 503 UNAVAILABLE
  *
  * Succeeds even without a Cookie, so a stale browser can always reach a signed-out state.
- * A D1 failure still clears the Cookie; the row expires on its own after 10 hours.
+ * A D1 failure answers 503 and keeps the Cookie: the session is still live, so the browser
+ * must not look signed out and can retry the revocation.
  */
 export async function handleStaffLogout(request: Request, env: RuntimeEnv, config: ConnectionConfig): Promise<Response> {
 	if (request.method !== "POST") return json({ error: "METHOD_NOT_ALLOWED" }, 405, { Allow: "POST" });
@@ -132,4 +135,26 @@ export async function handleStaffLogout(request: Request, env: RuntimeEnv, confi
 		"Max-Age=0",
 	].join("; ");
 	return new Response(null, { status: 204, headers: { "Cache-Control": "no-store", "Set-Cookie": cookie } });
+}
+
+/**
+ * Returns only the expiry of the current D1-backed Staff Cookie, so the Web can gate its screens.
+ *
+ *   GET /api/auth/staff/session   200 { expiresAt } / 401 UNAUTHENTICATED / 503 UNAVAILABLE
+ *
+ * Never cached; the Staff Web polls it to notice expiry and revocation from another device.
+ */
+export async function handleStaffSession(request: Request, env: RuntimeEnv): Promise<Response> {
+	if (request.method !== "GET") return json({ error: "METHOD_NOT_ALLOWED" }, 405, { Allow: "GET" });
+	const token = cookieValue(request.headers.get("Cookie"), WEB_COOKIE_NAMES.STAFF_WEB);
+	if (token === null) return json({ error: "UNAUTHENTICATED" }, 401);
+	try {
+		const result = await verifyStaffSession(env.game_server_db, token);
+		return result.ok
+			? json({ expiresAt: result.identity.expiresAt }, 200)
+			: json({ error: "UNAUTHENTICATED" }, 401);
+	} catch {
+		console.error("Staff session check failed while accessing D1");
+		return json({ error: "UNAVAILABLE" }, 503);
+	}
 }

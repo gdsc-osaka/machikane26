@@ -94,6 +94,9 @@ const primaryWidth = "mx-auto w-full max-w-[300px]";
 
 export const primaryButtonClass = `${buttonBase} ${primarySize} border border-[#b9c6ff]/70 bg-gradient-to-r from-accent-blue to-accent-purple text-white shadow-[0_6px_18px_-6px_rgba(94,116,255,0.75)] hover:brightness-115 hover:shadow-[0_8px_22px_-6px_rgba(94,116,255,0.9)] active:scale-[0.97] active:brightness-95`;
 
+/** 後日談の「本当の宇宙」へ進むボタン（23_after_story_*.svg の #1FA88A → #2F6BFF） */
+const primaryRealClass = `${buttonBase} ${primarySize} border border-[#a9b8ff]/55 bg-gradient-to-r from-[#1fa88a] to-[#2f6bff] text-white shadow-[0_2px_24px_-6px_rgba(40,180,160,0.7)] hover:brightness-115 hover:shadow-[0_4px_26px_-6px_rgba(40,180,160,0.9)] active:scale-[0.97] active:brightness-95`;
+
 export const subButtonClass = `${buttonBase} min-h-[44px] px-5 py-2.5 text-sub tracking-[0.02em] border border-accent/45 bg-accent/12 text-text-on-sub shadow-[0_3px_12px_-6px_rgba(98,211,255,0.8)] hover:border-accent/75 hover:bg-accent/22 active:scale-[0.97] active:bg-accent/28`;
 
 /** 保存完了など、押した結果を一瞬見せる状態。色が衝突するので primary とは置き換えて使う。 */
@@ -168,17 +171,20 @@ export function PrimaryButton({
   icon,
   children,
   compact = false,
+  tone = "default",
 }: {
   href: string;
   icon?: ReactNode;
   children: ReactNode;
   /** 幅を内容に合わせて詰める（画面中央に小さく置きたいとき） */
   compact?: boolean;
+  /** real: 後日談で本当の宇宙の解説へ進むときの緑〜青 */
+  tone?: "default" | "real";
 }) {
   return (
     <Link
       href={href}
-      className={`${primaryButtonClass} ${compact ? "w-fit max-w-full px-5" : primaryWidth}`}
+      className={`${tone === "real" ? primaryRealClass : primaryButtonClass} ${compact ? "w-fit max-w-full px-5" : primaryWidth}`}
     >
       {icon ? (
         <>

@@ -3,27 +3,34 @@
 // 受信は socket.ts、メッセージの組み立ては commands.ts。ここはその2つを
 // GameApi の形にまとめる場所。
 //
-// 画面から呼べる操作のうち、protocol に送り先があるのは4つだけ。残りは
-// まだ仕様が無いので、呼ばれたら例外を投げる。黙って何もしないと、押した
-// のに直らない理由が当日分からなくなる。
+// 接続済みの操作は既存protocolでServerへ送る。未対応の操作は明示的に
+// 拒否し、押したのに直らない理由が分かるようにする。
 
 import { ProtocolRejection, type GameApi } from "./GameApi";
-import type { GameSession, PuzzleConfig, ConnectionStatus } from "@machikane/core";
+import type { GameSession, PuzzleConfig, ConnectionStatus, TeamId } from "@machikane/core";
+import type { ParticipantJoinQrRequestedResultPayload } from "@machikane26/ts-contracts";
 import { commands } from "./commands";
 import { connect, toGameSession, type SocketStatus } from "./socket";
 
 /**
- * 仕様が決まっていない操作。呼ばれたら理由を添えて落とす。
+ * 実Serverに未接続の操作。呼ばれたら理由を添えて落とす。
  *
  * retryable は false。サーバーの拒否ではないが、スタッフから見れば同じで、
  * 送り先が無い以上は何度押しても通らない。押し続けさせないために明示する。
  */
-function notInProtocol(name: string): never {
+function notConnected(name: string): never {
   throw new ProtocolRejection(
-    `${name} は protocol にメッセージが定義されていません。サーバー側の仕様が決まってから繋ぎます。`,
+    `${name} は実Serverへの接続が未実装です。`,
     false
   );
 }
+
+export type WsGameApi = GameApi & {
+  status: () => SocketStatus;
+  ready: () => boolean;
+  dispose: () => void;
+  requestParticipantJoinQr: (teamId: TeamId, requestId: string) => Promise<ParticipantJoinQrRequestedResultPayload>;
+};
 
 export function createWsGameApi(opts: {
   url: string;
@@ -31,9 +38,10 @@ export function createWsGameApi(opts: {
   /** STATE_SYNC に含まれないので外から渡す */
   puzzle: PuzzleConfig;
   connections: ConnectionStatus[];
-}): GameApi & { status: () => SocketStatus; dispose: () => void } {
+}): WsGameApi {
   let session: GameSession | null = null;
   let status: SocketStatus = "connecting";
+  let synced = false;
   const listeners = new Set<() => void>();
 
   const notify = () => listeners.forEach((l) => l());
@@ -45,10 +53,12 @@ export function createWsGameApi(opts: {
         puzzle: opts.puzzle,
         connections: opts.connections,
       });
+      synced = true;
       notify();
     },
     onStatusChange: (s) => {
       status = s;
+      if (s !== "open") synced = false;
       notify();
     },
   });
@@ -62,9 +72,10 @@ export function createWsGameApi(opts: {
    * ただし返事の ok はサーバーが受理したという意味で、ARの表示が終わった
    * 保証ではない（protocol 5.3）。スタッフは画面を見て確かめる。
    */
-  async function request(message: { requestId?: string }, name: string) {
+  async function request<T = unknown>(message: { requestId?: string }, name: string): Promise<T> {
+    let result: unknown;
     try {
-      await socket.request(message);
+      result = await socket.request(message);
     } catch (e) {
       // 操作名を足しつつ、retryable は落とさない
       if (e instanceof ProtocolRejection) {
@@ -72,9 +83,21 @@ export function createWsGameApi(opts: {
       }
       throw new Error(`${name}：${e instanceof Error ? e.message : "失敗しました"}`);
     }
+    return result as T;
   }
 
   return {
+    async requestParticipantJoinQr(teamId: TeamId, requestId: string) {
+      const result = await request<ParticipantJoinQrRequestedResultPayload>(
+        commands.requestParticipantJoinQr(opts.sessionId, teamId, requestId),
+        `チーム${teamId}の参加QR発行`
+      );
+      if (result?.ok !== true || result.teamId !== teamId) {
+        throw new Error(`チーム${teamId}のQR発行結果を確認できませんでした。`);
+      }
+      return result;
+    },
+
     async getSnapshot() {
       if (!session) throw new Error("まだ STATE_SYNC を受け取っていません。");
       return session;
@@ -89,6 +112,12 @@ export function createWsGameApi(opts: {
     },
 
     // ---- protocol に送り先があるもの ----
+    async startGame() {
+      await request(commands.startGame(opts.sessionId), "ゲームスタート");
+    },
+    async startAnalysis() {
+      await request(commands.startAnalysis(opts.sessionId), "解析開始");
+    },
     async startInterference() {
       await request(commands.startInterference(opts.sessionId), "未知信号の発生");
     },
@@ -104,34 +133,32 @@ export function createWsGameApi(opts: {
         "大謎のStep指定"
       );
     },
-
-    // ---- protocol に送り先が無いもの ----
-    async startAnalysis() {
-      notInProtocol("Analysis の実行");
+    async forceClearInterference(teamId) {
+      await request(commands.forceClearInterference(opts.sessionId, { teamId }), "中謎の強制突破");
     },
+    async markTeamReady(teamId) {
+      await request(commands.markTeamReady(opts.sessionId, { teamId }), "READYの強制指定");
+    },
+
+    // ---- 実Serverへの接続が未実装のもの ----
     async joinTeam() {
-      notInProtocol("参加の代理操作");
+      notConnected("参加の代理操作");
     },
     async submitObservation() {
-      notInProtocol("小謎の代理登録");
+      notConnected("小謎の代理登録");
     },
     async updateSettings() {
-      notInProtocol("中謎・大謎の代理入力");
-    },
-    async sendArEventOnBehalf() {
-      notInProtocol("中謎クリア扱い");
-    },
-    async acceptCoordinates() {
-      notInProtocol("座標の正解扱い");
+      notConnected("中謎・大謎の代理入力");
     },
     async resetTeam() {
-      notInProtocol("チームのリセット");
+      notConnected("チームのリセット");
     },
     async resetSession() {
-      notInProtocol("この回のやり直し");
+      notConnected("この回のやり直し");
     },
 
     status: () => status,
+    ready: () => status === "open" && synced,
     dispose: () => socket.close(),
   };
 }

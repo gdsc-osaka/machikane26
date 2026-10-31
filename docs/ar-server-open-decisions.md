@@ -75,7 +75,7 @@ AR側の受信・画面切替・復元の実装は[Issue #39](https://github.com
 
 ### D-4. チームリセットをまたぐ旧処理の隔離
 
-**ここでのリセット**: #29の`TEAM_RESET_REQUESTED`で、1チームの進捗フラグ・観測記録を初期化する操作。session全体のphaseは進めず、他teamは変えない。大謎のStep指定や中謎の強制突破とは別機能である。
+**ここでのリセット**: #29の`TEAM_RESET_REQUESTED`で、1チームの進捗フラグ・現在の回答を初期化する操作。D1の観測履歴は残す。session全体のphaseは進めず、他teamは変えない。大謎のStep指定や中謎の強制突破とは別機能である。
 
 **採用方針**: #29のSchema・カタログの定義を正とする。対象teamのTeamState・Observationを初期化し、sessionのphase・他team・参加者Cookieは維持する。保存後に対象Participant Web・割当AR・Staff WebへTEAM_RESETを送り、ローカル状態の破棄・再同期を行う。独自のリセット契約へ置き換えない。
 

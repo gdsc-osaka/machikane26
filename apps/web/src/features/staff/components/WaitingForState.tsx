@@ -1,6 +1,8 @@
 "use client";
 
 import { isMock } from "@/lib/api";
+import Link from "next/link";
+import { useStaffSession } from "@/features/staff/session-management/StaffSessionProvider";
 
 /**
  * まだサーバーから状態が届いていないときの画面。
@@ -10,21 +12,19 @@ import { isMock } from "@/lib/api";
  * 絞れる。
  */
 export function WaitingForState() {
-  const url = process.env.NEXT_PUBLIC_GAME_SERVER_URL;
+  const { management, fresh } = useStaffSession();
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-base-bg px-6 text-center">
-      <p className="text-sm text-white">サーバーの状態を待っています</p>
+      <p className="text-sm text-white">{fresh && !management?.currentSession ? "現在のセッションは未設定です" : "サーバーの状態を待っています"}</p>
       {isMock ? (
         <p className="text-xs text-signal-dim">モックの準備中です。すぐに表示されます。</p>
       ) : (
         <>
           <p className="text-xs text-signal-amber">
-            繋がらない場合は、サーバーが起動しているか接続先を確かめてください。
+            ダッシュボードでセッションの準備・切替と接続状態を確認してください。
           </p>
-          <p className="max-w-full break-all font-mono text-xs text-signal-dim">
-            {url ?? "接続先が設定されていません"}
-          </p>
+          <Link href="/staff" className="min-h-11 rounded border border-base-line px-5 py-3 text-sm text-white">ダッシュボードへ</Link>
         </>
       )}
     </div>

@@ -81,6 +81,11 @@ export class HardwareHub extends DurableObject<RuntimeEnv> {
 	}
 
 	/** Internal Durable Object RPC. The caller is trusted Server code, never a Hardware WebSocket. */
+	async readRouteState(): Promise<{ activeSessionId: string | null; stateVersion: number }> {
+		return this.routing.readRouteState();
+	}
+
+	/** Internal Durable Object RPC. The caller is trusted Server code, never a Hardware WebSocket. */
 	async setActiveSourceSession(request: SetHardwareSourceRequest): Promise<HardwareSourceUpdateResult> {
 		return this.routing.setActiveSourceSession(request);
 	}
