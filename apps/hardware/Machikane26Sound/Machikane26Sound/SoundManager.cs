@@ -8,13 +8,14 @@ namespace Machikane26Sound
 {
     internal class SoundManager
     {
-        public static async Task Play(MMDevice mMDevice, string soundPath)
+        public static async Task Play(MMDevice mMDevice, string soundPath, int volumeParcent)
         {
             var player = new WasapiPlayerBuilder()
                 .WithDevice(mMDevice)
                 .Build();
 
             var audioFile = new AudioFileReader(soundPath);
+            audioFile.Volume = (float)volumeParcent / 100;
             player.Init(audioFile);
 
             var tcs = new TaskCompletionSource();
@@ -39,12 +40,6 @@ namespace Machikane26Sound
 
             MMDevice userSelectDevice = mMDevices[deviceNumber];
             return userSelectDevice;
-        }
-
-        public static void AdjustDeviceVolume(MMDevice mMDevice, int volumeParcent)
-        {
-            mMDevice.AudioEndpointVolume.MasterVolumeLevelScalar = (float)volumeParcent / 100;
-            mMDevice.AudioEndpointVolume.Mute = false;
         }
     }
 }

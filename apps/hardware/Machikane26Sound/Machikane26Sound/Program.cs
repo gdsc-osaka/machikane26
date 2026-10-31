@@ -25,6 +25,8 @@ namespace Machikane26Sound
             var uri = new Uri(Environment.GetEnvironmentVariable("GAME_SERVER_URL"));
             await ws.ConnectAsync(uri, CancellationToken.None);
 
+            Console.WriteLine("Connected!");
+
             // WebSocket接続・再接続直後の最初の処理
             await CommunicateHello(ws);
 
@@ -40,16 +42,24 @@ namespace Machikane26Sound
                 switch (eventType)
                 {
                     case EventType.INTERFERENCE_STARTED:
-                        SoundManager.AdjustDeviceVolume(userSelectDevice, 25);
-                        await SoundManager.Play(userSelectDevice, warningSoundPath);
+                        const int RepeatNum100 = 2;
+                        for (int i = 0; i < RepeatNum100; i++)
+                        {
+                            await SoundManager.Play(userSelectDevice, warningSoundPath, 100);
+                        }                        
+
+                        const int RepeatNum60 = 6;
+                        for (int i = 0; i < RepeatNum60; i++)
+                        {
+                            await SoundManager.Play(userSelectDevice, warningSoundPath, 60);
+                        }
                         break;
 
                     case EventType.STOP_WAVE_EFFECT_STARTED:
-                        SoundManager.AdjustDeviceVolume(userSelectDevice, 50);
-                        await SoundManager.Play(userSelectDevice, stopWave1SoundPath);
+                        await SoundManager.Play(userSelectDevice, stopWave1SoundPath, 25);
                         for (int i = 0; i < 6; i++)
                         {
-                            await SoundManager.Play(userSelectDevice, successSoundPath);
+                            await SoundManager.Play(userSelectDevice, successSoundPath, 25);
                         }
                         break;
                 }
