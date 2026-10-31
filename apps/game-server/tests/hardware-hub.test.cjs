@@ -335,3 +335,30 @@ test("timed Hardware snapshot requires both absolute times and rejects unknown f
   assert.equal(isMessage(message(effect)), true);
   for (const invalid of [{ effectType: "STOP_WAVE" }, { ...effect, endsAt: "bad" }, { ...effect, durationMs: 15000 }]) assert.equal(isMessage(message(invalid)), false);
 });
+
+test("the dim ends the interference light but keeps a stop wave that is already scheduled", async (t) => {
+  const now = Date.parse("2026-10-30T00:00:00Z");
+  t.mock.timers.enable({ apis: ["Date"], now });
+  const { hub, ctx, env, socket, values } = setup();
+  await hub.setActiveSourceSession({ operationId: randomUUID(), expectedSessionId: null, targetSessionId: "session-A" });
+  await hub.relayHardwareEvent({ deliveryId: "warning", sourceSessionId: "session-A", message: started("session-A") });
+
+  const startedAt = new Date(now + 2000).toISOString(), endsAt = new Date(now + 17000).toISOString();
+  await hub.relayHardwareEvent({ deliveryId: "stop", sourceSessionId: "session-A", message: stopWave(startedAt, endsAt) });
+
+  // 停止波の最中に、遅れたチームの完了で減光が届く。
+  const dim = createEnvelope("INTERFERENCE_ALL_TEAMS_COMPLETED", {
+    sessionId: "session-A", teamId: null, stateVersion: 11,
+    payload: { completed: true, effectType: "DIM_LIGHT" },
+  });
+  await hub.relayHardwareEvent({ deliveryId: "late-dim", sourceSessionId: "session-A", message: dim });
+
+  const wave = { effectType: "STOP_WAVE", startedAt, endsAt };
+  assert.deepEqual(values.get("hardware_route_state").activeEffects, [wave, { effectType: "DIM_LIGHT" }],
+    "減光は干渉の警告灯を終わらせるが、進行中の停止波は残す");
+
+  // 再接続した機器にも停止波が同期される。
+  socket.sent.length = 0;
+  await new HardwareHub(ctx, env).webSocketMessage(socket, syncRequest());
+  assert.deepEqual(socket.sent.at(-1).payload.activeEffects, [wave, { effectType: "DIM_LIGHT" }]);
+});
