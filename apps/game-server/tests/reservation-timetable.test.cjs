@@ -1,7 +1,7 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
 const {
-	allSlots, findSlot, isPastCutoff, isDifficulty, TEAM_SEATS, TEAM_CAPACITY, MERGE_MAX_PARTY,
+	allSlots, findSlot, isPastCutoff, isDifficulty, eventDays, TEAM_SEATS, TEAM_CAPACITY, MERGE_MAX_PARTY,
 } = require("../src/reservation/timetable.ts");
 
 test("48 slots over three days, 16 per day", () => {
@@ -45,4 +45,8 @@ test("difficulty guard accepts only the three values", () => {
 
 test("capacity constants", () => {
 	assert.deepEqual([TEAM_SEATS, TEAM_CAPACITY, MERGE_MAX_PARTY], [4, 6, 3]);
+});
+
+test("eventDays lists each open day once, in order", () => {
+	assert.deepEqual(eventDays(), ["2026-11-01", "2026-11-02", "2026-11-03"]);
 });

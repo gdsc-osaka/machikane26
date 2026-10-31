@@ -61,11 +61,16 @@ async function post(path: string, body: unknown): Promise<boolean> {
   return response.ok;
 }
 
-export async function fetchDay(date: string): Promise<DaySlot[]> {
+export interface DayLedger {
+  /** 開催日。サーバーのタイムテーブルが正本で、画面側では持たない。 */
+  days: string[];
+  slots: DaySlot[];
+}
+
+export async function fetchDay(date: string): Promise<DayLedger> {
   const response = await request(`/api/reserve/staff/day?date=${date}`);
   if (!response.ok) throw new Error("予約状況を取得できません");
-  const body = (await response.json()) as { slots: DaySlot[] };
-  return body.slots;
+  return (await response.json()) as DayLedger;
 }
 
 export function checkIn(reservationId: string): Promise<boolean> {
@@ -88,8 +93,6 @@ export function setSlotClosed(slotId: string, closed: boolean): Promise<boolean>
   return post("/api/reserve/staff/slot", { slotId, closed });
 }
 
-export const EVENT_DAYS = ["2026-11-01", "2026-11-02", "2026-11-03"] as const;
-
 const JST = "Asia/Tokyo";
 
 const timeFormat = new Intl.DateTimeFormat("ja-JP", { timeZone: JST, hour: "2-digit", minute: "2-digit" });
@@ -104,13 +107,15 @@ export function formatDate(day: string): string {
   return dateFormat.format(Date.UTC(year, month - 1, date, 3));
 }
 
-/** 今日が開催日ならその日、そうでなければ初日。JSTの暦日で判断する。 */
-export function defaultDay(now = new Date()): string {
-  const today = new Intl.DateTimeFormat("en-CA", {
+/**
+ * 最初に問い合わせる日。JSTの今日を使う。開催日かどうかはサーバーの応答(`days`)で分かるので、
+ * 開催日の一覧を画面側に持たない。開催外なら呼び出し側が `days[0]` へ切り替える。
+ */
+export function todayInJst(now = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", {
     timeZone: JST,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
   }).format(now);
-  return (EVENT_DAYS as readonly string[]).includes(today) ? today : EVENT_DAYS[0];
 }

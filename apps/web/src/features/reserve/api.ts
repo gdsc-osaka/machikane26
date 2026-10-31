@@ -87,7 +87,10 @@ export async function fetchAvailability(
   } catch {
     throw new ReserveUnavailableError();
   }
-  if (!response.ok) throw new ReserveUnavailableError();
+  // 4xx はこちらの問い合わせ方の誤りで、予約システムの障害ではない。
+  // ここで一緒にすると、入力の不備が「会場受付へ」の画面に化ける。
+  if (response.status >= 500) throw new ReserveUnavailableError();
+  if (!response.ok) throw new Error(`availability failed: ${response.status}`);
   const body = (await response.json()) as { slots: SlotAvailability[] };
   return body.slots;
 }

@@ -1,22 +1,22 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Badge } from "@/components/ui/Badge";
 import { useStaffAuth } from "@/features/staff/components/StaffAuthGate";
+import { StaffNav } from "@/features/staff/components/StaffNav";
 import {
   bookForWalkIn,
   cancelReservation,
   checkIn,
-  defaultDay,
   DIFFICULTIES,
   DIFFICULTY_LABEL,
-  EVENT_DAYS,
   fetchDay,
   formatDate,
   formatTime,
   setSlotClosed,
   STATUS_LABEL,
   StaffUnauthenticatedError,
+  todayInJst,
   type DaySlot,
   type DayTeam,
   type Difficulty,
@@ -33,32 +33,41 @@ const STATUS_TONE = {
 
 export function ReserveBoard() {
   const { requireLogin } = useStaffAuth();
-  const [day, setDay] = useState(() => defaultDay());
+  const [day, setDay] = useState(() => todayInJst());
+  const [days, setDays] = useState<string[]>([]);
   const [slots, setSlots] = useState<DaySlot[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [code, setCode] = useState("");
   const [message, setMessage] = useState<string | null>(null);
-  const reload = useCallback(async (target: string) => {
-    try {
-      const list = await fetchDay(target);
-      setSlots(list);
-      setError(null);
-    } catch (cause) {
-      if (cause instanceof StaffUnauthenticatedError) {
-        requireLogin();
-        return;
-      }
-      setError("予約状況を取得できません。通信を確認してください。");
-    }
-  }, [requireLogin]);
+  /** 操作のあとに台帳を取り直すための合図。増やすとポーリングの effect が走り直す。 */
+  const [refreshToken, setRefreshToken] = useState(0);
 
   // 前の応答を待ってから次を投げる。StaffSessionProvider のポーリングと同じ形。
+  // 日付を切り替えたら古い応答は捨てる。取り違えたまま受付・キャンセルすると実害が出る。
   useEffect(() => {
     let stopped = false;
     let timer: ReturnType<typeof setTimeout>;
+    async function load() {
+      try {
+        const ledger = await fetchDay(day);
+        if (stopped) return;
+        setDays(ledger.days);
+        setSlots(ledger.slots);
+        setError(null);
+        // 開催日以外を見ていたら初日へ寄せる（今日が開催期間外のとき）。
+        if (ledger.days.length > 0 && !ledger.days.includes(day)) setDay(ledger.days[0]);
+      } catch (cause) {
+        if (stopped) return;
+        if (cause instanceof StaffUnauthenticatedError) {
+          requireLogin();
+          return;
+        }
+        setError("予約状況を取得できません。通信を確認してください。");
+      }
+    }
     async function poll() {
-      await reload(day);
+      await load();
       if (!stopped) timer = setTimeout(poll, POLL_INTERVAL_MS);
     }
     void poll();
@@ -66,7 +75,7 @@ export function ReserveBoard() {
       stopped = true;
       clearTimeout(timer);
     };
-  }, [reload, day]);
+  }, [day, refreshToken, requireLogin]);
 
   const run = async (operation: () => Promise<boolean>, success: string, failure: string) => {
     if (busy) return;
@@ -75,7 +84,7 @@ export function ReserveBoard() {
     try {
       const ok = await operation();
       setMessage(ok ? success : failure);
-      await reload(day);
+      setRefreshToken((token) => token + 1);
     } catch (cause) {
       if (cause instanceof StaffUnauthenticatedError) {
         requireLogin();
@@ -102,18 +111,23 @@ export function ReserveBoard() {
   };
 
   return (
+    <>
+    <StaffNav />
     <div className="mx-auto flex max-w-5xl flex-col gap-5 px-4 py-6 sm:px-6">
       <header className="flex flex-col gap-3">
         <h1 className="text-lg font-semibold tracking-tight text-white">予約台帳</h1>
         <div className="flex flex-wrap gap-2">
-          {EVENT_DAYS.map((candidate) => (
+          {days.map((candidate) => (
             <button
               key={candidate}
               type="button"
               aria-pressed={day === candidate}
               onClick={() => {
+                if (candidate === day) return;
                 setDay(candidate);
+                // 切り替え中に前の日の表を触らせない。読み込み表示に戻す。
                 setSlots(null);
+                setMessage(null);
               }}
               className={`min-h-[40px] rounded border px-4 text-sm font-semibold transition ${
                 day === candidate
@@ -173,6 +187,7 @@ export function ReserveBoard() {
         </ul>
       )}
     </div>
+    </>
   );
 }
 

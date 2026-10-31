@@ -64,6 +64,11 @@ export function allSlots(): Slot[] {
 	return [...SLOTS];
 }
 
+/** 開催日を時系列で返す。画面側で日付を二重に持たないための正本。 */
+export function eventDays(): string[] {
+	return [...new Set(SLOTS.map((slot) => slot.day))];
+}
+
 export function findSlot(slotId: unknown): Slot | null {
 	if (typeof slotId !== "string") return null;
 	return BY_ID.get(slotId) ?? null;

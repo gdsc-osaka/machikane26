@@ -53,6 +53,19 @@ export function ReserveFlow() {
   const [notice, setNotice] = useState<string | null>(null);
   const [unavailable, setUnavailable] = useState(false);
 
+  /**
+   * 予約システムに繋がらないときだけ「会場受付へ」の画面にする。
+   * それ以外の想定外の失敗は、同じ画面のまま伝えてやり直してもらう。
+   * 握り潰すと、押しても何も起きない画面になる。
+   */
+  const reportFailure = (error: unknown) => {
+    if (error instanceof ReserveUnavailableError) {
+      setUnavailable(true);
+      return;
+    }
+    setNotice("うまく処理できませんでした。もう一度お試しください。");
+  };
+
   // 再訪したとき、控えが生きていれば完了画面へ戻す。
   // localStorage はブラウザにしか無いので、描画中ではなく effect の中で読む。
   useEffect(() => {
@@ -98,7 +111,7 @@ export function ReserveFlow() {
       await loadSlots(partySize, difficulty);
       setStage("slots");
     } catch (error) {
-      if (error instanceof ReserveUnavailableError) setUnavailable(true);
+      reportFailure(error);
     } finally {
       setBusy(false);
     }
@@ -137,10 +150,23 @@ export function ReserveFlow() {
       setPending(null);
       setStage("done");
     } catch (error) {
-      if (error instanceof ReserveUnavailableError) setUnavailable(true);
+      reportFailure(error);
     } finally {
       setBusy(false);
     }
+  };
+
+  /** 予約を持っていない状態へ戻す。キャンセル後と、無効な控えを捨てるときに使う。 */
+  const startOver = (message: string | null) => {
+    clearTicket();
+    setDetail(null);
+    setSlots(null);
+    setDay(null);
+    setPartySize(null);
+    setDifficulty(null);
+    setPending(null);
+    setStage("choose");
+    setNotice(message);
   };
 
   const cancelReservation = async () => {
@@ -148,18 +174,15 @@ export function ReserveFlow() {
     if (ticket === null || busy) return;
     setBusy(true);
     try {
-      await cancel(ticket);
-      clearTicket();
-      setDetail(null);
-      setSlots(null);
-      setDay(null);
-      setPartySize(null);
-      setDifficulty(null);
-      setPending(null);
-      setStage("choose");
-      setNotice("予約をキャンセルしました。");
+      // 失敗したのに「キャンセルしました」と言って控えを消すと、取り消せたのか
+      // 分からないまま手元の予約番号も失う。結果で分ける。
+      if (await cancel(ticket)) {
+        startOver("予約をキャンセルしました。");
+        return;
+      }
+      setNotice("この予約は見つかりませんでした。受付でお問い合わせください。");
     } catch (error) {
-      if (error instanceof ReserveUnavailableError) setUnavailable(true);
+      reportFailure(error);
     } finally {
       setBusy(false);
     }
@@ -173,6 +196,17 @@ export function ReserveFlow() {
           title="予約を受け付けられません"
           description={["現在オンラインでの予約を受け付けられません。", "会場受付へお越しください。"]}
         />
+        {/* 一度の通信失敗で行き止まりにしない。電波が戻れば同じ端末から続けられる。 */}
+        <button
+          type="button"
+          onClick={() => {
+            setUnavailable(false);
+            setNotice(null);
+          }}
+          className={`${subButtonClass} mx-auto`}
+        >
+          もう一度試す
+        </button>
       </section>
     );
   }
@@ -190,7 +224,9 @@ export function ReserveFlow() {
       <CompletedReservation
         detail={detail}
         busy={busy}
+        notice={notice}
         onCancel={cancelReservation}
+        onStartOver={() => startOver(null)}
       />
     );
   }
@@ -464,16 +500,27 @@ function ConfirmDialog({
 function CompletedReservation({
   detail,
   busy,
+  notice,
   onCancel,
+  onStartOver,
 }: {
   detail: ReservationDetail;
   busy: boolean;
+  /** キャンセルに失敗したときなど、この画面で起きたことを伝える。 */
+  notice: string | null;
   onCancel: () => void;
+  /** 控えを捨てて最初から選び直す。キャンセル済みの行き止まりを避けるために要る。 */
+  onStartOver: () => void;
 }) {
   const startAtMs = slotStartMs(detail.slotId);
 
   return (
     <section className="flex flex-col gap-5">
+      {notice !== null ? (
+        <SunkenPanel role="status" className="px-4 py-3 text-sub text-text-on-sub">
+          {notice}
+        </SunkenPanel>
+      ) : null}
       <PageHeading
         eyebrow="RESERVED"
         title={detail.status === "cancelled" ? "キャンセル済み" : "予約が完了しました"}
@@ -497,7 +544,12 @@ function CompletedReservation({
         <Row label="人数" value={`${detail.partySize}名`} />
       </Card>
 
-      {detail.status === "cancelled" ? null : (
+      {detail.status === "cancelled" ? (
+        // スタッフがキャンセルした場合もここに来る。控えが残ったままだと再予約できない。
+        <button type="button" onClick={onStartOver} className={`${subButtonClass} mx-auto`}>
+          新しく予約する
+        </button>
+      ) : (
         <>
           <SunkenPanel role="status" className="flex flex-col gap-2 px-4 py-3">
             <p className="text-sub font-bold text-text-strong">料金は当日、受付でお支払いください。</p>
@@ -506,9 +558,15 @@ function CompletedReservation({
             </p>
           </SunkenPanel>
 
-          <button type="button" onClick={onCancel} disabled={busy} className={`${subButtonClass} mx-auto`}>
-            {busy ? "処理しています" : "予約をキャンセルする"}
-          </button>
+          {detail.status === "checked_in" ? (
+            <p className="text-center text-caption text-text-muted">
+              受付が済んでいます。変更は受付スタッフへお申し付けください。
+            </p>
+          ) : (
+            <button type="button" onClick={onCancel} disabled={busy} className={`${subButtonClass} mx-auto`}>
+              {busy ? "処理しています" : "予約をキャンセルする"}
+            </button>
+          )}
         </>
       )}
     </section>

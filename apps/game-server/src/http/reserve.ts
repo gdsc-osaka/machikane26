@@ -2,7 +2,7 @@ import type { WebSessionVerifier } from "../auth/identity";
 import { cookieValue, WEB_COOKIE_NAMES, type ConnectionConfig } from "../config/connection";
 import { reservationDesk } from "../durable-objects/reservation-desk-stub";
 import type { RuntimeEnv } from "../env";
-import { isDifficulty, TEAM_CAPACITY, type Difficulty } from "../reservation/timetable";
+import { eventDays, isDifficulty, TEAM_CAPACITY, type Difficulty } from "../reservation/timetable";
 import { hasAllowedOrigin, json, readJsonObject } from "./common";
 
 // 予約の公開APIとスタッフAPI。
@@ -91,6 +91,18 @@ async function authenticateStaff(request: Request, verify: WebSessionVerifier): 
 export async function handleReserveRequest(
 	request: Request, env: RuntimeEnv, config: ConnectionConfig, verify: WebSessionVerifier,
 ): Promise<Response> {
+	// 予約台(DO)の障害が素の500にならないようにする。クライアントは500を恒久的な障害と
+	// みなして「会場受付へ」の画面に切り替えるため、一時的な不調は503で返して区別する。
+	try {
+		return await routeReserveRequest(request, env, config, verify);
+	} catch {
+		return json({ error: "UNAVAILABLE" }, 503);
+	}
+}
+
+async function routeReserveRequest(
+	request: Request, env: RuntimeEnv, config: ConnectionConfig, verify: WebSessionVerifier,
+): Promise<Response> {
 	const url = new URL(request.url);
 	const path = url.pathname;
 	const isStaff = path.startsWith(STAFF_PREFIX);
@@ -115,7 +127,8 @@ export async function handleReserveRequest(
 	if (request.method === "GET" && path === `${STAFF_PREFIX}day`) {
 		const date = url.searchParams.get("date");
 		if (date === null || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return badRequest();
-		return json({ slots: await desk.day(date) });
+		// 開催日もここで返す。画面側が日付を別に持つと、片方だけ直したときに空の台帳になる。
+		return json({ days: eventDays(), slots: await desk.day(date) });
 	}
 
 	if (request.method !== "POST") return json({ error: "NOT_FOUND" }, 404);

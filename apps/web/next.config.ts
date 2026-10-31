@@ -16,7 +16,8 @@ const allowedDevOrigins = (process.env.NEXT_DEV_ORIGINS ?? "")
 
 /**
  * next dev から別ポートの Game Server（wrangler dev）につなぐとき、参加登録の HTTP（/api/auth/participant/...）、
- * スタッフのログイン（/api/auth/staff/...）、スタッフの運用 API（/api/admin/...）を Server へ中継する。WebSocket の URL（NEXT_PUBLIC_GAME_SERVER_WS_URL）が絶対 URL のときだけ有効。
+ * スタッフのログイン（/api/auth/staff/...）、スタッフの運用 API（/api/admin/...）、予約（/api/reserve/...）を
+ * Server へ中継する。WebSocket の URL（NEXT_PUBLIC_GAME_SERVER_WS_URL）が絶対 URL のときだけ有効。
  *
  * 同じ origin（localhost:3000）で Set-Cookie を受け取るので、Cookie は localhost に付き、
  * ポートの違う ws://localhost:8787/ws にも届く（Cookie はポートで分かれない）。
@@ -43,7 +44,7 @@ const nextConfig: NextConfig = {
   allowedDevOrigins,
   async rewrites() {
     return gameServerOrigin
-      ? ["/api/auth/participant", "/api/auth/staff", "/api/admin"].map((prefix) => ({
+      ? ["/api/auth/participant", "/api/auth/staff", "/api/admin", "/api/reserve"].map((prefix) => ({
         source: `${prefix}/:path*`, destination: `${gameServerOrigin}${prefix}/:path*`,
       }))
       : [];

@@ -285,3 +285,31 @@ test("a limiter failure does not silently let the booking through", async () => 
 	assert.equal(response.status, 503);
 	assert.equal(desk.calls.filter((call) => call[0] === "book").length, 0);
 });
+
+test("the staff ledger returns the event days so the client does not hard-code them", async () => {
+	const desk = fakeDesk();
+	const response = await handleReserveRequest(
+		get("/api/reserve/staff/day?date=2026-11-01", STAFF_COOKIE), envWith(desk), config, allowStaff,
+	);
+	assert.equal(response.status, 200);
+	const body = await response.json();
+	assert.deepEqual(body.days, ["2026-11-01", "2026-11-02", "2026-11-03"]);
+	assert.equal(body.slots.length, 1);
+});
+
+test("a failing reservation desk returns 503, not a bare 500", async () => {
+	const broken = {
+		async availability() { throw new Error("DO unavailable"); },
+		async book() { throw new Error("DO unavailable"); },
+	};
+	const availability = await handleReserveRequest(
+		get("/api/reserve/availability?size=2&difficulty=EASY"), envWith(broken), config, denyStaff,
+	);
+	assert.equal(availability.status, 503);
+	assert.equal((await availability.json()).error, "UNAVAILABLE");
+
+	const booking = await handleReserveRequest(
+		post("/api/reserve/book", { slotId: SLOT, partySize: 2, difficulty: "EASY" }), envWith(broken), config, denyStaff,
+	);
+	assert.equal(booking.status, 503);
+});
