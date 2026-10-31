@@ -40,6 +40,7 @@ public class GamePhaseManager : MonoBehaviour
 
     private readonly GameServerClient client = new();
 
+    public bool IsPresentationPreview { get; private set; }
     public GameServerClient Client => client;
     public WebSocketConnectionState ConnectionState => client.State;
     public string ServerBaseUrl => serverBaseUrl;
@@ -171,6 +172,8 @@ public class GamePhaseManager : MonoBehaviour
 
         if (reconnect)
         {
+            IsPresentationPreview = false;
+            FindAnyObjectByType<DeviceControlClient>()?.SetPresentationPreview(false);
             // PR #64 指摘1対応: 通常の完了状態 Authenticated や既存接続が残っている場合でも、
             // 既存ソケットを切断し、更新された全設定（URL, clientId, token, session, team）で完全再接続を行う
             _ = client.ReconnectWithSettingsAsync(serverBaseUrl, sessionId, teamId, clientId, clientVersion, deviceToken);
@@ -211,6 +214,8 @@ public class GamePhaseManager : MonoBehaviour
 
     public void Connect()
     {
+        IsPresentationPreview = false;
+        FindAnyObjectByType<DeviceControlClient>()?.SetPresentationPreview(false);
         if (string.IsNullOrWhiteSpace(deviceToken))
         {
             LoadConnectionSettings();
@@ -228,8 +233,17 @@ public class GamePhaseManager : MonoBehaviour
         _ = client.DisconnectAsync();
     }
 
+    public void BeginPresentationPreview()
+    {
+        if (IsPresentationPreview) return;
+        IsPresentationPreview = true;
+        _ = client.DisconnectAsync();
+        FindAnyObjectByType<DeviceControlClient>()?.SetPresentationPreview(true);
+    }
+
     public void RequestStateSync()
     {
+        if (IsPresentationPreview) { Connect(); return; }
         _ = client.SendStateSyncRequestedAsync();
     }
 
@@ -420,12 +434,12 @@ public class GamePhaseManager : MonoBehaviour
 
     private void OnLocalInterferenceRemovalPresented()
     {
-        _ = client.SendInterferenceRemovalPresentedAsync();
+        if (!IsPresentationPreview) _ = client.SendInterferenceRemovalPresentedAsync();
     }
 
     private void OnLocalFinalPuzzleCompleted()
     {
-        _ = client.SendFinalPuzzleCompletedAsync();
+        if (!IsPresentationPreview) _ = client.SendFinalPuzzleCompletedAsync();
     }
 
     #endregion

@@ -1,6 +1,16 @@
 # AR Android 実装計画・残存タスクリスト (TODO)
 
-Status: Active (2026-10-27 更新)
+Status: Active (2026-10-31 更新)
+
+## 録画レビュー後の優先確認
+
+- [x] 保存シーンの試験オブジェクトと旧スクリプト参照を除去、試験生成物の保存を防止。
+- [x] Staff Next / ResetをServer通信から分離するオフライン演出確認モードを実装。
+- [x] Android停止波をiOSと同一の同梱JS・画像HUDへ接続。Editorブラウザープレビューを追加。
+- [ ] Unity全体とAndroid Javaプラグインのビルド、実機でHUD・タッチ透過・復帰・終了後の残光を確認。
+- [ ] 独立試験sessionで通常通信への復帰と途中シークを確認。管理接続1008が残る場合は端末登録・認証設定を確認。
+
+詳細は [録画レビュー後の補修記録](experiments/2026-10-31-unity-recording-follow-up.md)。以下の過去の完了表記は実機での描画一致を保証しない。
 
 本ドキュメントは、Unity（AR Foundation + ARCore）製 Android AR クライアントの実装を完璧に完了させるための**全残存タスクリストおよび実装計画**です。
 

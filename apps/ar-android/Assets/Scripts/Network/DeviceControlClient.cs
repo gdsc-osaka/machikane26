@@ -43,6 +43,7 @@ namespace Network
         [SerializeField]
         private bool autoReconnect = true;
 
+        private bool presentationPreview;
         private int reconnectAttempt = 0;
         private CancellationTokenSource reconnectCts;
 
@@ -343,8 +344,17 @@ namespace Network
             PlayerPrefs.Save();
         }
 
+        public void SetPresentationPreview(bool enabled)
+        {
+            bool wasPreview = presentationPreview;
+            presentationPreview = enabled;
+            if (enabled) { Disconnect(); qrModal?.HideQR(); }
+            else if (wasPreview && autoConnect) { LoadDeviceSettings(); Connect(); }
+        }
+
         public async void Connect()
         {
+            if (presentationPreview) return;
             if (isConnected || isConnecting) return;
             Disconnect();
             isConnecting = true;

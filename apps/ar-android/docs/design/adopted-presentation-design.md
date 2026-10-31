@@ -247,6 +247,10 @@ PR31 採用版は、全編13区間・合計 **101.95秒（101,950ms）** の連�
 - フィナーレ予約だけでは同定を消さず、HUDの実開始から0.32秒で消す。フェード後はmode 5で星座グラフ評価を止める。
 - 干渉入力には `_CameraOpaqueTexture` を使用する。URPの `requiresColorTexture` をカメラで有効にする（[Unity公式API](https://docs.unity.cn/Packages/com.unity.render-pipelines.universal%4017.0/api/UnityEngine.Rendering.Universal.UniversalAdditionalCameraData.html)）。カメラ映像と不透明な3D物体が対象で、Canvas UIそのものの歪みを保証するものではない。
 - 小謎はRED＋方位210°の既存条件を維持し、面の一様な赤発光より彫刻模様の白熱コアを強調する。Step 3の星は伝播・瞬間フラッシュ・回折光で表現する。
-- 停止波の最終画面はHUD内で保持し、セッションリセットで解除する。停止波全体はUnityネイティブ再構成であり、iOSの採用JSとの完全な描画一致は未検証。
+- 停止波の最終画面はHUD内で保持し、セッションリセットで解除する。この時点の停止波はUnityネイティブ再構成。後述の録画レビュー補修で、Androidを採用JSへ接続した。
 
-`tests/visual/run.ps1` は実際のUnknownSubstancePresenterとArGameStateをコンパイルし、Unity境界のみスタブ化して10項目を確認する。これはタイムラインの競合・同期・リセットの検証であり、URP GPUシェーダーやAndroid実機の見た目評価の代わりにはならない。
+`tests/visual/run.ps1` は実際のUnknownSubstancePresenterとArGameStateをコンパイルし、Unity境界のみスタブ化して15項目を確認する。これはタイムラインの競合・同期・リセットの検証であり、URP GPUシェーダーやAndroid実機の見た目評価の代わりにはならない。
+
+## 2026-10-31 録画レビュー後の採用HUD統合
+
+Android停止波は `Assets/StreamingAssets/StopWaveHUD/` の採用JS・画像をJava WebView経由で表示する。Unity再構成はEditor Gameビューおよびエラー時のフォールバックとして残す。Editorでは別ブラウザーで同じ採用版をプレビューできる。構成・実施した検証・実機未確認項目は [補修記録](../experiments/2026-10-31-unity-recording-follow-up.md) を参照。

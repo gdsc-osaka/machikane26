@@ -197,4 +197,8 @@ Windowsでのローカル回帰確認（Visual Studio Build Tools / Roslynと同
 & ./apps/ar-android/tests/network/run.ps1
 ```
 
-コンパイルする対象は実際の通信クライアント・GamePhaseManager・wire DTO・ArGameState。Unity/UI境界だけをスタブ化し、送信先はfixtureで差し替えるため外部Serverへの通信は行わない。通常ビルドには `AR_NETWORK_FIXTURE` を定義しない。35項目の成功はUnity全体のビルド、端末のpause/resume、実機描画、実Serverでの同期成功を意味しない。
+コンパイルする対象は実際の通信クライアント・GamePhaseManager・wire DTO・ArGameState。Unity/UI境界だけをスタブ化し、送信先はfixtureで差し替えるため外部Serverへの通信は行わない。通常ビルドには `AR_NETWORK_FIXTURE` を定義しない。38項目の成功はUnity全体のビルド、端末のpause/resume、実機描画、実Serverでの同期成功を意味しない。
+
+## 8. ローカル演出確認と通常通信の分離（2026-10-31）
+
+Staff Next / Resetはオフライン演出確認へ入り、ゲーム・管理接続を停止し、演出完了通知を送らない。強制進行だけがServerと不整合になる状態を防ぐ。Syncまたは明示接続でモードを解除し、ServerからSTATE_SYNCを取得する。共有sessionの状態は変更しない。停止波HUDには既存のstartedAt / endsAtからelapsedとdurationを渡し、通信仕様・時刻同期方針は変更しない。

@@ -152,6 +152,12 @@ static class Runner
         Call(d,"LoadDeviceSettings");
         Check((string)Get(d,"managementUrl")=="wss://operator.test/ws/device-control" && (string)Get(d,"clientId")=="operator-device","manual game setup takes priority for management on startup");
         Check((string)Get(d,"deviceToken")==phase.DeviceToken,"management uses operator credential without separate reentry");
-        d.Disconnect();c.Dispose();game.Dispose();
+        UnityEngine.MonoBehaviour.Objects[typeof(DeviceControlClient)]=d;
+        phase.BeginPresentationPreview();
+        Check(phase.IsPresentationPreview && game.State==WebSocketConnectionState.Disconnected,"presentation preview disconnects real game transport");
+        Check(!d.IsManagementConnected,"presentation preview disconnects management transport");
+        Call(phase,"OnLocalInterferenceRemovalPresented");Call(phase,"OnLocalFinalPuzzleCompleted");
+        Check(Get(game,"pendingFinalPuzzleNotice")==null && Get(game,"pendingInterferenceRemovalNotice")==null,"preview notices never enter server outbox");
+                d.Disconnect();c.Dispose();game.Dispose();
     }
 }

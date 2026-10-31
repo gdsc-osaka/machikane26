@@ -6,23 +6,32 @@ using Tracking;
 
 public static class GameLifecycleSimulationTest
 {
+    private static GameObject fixtureRoot;
+    private static GameObject CreateFixture(string name, params Type[] types)
+    {
+        var obj = new GameObject(name, types) { hideFlags = HideFlags.DontSave };
+        obj.transform.SetParent(fixtureRoot.transform, false);
+        return obj;
+    }
+
     [MenuItem("Assets/MachikaneAR/Run Lifecycle Simulation Test")]
     public static void RunTest()
     {
         Debug.Log("=== [テスト開始] サーバー不在時のゲーム全体ライフサイクル進行テスト ===");
 
-        var go = new GameObject("Test_GameManagerObject");
+        fixtureRoot = new GameObject("LifecycleFixture") { hideFlags = HideFlags.DontSave };
+        var go = CreateFixture("Test_GameManagerObject");
         var gm = go.AddComponent<GameManagerScript>();
         var tim = go.AddComponent<TrackingImagesManager>();
         var uim = go.AddComponent<UIManager>();
         var bgm = go.AddComponent<ButtonGamePhaseManager>();
 
         // ダミーカメラとマーカーオブジェクト
-        var markerObj = new GameObject("Dummy_ObservationHole");
+        var markerObj = CreateFixture("Dummy_ObservationHole");
         markerObj.transform.position = Vector3.zero;
         markerObj.transform.rotation = Quaternion.identity;
 
-        var camObj = new GameObject("MainCamera");
+        var camObj = CreateFixture("MainCamera");
         camObj.tag = "MainCamera";
         var cam = camObj.AddComponent<Camera>();
 
@@ -158,7 +167,7 @@ public static class GameLifecycleSimulationTest
             Debug.Log("[PASS] 7.1 停止波完了シーケンス (StopWaveCompleted -> Finished) 正常動作確認");
 
             // 7.2 E39 未知物質 (UnknownSubstancePresenter) の停止波リアクション & 白色化（Purified）鎮静化テスト
-            var substanceObj = new GameObject("Test_UnknownSubstance");
+            var substanceObj = CreateFixture("Test_UnknownSubstance");
             var mr = substanceObj.AddComponent<MeshRenderer>();
             var shader = Shader.Find("Machikane/BlackBismuth");
             if (shader != null) mr.material = new Material(shader);
@@ -199,29 +208,29 @@ public static class GameLifecycleSimulationTest
             Debug.Log("[PASS] 7.3 E37 停止波演出 (ズーム・シェイク・光糸収束・アフターグロー) タイムライン計算確認");
 
             // 7.4 E40/E42 フィナーレ・リザルト演出 (MISSION COMPLETE モーダル) 検証
-            var finaleObj = new GameObject("TestFinalePresenter");
+            var finaleObj = CreateFixture("TestFinalePresenter");
             var finalePresenter = finaleObj.AddComponent<FinaleResultPresenter>();
-            var modalRoot = new GameObject("ModalRoot", typeof(RectTransform));
+            var modalRoot = CreateFixture("ModalRoot", typeof(RectTransform));
             modalRoot.transform.SetParent(finaleObj.transform);
             var cg = modalRoot.AddComponent<CanvasGroup>();
-            var titleGO = new GameObject("TitleText");
+            var titleGO = CreateFixture("TitleText");
             titleGO.transform.SetParent(modalRoot.transform);
             var titleTmp = titleGO.AddComponent<TMPro.TextMeshProUGUI>();
-            var subTitleGO = new GameObject("SubTitleText");
+            var subTitleGO = CreateFixture("SubTitleText");
             subTitleGO.transform.SetParent(modalRoot.transform);
             var subTitleTmp = subTitleGO.AddComponent<TMPro.TextMeshProUGUI>();
-            var cardGO = new GameObject("SummaryCard");
+            var cardGO = CreateFixture("SummaryCard");
             cardGO.transform.SetParent(modalRoot.transform);
-            var targetGO = new GameObject("TargetDetailText");
+            var targetGO = CreateFixture("TargetDetailText");
             targetGO.transform.SetParent(cardGO.transform);
             var targetTmp = targetGO.AddComponent<TMPro.TextMeshProUGUI>();
-            var sessionGO = new GameObject("SessionInfoText");
+            var sessionGO = CreateFixture("SessionInfoText");
             sessionGO.transform.SetParent(cardGO.transform);
             var sessionTmp = sessionGO.AddComponent<TMPro.TextMeshProUGUI>();
-            var closeBtnGO = new GameObject("CloseButton", typeof(RectTransform));
+            var closeBtnGO = CreateFixture("CloseButton", typeof(RectTransform));
             closeBtnGO.transform.SetParent(cardGO.transform);
             var closeBtn = closeBtnGO.AddComponent<UnityEngine.UI.Button>();
-            var reopenBtnGO = new GameObject("ReopenButton", typeof(RectTransform));
+            var reopenBtnGO = CreateFixture("ReopenButton", typeof(RectTransform));
             reopenBtnGO.transform.SetParent(finaleObj.transform);
             var reopenBtn = reopenBtnGO.AddComponent<UnityEngine.UI.Button>();
 
@@ -390,7 +399,7 @@ public static class GameLifecycleSimulationTest
             }
 
             // 14.2 ResonanceInjectorPresenter 4ノードによる2色混色（6通り全組み合わせ）の判定検証
-            var injectorObj = new GameObject("TestInjector");
+            var injectorObj = CreateFixture("TestInjector");
             try
             {
                 var injector = injectorObj.AddComponent<ResonanceInjectorPresenter>();
@@ -467,7 +476,7 @@ public static class GameLifecycleSimulationTest
             Debug.Log("[PASS] 15. スタッフ緊急操作モード（隠しタップ起動・セッションリセット時自動オフ）検証確認");
 
             // 16. E37 停止波送信演出（StopWavePresenter）の水平スリット・宇宙船・衛星アレイ・ビーム照射検証
-            var stopWaveObj = new GameObject("TestStopWaveOverlay");
+            var stopWaveObj = CreateFixture("TestStopWaveOverlay");
             var stopWavePres = stopWaveObj.AddComponent<StopWavePresenter>();
             var presRoot = stopWaveObj.AddComponent<RectTransform>();
             SetPrivateField(stopWavePres, "presentationRoot", presRoot);
@@ -601,9 +610,9 @@ public static class GameLifecycleSimulationTest
             Debug.Log("[PASS] 19. セッション切替・新割当時のURLクエリ構造的置換検証確認");
 
             // 20. 参加QR専用通知（PARTICIPANT_JOIN_QR_SET）の購読とREADY連携検証 (PR #64 コメント[6]対応)
-            var dccGo = new GameObject("TestDeviceControlClient");
-            var qrModalGo = new GameObject("TestQRModal");
-            var modalRootGo = new GameObject("ModalRoot");
+            var dccGo = CreateFixture("TestDeviceControlClient");
+            var qrModalGo = CreateFixture("TestQRModal");
+            var modalRootGo = CreateFixture("ModalRoot");
             modalRootGo.transform.SetParent(qrModalGo.transform);
 
             try
@@ -640,8 +649,8 @@ public static class GameLifecycleSimulationTest
             }
 
             // 21. PR #64 コメント[9]検証: 解除済み状態からの初回同期・再接続時の除去演出起動
-            var testPresenterGo = new GameObject("TestInterferencePresenter");
-            var testOverlayGo = new GameObject("TestOverlay");
+            var testPresenterGo = CreateFixture("TestInterferencePresenter");
+            var testOverlayGo = CreateFixture("TestOverlay");
             testOverlayGo.transform.SetParent(testPresenterGo.transform, false);
             var testRawImg = testOverlayGo.AddComponent<UnityEngine.UI.RawImage>();
             var interferenceShader = Shader.Find("Hidden/InternalErrorShader") ?? Shader.Find("UI/Default") ?? Shader.Find("Sprites/Default");
@@ -680,18 +689,18 @@ public static class GameLifecycleSimulationTest
             }
 
             // 22. 停止波演出完了後およびセッションリセット時の宇宙船オブジェクト・オーバーレイ完全消去検証
-            var swGo = new GameObject("TestStopWavePresenter22", typeof(RectTransform));
+            var swGo = CreateFixture("TestStopWavePresenter22", typeof(RectTransform));
             var swPresenter = swGo.AddComponent<StopWavePresenter>();
-            var satContainer = new GameObject("SatContainer", typeof(RectTransform));
+            var satContainer = CreateFixture("SatContainer", typeof(RectTransform));
             satContainer.transform.SetParent(swGo.transform);
-            var flagshipGo = new GameObject("CentralFlagship", typeof(RectTransform));
+            var flagshipGo = CreateFixture("CentralFlagship", typeof(RectTransform));
             flagshipGo.transform.SetParent(satContainer.transform);
             var flagshipImg = flagshipGo.AddComponent<UnityEngine.UI.Image>();
 
             var pods = new UnityEngine.UI.Image[6];
             for (int k = 0; k < 6; k++)
             {
-                var podGo = new GameObject($"SubPod_{k}", typeof(RectTransform));
+                var podGo = CreateFixture($"SubPod_{k}", typeof(RectTransform));
                 podGo.transform.SetParent(satContainer.transform);
                 pods[k] = podGo.AddComponent<UnityEngine.UI.Image>();
             }
@@ -772,7 +781,7 @@ public static class GameLifecycleSimulationTest
 
             // 23.3 同一セッション割当時の進捗維持
             {
-                var testDccGo = new GameObject("TestDeviceControlClient_PR64");
+                var testDccGo = CreateFixture("TestDeviceControlClient_PR64");
                 try
                 {
                     var testDcc = testDccGo.AddComponent<Network.DeviceControlClient>();
@@ -799,6 +808,8 @@ public static class GameLifecycleSimulationTest
             UnityEngine.Object.DestroyImmediate(go);
             UnityEngine.Object.DestroyImmediate(markerObj);
             UnityEngine.Object.DestroyImmediate(camObj);
+            UnityEngine.Object.DestroyImmediate(fixtureRoot);
+            fixtureRoot = null;
         }
     }
 

@@ -68,6 +68,10 @@ public class StopWavePresenter : MonoBehaviour
     [SerializeField]
     private TextMeshProUGUI azimuthReadout;
 
+    private AdoptedStopWaveHud adoptedHud;
+    private bool usingAdoptedHud;
+    private Texture2D fallbackBeamTexture;
+    private Sprite fallbackBeamSprite;
     private Coroutine activeStopWaveCoroutine;
     private GameManagerScript gameManager;
     private ArGameState currentState;
@@ -156,11 +160,50 @@ public class StopWavePresenter : MonoBehaviour
             defaultBeamPivot = beamEffect.rectTransform.pivot;
         }
 
+        if (adoptedHud == null)
+        {
+            var hudHost = new GameObject("AdoptedStopWaveHUD-" + GetInstanceID()) { hideFlags = HideFlags.DontSave };
+            adoptedHud = hudHost.AddComponent<AdoptedStopWaveHud>();
+            adoptedHud.Failed += OnAdoptedHudFailed;
+            adoptedHud.Initialize();
+            ConfigureFallbackWindow();
+        }
         ResetVisuals();
+    }
+
+    private void ConfigureFallbackWindow()
+    {
+        if (presentationRoot == null || presentationRoot == transform) return;
+        presentationRoot.anchorMin = new Vector2(0.06f, 0.205f);
+        presentationRoot.anchorMax = new Vector2(0.94f, 0.895f);
+        presentationRoot.offsetMin = presentationRoot.offsetMax = Vector2.zero;
+        if (presentationRoot.GetComponent<RectMask2D>() == null) presentationRoot.gameObject.AddComponent<RectMask2D>();
+        if (slitTop != null) slitTop.SetParent(presentationRoot, false);
+        if (slitBottom != null) slitBottom.SetParent(presentationRoot, false);
+        if (slitGlowLine != null) slitGlowLine.transform.SetParent(presentationRoot, false);
+        if (beamEffect != null)
+        {
+            fallbackBeamTexture = new Texture2D(128, 64, TextureFormat.RGBA32, false);
+            var pixels = new Color[128 * 64];
+            for (int y = 0; y < 64; y++) for (int x = 0; x < 128; x++)
+            {
+                float cross = (y / 63f - 0.5f) * 2f;
+                float end = Mathf.SmoothStep(0f, 1f, x / 127f / 0.08f) * Mathf.SmoothStep(0f, 1f, (1f - x / 127f) / 0.08f);
+                pixels[y * 128 + x] = new Color(1f, 1f, 1f, Mathf.Exp(-cross * cross * 9f) * end);
+            }
+            fallbackBeamTexture.SetPixels(pixels);
+            fallbackBeamTexture.Apply();
+            fallbackBeamSprite = Sprite.Create(fallbackBeamTexture, new Rect(0, 0, 128, 64), new Vector2(0.5f, 0.5f));
+            beamEffect.sprite = fallbackBeamSprite;
+            if (beamCore != null) beamCore.sprite = fallbackBeamSprite;
+        }
     }
 
     public void ResetVisuals()
     {
+        usingAdoptedHud = false;
+        adoptedHud?.Hide();
+        if (presentationRoot != null) presentationRoot.gameObject.SetActive(true);
         if (activeStopWaveCoroutine != null)
         {
             StopCoroutine(activeStopWaveCoroutine);
@@ -273,11 +316,46 @@ public class StopWavePresenter : MonoBehaviour
     {
         gameObject.SetActive(true);
         if (activeStopWaveCoroutine != null) StopCoroutine(activeStopWaveCoroutine);
-        activeStopWaveCoroutine = StartCoroutine(CoPlayStopWave(seekSeconds));
+        adoptedHud?.Play(seekSeconds, GetPresentationDuration());
+        usingAdoptedHud = adoptedHud != null && adoptedHud.IsNativeAvailable;
+        if (presentationRoot != null) presentationRoot.gameObject.SetActive(!usingAdoptedHud);
+        activeStopWaveCoroutine = StartCoroutine(usingAdoptedHud ? CoAdoptedClock(seekSeconds) : CoPlayStopWave(seekSeconds));
+    }
+
+    private IEnumerator CoAdoptedClock(double seekSeconds)
+    {
+        var end = DateTimeOffset.UtcNow.AddSeconds(Math.Max(0, GetPresentationDuration() - seekSeconds));
+        while (DateTimeOffset.UtcNow < end) yield return null;
+        activeStopWaveCoroutine = null;
+        OnStopWaveCompleted();
+        gameManager?.CompleteStopWave();
+    }
+
+    private void OnAdoptedHudFailed()
+    {
+        if (!usingAdoptedHud) return;
+        double seek = 0;
+        if (currentState != null) currentState.GetStopWaveStatus(DateTimeOffset.UtcNow, out seek);
+        OnStopWaveStarted(seek);
+    }
+
+    private double GetPresentationDuration()
+    {
+        var state = gameManager != null ? gameManager.CurrentState : currentState;
+        if (state != null && DateTimeOffset.TryParse(state.StopWaveEffectStartedAt, out var start) &&
+            DateTimeOffset.TryParse(state.StopWaveEffectEndsAt, out var end) && end > start)
+            return (end - start).TotalSeconds;
+        return 15;
     }
 
     private void OnStopWaveCompleted()
     {
+        adoptedHud?.HoldEnd(GetPresentationDuration());
+        if (adoptedHud != null && adoptedHud.IsNativeAvailable)
+        {
+            usingAdoptedHud = true;
+            if (presentationRoot != null) presentationRoot.gameObject.SetActive(false);
+        }
         gameObject.SetActive(true);
         if (activeStopWaveCoroutine != null)
         {
@@ -571,9 +649,11 @@ public class StopWavePresenter : MonoBehaviour
                 {
                     beamCore.gameObject.SetActive(true);
                     beamCore.color = new Color(1.0f, 0.95f, 1.0f, Mathf.Min(1.0f, thin * 2.0f));
-                    var csd = beamCore.rectTransform.sizeDelta;
-                    csd.y = defaultBeamSize.y * thin * 0.45f;
-                    beamCore.rectTransform.sizeDelta = csd;
+                    var coreRect = beamCore.rectTransform;
+                    coreRect.anchorMin = new Vector2(0f, 0.5f);
+                    coreRect.anchorMax = new Vector2(1f, 0.5f);
+                    coreRect.anchoredPosition = Vector2.zero;
+                    coreRect.sizeDelta = new Vector2(0f, defaultBeamSize.y * thin * 0.22f);
                 }
 
                 if (telemetryText != null)
@@ -836,8 +916,21 @@ public class StopWavePresenter : MonoBehaviour
         return Smooth((t - 8.8f) / 0.9f) * (1.0f - 0.35f * Smooth((t - 13.2f) / 1.8f));
     }
 
+    private static void ReleaseRuntimeObject(UnityEngine.Object obj)
+    {
+        if (obj == null) return;
+        if (Application.isPlaying) Destroy(obj); else DestroyImmediate(obj);
+    }
+
     private void OnDestroy()
     {
+        ReleaseRuntimeObject(fallbackBeamSprite);
+        ReleaseRuntimeObject(fallbackBeamTexture);
+        if (adoptedHud != null)
+        {
+            adoptedHud.Failed -= OnAdoptedHudFailed;
+            ReleaseRuntimeObject(adoptedHud.gameObject);
+        }
         if (gameManager != null)
         {
             gameManager.StopWaveStarted -= OnStopWaveStarted;

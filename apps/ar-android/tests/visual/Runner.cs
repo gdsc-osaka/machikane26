@@ -11,6 +11,17 @@ static class Runner {
  static void Frames(UnknownSubstancePresenter p,int n){for(int i=0;i<n;i++){p.Advance(0.02f);Update(p);}}
  static void Main(){try{Run();Console.WriteLine($"PASS: {count} visual presenter assertions (real presenter; Unity boundaries stubbed)");}catch(Exception e){Console.Error.WriteLine(e);Environment.ExitCode=1;}}
  static void Run(){
+ var hud=new AdoptedStopWaveHud();var messages=new System.Collections.Generic.List<string>();
+ Action<string> collect=json=>messages.Add(json);AdoptedStopWaveHud.PreviewStateChanged+=collect;
+ hud.Initialize();hud.Play(6.5);
+ Check(messages.Count==1 && messages[0].Contains("6.5"),"bundled player receives elapsed time for seeking");
+ hud.HoldEnd();hud.HoldEnd();
+ Check(messages.Count==2 && messages[1].Contains("15"),"completed HUD receives the end only once so particles can decay");
+ hud.Hide();Check(messages[2].Contains("false"),"reset hides bundled HUD");
+ hud.Play(2,12.5);Check(messages[3].Contains("\"duration\":12.5"),"HUD receives actual server presentation duration");
+ hud.HoldEnd(12.5);Check(messages[4].Contains("\"elapsed\":12.5"),"completion uses the same server end without changing timing policy");
+ AdoptedStopWaveHud.PreviewStateChanged-=collect;
+
  var renderer=new MeshRenderer();var p=new UnknownSubstancePresenter();var gm=new GameManagerScript();UnityEngine.Object.Found=gm;
  Set(p,"bismuthRenderer",renderer);
  var state=new ArGameState{Assigned=true,SessionId="s",TeamId="A",CurrentFilter=MarkerFilter.Red};gm.CurrentState=state;p.ApplyState(state);p.SetObservationAngles(210,3,true);Frames(p,75);

@@ -377,7 +377,7 @@ public class ButtonGamePhaseManager : MonoBehaviour
 
         var state = gameManager.CurrentState;
         var gpm = gameManager.PhaseManager;
-        string wsState = gpm != null ? gpm.ConnectionState.ToString() : "N/A";
+        string wsState = gpm != null ? (gpm.IsPresentationPreview ? "PRESENTATION PREVIEW / OFFLINE" : gpm.ConnectionState.ToString()) : "N/A";
         string wsColor = (wsState == "Connected" || wsState == "Authenticated") ? "#00FF88" : "#FF4444";
 
         string phaseDisplay = state.Phase switch
@@ -500,6 +500,7 @@ public class ButtonGamePhaseManager : MonoBehaviour
     public void OnNextStepClicked()
     {
         if (gameManager == null) return;
+        gameManager.PhaseManager?.BeginPresentationPreview();
 
         var state = gameManager.CurrentState;
 
@@ -613,6 +614,7 @@ public class ButtonGamePhaseManager : MonoBehaviour
 
     public void OnResetClicked()
     {
+        gameManager?.PhaseManager?.BeginPresentationPreview();
         string newSession = $"session-{System.Guid.NewGuid():N}".Substring(0, 16);
         string currentTeam = gameManager != null && gameManager.CurrentState != null ? gameManager.CurrentState.TeamId : "A";
         gameManager?.ResetForNewSession(newSession, string.IsNullOrEmpty(currentTeam) ? "A" : currentTeam);
