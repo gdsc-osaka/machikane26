@@ -12,5 +12,16 @@ export default function StaffCuePage() {
 
   if (!session) return <WaitingForState />;
 
-  return <CueScreen key={session.global.sessionId} session={session} stale={stale || (!isMock && (!fresh || busy || management?.currentSession?.status !== "ACTIVE" || management.currentSession.phase === "FINISHED"))} />;
+  // 開始前（WAITING）もこの画面で操作するので、ACTIVE でないことを stale 扱いにしない。
+  // 個々の合図を押せるかは cueList が判断する。
+  const unavailable = stale || (!isMock && (!fresh || busy || management?.currentSession?.phase === "FINISHED"));
+  return (
+    <CueScreen
+      key={session.global.sessionId}
+      session={session}
+      stale={unavailable}
+      management={management ?? null}
+      fresh={fresh}
+    />
+  );
 }

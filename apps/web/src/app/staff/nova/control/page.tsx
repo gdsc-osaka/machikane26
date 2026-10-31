@@ -560,11 +560,11 @@ export default function NovaControlPage() {
                 target="_blank"
                 className="rounded border border-slate-700 bg-slate-800 px-3 py-1 font-medium text-slate-200 hover:bg-slate-700"
               >
-                演出キュー (/staff/cue) ↗
+                進行 (/staff/cue) ↗
               </Link>
             </div>
           </div>
-          <p className="mt-3 text-xs text-slate-300">この操作画面は上映中ずっと開いてください。上映画面と演出キューは別タブで開きます。上映画面との接続には同じPC・origin・ブラウザプロファイルが必要です。</p>
+          <p className="mt-3 text-xs text-slate-300">この操作画面は上映中ずっと開いてください。上映画面と進行は別タブで開きます。上映画面との接続には同じPC・origin・ブラウザプロファイルが必要です。</p>
           <p className="mt-2 text-xs text-slate-300">Staff Webの対象セッション: <strong data-testid="selected-staff-session">{selectedSessionId ?? "確認中・対象なし"}</strong>。NOVA RunとServer通信が同じ回になるまで操作を保留します。</p>
           {switchProblem?.key === `${playerSummary.run.runId}:${selectedSessionId}` && <div role="alert" className="mt-2 rounded border border-amber-500 bg-amber-950 p-3 text-xs text-amber-100">{switchProblem.message}<button type="button" className="ml-3 rounded bg-amber-500 px-2 py-1 font-bold text-black" onClick={() => { switchRequestRef.current = null; setSwitchProblem(null); }}>切替を再試行</button></div>}
 

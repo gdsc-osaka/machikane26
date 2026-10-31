@@ -429,7 +429,7 @@ export function evaluateAllCues(params: {
       } else {
         condition = "FALSE";
         reason = `現在 phase=${snapshot.phase}（FINAL_TRANSMISSION 待ち）`;
-        waitingDetail = "演出キューでの「停止波ボタン表示 (FINAL_TRANSMISSION)」実行待ち";
+        waitingDetail = "進行での「停止波ボタン表示 (FINAL_TRANSMISSION)」実行待ち";
       }
     } else if (cueId === "Q05_COUNTDOWN") {
       condition = manifest.countdownSyncEnabled ? "FALSE" : "UNKNOWN";

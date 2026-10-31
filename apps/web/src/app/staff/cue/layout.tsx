@@ -6,7 +6,7 @@ import type { Metadata } from "next";
  * 進行確認とバグ対策は /staff が持つ。こちらには合図を出す操作しか置かない。
  */
 export const metadata: Metadata = {
-  title: "演出キュー | スタッフ管理サイト",
+  title: "進行 | スタッフ管理サイト",
   description: "宇宙観測ゲーム 手動演出用",
 };
 

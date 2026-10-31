@@ -22,9 +22,9 @@ export function WaitingForState() {
       ) : (
         <>
           <p className="text-xs text-signal-amber">
-            ダッシュボードでセッションの準備・切替と接続状態を確認してください。
+            「準備」でセッションの用意と切替、機材の接続を確認してください。
           </p>
-          <Link href="/staff" className="min-h-11 rounded border border-base-line px-5 py-3 text-sm text-white">ダッシュボードへ</Link>
+          <Link href="/staff" className="min-h-11 rounded border border-base-line px-5 py-3 text-sm text-white">準備へ</Link>
         </>
       )}
     </div>
