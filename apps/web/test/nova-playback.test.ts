@@ -319,6 +319,7 @@ test("T04 & T20: 同一 stateVersion の STATE_SYNC は破棄せず受理して 
       stopWaveEffectStartedAt: null,
       stopWaveEffectEndsAt: null,
       gameClearedAt: null,
+    participatingTeamIds: [],
     },
   });
   assert.equal(first.accepted, true);
@@ -342,6 +343,7 @@ test("T04 & T20: 同一 stateVersion の STATE_SYNC は破棄せず受理して 
       stopWaveEffectStartedAt: null,
       stopWaveEffectEndsAt: null,
       gameClearedAt: null,
+    participatingTeamIds: [],
     },
   });
   assert.equal(secondEqual.accepted, true, "Equal stateVersion must be accepted");
@@ -365,6 +367,7 @@ test("T04 & T20: 同一 stateVersion の STATE_SYNC は破棄せず受理して 
       stopWaveEffectStartedAt: null,
       stopWaveEffectEndsAt: null,
       gameClearedAt: null,
+    participatingTeamIds: [],
     },
   });
   assert.equal(staleVer.accepted, false);
@@ -386,6 +389,7 @@ test("T04 & T20: 同一 stateVersion の STATE_SYNC は破棄せず受理して 
       stopWaveEffectStartedAt: null,
       stopWaveEffectEndsAt: null,
       gameClearedAt: null,
+    participatingTeamIds: [],
     },
   });
   assert.equal(staleEpoch.accepted, false);
@@ -1331,4 +1335,54 @@ test("T25: 手動SKIP後もAUTO判定が実行され、不要に過去のキュ�
     "Q02_ANALYSIS",
     "Skipping Q01_REPORT must immediately evaluate and auto-trigger Q02_ANALYSIS"
   );
+});
+
+test("参加チームだけで小謎の正解を判定する。参加していないチームを待って自動進行が止まらない", () => {
+  // A・Bだけが入場し、両方正解。C・Dは未入力のまま。
+  const base = {
+    sessionId: "s-part-01",
+    connectionEpoch: "ep-1",
+    receivedSeq: 1,
+    stateVersion: 1,
+    receivedAt: 0,
+    sessionStatus: "ACTIVE" as const,
+    phase: "OBSERVATION" as const,
+    stopWaveEffectStarted: false,
+    stopWaveEffectStartedAt: null,
+    stopWaveEffectEndsAt: null,
+    gameClearedAt: null,
+    teams: (["A", "B", "C", "D"] as const).map((teamId) => ({
+      teamId,
+      observationStatus: (teamId === "A" || teamId === "B" ? "CORRECT" : "UNSUBMITTED") as
+        | "UNKNOWN" | "UNSUBMITTED" | "INCORRECT" | "CORRECT",
+      interferenceCleared: false,
+      finalPuzzleUnlocked: false,
+      coordinatesRevealed: false,
+      ready: false,
+      result: null,
+    })),
+  };
+
+  const participating = summarizeObservations({ ...base, participatingTeamIds: ["A", "B"] });
+  assert.equal(participating.state, "ALL_CORRECT", "参加している2チームが正解なら成立する");
+  assert.equal(participating.correctCount, 2);
+
+  const allFour = summarizeObservations({ ...base, participatingTeamIds: ["A", "B", "C", "D"] });
+  assert.equal(allFour.state, "INCOMPLETE", "4チーム参加ならC・Dの入力を待つ");
+
+  // Server が参加チームを送らない場合は従来どおり4チームで見る
+  const legacy = summarizeObservations({ ...base, participatingTeamIds: null });
+  assert.equal(legacy.state, "INCOMPLETE");
+
+  // 誰も記録されていない場合も4チーム基準（スタッフ主導のセッション）
+  const none = summarizeObservations({ ...base, participatingTeamIds: [] });
+  assert.equal(none.state, "INCOMPLETE");
+
+  // 正規でない値しか来なかった場合も4チーム基準へ戻す。
+  // 判定対象が空のまま every/=== で比べると「全員正解」と誤って成立する。
+  const broken = summarizeObservations({
+    ...base,
+    participatingTeamIds: ["teamA", "x"] as unknown as ("A" | "B" | "C" | "D")[],
+  });
+  assert.equal(broken.state, "INCOMPLETE", "壊れた値で自動再生を走らせない");
 });

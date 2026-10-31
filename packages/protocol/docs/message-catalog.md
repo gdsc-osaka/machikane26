@@ -170,10 +170,13 @@ Staff Web向け:
     "stopWaveEffectStarted": false,
     "stopWaveEffectStartedAt": null,
     "stopWaveEffectEndsAt": null,
-    "gameClearedAt": null
+    "gameClearedAt": null,
+    "participatingTeamIds": ["A"]
   }
 }
 ```
+
+`participatingTeamIds` はQRから入場したチーム。完了判定や演出の自動進行を、参加していないチームに引きずられないようにするために使う。
 
 割り当て済みAR向け:
 

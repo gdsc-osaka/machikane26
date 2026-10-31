@@ -451,7 +451,8 @@
         "stopWaveEffectStarted",
         "stopWaveEffectStartedAt",
         "stopWaveEffectEndsAt",
-        "gameClearedAt"
+        "gameClearedAt",
+        "participatingTeamIds"
       ],
       "properties": {
         "role": {
@@ -482,6 +483,15 @@
         },
         "gameClearedAt": {
           "$ref": "./common.schema.json#/$defs/nullableTimestamp"
+        },
+        "participatingTeamIds": {
+          "description": "QRから入場したチーム。完了判定や演出の条件を、参加していないチームに引きずられないようにする",
+          "type": "array",
+          "items": {
+            "$ref": "./common.schema.json#/$defs/teamId"
+          },
+          "minItems": 0,
+          "maxItems": 4
         }
       },
       "additionalProperties": false
