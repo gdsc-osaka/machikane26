@@ -23,6 +23,13 @@ ARTrackedImage (AR Foundation が毎フレーム画像に合わせて追従)
    └─ Content (ARContentsManager が指定した Prefab のインスタンス)
 ```
 
+### Unity Editor でマーカーが反応しない場合
+
+- XR Simulation は仮想空間の `Simulated Tracked Image` を検出する。実際の紙マーカーをパソコンのカメラに映して認識する方式ではない。
+- 再生中にスクリプトが再コンパイルされると、XR Simulation のサブシステムが停止する場合がある。Console に `XR Simulation does not support script recompilation while playing` や `No active ... XRImageTrackingSubsystem` が出た場合は、再生を停止し、コンパイル完了後に再生し直す。
+- 再生後、Game ビューで右クリックを押しながらマウスと WASD、Q、E キーを使い、仮想床のマーカーにカメラを向ける。
+- 再生中の再コンパイルを避けるには、Unity の `Preferences > General > Script Changes While Playing` を `Recompile After Finished Playing` に設定する。
+
 ---
 
 ## 2. （参考）ハイブリッド方式の検討・実機評価の経緯
