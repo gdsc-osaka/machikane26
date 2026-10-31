@@ -91,7 +91,13 @@ function updatePersistentEffects(
 	message: HardwareEffectMessage,
 ): HardwarePersistentEffect[] {
 	if (message.type === "INTERFERENCE_STARTED") return [{ effectType: "INTERFERENCE_WARNING_LIGHT" }];
-	if (message.type === "INTERFERENCE_ALL_TEAMS_COMPLETED") return [{ effectType: "DIM_LIGHT" }];
+	// The dim ends the interference light, but it must not cancel a stop wave that is already
+	// scheduled or running: the wave carries the shared start/end times that Web, AR and the devices
+	// play against, and a device reconnecting after this would be resynced without it.
+	if (message.type === "INTERFERENCE_ALL_TEAMS_COMPLETED") return [
+		...current.filter((effect) => effect.effectType === "STOP_WAVE"),
+		{ effectType: "DIM_LIGHT" },
+	];
 	// Preserve the light until the shared start time; the timed snapshot supersedes it then.
 	if (message.type === "STOP_WAVE_EFFECT_STARTED") return [
 		...current.filter((effect) => effect.effectType !== "STOP_WAVE"),
