@@ -31,6 +31,7 @@ export interface StaffDeviceSwitchView {
   replacedAt: string | null;
   completedAt: string | null;
   readyCount: number;
+  // Number of registered AR devices captured when this switch began (0-4).
   deviceCount: number;
   devices: readonly DeviceSwitchDeviceView[];
 }

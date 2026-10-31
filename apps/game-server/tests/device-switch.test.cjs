@@ -20,11 +20,15 @@ const connection = (id = "c1", assignmentVersion = 1) => ({ connectionId: id, as
 const report = (status, extra = {}) => ({ status, switchId: "sw_1", assignmentVersion: 1, issueRequestId: null, ...extra });
 const issue = (id, minutes = 25) => ({ issueRequestId: id, expiresAt: new Date(NOW + minutes * 60_000).toISOString(), issuedAt: "x" });
 
-test("each fixed slot needs exactly one active device; versions grow per device", () => {
+test("switches registered slots only; versions grow per device and duplicate slots are rejected", () => {
   const plan = planDeviceAssignments(registered);
   assert.deepEqual(plan.devices.map(({ teamId, previousVersion, assignmentVersion }) => [teamId, previousVersion, assignmentVersion]),
     [["A", 0, 1], ["B", 1, 2], ["C", 2, 3], ["D", 3, 4]]);
-  assert.deepEqual(planDeviceAssignments(registered.slice(0, 3)).missingTeams, ["D"]);
+  const partial = planDeviceAssignments([registered[0], registered[2]]);
+  assert.equal(partial.ok, true);
+  assert.deepEqual(partial.devices.map(({ teamId, assignmentVersion }) => [teamId, assignmentVersion]), [["A", 1], ["C", 3]]);
+  assert.deepEqual(planDeviceAssignments([]), { ok: true, devices: [] });
+  assert.deepEqual(planDeviceAssignments([{ clientId: "legacy", teamSlot: null, assignmentVersion: 0 }]), { ok: true, devices: [] });
   assert.deepEqual(planDeviceAssignments([...registered, { clientId: "ar-A2", teamSlot: "A", assignmentVersion: 0 }]).missingTeams, ["A"]);
 });
 
