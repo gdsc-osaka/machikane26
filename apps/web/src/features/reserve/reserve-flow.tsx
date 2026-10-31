@@ -6,9 +6,11 @@ import {
   Card,
   PageHeading,
   StatusChip,
+  SubButton,
   SunkenPanel,
   subButtonClass,
 } from "@/app/(participant)/_components/ui";
+import { MapPinIcon } from "@/app/(participant)/_components/icons";
 import {
   book,
   cancel,
@@ -29,6 +31,9 @@ import {
 } from "./api";
 
 const PARTY_SIZES = [1, 2, 3, 4, 5, 6] as const;
+
+/** 会場の場所（Google マップ）。予約する前にも、当日に完了画面からも開けるようにする。 */
+const VENUE_MAP_URL = "https://maps.app.goo.gl/PsTrZUjiTsZFBuAf7";
 
 /** 席が足りず入れない理由は、来場者が次に取れる行動が分かる言葉で出す。 */
 const UNAVAILABLE_LABEL = {
@@ -208,6 +213,7 @@ export function ReserveFlow() {
         >
           もう一度試す
         </button>
+        <VenueMapButton />
       </section>
     );
   }
@@ -239,6 +245,7 @@ export function ReserveFlow() {
         title="参加予約"
         description={["人数と難易度を選ぶと、空いている時間が表示されます。"]}
       />
+      <VenueMapButton />
 
       {notice !== null ? (
         <SunkenPanel role="status" className="px-4 py-3 text-sub text-text-on-sub">
@@ -552,6 +559,8 @@ function CompletedReservation({
         </button>
       ) : (
         <>
+          <VenueMapButton />
+
           <SunkenPanel role="status" className="flex flex-col gap-2 px-4 py-3">
             <p className="text-sub font-bold text-text-strong">料金は当日、受付でお支払いください。</p>
             <p className="text-sub font-bold text-warning">
@@ -571,6 +580,14 @@ function CompletedReservation({
         </>
       )}
     </section>
+  );
+}
+
+function VenueMapButton() {
+  return (
+    <SubButton href={VENUE_MAP_URL} external icon={<MapPinIcon className="h-4 w-[13px]" />}>
+      会場の場所を地図で見る
+    </SubButton>
   );
 }
 
