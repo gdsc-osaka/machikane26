@@ -17,6 +17,7 @@ finally { Module._load = originalLoad; }
 
 function fixture() {
 	const db = migratedDatabase();
+	db.exec("DELETE FROM game_puzzle_configs WHERE id = 1");
 	db.exec("INSERT INTO game_puzzle_configs (id, correct_observation_yaw, correct_wavelength, correct_sensitivity, correct_ra, correct_dec) VALUES (1, 210, 590, 'High', 200, -25)");
 	const values = new Map();
 	const storage = {
