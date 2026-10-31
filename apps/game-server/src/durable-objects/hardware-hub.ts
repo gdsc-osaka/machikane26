@@ -1,9 +1,11 @@
 import { DurableObject } from "cloudflare:workers";
+import type { HardwareDeviceConfiguration, StaffHardwareStatus } from "@machikane/ts-contracts";
 import { isAuthenticatedIdentity, isRecord, type HardwareIdentity } from "../auth/identity";
 import { HARDWARE_WEBSOCKET_PATH } from "../config/connection";
 import { TRANSPORT_POLICY } from "../config/transport";
 import type { RuntimeEnv } from "../env";
 import { createEnvelope } from "../protocol/envelope";
+import { isHardwareDeviceConfiguration, readHardwareDeviceConfiguration, saveHardwareDeviceConfiguration } from "../storage/hardware-devices";
 import { parseMessage, safeClose, sendJson, type ErrorCode, type WebSocketMessage } from "../protocol/transport";
 import {
 	HardwareHubRouting, type HardwareEffectMessage, type HardwareRelayResult,
@@ -83,6 +85,27 @@ export class HardwareHub extends DurableObject<RuntimeEnv> {
 	/** Internal Durable Object RPC. The caller is trusted Server code, never a Hardware WebSocket. */
 	async readRouteState(): Promise<{ activeSessionId: string | null; stateVersion: number }> {
 		return this.routing.readRouteState();
+	}
+
+	/** Staff-only HTTP routes call this RPC; pending HELLO and closed sockets are excluded. */
+	async getConnectionStatus(): Promise<StaffHardwareStatus> {
+		const configuration = await readHardwareDeviceConfiguration(this.ctx.storage);
+		const connectedIds = new Set(hardwareSockets(this.ctx).map((socket) => readAttachment(socket)!.identity!.clientId));
+		return {
+			configuration,
+			devices: [
+				{ kind: "SOUND", clientId: configuration.soundClientId, connected: connectedIds.has(configuration.soundClientId) },
+				{ kind: "LED", clientId: configuration.ledClientId, connected: connectedIds.has(configuration.ledClientId) },
+			],
+			otherConnectedClientIds: [...connectedIds]
+				.filter((id) => id !== configuration.soundClientId && id !== configuration.ledClientId).sort(),
+			checkedAt: new Date().toISOString(),
+		};
+	}
+
+	async configureDevices(configuration: HardwareDeviceConfiguration, expectedConfiguration: HardwareDeviceConfiguration): Promise<boolean> {
+		if (!isHardwareDeviceConfiguration(configuration) || !isHardwareDeviceConfiguration(expectedConfiguration)) throw new Error("Invalid Hardware device configuration");
+		return saveHardwareDeviceConfiguration(this.ctx.storage, configuration, expectedConfiguration);
 	}
 
 	/** Internal Durable Object RPC. The caller is trusted Server code, never a Hardware WebSocket. */

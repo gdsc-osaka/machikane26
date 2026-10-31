@@ -1,6 +1,8 @@
 import { isRecord, type WebSessionVerifier } from "../auth/identity";
 import { sha256Hex } from "../auth/tokens";
-import { cookieValue, WEB_COOKIE_NAMES, type ConnectionConfig } from "../config/connection";
+import { cookieValue, HARDWARE_HUB_INSTANCE_NAME, WEB_COOKIE_NAMES, type ConnectionConfig } from "../config/connection";
+import type { HardwareHub } from "../durable-objects/hardware-hub";
+import { isHardwareDeviceConfiguration } from "../storage/hardware-devices";
 import type { StartSwitchResult } from "../durable-objects/device-manager";
 import { deviceManager } from "../durable-objects/device-manager-stub";
 import { isId, isTeamId } from "../domain/ids";
@@ -18,6 +20,8 @@ import { hasAllowedOrigin, json, readJsonObject } from "./common";
 //   POST /api/admin/sessions/next                  { requestId } (shared pending session)
 //   GET  /api/admin/session-management
 //   GET  /api/admin/devices
+//   GET  /api/admin/hardware
+//   POST /api/admin/hardware                        { configuration, expectedConfiguration }
 //   POST /api/admin/devices                        { clientId, teamSlot }   → credential (shown once)
 //   POST /api/admin/devices/{clientId}/revoke
 //   POST /api/admin/device-switches                { requestId, targetSessionId, replaceIncomplete?, expectedCurrentSwitchId? }
@@ -71,6 +75,16 @@ export async function handleAdminRequest(
 	if (denied !== null) return denied;
 
 	try {
+		if (route.join("/") === "hardware") {
+			const hub = env.HARDWARE_HUB.getByName(HARDWARE_HUB_INSTANCE_NAME) as unknown as Pick<HardwareHub, "getConnectionStatus" | "configureDevices">;
+			if (method === "POST") {
+				const body = await readJsonObject(request, MAX_BODY_BYTES);
+				if (body === null || Object.keys(body).length !== 2
+					|| !isHardwareDeviceConfiguration(body.configuration) || !isHardwareDeviceConfiguration(body.expectedConfiguration)) return json({ error: "INVALID_REQUEST" }, 400);
+				if (!await hub.configureDevices(body.configuration, body.expectedConfiguration)) return json({ error: "CONFLICT" }, 409);
+			}
+			return json(await hub.getConnectionStatus());
+		}
 		if (route.join("/") === "session-management" && method === "GET") return json(await deviceManager(env).getSessionManagement());
 		if (route.join("/") === "sessions/next" && method === "POST") {
 			const body = await readJsonObject(request, MAX_BODY_BYTES);

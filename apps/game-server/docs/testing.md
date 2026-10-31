@@ -64,6 +64,7 @@ npm run test:websocket
 - `tests/staff-login-integration.mjs`: D1のStaff Cookieでログインし、接続済みWebSocketの失効と再接続拒否を確認。
 - `tests/support/websocket-client.mjs`: 接続・受信待機と全返信のSchema検証を共通化。
 - `tests/hardware-stop-wave-integration.mjs`: 専用ポート8792のWorkerで音PC・LEDの2接続へ同じ停止波時刻を配信し、開始前・演出中・終了後の再接続、要求再送、出力解除とゲームクリアを確認する。[実行手順](./hardware-stop-wave.md)。
+- `apps/web/e2e/staff-hardware.spec.mjs`: 実Staff認証とHardwareHubを使い、音PC・LEDの認証済み接続／切断、監視対象IDの保存、取得失敗時の未確認表示と回復、スマートフォン幅を確認する。[実行手順](./hardware-connection-status.md)。
 
 試験専用の `tests/worker-entry.ts` がfixture Cookie認証（fixtureでなければローカルD1のCookie）とtoken付きHTTP操作を受け、`tests/game-state-fixture.ts` が試験状態を更新します。`POST /_test/sessions/:id/interference/start` は未知信号を開始してイベントを配信し、`POST /_test/sessions/:id/state` はStaff操作・AR通知の代わりにstatus・phase・teamの状態を直接書き換えます（イベントは送りません）。HTTP操作のtoken不一致・同じ状態への二重開始も検証します。これらはゲーム本番handlerではありません。`src/` からimportせず、`tests/wrangler.jsonc` はデプロイしないでください。
 

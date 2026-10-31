@@ -55,6 +55,63 @@ const started = (sessionId, stateVersion = 1) => createEnvelope("INTERFERENCE_ST
   sessionId, teamId: null, stateVersion, payload: { phase: "INTERFERENCE" },
 });
 
+test("Staff Hardware status includes only open authenticated sockets and separates sound, LED and other IDs", async () => {
+  const { hub, sockets, socket } = setup();
+  const connected = (clientId, readyState = 1) => ({
+    readyState,
+    deserializeAttachment: () => ({ identity: { role: "HARDWARE", clientId, expiresAt: null } }),
+  });
+  sockets.push(
+    connected("led-01", 3), connected("closed-device", 2), connected("spare-hardware"),
+    connected("sound-pc-01"), // A replaced socket must not duplicate the ID.
+    { readyState: 1, deserializeAttachment: () => ({ identity: null, helloDeadline: Date.now() + 10_000 }) },
+    { readyState: 1, deserializeAttachment: () => ({ identity: { role: "AR", clientId: "not-hardware" } }) },
+    { readyState: 1, deserializeAttachment() { throw new Error("Invalid attachment"); } },
+  );
+  const status = await hub.getConnectionStatus();
+  assert.deepEqual(status.devices, [
+    { kind: "SOUND", clientId: "sound-pc-01", connected: true },
+    { kind: "LED", clientId: "led-01", connected: false },
+  ]);
+  assert.deepEqual(status.otherConnectedClientIds, ["spare-hardware"]);
+  assert.ok(Number.isFinite(Date.parse(status.checkedAt)));
+  assert.equal(JSON.stringify(status).includes("hardware-token"), false);
+  socket.readyState = 3;
+  sockets.length = 1;
+  assert.equal((await hub.getConnectionStatus()).devices[0].connected, false);
+});
+
+test("Hardware monitor configuration survives Hub restart and does not change event routing or authentication", async () => {
+  const { hub, ctx, env, values } = setup();
+  await hub.setActiveSourceSession({ operationId: randomUUID(), expectedSessionId: null, targetSessionId: "session-A" });
+  const originalConfiguration = (await hub.getConnectionStatus()).configuration;
+  assert.equal(await hub.configureDevices({ soundClientId: "venue-sound", ledClientId: "venue-led" }, originalConfiguration), true);
+  const restarted = new HardwareHub(ctx, env);
+  const status = await restarted.getConnectionStatus();
+  assert.deepEqual(status.configuration, { soundClientId: "venue-sound", ledClientId: "venue-led" });
+  assert.deepEqual(status.devices.map((device) => device.connected), [false, false]);
+  assert.deepEqual(status.otherConnectedClientIds, ["sound-pc-01"]);
+  assert.equal(values.get("hardware_route_state").activeSessionId, "session-A");
+  assert.equal(env.HARDWARE_DEVICE_TOKEN, "hardware-token");
+  for (const configuration of [
+    { soundClientId: "same-id", ledClientId: "same-id" },
+    { soundClientId: "", ledClientId: "led-01" },
+    { soundClientId: "sound", ledClientId: "has space" },
+    { soundClientId: "sound", ledClientId: "led", extra: true },
+  ]) await assert.rejects(hub.configureDevices(configuration, status.configuration));
+  assert.deepEqual((await restarted.getConnectionStatus()).configuration, status.configuration);
+});
+
+test("a stale Staff setting cannot overwrite another Staff update, including an edit to the other device", async () => {
+  const { hub } = setup();
+  const original = (await hub.getConnectionStatus()).configuration;
+  const otherStaff = { ...original, ledClientId: "led-updated" };
+  assert.equal(await hub.configureDevices(otherStaff, original), true);
+  assert.equal(await hub.configureDevices({ ...original, soundClientId: "sound-updated" }, original), false);
+  assert.deepEqual((await hub.getConnectionStatus()).configuration, otherStaff);
+  assert.equal(await hub.configureDevices({ ...otherStaff, soundClientId: "sound-updated" }, otherStaff), true);
+});
+
 test("Hardware source selection uses expected-current guards and operation replay", async () => {
   const { hub, values } = setup();
   const operationId = randomUUID();
