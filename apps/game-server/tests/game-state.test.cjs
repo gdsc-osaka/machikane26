@@ -171,6 +171,22 @@ test("game start requires a completed current switch and sends ACTIVE state to S
   assert.equal(unready.calls(), 0);
 });
 
+test("a completed zero-device switch permits game start and selects the Hardware source without AR sockets", async () => {
+  const ready = startEnvironment();
+  const { state, values, sockets } = setup(staff, undefined, { ...ready.env,
+    DEVICE_MANAGER: { getByName: () => ({ getSwitch: async () => ({
+      current: true, replacedAt: null, targetSessionId: "session-01", completedAt: new Date().toISOString(),
+      devices: [], deviceCount: 0, readyCount: 0,
+    }) }) },
+  });
+  await state.prepareSession("session-01");
+  assert.equal(sockets.some((socket) => socket.attachment.identity?.role === "AR"), false);
+  const result = await state.applyGameAction(startAction());
+  assert.equal(result.response.ok, true);
+  assert.equal(values.get("game_session_state").status, "ACTIVE");
+  assert.equal(ready.source(), "session-01");
+});
+
 test("a conflicting game-start request ID cannot switch the Hardware source", async () => {
   const ready = startEnvironment();
   const { state, values } = setup(staff, undefined, ready.env);

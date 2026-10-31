@@ -121,7 +121,7 @@ export function SessionManagementPanel() {
       {progress && <div className="mt-6 border-t border-base-line pt-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div><h3 className="font-semibold text-white">AR端末の切替進捗</h3><p className="mt-1 break-all font-mono text-xs text-signal-dim">切替先：{progress.targetSessionId}</p></div>
-          <span className="rounded-lg border border-base-line px-4 py-2 font-mono text-lg text-signal-cyan">準備完了 {progress.readyCount}/4</span>
+          <span className="rounded-lg border border-base-line px-4 py-2 font-mono text-lg text-signal-cyan">{progress.deviceCount === 0 ? "AR端末なし" : `準備完了 ${progress.readyCount}/${progress.deviceCount}`}</span>
         </div>
         <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {progress.devices.map((device) => {
@@ -149,7 +149,9 @@ export function SessionManagementPanel() {
             </article>;
           })}
         </div>
-        <p className="mt-4 text-xs text-signal-dim">ゲーム接続を確認したチームからQRを自動発行します。READYはAR画面への表示完了です。4台の準備が完了してもゲームは自動開始しません。</p>
+        <p className="mt-4 text-xs text-signal-dim">{progress.deviceCount === 0
+          ? "AR端末は登録されていません。セッションの切替処理後、ARの準備待ちなしでゲームを開始できます。"
+          : "登録済みのAR端末だけが切替対象です。ゲーム接続を確認したチームからQRを自動発行します。READYはAR画面への表示完了です。対象端末の準備が完了してもゲームは自動開始しません。"}</p>
         <p className="mt-2 text-xs text-signal-dim">QRの発行・再発行は、ゲーム開始前の準備中だけ行えます。</p>
         <button className={`${button} mt-4`} disabled={blocked} onClick={() => void perform(() => staffHttp(`/api/admin/device-switches/${encodeURIComponent(progress.switchId)}/retry`, {}))}>同じ切替を再試行</button>
         <p className="mt-2 text-xs text-signal-dim">同じ割当指示を再送します。QR表示の失敗や期限切れには、別途QRの再発行が必要です。</p>

@@ -130,7 +130,10 @@ export class DeviceManager extends DurableObject<RuntimeEnv> {
 
 	private async readSessionManagement(): Promise<StaffSessionManagement> {
 		const devices = await listActiveArDevices(this.env.game_server_db);
-		const sessions = [...new Set(devices.flatMap((device) => device.assignment === null ? [] : [device.assignment.sessionId]))];
+		// Legacy devices without a team slot are not switch targets; their old assignments must
+		// not override the selected session or create a conflict with the current switch.
+		const sessions = [...new Set(devices.flatMap((device) => device.teamSlot === null || device.assignment === null
+			? [] : [device.assignment.sessionId]))];
 		const deviceSwitch = await this.getSwitch("current");
 		// Replacing the four credentials clears their D1 assignments, but must not lose the game being operated.
 		const selected = sessions.length === 1 ? sessions[0]
@@ -207,7 +210,7 @@ export class DeviceManager extends DurableObject<RuntimeEnv> {
 	// ---------- RPC from the Worker (Staff HTTP) ----------
 
 	/**
-	 * Starts a session switch for the four registered AR devices (docs/session-preparation-web-be-guide.md 6).
+	 * Starts a session switch for the currently registered AR devices (0-4).
 	 * Saved in this order: switch record, previous-session finish, D1 assignments, then device instructions.
 	 * so no device is told before it is allowed to connect. The same requestId resumes the same switch.
 	 */
@@ -431,6 +434,12 @@ export class DeviceManager extends DurableObject<RuntimeEnv> {
 		}
 		for (const device of updated.devices) {
 			if (device.assigned) await this.sendAssignment(updated, device);
+		}
+		// With no AR devices, no READY report will arrive. Complete only after old-session cleanup
+		// succeeded, so a failed switch cannot enable game start ahead of finishing the old session.
+		if (updated.devices.length === 0 && updated.completedAt === null) {
+			updated = this.withCompletion(updated);
+			await this.ctx.storage.put(switchKey(updated.switchId), updated);
 		}
 		return this.view(updated, updated.switchId);
 	}

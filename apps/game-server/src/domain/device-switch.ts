@@ -1,6 +1,6 @@
 import { TEAM_IDS, type TeamId } from "./ids";
 
-// Pure rules for switching the four AR devices to a new session (docs/qr-session-ar-spec.md 4 / 6).
+// Pure rules for switching the registered AR devices to a new session (docs/qr-session-ar-spec.md 4 / 6).
 // Transport (WebSocket envelopes, HTTP) and storage (D1, DO Storage) stay outside this module.
 
 export type DeviceSwitchStatus = "PENDING" | "CONNECTED" | "READY" | "FAILED";
@@ -68,7 +68,7 @@ export interface RegisteredDevice {
 
 export type SwitchPlanFailure = "DEVICES_NOT_READY";
 
-/** Exactly one active AR per fixed slot A-D; each gets the next version of its own counter. */
+/** Switch only registered slots (0-4 devices). Duplicate devices in one slot remain invalid. */
 export function planDeviceAssignments(devices: readonly RegisteredDevice[]):
 	| { readonly ok: true; readonly devices: readonly DeviceSwitchRecord[] }
 	| { readonly ok: false; readonly reason: SwitchPlanFailure; readonly missingTeams: readonly TeamId[] } {
@@ -76,11 +76,12 @@ export function planDeviceAssignments(devices: readonly RegisteredDevice[]):
 	for (const device of devices) {
 		if (device.teamSlot !== null) bySlot.set(device.teamSlot, [...(bySlot.get(device.teamSlot) ?? []), device]);
 	}
-	const missingTeams = TEAM_IDS.filter((teamId) => bySlot.get(teamId)?.length !== 1);
+	// Keep the existing error detail field for compatibility; absent slots are now allowed.
+	const missingTeams = TEAM_IDS.filter((teamId) => (bySlot.get(teamId)?.length ?? 0) > 1);
 	if (missingTeams.length > 0) return { ok: false, reason: "DEVICES_NOT_READY", missingTeams };
 	return {
 		ok: true,
-		devices: TEAM_IDS.map((teamId) => {
+		devices: TEAM_IDS.filter((teamId) => bySlot.has(teamId)).map((teamId) => {
 			const device = bySlot.get(teamId)![0];
 			return {
 				clientId: device.clientId, teamId, previousVersion: device.assignmentVersion,

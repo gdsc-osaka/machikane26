@@ -6,7 +6,7 @@ export class StaffHttpError extends Error {
       EXPIRED: "ログインの有効期限が切れました。",
       UNAVAILABLE: "Serverに接続できません。状態を確認してから再試行してください。",
       PUZZLE_CONFIG_MISSING: "Serverに共通の正解設定が登録されていません。Server担当に確認してください。",
-      DEVICES_NOT_READY: "A〜Dの端末登録がそろっていません。端末設定を確認してください。",
+      DEVICES_NOT_READY: "同じチーム枠に複数のAR端末が登録されています。端末設定を確認してください。",
       SWITCH_IN_PROGRESS: "別の切替が進行中です。最新の進捗を確認してください。",
       CONFLICT: "別のスタッフ操作で状態が変わりました。最新の状態を確認してやり直してください。",
       SESSION_NOT_PREPARED: "対象のセッションは準備が完了していません。",
