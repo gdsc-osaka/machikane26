@@ -30,6 +30,12 @@ export const routes = {
   afterStoryRealSpace: "/after-story/real-space",
   /** 8 後日談（3/3 BLC1） */
   afterStorySignal: "/after-story/blc1",
+  /** クリア後の謎解き解説（EASY） */
+  afterStoryEasyExplanation: "/after-story/puzzles/easy",
+  /** クリア後の謎解き解説（NORMAL） */
+  afterStoryNormalExplanation: "/after-story/puzzles/normal",
+  /** クリア後の謎解き解説（HARD） */
+  afterStoryHardExplanation: "/after-story/puzzles/hard",
 } as const;
 
 /**

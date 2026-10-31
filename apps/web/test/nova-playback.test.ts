@@ -1385,4 +1385,8 @@ test("参加チームだけで小謎の正解を判定する。参加してい�
     participatingTeamIds: ["teamA", "x"] as unknown as ("A" | "B" | "C" | "D")[],
   });
   assert.equal(broken.state, "INCOMPLETE", "壊れた値で自動再生を走らせない");
+
+  // 更新前のビルドで開いたままの出力画面は、フィールド自体を持たない snapshot を送ってくる
+  const stale = summarizeObservations(base as unknown as Parameters<typeof summarizeObservations>[0]);
+  assert.equal(stale.state, "INCOMPLETE", "フィールドが無くても落ちずに4チーム基準で見る");
 });

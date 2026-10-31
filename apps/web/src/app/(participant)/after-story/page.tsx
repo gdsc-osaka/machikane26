@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { afterStoryMeta, storyPage, storyStrip } from "@/content/participant/after-story";
 import { routes } from "@/content/participant/routes";
 import { SpaceBackground } from "@/app/(participant)/_components/space-background";
-import { ActionArea, PrimaryButton, SunkenPanel } from "@/app/(participant)/_components/ui";
+import { ActionArea, PrimaryButton, SubButton, SunkenPanel } from "@/app/(participant)/_components/ui";
 import { SIGNAL_SPLIT, SignalBars, StarPatternChart } from "./_components/figures";
 import { NovaCard, Pager, StoryHeading, StoryStrip, TelescopeIcon } from "./_components/parts";
 
@@ -87,6 +87,10 @@ export default function AfterStoryPage() {
       <StoryHeading tone="story" tag={storyPage.tag} title={storyPage.title} sub={storyPage.sub} />
 
       <CommunicationLog />
+
+      <SubButton href={routes.afterStoryEasyExplanation}>EASYの謎解き解説を読む</SubButton>
+      <SubButton href={routes.afterStoryNormalExplanation}>NORMALの謎解き解説を読む</SubButton>
+      <SubButton href={routes.afterStoryHardExplanation}>HARDの謎解き解説を読む</SubButton>
 
       <div className="flex flex-col gap-3">
         {storyPage.lines.map((paragraphs) => (

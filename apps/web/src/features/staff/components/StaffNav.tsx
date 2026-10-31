@@ -19,6 +19,7 @@ export function StaffNav({ mock = false }: { mock?: boolean }) {
         <Link href="/staff">準備</Link>
         <Link href="/staff/nova/control">NOVA操作</Link>
         <Link href="/staff/reserve">予約台帳</Link>
+        <Link href="/staff/puzzles">謎の解説</Link>
       </div>
       {mock && <span className="text-signal-amber">モック表示</span>}
     </nav>
