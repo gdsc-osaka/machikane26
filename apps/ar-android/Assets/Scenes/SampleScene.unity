@@ -3747,7 +3747,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "\u30BB\u30C3\u30B7\u30E7\u30F3ID\u3092\u5165\u529B"
+  m_text: "AUTO ASSIGN"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 1e396f8562c9ce24b8d14a65ec836f70, type: 2}
   m_sharedMaterial: {fileID: 7667036683369467464, guid: 1e396f8562c9ce24b8d14a65ec836f70, type: 2}
@@ -7540,12 +7540,11 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::GamePhaseManager
   serverBaseUrl: wss://machi26.gdgoc-osaka.jp/ws
-  sessionId: ar-integration-20261028-run-01
+  sessionId: ""
   teamId: A
   clientId: 
   clientVersion: 0.1.0
   deviceToken: 
-  autoConnect: 1
   gameManager: {fileID: 0}
 --- !u!1 &1062653605
 GameObject:
@@ -10352,7 +10351,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "\u65B0\u898F\u751F\u6210"
+  m_text: "AUTO"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 1e396f8562c9ce24b8d14a65ec836f70, type: 2}
   m_sharedMaterial: {fileID: 7667036683369467464, guid: 1e396f8562c9ce24b8d14a65ec836f70, type: 2}
@@ -10811,7 +10810,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "SESSION ID (\u30B2\u30FC\u30E0\u30BB\u30C3\u30B7\u30E7\u30F3)"
+  m_text: "SESSION ID (MANUAL / OPTIONAL)"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 1e396f8562c9ce24b8d14a65ec836f70, type: 2}
   m_sharedMaterial: {fileID: 7667036683369467464, guid: 1e396f8562c9ce24b8d14a65ec836f70, type: 2}
@@ -14334,7 +14333,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "deviceToken\uFF08\u7701\u7565\u53EF\uFF09"
+  m_text: "DEVICE TOKEN REQUIRED"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 1e396f8562c9ce24b8d14a65ec836f70, type: 2}
   m_sharedMaterial: {fileID: 7667036683369467464, guid: 1e396f8562c9ce24b8d14a65ec836f70, type: 2}

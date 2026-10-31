@@ -5,12 +5,14 @@ using Network;
 
 public class GamePhaseManager : MonoBehaviour
 {
+    public const string DefaultServerBaseUrl = "wss://machi26.gdgoc-osaka.jp/ws";
+
     [Header("Server Connection Settings (real-ar-integration.md)")]
     [Tooltip("WebSocket 接続先ベース URL（クエリパラメータ不要）")]
     [SerializeField]
-    private string serverBaseUrl = "wss://machikane26-game-server.gdsc-osaka.workers.dev/ws";
+    private string serverBaseUrl = DefaultServerBaseUrl;
 
-    [Tooltip("セッション ID（実行時手動変更または自動生成・secrets.json）")]
+    [Tooltip("現在のセッション ID（通常は管理接続から割当）")]
     [SerializeField]
     private string sessionId = "";
 
@@ -30,10 +32,6 @@ public class GamePhaseManager : MonoBehaviour
     [SerializeField]
     private string deviceToken = "";
 
-    [Tooltip("起動時に自動的に接続を開始するか")]
-    [SerializeField]
-    private bool autoConnect = true;
-
     [Header("References")]
     [SerializeField]
     private GameManagerScript gameManager;
@@ -49,6 +47,13 @@ public class GamePhaseManager : MonoBehaviour
     public string ClientId => clientId;
     public string ClientVersion => clientVersion;
     public string DeviceToken => deviceToken;
+
+    internal void UseDeviceIdentity(string id, string slot, string token)
+    {
+        clientId = id;
+        teamId = slot;
+        deviceToken = token;
+    }
 
     public void Init(GameManagerScript gameManagerScript)
     {
@@ -71,6 +76,10 @@ public class GamePhaseManager : MonoBehaviour
     /// </summary>
     public void LoadConnectionSettings()
     {
+        // A previous session is never authoritative after an app restart. The
+        // management connection supplies the current assignment instead.
+        sessionId = "";
+
         // 1. Inspector のベース URL をクリーンアップ (クエリパラメータ除去)
         serverBaseUrl = CleanUrl(serverBaseUrl);
 
@@ -90,10 +99,6 @@ public class GamePhaseManager : MonoBehaviour
             {
                 clientId = secretConfig.clientId.Trim();
             }
-            if (!string.IsNullOrWhiteSpace(secretConfig.sessionId))
-            {
-                sessionId = secretConfig.sessionId.Trim();
-            }
             if (!string.IsNullOrWhiteSpace(secretConfig.slot) || !string.IsNullOrWhiteSpace(secretConfig.teamId))
             {
                 teamId = (!string.IsNullOrWhiteSpace(secretConfig.teamId) ? secretConfig.teamId : secretConfig.slot).Trim();
@@ -103,9 +108,6 @@ public class GamePhaseManager : MonoBehaviour
         // 3. PlayerPrefs (実機・実行時の手動入力設定) の反映 (最優先)
         if (PlayerPrefs.GetInt("gameServer.manualConfigured", 0) == 1)
         {
-            string savedSession = PlayerPrefs.GetString("gameServer.sessionId", "");
-            if (!string.IsNullOrWhiteSpace(savedSession)) sessionId = savedSession;
-
             string savedClient = PlayerPrefs.GetString("gameServer.clientId", "");
             if (!string.IsNullOrWhiteSpace(savedClient)) clientId = savedClient;
 
@@ -134,14 +136,9 @@ public class GamePhaseManager : MonoBehaviour
             clientId = $"ar-android-{uniqueSuffix}";
         }
 
-        if (string.IsNullOrWhiteSpace(sessionId))
-        {
-            sessionId = $"session-{Guid.NewGuid():N}".Substring(0, 16);
-        }
-
         if (string.IsNullOrWhiteSpace(serverBaseUrl))
         {
-            serverBaseUrl = "wss://machikane26-game-server.gdsc-osaka.workers.dev/ws";
+            serverBaseUrl = DefaultServerBaseUrl;
         }
     }
 
@@ -150,14 +147,15 @@ public class GamePhaseManager : MonoBehaviour
     /// </summary>
     public void ApplyManualSettings(string newSessionId, string newClientId, string newTeamId = null, string newServerUrl = null, string newDeviceToken = null, bool reconnect = true)
     {
-        if (!string.IsNullOrWhiteSpace(newSessionId)) sessionId = newSessionId.Trim();
+        sessionId = newSessionId?.Trim() ?? "";
         if (!string.IsNullOrWhiteSpace(newClientId)) clientId = newClientId.Trim();
         if (!string.IsNullOrWhiteSpace(newTeamId)) teamId = newTeamId.Trim();
         if (!string.IsNullOrWhiteSpace(newServerUrl)) serverBaseUrl = CleanUrl(newServerUrl.Trim());
         if (newDeviceToken != null) deviceToken = newDeviceToken.Trim();
 
         // PlayerPrefs に保存
-        PlayerPrefs.SetString("gameServer.sessionId", sessionId);
+        // A manually entered session is temporary; do not restore it on restart.
+        PlayerPrefs.SetString("gameServer.sessionId", "");
         PlayerPrefs.SetString("gameServer.clientId", clientId);
         PlayerPrefs.SetString("gameServer.teamId", teamId);
         PlayerPrefs.SetString("gameServer.serverBaseUrl", serverBaseUrl);
@@ -174,9 +172,16 @@ public class GamePhaseManager : MonoBehaviour
         {
             IsPresentationPreview = false;
             FindAnyObjectByType<DeviceControlClient>()?.SetPresentationPreview(false);
-            // PR #64 指摘1対応: 通常の完了状態 Authenticated や既存接続が残っている場合でも、
-            // 既存ソケットを切断し、更新された全設定（URL, clientId, token, session, team）で完全再接続を行う
-            _ = client.ReconnectWithSettingsAsync(serverBaseUrl, sessionId, teamId, clientId, clientVersion, deviceToken);
+            if (string.IsNullOrWhiteSpace(sessionId))
+            {
+                _ = client.DisconnectAndForgetSessionAsync();
+                gameManager?.ApplyState(new ArGameState());
+            }
+            else
+            {
+                // Explicit, temporary direct connection for an operator test.
+                _ = client.ReconnectWithSettingsAsync(serverBaseUrl, sessionId, teamId, clientId, clientVersion, deviceToken);
+            }
         }
     }
 
@@ -194,11 +199,6 @@ public class GamePhaseManager : MonoBehaviour
     private void Start()
     {
         BindGameManagerEvents();
-
-        if (autoConnect && !string.IsNullOrEmpty(serverBaseUrl))
-        {
-            Connect();
-        }
     }
 
     private void Update()
@@ -215,15 +215,19 @@ public class GamePhaseManager : MonoBehaviour
     public void Connect()
     {
         IsPresentationPreview = false;
-        FindAnyObjectByType<DeviceControlClient>()?.SetPresentationPreview(false);
-        if (string.IsNullOrWhiteSpace(deviceToken))
+        var management = FindAnyObjectByType<DeviceControlClient>();
+        if (management != null)
         {
-            LoadConnectionSettings();
+            management.SetPresentationPreview(false);
+            management.Connect();
+            management.ReconnectGameIfAssigned();
+            return;
         }
 
-        if (string.IsNullOrWhiteSpace(deviceToken))
+        if (string.IsNullOrWhiteSpace(sessionId) || string.IsNullOrWhiteSpace(teamId))
         {
-            Debug.LogWarning("[GamePhaseManager] deviceToken is empty. Please set deviceToken in secrets.json (or Settings Modal) before connecting.");
+            Debug.LogWarning("[GamePhaseManager] Waiting for a session assignment before connecting the game socket.");
+            return;
         }
         _ = client.ConnectAsync(serverBaseUrl, sessionId, teamId, clientId, clientVersion, deviceToken);
     }

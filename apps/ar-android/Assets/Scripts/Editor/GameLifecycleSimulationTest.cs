@@ -87,6 +87,43 @@ public static class GameLifecycleSimulationTest
             Assert(TrackingImagesManager.IsObservationHole("image"), "'image' が観測孔マーカーとして判定されること");
             Assert(TrackingImagesManager.IsObservationHole("augmented-images-earth"), "'augmented-images-earth' も観測孔マーカーとして判定されること");
 
+            // 実際のGameManager.Updateから床原点距離が投影マテリアルへ届くことを確認する。
+            var distanceObj = CreateFixture("TestProjectionDistance");
+            var distanceRenderer = distanceObj.AddComponent<MeshRenderer>();
+            var distanceShader = Shader.Find("Machikane/BlackBismuth");
+            Assert(distanceShader != null, "投影距離テスト用シェーダーが存在すること");
+            var distanceMaterial = new Material(distanceShader) { hideFlags = HideFlags.DontSave };
+            distanceRenderer.sharedMaterial = distanceMaterial;
+            var distancePresenter = distanceObj.AddComponent<UnknownSubstancePresenter>();
+            SetPrivateField(distancePresenter, "bismuthRenderer", distanceRenderer);
+            distancePresenter.ApplyState(gm.CurrentState);
+            SetPrivateField(gm, "substancePresenter", distancePresenter);
+            try
+            {
+                var update = typeof(GameManagerScript).GetMethod("Update", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                foreach (float distance in new[] { 0.8f, 1.1f, 1.5f })
+                {
+                    SetCameraSpherical(camObj.transform, markerObj.transform, 90f, 45f, distance);
+                    update.Invoke(gm, null);
+                    Assert(Mathf.Abs(distanceMaterial.GetFloat("_SubstanceProjectorDistance") - distance) < 0.001f,
+                        $"床原点からの距離 {distance:F1}m が投影へ反映されること");
+                }
+                var tracker = tim.GetTracker(TrackingImagesManager.PrimaryObservationHoleImageName);
+                tracker.SetDebugState(MarkerMode.Searching, markerObj.transform);
+                SetCameraSpherical(camObj.transform, markerObj.transform, 90f, 45f, 2.0f);
+                update.Invoke(gm, null);
+                Assert(Mathf.Abs(distanceMaterial.GetFloat("_SubstanceProjectorDistance") - 1.5f) < 0.001f,
+                    "追跡喪失中は最後の投影距離を保持すること");
+                tracker.SetDebugState(MarkerMode.Visible, markerObj.transform);
+                Debug.Log("[PASS] 床原点からの距離反映・追跡喪失中の保持を確認");
+            }
+            finally
+            {
+                SetPrivateField(gm, "substancePresenter", null);
+                UnityEngine.Object.DestroyImmediate(distanceObj);
+                UnityEngine.Object.DestroyImmediate(distanceMaterial);
+            }
+
             // 5.1 Step 1 (青, Yaw 90°, Elev 45°)
             SetCameraSpherical(camObj.transform, markerObj.transform, 90f, 45f, 1.1f);
 
@@ -576,6 +613,9 @@ public static class GameLifecycleSimulationTest
             bgm.OnCloseStaffMenuClicked();
 
             stopWavePres.ResetVisuals();
+            // In Edit Mode a disabled component may be destroyed without its
+            // runtime OnDestroy callback; detach before the next fixture.
+            stopWavePres.UnbindEvents();
             UnityEngine.Object.DestroyImmediate(stopWaveObj);
             Debug.Log("[PASS] 17. 停止波演出中のスタッフ緊急操作最前面維持・7回タップ起動・ボタン操作疎通確認");
 
@@ -747,6 +787,7 @@ public static class GameLifecycleSimulationTest
             }
             finally
             {
+                if (swPresenter != null) swPresenter.UnbindEvents();
                 UnityEngine.Object.DestroyImmediate(swGo);
             }
 

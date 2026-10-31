@@ -111,6 +111,7 @@ public class StopWavePresenter : MonoBehaviour
 
     public void Init(GameManagerScript gm)
     {
+        UnbindEvents();
         gameManager = gm;
         if (gameManager != null)
         {
@@ -922,6 +923,16 @@ public class StopWavePresenter : MonoBehaviour
         if (Application.isPlaying) Destroy(obj); else DestroyImmediate(obj);
     }
 
+    public void UnbindEvents()
+    {
+        if (gameManager == null) return;
+        gameManager.StopWaveStarted -= OnStopWaveStarted;
+        gameManager.StopWaveCompleted -= OnStopWaveCompleted;
+        gameManager.SessionReset -= OnSessionReset;
+        gameManager.StateChanged -= OnGameStateChanged;
+        gameManager = null;
+    }
+
     private void OnDestroy()
     {
         ReleaseRuntimeObject(fallbackBeamSprite);
@@ -931,12 +942,6 @@ public class StopWavePresenter : MonoBehaviour
             adoptedHud.Failed -= OnAdoptedHudFailed;
             ReleaseRuntimeObject(adoptedHud.gameObject);
         }
-        if (gameManager != null)
-        {
-            gameManager.StopWaveStarted -= OnStopWaveStarted;
-            gameManager.StopWaveCompleted -= OnStopWaveCompleted;
-            gameManager.SessionReset -= OnSessionReset;
-            gameManager.StateChanged -= OnGameStateChanged;
-        }
+        UnbindEvents();
     }
 }

@@ -25,6 +25,12 @@ static class Runner {
  var renderer=new MeshRenderer();var p=new UnknownSubstancePresenter();var gm=new GameManagerScript();UnityEngine.Object.Found=gm;
  Set(p,"bismuthRenderer",renderer);
  var state=new ArGameState{Assigned=true,SessionId="s",TeamId="A",CurrentFilter=MarkerFilter.Red};gm.CurrentState=state;p.ApplyState(state);p.SetObservationAngles(210,3,true);Frames(p,75);
+ Check(Math.Abs(F(renderer,"_SubstanceProjectorDistance")-1.1f)<0.001f,"default projection distance is 1.1 m");
+ foreach(var distance in new[]{0.8f,1.1f,1.5f}) {p.SetObservationDistance(distance);Check(Math.Abs(F(renderer,"_SubstanceProjectorDistance")-distance)<0.001f,"projection follows valid floor-origin distance");}
+ p.SetObservationDistance(0.1f);Check(Math.Abs(F(renderer,"_SubstanceProjectorDistance")-0.5f)<0.001f,"near distance clamps to 0.5 m");
+ p.SetObservationDistance(3f);Check(Math.Abs(F(renderer,"_SubstanceProjectorDistance")-2.5f)<0.001f,"far distance clamps to 2.5 m");
+ p.SetObservationDistance(float.NaN);Check(Math.Abs(F(renderer,"_SubstanceProjectorDistance")-1.1f)<0.001f,"invalid distance falls back to 1.1 m");
+ Check(F(renderer,"_YawA")==90 && F(renderer,"_YawB")==135 && F(renderer,"_YawC")==210 && F(renderer,"_ElevationDeg")==45,"distance changes do not rotate the projectors");
  Check(F(renderer,"_HotGlow")>0.99f,"RED 210 glows regardless of elevation");
  p.SetObservationAngles(180,45,true);Frames(p,100);Check(F(renderer,"_HotGlow")<0.01f,"wrong bearing fades glow out");
  state.FinalPuzzleUnlocked=true;state.FinalPuzzleStep=2;state.CurrentFilter=MarkerFilter.Purple;p.ApplyState(state);Frames(p,120);

@@ -185,6 +185,12 @@ public class GameManagerScript : MonoBehaviour
                 CurrentObservationPose.ElevationDegrees,
                 IsObservationPoseValid && isTrackingNormal
             );
+            if (IsObservationPoseValid && isTrackingNormal)
+            {
+                // The adopted projection measures from the floor marker, not
+                // from the mineral centre below it (as in the iOS renderer).
+                substancePresenter.SetObservationDistance(CurrentObservationPose.DistanceMeters);
+            }
         }
     }
 

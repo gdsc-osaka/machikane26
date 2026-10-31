@@ -164,7 +164,11 @@ AR 向け `STATE_SYNC` の項目と、ローカル状態への反映方法です
 | 接続 header | `Origin`・`Cookie` は付けない。URL に `role=AR` も付けない |
 | 認証・初期化 | 共通 `CLIENT_HELLO` / `CLIENT_HELLO_RESULT` 契約を使用。<br>・<b>管理接続</b>: `Start()` 時に自動起動。Envelope の `sessionId: null, teamId: null`、payload に `role: "AR", clientId, clientVersion, deviceToken` を送出し `CLIENT_HELLO_RESULT` (accepted: true) で認証。切断時は指数バックオフで自動再接続。<br>・<b>ゲーム接続</b>: 割当後に Envelope の `sessionId, teamId` を設定し `CLIENT_HELLO` を送出。初回 `STATE_SYNC` 受信で初期同期完了。 |
 | スレッド安全 | 受信スレッドから `ConcurrentQueue` に積み、Unity のメインスレッド（`Update`）で安全に `GameManagerScript` へ反映 |
-| セキュリティ・設定優先順位 | <b>設定の読み込み優先順位:</b><br>1. <b>手動設定 / PlayerPrefs</b>: 実機初回起動時またはスタッフ緊急操作メニューからいつでも手動変更・保存可能。<br>2. <b>secrets.json</b>: Git管理外のローカル設定ファイル（`SecretConfigLoader`）。<br>3. <b>Inspector / シーン既定値</b>: 本番シーン（`SampleScene.unity`）には固定セッションや固定クライアントIDは含めず、空文字として固定テスト値による競合・上書きを防止。<br>4. <b>動的フォールバック</b>: 未設定時は端末固有ID（UUID）により自動生成。<br>`expiresAt` を過ぎた QR は速やかに破棄する |
+| セキュリティ・設定優先順位 | 端末ID・slot・URL・tokenは手動設定 / PlayerPrefs、`secrets.json`、Inspector既定値の順で利用する。端末IDを自動生成した場合もServerへの登録が必要。`SampleScene.unity`に固定の試験sessionやclient IDを入れない。QRは`expiresAt`を過ぎたら破棄する。 |
+
+起動時は管理接続のみを開始し、ゲーム用の仮sessionを生成しない。保存済みや `secrets.json` 内の旧sessionは自動復元せず、管理接続の `AR_SESSION_ASSIGNMENT_SET` を待つ。初回割当でも管理接続と同じclient ID・device tokenを使ってゲーム接続を開始する。同一versionの矛盾した割当は無視し、固定slotと異なる割当はゲーム接続を破棄して `ASSIGNMENT_MISMATCH` を報告する。
+
+設定画面のSession IDを空欄にすると管理接続の割当待ちへ戻る。独立した試験用に明示入力した場合だけ一時的に直接接続し、そのsessionを次回起動へ保存しない。既存設定の更新時、トークン変更も端末設定の変更として扱う。
 
 ## 8. 既存コードのイベント名との対応
 
@@ -197,7 +201,7 @@ Windowsでのローカル回帰確認（Visual Studio Build Tools / Roslynと同
 & ./apps/ar-android/tests/network/run.ps1
 ```
 
-コンパイルする対象は実際の通信クライアント・GamePhaseManager・wire DTO・ArGameState。Unity/UI境界だけをスタブ化し、送信先はfixtureで差し替えるため外部Serverへの通信は行わない。通常ビルドには `AR_NETWORK_FIXTURE` を定義しない。38項目の成功はUnity全体のビルド、端末のpause/resume、実機描画、実Serverでの同期成功を意味しない。
+コンパイルする対象は実際の通信クライアント・GamePhaseManager・wire DTO・ArGameState。Unity/UI境界だけをスタブ化し、送信先はfixtureで差し替えるため外部Serverへの通信は行わない。通常ビルドには `AR_NETWORK_FIXTURE` を定義しない。fixtureの成功はUnity全体のビルド、端末のpause/resume、実機描画、実Serverでの同期成功を意味しない。
 
 ## 8. ローカル演出確認と通常通信の分離（2026-10-31）
 

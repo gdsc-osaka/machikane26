@@ -233,7 +233,7 @@ namespace Network
         {
             autoReconnect = true;
             string endpoint = BuildManagementUrl(url);
-            if (managementUrl != endpoint || clientId != id || slot != teamSlot)
+            if (managementUrl != endpoint || clientId != id || slot != teamSlot || deviceToken != token)
             {
                 currentAssignment = null;
                 currentQrIssueId = null;
@@ -329,10 +329,14 @@ namespace Network
                     }
                     else
                     {
-                        managementUrl = "wss://machikane26-game-server.gdsc-osaka.workers.dev/ws/device-control";
+                        managementUrl = BuildManagementUrl(GamePhaseManager.DefaultServerBaseUrl);
                     }
                 }
             }
+
+            // Legacy device-control settings may be the only saved identity.
+            // Keep the operator UI and both connections on that same identity.
+            configuredGame?.UseDeviceIdentity(clientId, slot, deviceToken);
         }
 
         private void SaveDeviceSettings()
@@ -356,6 +360,11 @@ namespace Network
         {
             if (presentationPreview) return;
             if (isConnected || isConnecting) return;
+            if (string.IsNullOrWhiteSpace(managementUrl) || string.IsNullOrWhiteSpace(clientId) || string.IsNullOrWhiteSpace(deviceToken))
+            {
+                Debug.LogWarning("[DeviceControlClient] Management connection needs a server URL, registered client ID and device token.");
+                return;
+            }
             Disconnect();
             isConnecting = true;
 
@@ -640,6 +649,13 @@ namespace Network
         /// </summary>
         private void OnSessionAssignmentReceived(ArSessionAssignmentSetPayload payload)
         {
+            if (payload == null || string.IsNullOrWhiteSpace(payload.switchId) ||
+                string.IsNullOrWhiteSpace(payload.sessionId) || payload.assignmentVersion < 1 ||
+                (payload.teamId != "A" && payload.teamId != "B" && payload.teamId != "C" && payload.teamId != "D"))
+            {
+                Debug.LogWarning("[DeviceControlClient] Ignoring an invalid assignment.");
+                return;
+            }
             Debug.Log($"[DeviceControlClient] Assignment received: Session={payload.sessionId}, Team={payload.teamId}, SwitchId={payload.switchId}, Version={payload.assignmentVersion}");
 
             // 1. バージョン検証（古い世代は破棄）
@@ -657,15 +673,30 @@ namespace Network
                         payload.teamId == currentAssignment.teamId)
                     {
                         Debug.Log("[DeviceControlClient] Duplicate identical assignment received.");
-                        // 同一割当の再送: 既にゲーム接続済みまたは同期済みなら切断・再接続せず状態維持
-                        if (gameServerClient != null && (gameServerClient.State == WebSocketConnectionState.Connected || gameServerClient.State == WebSocketConnectionState.Authenticated))
+                        if (!string.Equals(payload.teamId, slot, StringComparison.OrdinalIgnoreCase))
                         {
-                            if (gameServerClient.State == WebSocketConnectionState.Authenticated)
-                                _ = gameServerClient.SendStateSyncRequestedAsync();
+                            ReportSwitchStatus("FAILED", null, "ASSIGNMENT_MISMATCH", retryable: false);
                             return;
                         }
+                        ReconnectGameIfAssigned();
+                        return;
                     }
+                    Debug.LogWarning("[DeviceControlClient] Conflicting assignments have the same version; ignoring the later message.");
+                    return;
                 }
+            }
+
+            if (!string.Equals(payload.teamId, slot, StringComparison.OrdinalIgnoreCase))
+            {
+                currentAssignment = payload;
+                reportedConnected = false;
+                currentQrIssueId = null;
+                qrModal?.HideQR();
+                if (gameServerClient != null) _ = gameServerClient.DisconnectAndForgetSessionAsync();
+                gameManager?.ApplyState(new ArGameState());
+                ReportSwitchStatus("FAILED", null, "ASSIGNMENT_MISMATCH", retryable: false);
+                Debug.LogWarning("[DeviceControlClient] Assignment does not match this device's team slot.");
+                return;
             }
 
             // 2. 現在のゲーム接続セッション・チームと比較
@@ -686,7 +717,8 @@ namespace Network
 
             if (gameServerClient != null)
             {
-                if (isSameSessionAndTeam && (gameServerClient.State == WebSocketConnectionState.Connected || gameServerClient.State == WebSocketConnectionState.Authenticated))
+                if (isSameSessionAndTeam && (gameServerClient.State == WebSocketConnectionState.Connecting ||
+                    gameServerClient.State == WebSocketConnectionState.Connected || gameServerClient.State == WebSocketConnectionState.Authenticated))
                 {
                     // 同一セッション・チームで既に接続中であれば、ゲームを切断・進捗リセットせず接続維持
                     Debug.Log($"[DeviceControlClient] Already connected to assigned session {payload.sessionId} / team {payload.teamId}. Maintaining connection.");
@@ -695,9 +727,43 @@ namespace Network
                 }
                 else
                 {
-                    // 異なるセッション/チーム、または未接続の場合は新セッションへ切り替え
-                    gameServerClient.SwitchSession(payload.sessionId, payload.teamId);
+                    if (!isSameSessionAndTeam) gameManager?.ApplyState(new ArGameState());
+                    ConnectAssignedGame(payload);
                 }
+            }
+        }
+
+        public void ReconnectGameIfAssigned()
+        {
+            if (presentationPreview || !authenticated || currentAssignment == null || gameServerClient == null ||
+                !string.Equals(currentAssignment.teamId, slot, StringComparison.OrdinalIgnoreCase)) return;
+
+            bool isAssignedGame = gameServerClient.SessionId == currentAssignment.sessionId &&
+                                  gameServerClient.TeamId == currentAssignment.teamId;
+            if (isAssignedGame && gameServerClient.State == WebSocketConnectionState.Authenticated)
+            {
+                _ = gameServerClient.SendStateSyncRequestedAsync();
+            }
+            else if (!isAssignedGame || (gameServerClient.State != WebSocketConnectionState.Connecting &&
+                     gameServerClient.State != WebSocketConnectionState.Connected))
+            {
+                ConnectAssignedGame(currentAssignment);
+            }
+        }
+
+        private void ConnectAssignedGame(ArSessionAssignmentSetPayload assignment)
+        {
+            var phaseManager = gameManager != null ? gameManager.PhaseManager : FindAnyObjectByType<GamePhaseManager>();
+            if (phaseManager != null)
+            {
+                // Use the identity that authenticated the management socket, even
+                // when no game socket has previously been opened.
+                _ = gameServerClient.ReconnectWithSettingsAsync(phaseManager.ServerBaseUrl,
+                    assignment.sessionId, assignment.teamId, clientId, phaseManager.ClientVersion, deviceToken);
+            }
+            else
+            {
+                gameServerClient.SwitchSession(assignment.sessionId, assignment.teamId);
             }
         }
 

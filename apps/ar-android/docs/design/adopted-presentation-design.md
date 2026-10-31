@@ -84,6 +84,7 @@ PR31 採用版は、全編13区間・合計 **101.95秒（101,950ms）** の連�
   各層に固定された座標基底（`right`, `up`, `forward`）に対し、表面点 $p$ の相対ベクトル $r = p - \text{target}$ を射影：
   $$u = \frac{\mathbf{r} \cdot \mathbf{right} \times d}{d - \mathbf{r} \cdot \mathbf{forward}}, \quad v = \frac{\mathbf{r} \cdot \mathbf{up} \times d}{d - \mathbf{r} \cdot \mathbf{forward}}$$
 - **距離補正**: 観測距離 $d$ が変化した場合、投影フレームの方位・仰角は固定したままスカラー距離 $d$ のみ更新（視点追随旋回は行わない）。
+- 現行Unity実装は、観測孔マーカー原点からカメラまでの距離を `GameManagerScript` から `UnknownSubstancePresenter` に渡し、`_SubstanceProjectorDistance` に反映する。iOSの採用版と同じく有効値を0.5〜2.5mに制限し、無効値は1.1m、トラッキング喪失中は最後の値を保持する。床下の物体中心までの距離へ置き換えない。角度によるSCAN判定とは独立している。実機での結像は未検証。
 - **Layer C (PURPLE)**: ケンタウルス座の17星・16辺。旧原版の数式 `q = dot(r, (0, -0.707106781, 0.707106781))` を完全維持。
 
 ### 4.3 剥離アニメーションと光粒子散乱

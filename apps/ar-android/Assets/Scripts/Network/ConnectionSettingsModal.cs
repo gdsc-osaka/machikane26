@@ -107,7 +107,7 @@ namespace Network
                 if (!configured && !hasSecret)
                 {
                     Show();
-                    SetStatusMessage("【初回設定】SessionIDとClientIDを確認・設定してください。");
+                    SetStatusMessage("【初回設定】登録済みのClient IDとDevice Tokenを設定してください。");
                 }
             }
         }
@@ -188,7 +188,8 @@ namespace Network
             // 現在の設定値を UI に反映
             if (gamePhaseManager != null)
             {
-                if (sessionIdInput != null) sessionIdInput.text = gamePhaseManager.SessionId;
+                // Direct session selection must be an explicit operator action.
+                if (sessionIdInput != null) sessionIdInput.text = "";
                 if (clientIdInput != null) clientIdInput.text = gamePhaseManager.ClientId;
                 if (serverUrlInput != null) serverUrlInput.text = gamePhaseManager.ServerBaseUrl;
                 if (deviceTokenInput != null) deviceTokenInput.text = gamePhaseManager.DeviceToken;
@@ -235,12 +236,11 @@ namespace Network
 
         private void OnNewSessionClicked()
         {
-            string newId = $"session-{Guid.NewGuid():N}".Substring(0, 16);
             if (sessionIdInput != null)
             {
-                sessionIdInput.text = newId;
+                sessionIdInput.text = "";
             }
-            SetStatusMessage($"新しいセッションIDを生成しました: {newId}");
+            SetStatusMessage("管理接続からの自動割当を待ちます。");
         }
 
         private void OnSaveAndConnectClicked()
@@ -250,22 +250,24 @@ namespace Network
             string newUrl = serverUrlInput != null ? serverUrlInput.text.Trim() : "";
             string newToken = deviceTokenInput != null ? deviceTokenInput.text.Trim() : "";
 
-            if (string.IsNullOrWhiteSpace(newSession))
-            {
-                SetStatusMessage("エラー: Session ID を入力してください。");
-                return;
-            }
-
             if (string.IsNullOrWhiteSpace(newClient))
             {
                 SetStatusMessage("エラー: Client ID を入力してください。");
                 return;
             }
 
+            if (string.IsNullOrWhiteSpace(newToken))
+            {
+                SetStatusMessage("エラー: 登録済み端末のDevice Tokenを入力してください。");
+                return;
+            }
+
             if (gamePhaseManager != null)
             {
                 gamePhaseManager.ApplyManualSettings(newSession, newClient, currentSelectedTeam, newUrl, newToken, reconnect: true);
-                SetStatusMessage("設定を保存し、再接続を開始しました。");
+                SetStatusMessage(string.IsNullOrWhiteSpace(newSession)
+                    ? "設定を保存し、管理接続からの割当を待ちます。"
+                    : "設定を保存し、指定セッションへ接続します。");
             }
 
             if (deviceControlClient == null)
@@ -275,7 +277,8 @@ namespace Network
 
             if (deviceControlClient != null)
             {
-                deviceControlClient.Configure(newUrl, newClient, currentSelectedTeam, newToken);
+                deviceControlClient.Configure(gamePhaseManager != null ? gamePhaseManager.ServerBaseUrl : newUrl,
+                    newClient, currentSelectedTeam, newToken);
             }
 
             // 設定完了後、少し待って閉じるか即時閉じる

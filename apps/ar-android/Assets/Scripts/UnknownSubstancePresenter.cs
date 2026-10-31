@@ -52,6 +52,7 @@ public class UnknownSubstancePresenter : MonoBehaviour
     private float currentHotGlow = 0f;
     private float observationYaw = 0f;
     private float observationElevation = 0f;
+    private float projectionDistance = 1.1f;
     private bool isObservationPoseValid = false;
     private int currentOfflineMode = 0;
     private bool isPeeling = false;
@@ -77,6 +78,7 @@ public class UnknownSubstancePresenter : MonoBehaviour
     private static readonly int YawBProp = Shader.PropertyToID("_YawB");
     private static readonly int YawCProp = Shader.PropertyToID("_YawC");
     private static readonly int ElevationDegProp = Shader.PropertyToID("_ElevationDeg");
+    private static readonly int ProjectorDistanceProp = Shader.PropertyToID("_SubstanceProjectorDistance");
     private static readonly int ConstellationEmissionProp = Shader.PropertyToID("_ConstellationEmission");
     private static readonly int SmallPuzzleGlowProp = Shader.PropertyToID("_SmallPuzzleGlow");
     private static readonly int Step3ProgressProp = Shader.PropertyToID("_Step3Progress");
@@ -104,6 +106,7 @@ public class UnknownSubstancePresenter : MonoBehaviour
         bismuthMaterial.SetFloat(YawBProp, yawB);
         bismuthMaterial.SetFloat(YawCProp, yawC);
         bismuthMaterial.SetFloat(ElevationDegProp, elevation);
+        bismuthMaterial.SetFloat(ProjectorDistanceProp, projectionDistance);
     }
 
     public void SetObservationAngles(float yaw, float elevation, bool valid)
@@ -111,6 +114,18 @@ public class UnknownSubstancePresenter : MonoBehaviour
         observationYaw = yaw;
         observationElevation = elevation;
         isObservationPoseValid = valid;
+    }
+
+    public void SetObservationDistance(float distance)
+    {
+        // Match AdoptedSurface.swift: the floor-origin distance changes the
+        // perspective only; the three projector angles remain fixed.
+        projectionDistance = float.IsNaN(distance) || float.IsInfinity(distance) || distance <= 0f
+            ? 1.1f : Mathf.Clamp(distance, 0.5f, 2.5f);
+        if (bismuthMaterial != null)
+        {
+            bismuthMaterial.SetFloat(ProjectorDistanceProp, projectionDistance);
+        }
     }
 
     private void Update()

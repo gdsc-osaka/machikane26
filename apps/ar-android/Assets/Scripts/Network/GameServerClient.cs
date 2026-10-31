@@ -64,6 +64,7 @@ namespace Network
 
 #if AR_NETWORK_FIXTURE
         internal Func<string, Task> FixtureSend;
+        internal Action<string, string, string, string, string, string> FixtureConnect;
         internal void FixtureAuthenticate(string session, string team)
         {
             EndConnection();
@@ -114,6 +115,13 @@ namespace Network
             AssignedSessionId = sessionId;
             AssignedTeamId = teamId;
 
+#if AR_NETWORK_FIXTURE
+            if (FixtureConnect != null)
+            {
+                FixtureConnect(serverBaseUrl, sessionId, teamId, clientId, clientVersion, deviceToken);
+                return;
+            }
+#endif
             cts = new CancellationTokenSource();
             webSocket = new ClientWebSocket();
             var socket = webSocket;
@@ -261,6 +269,18 @@ namespace Network
             reconnectAt = DateTime.MaxValue;
             EndConnection();
             SetState(WebSocketConnectionState.Disconnected);
+            return Task.CompletedTask;
+        }
+
+        public Task DisconnectAndForgetSessionAsync()
+        {
+            DisconnectAsync();
+            PrepareSession(null, null);
+            pendingFinalPuzzleNotice = null;
+            pendingInterferenceRemovalNotice = null;
+            LastStateVersion = -1;
+            AssignedSessionId = null;
+            AssignedTeamId = null;
             return Task.CompletedTask;
         }
 

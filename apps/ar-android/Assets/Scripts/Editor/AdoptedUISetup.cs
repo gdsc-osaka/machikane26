@@ -1019,9 +1019,9 @@ public static class AdoptedUISetup
         var statusMsg = CreateLabel(cardObj.transform, "StatusMessage", "", new Vector2(0, 265), new Vector2(390, 24), 11, new Color(1f, 0.85f, 0.2f, 1f), TextAlignmentOptions.Center, font);
 
         // 3. Session ID
-        CreateLabel(cardObj.transform, "SessionLabel", "SESSION ID (ゲームセッション)", new Vector2(0, 240), new Vector2(390, 18), 10, new Color(0.55f, 0.85f, 0.95f, 1f), TextAlignmentOptions.MidlineLeft, font);
-        var sessionInput = CreateInputField(cardObj.transform, "SessionIdInput", "セッションIDを入力", new Vector2(-45, 214), new Vector2(295, 30), font);
-        var newSessionBtn = CreateSimpleButton(cardObj.transform, "NewSessionButton", "新規生成", new Vector2(150, 214), new Vector2(85, 30), new Color(0.12f, 0.26f, 0.38f, 0.95f), new Color(0.85f, 0.95f, 1f, 1f), 11, font);
+        CreateLabel(cardObj.transform, "SessionLabel", "SESSION ID (MANUAL / OPTIONAL)", new Vector2(0, 240), new Vector2(390, 18), 10, new Color(0.55f, 0.85f, 0.95f, 1f), TextAlignmentOptions.MidlineLeft, font);
+        var sessionInput = CreateInputField(cardObj.transform, "SessionIdInput", "AUTO ASSIGN", new Vector2(-45, 214), new Vector2(295, 30), font);
+        var newSessionBtn = CreateSimpleButton(cardObj.transform, "NewSessionButton", "AUTO", new Vector2(150, 214), new Vector2(85, 30), new Color(0.12f, 0.26f, 0.38f, 0.95f), new Color(0.85f, 0.95f, 1f, 1f), 11, font);
 
         // 4. Client ID
         CreateLabel(cardObj.transform, "ClientLabel", "CLIENT ID (端末識別子)", new Vector2(0, 185), new Vector2(390, 18), 10, new Color(0.55f, 0.85f, 0.95f, 1f), TextAlignmentOptions.MidlineLeft, font);
@@ -1041,7 +1041,7 @@ public static class AdoptedUISetup
 
         // 7. Device Token
         CreateLabel(cardObj.transform, "TokenLabel", "DEVICE TOKEN (認証クレデンシャル)", new Vector2(0, 20), new Vector2(390, 18), 10, new Color(0.55f, 0.85f, 0.95f, 1f), TextAlignmentOptions.MidlineLeft, font);
-        var tokenInput = CreateInputField(cardObj.transform, "DeviceTokenInput", "deviceToken（省略可）", new Vector2(0, -6), new Vector2(390, 30), font);
+        var tokenInput = CreateInputField(cardObj.transform, "DeviceTokenInput", "deviceToken（必須）", new Vector2(0, -6), new Vector2(390, 30), font);
         tokenInput.contentType = TMP_InputField.ContentType.Password;
 
         // 8. ガイド注記

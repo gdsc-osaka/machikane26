@@ -158,6 +158,68 @@ static class Runner
         Check(!d.IsManagementConnected,"presentation preview disconnects management transport");
         Call(phase,"OnLocalInterferenceRemovalPresented");Call(phase,"OnLocalFinalPuzzleCompleted");
         Check(Get(game,"pendingFinalPuzzleNotice")==null && Get(game,"pendingInterferenceRemovalNotice")==null,"preview notices never enter server outbox");
-                d.Disconnect();c.Dispose();game.Dispose();
+        d.Disconnect();c.Dispose();game.Dispose();
+
+        // Startup must ignore legacy session settings and wait for management.
+        UnityEngine.MonoBehaviour.Objects.Clear();
+        UnityEngine.PlayerPrefs.SetInt("gameServer.manualConfigured",1);
+        UnityEngine.PlayerPrefs.SetString("gameServer.sessionId","old-persisted-session");
+        UnityEngine.PlayerPrefs.SetString("gameServer.clientId","registered-client");
+        UnityEngine.PlayerPrefs.SetString("gameServer.teamId","A");
+        UnityEngine.PlayerPrefs.SetString("gameServer.serverBaseUrl","wss://fixture.test/ws");
+        UnityEngine.PlayerPrefs.SetString("gameServer.deviceToken","fixture-token");
+        var startup=new GamePhaseManager();Set(startup,"sessionId","old-scene-session");
+        int gameConnects=0;string[] lastConnect=null;
+        startup.Client.FixtureConnect=(url,s,t,id,version,token)=>{gameConnects++;lastConnect=new[]{url,s,t,id,version,token};};
+        startup.LoadConnectionSettings();Call(startup,"Start");
+        Check(startup.SessionId=="" && gameConnects==0,"startup ignores saved session and opens no game socket");
+
+        UnityEngine.PlayerPrefs.SetInt("gameServer.manualConfigured",0);
+        UnityEngine.PlayerPrefs.SetString("deviceControl.clientId","legacy-registered");
+        UnityEngine.PlayerPrefs.SetString("deviceControl.slot","B");
+        UnityEngine.PlayerPrefs.SetString("deviceControl.token","legacy-token");
+        UnityEngine.MonoBehaviour.Objects[typeof(GamePhaseManager)]=startup;
+        var legacyManagement=new DeviceControlClient();Call(legacyManagement,"LoadDeviceSettings");
+        Check(startup.ClientId=="legacy-registered" && startup.TeamId=="B" && startup.DeviceToken=="legacy-token",
+              "legacy management identity is also shown by game settings");
+        UnityEngine.MonoBehaviour.Objects.Clear();
+
+        var startupGm=new GameManagerScript {PhaseManager=startup};startup.Init(startupGm);
+        startup.Client.FixtureAuthenticate("old-session","A");
+        startup.Client.SendFinalPuzzleCompletedAsync().GetAwaiter().GetResult();
+        startupGm.CurrentState=new ArGameState {Assigned=true,SessionId="old-session",TeamId="A"};
+        startup.ApplyManualSettings("","registered-client","A","wss://fixture.test/ws","fixture-token");
+        Check(startup.Client.State==WebSocketConnectionState.Disconnected && startup.Client.SessionId==null &&
+              !startupGm.CurrentState.Assigned && Get(startup.Client,"pendingFinalPuzzleNotice")==null,
+              "empty manual session disconnects and clears old assignment and pending operations");
+        Check(gameConnects==0,"empty manual session does not open a game socket");
+
+        var management=new DeviceControlClient();
+        var reports=new List<JObject>();management.FixtureSend=json=>{reports.Add(JObject.Parse(json));return Task.CompletedTask;};
+        Set(management,"gameManager",startupGm);Set(management,"clientId","management-identity");
+        Set(management,"deviceToken","management-token");Set(management,"slot","A");
+        Set(management,"authenticated",true);Set(management,"isConnected",true);
+        management.BindGameServerClient(startup.Client);
+        startup.Client.FixtureConnect=(url,s,t,id,version,token)=>{gameConnects++;lastConnect=new[]{url,s,t,id,version,token};startup.Client.FixtureAuthenticate(s,t);};
+        var newAssignment=new ArSessionAssignmentSetPayload {sessionId="server-session",teamId="A",switchId="new-switch",assignmentVersion=1};
+        Call(management,"OnSessionAssignmentReceived",newAssignment);
+        Check(gameConnects==1 && lastConnect[0]=="wss://fixture.test/ws" && lastConnect[1]=="server-session" &&
+              lastConnect[2]=="A" && lastConnect[3]=="management-identity" && lastConnect[5]=="management-token",
+              "first assignment connects using the authenticated management identity");
+        Call(management,"OnSessionAssignmentReceived",newAssignment);
+        Check(gameConnects==1,"duplicate assignment preserves the active game connection");
+        Call(management,"OnSessionAssignmentReceived",new ArSessionAssignmentSetPayload {sessionId="conflict",teamId="A",switchId="other",assignmentVersion=1});
+        Check(gameConnects==1 && management.CurrentAssignment.sessionId=="server-session","same-version conflicting assignment is ignored");
+        startup.Client.FixtureAuthenticate("foreign-session","A");management.ReconnectGameIfAssigned();
+        Check(gameConnects==2 && lastConnect[1]=="server-session","resume switches a mismatched game connection to the authoritative assignment");
+        Call(management,"OnSessionAssignmentReceived",new ArSessionAssignmentSetPayload {sessionId="wrong-slot",teamId="B",switchId="next",assignmentVersion=2});
+        Check(gameConnects==2 && startup.Client.State==WebSocketConnectionState.Disconnected &&
+              reports.Count==1 && (string)reports[0]["payload"]["status"]=="FAILED" &&
+              (string)reports[0]["payload"]["errorCode"]=="ASSIGNMENT_MISMATCH",
+              "wrong team slot disconnects and reports the mismatch");
+        startup.ApplyManualSettings("operator-session","operator-id","A","wss://manual.test/ws","operator-token");
+        Check(gameConnects==3 && lastConnect[1]=="operator-session" && lastConnect[3]=="operator-id",
+              "an explicitly entered session still permits a temporary direct connection");
+        management.Disconnect();startup.Client.Dispose();
     }
 }
