@@ -12,5 +12,20 @@ export default function StaffCuePage() {
 
   if (!session) return <WaitingForState />;
 
-  return <CueScreen key={session.global.sessionId} session={session} stale={stale || (!isMock && (!fresh || busy || management?.currentSession?.status !== "ACTIVE" || management.currentSession.phase === "FINISHED"))} />;
+  // 開始前（WAITING）もこの画面で操作するので、ACTIVE でないことだけを理由に止めない。
+  // ただし終了済みは止める。finishGameSession は status だけを FINISHED にして phase を
+  // 変えないので、phase だけ見ていると終了後も合図が押せてしまう。
+  // 開始前に押せる合図を絞るのは cueList（started）の役目。
+  const finished = management?.currentSession?.status === "FINISHED"
+    || management?.currentSession?.phase === "FINISHED";
+  const unavailable = stale || (!isMock && (!fresh || busy || finished));
+  return (
+    <CueScreen
+      key={session.global.sessionId}
+      session={session}
+      stale={unavailable}
+      management={management ?? null}
+      fresh={fresh}
+    />
+  );
 }

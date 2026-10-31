@@ -1,22 +1,8 @@
 import {
   TeamProgress,
   GlobalPhase,
-  ClientType,
   FilterColor,
 } from "@machikane/core";
-
-/**
- * 接続中のクライアントの表示名。
- *
- * 識別子は protocol の clientRole（PARTICIPANT_WEB など）と同じ値を使う。画面に出す名前だけを
- * ここで与える。
- */
-export const CLIENT_LABEL: Record<ClientType, string> = {
-  PARTICIPANT_WEB: "参加者端末",
-  STAFF_WEB: "スタッフ画面",
-  AR: "AR端末",
-  HARDWARE: "ハードウェア（音・LED）",
-};
 
 /** フィルターの表示名。紫は赤と青を重ねて作る */
 export const FILTER_LABEL: Record<Exclude<FilterColor, null>, string> = {
@@ -48,12 +34,6 @@ export const PROGRESS_TONE: Record<TeamProgress, "dim" | "cyan" | "amber" | "red
   coordinates_revealed: "cyan",
   ready: "green",
   cleared: "green",
-};
-
-/** STAFF_WEB のときだけ付く、どちらの画面かの表示名 */
-export const STAFF_SCREEN_LABEL: Record<"progress" | "recovery", string> = {
-  progress: "進行",
-  recovery: "バグ対応",
 };
 
 export const PHASE_LABEL: Record<GlobalPhase, string> = {

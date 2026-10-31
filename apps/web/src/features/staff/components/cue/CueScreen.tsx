@@ -8,12 +8,14 @@ import {
   canRequestFinalTransmission,
   canStartStopWaveEffect,
   correctObservationProgress,
+  observationProgress,
   readyTeamIds,
 } from "@machikane/core";
 import { api, isMock } from "@/lib/api";
 import { formatTime } from "@/features/staff/labels";
 import { useWakeLock } from "@/features/staff/hooks/useWakeLock";
 import { CueButton } from "./CueButton";
+import type { StaffSessionManagement } from "@machikane/ts-contracts";
 
 type Cue = {
   id: string;
@@ -28,25 +30,53 @@ type Cue = {
   fire: () => Promise<void>;
 };
 
-function cueList(session: GameSession): Cue[] {
+/**
+ * ゲーム開始の可否。AR端末の切替が済んでいるかなど、進行状態だけでは決まらない
+ * 条件がある。押せないときに何を待てばよいかを1行で返す。
+ */
+function startGameWaiting(session: GameSession, management: StaffSessionManagement | null, fresh: boolean): string {
+  if (isMock) return "";
+  if (!fresh) return "最新の状態を確認しています";
+  if (management?.assignmentConflict) return "AR端末の割り当てが競合しています";
+  if (management?.deviceSwitch?.devices.some((device) => !device.assigned)) return "AR端末の切替が終わっていません";
+  if (management?.currentSession?.sessionId !== session.global.sessionId) return "別のセッションが選ばれています";
+  if (management?.currentSession?.status !== "WAITING") return "このセッションは開始待ちではありません";
+  if (management?.currentSession?.phase !== "OBSERVATION") return "観測フェーズではありません";
+  return "";
+}
+
+function cueList(session: GameSession, management: StaffSessionManagement | null, fresh: boolean): Cue[] {
   // null は件数が分からない。サーバーが観測を送ってこない間はこちら
   const correct = correctObservationProgress(session);
+  const observed = observationProgress(session);
   const ready = readyTeamIds(session);
   const phase = session.global.phase;
+  const startWaiting = startGameWaiting(session, management, fresh);
+  // core の can* はフェーズしか見ない。開始前は phase が OBSERVATION のままなので、
+  // ここで止めないと「解析開始」が押せてしまう（Server は拒否するが、押せるのは紛らわしい）
+  const started = session.global.sessionStatus !== "WAITING";
 
   return [
     {
+      id: "start",
+      label: "ゲーム開始",
+      detail: "参加者の画面が観測へ進む。ここから本編",
+      ready: session.global.sessionStatus === "WAITING" && phase === "OBSERVATION" && startWaiting === "",
+      waiting: startWaiting || "開始できる状態ではありません",
+      done: session.global.sessionStatus !== "WAITING",
+      fire: () => api.startGame(),
+    },
+    {
       id: "analysis",
       label: "解析開始",
-      // 押す条件にはしないが、全チームが解けたかは見えるようにする。Q02を始めて
+      // 押す条件にはしないが、観測と正解の件数は見えるようにする。Q02を始めて
       // よいかの判断材料で、揃っていなくても会場を見てStaffが決める
       detail:
         correct === null
           ? "回答状況を確認して、スタッフ操作で解析へ進みます"
-          : `正解 ${correct.done} / ${correct.total}。スタッフ操作で解析へ進みます`,
-      ready: canStartAnalysis(session),
-      // ready は観測フェーズのあいだ常に true なので、ここは出ない
-      waiting: "観測フェーズではありません",
+          : `観測 ${observed === null ? "—" : `${observed.done} / ${observed.total}`}、正解 ${correct.done} / ${correct.total}。スタッフ操作で解析へ進みます`,
+      ready: started && canStartAnalysis(session),
+      waiting: started ? "観測フェーズではありません" : "ゲーム開始の実行待ち",
       done: phase !== "OBSERVATION",
       fire: () => api.startAnalysis(),
     },
@@ -61,10 +91,11 @@ function cueList(session: GameSession): Cue[] {
     },
     {
       id: "final",
+      // READYは押す条件ではないが、何チーム終わったかは出すタイミングの判断材料になる。
+      // 押せるようになったあとも見えるよう、detail 側にも出す
       label: "停止波ボタン表示",
-      detail: "参加者の画面を切り替える。まだ音は鳴らない",
+      detail: `READY ${ready.length} / ${session.teams.length}。参加者の画面を切り替える。まだ音は鳴らない`,
       ready: canRequestFinalTransmission(session),
-      // READYは条件ではないが、何チーム終わったかは判断材料になる
       waiting: `未知信号の発生待ち（READY ${ready.length} / ${session.teams.length}）`,
       done: phase === "FINAL_TRANSMISSION" || phase === "FINISHED",
       fire: () => api.requestFinalTransmission(),
@@ -82,7 +113,7 @@ function cueList(session: GameSession): Cue[] {
 }
 
 /**
- * 手動演出の合図出し。
+ * ゲーム開始から停止波までの進行。
  *
  * 参加者の前でこっそり押すので、探す・選ぶ・読む時間をなくしている。
  * 画面に出るのは「次の合図」1つだけで、押すと自動で次へ入れ替わる。
@@ -91,7 +122,17 @@ function cueList(session: GameSession): Cue[] {
  * 自動で入れ替わるぶん、通信が切れたまま古い状態を信じて押すと意図しない
  * 合図が飛ぶ。stale の間はボタンを止める。
  */
-export function CueScreen({ session, stale }: { session: GameSession; stale: boolean }) {
+export function CueScreen({
+  session,
+  stale,
+  management,
+  fresh,
+}: {
+  session: GameSession;
+  stale: boolean;
+  management: StaffSessionManagement | null;
+  fresh: boolean;
+}) {
   const [allVisible, setAllVisible] = useState(false);
   // 押すとボタンが次の役割へ変わるので、何を送ったかが画面から消える。
   // 後から確認できるよう直前の1件だけ残す。
@@ -107,7 +148,7 @@ export function CueScreen({ session, stale }: { session: GameSession; stale: boo
     };
   }
 
-  const cues = cueList(session);
+  const cues = cueList(session, management, fresh);
   const next = cues.find((c) => !c.done) ?? null;
   const remaining = cues.filter((c) => !c.done).length;
 
@@ -121,13 +162,13 @@ export function CueScreen({ session, stale }: { session: GameSession; stale: boo
     <div className="flex min-h-screen flex-col bg-base-bg text-signal-dim">
       <header className="border-b border-base-line bg-base-panel px-5 py-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h1 className="text-sm font-semibold tracking-tight text-white">演出キュー</h1>
+          <h1 className="text-sm font-semibold tracking-tight text-white">進行</h1>
           <span className="break-all font-mono text-[11px] text-signal-dim">
             {session.global.sessionId}
           </span>
         </div>
 
-        {/* 4つのうちどこにいるか。合図を出すたびに1つ埋まる */}
+        {/* 合図の数だけ並べ、出すたびに1つ埋まる */}
         <div className="mt-2.5 flex gap-1.5">
           {cues.map((c) => (
             <span
@@ -143,7 +184,7 @@ export function CueScreen({ session, stale }: { session: GameSession; stale: boo
 
       {stale && (
         <p className="mx-5 mt-4 rounded-lg border border-signal-red/40 bg-signal-red/10 px-3 py-2 text-center text-xs text-signal-red">
-          現在は送信できません。接続状態と、ゲームが開始前・終了後ではないか確認してください。
+          現在は送信できません。接続状態と、セッションが終了していないかを確認してください。
         </p>
       )}
 
@@ -165,7 +206,13 @@ export function CueScreen({ session, stale }: { session: GameSession; stale: boo
             <p className="mb-3 text-center text-[11px] font-medium uppercase tracking-[0.2em] text-signal-dim">
               次の合図
             </p>
+            {/*
+              合図が変われば作り直す。key が無いと、送信成功の表示（2.2秒）が
+              次の合図に変わったあとも残り、押したのに進んでいないように見える。
+              その間に押すと、画面は前の合図を出したまま次の合図が確認状態に入る。
+            */}
             <CueButton
+              key={next.id}
               label={next.label}
               detail={next.ready ? next.detail : next.waiting}
               disabled={!next.ready || stale}

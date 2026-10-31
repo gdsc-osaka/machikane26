@@ -162,7 +162,8 @@ test("Staff rescue clears interference offline and handles READY refusal and acc
     expect(response.ok()).toBeTruthy();
   }
   await setState({ A: { interferenceCleared: false, finalPuzzleUnlocked: false, coordinatesRevealed: false, ready: false } });
-  await page.reload();
+  // チームの進行状況と救済操作は /staff/teams にある（/staff は開場前の準備専用）
+  await page.goto("/staff/teams");
   const team = page.getByRole("region", { name: "チーム A の進行状況", exact: true });
   await team.getByRole("button", { name: /進行が止まった場合の対応/ }).click();
   await expect(team.getByRole("button", { name: "READYにする", exact: true })).toBeDisabled();
