@@ -75,6 +75,7 @@ Serverは、クライアントがmessageへ書いたrole・sessionId・teamIdだ
 - Hardwareはteamへ個別割り当てせず、session内の全teamで共有する1台の共通演出端末として扱う。
 - `INTERFERENCE_COMPLETED` は完了teamごとに共有Hardwareへ1回送り、`INTERFERENCE_ALL_TEAMS_COMPLETED` は全team完了時に共有Hardwareへ1回だけ送る。
 - Hardware向け `STATE_SYNC.activeEffects` は現在の継続出力の完全snapshotとする。`INTERFERENCE_STARTED`の警告点灯と`INTERFERENCE_ALL_TEAMS_COMPLETED`の減光を復元し、成功音など一度限りの音は再接続時に再実行しない。
+- 停止波は `STOP_WAVE { startedAt, endsAt }` で予約・継続状態を同期する。開始前の点灯はstartedAtまで維持し、終了後は停止波を含めない。HubのAlarmは認証期限と停止波の開始・終了の最短時刻を共有し、ゲームクリア確定はGameStateの既存処理に任せる。
 
 ## 4. 接続と再接続
 

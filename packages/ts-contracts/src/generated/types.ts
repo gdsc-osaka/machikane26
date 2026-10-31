@@ -137,9 +137,13 @@ export type UnassignedArStateSyncPayload = {
 
 export type HardwareStateSyncPayload = {
   role: "HARDWARE";
-  /** 現在有効な継続出力のsnapshot。空配列は通常出力を意味し、一度限りの音は含めない。 */
+  /** 現在の出力状態の完全なsnapshot。STOP_WAVEはServer共通のstartedAt/endsAtで予約・復元し、終了後は含めない。空配列は通常出力を意味する。一度限りの警告音・成功音は再生し直さない。 */
   activeEffects: Array<{
     effectType: "INTERFERENCE_WARNING_LIGHT" | "DIM_LIGHT";
+  } | {
+    effectType: "STOP_WAVE";
+    startedAt: Timestamp;
+    endsAt: Timestamp;
   }>;
 };
 

@@ -108,7 +108,7 @@ export function createGameActionEventDelivery(event: GameActionEvent): GameActio
 					sessionId: event.sessionId, teamId: null, stateVersion: event.stateVersion,
 					payload: { started: true, startedAt: event.startedAt, endsAt: event.endsAt },
 				}, event.occurredAt),
-				audiences: [{ scope: "session", roles: ["PARTICIPANT_WEB", "STAFF_WEB", "AR", "HARDWARE"] }],
+				audiences: [{ scope: "session", roles: ["PARTICIPANT_WEB", "STAFF_WEB", "AR"] }],
 			};
 		case "gameCleared":
 			return {

@@ -298,7 +298,7 @@ test("stop-wave reservation saves its schedule, request result and Alarm togethe
   assert.equal(isMessage(delivery.message), true);
   assert.equal(delivery.message.type, "STOP_WAVE_EFFECT_STARTED");
   assert.deepEqual(delivery.message.payload, { started: true, ...schedule });
-  assert.deepEqual(delivery.audiences, [{ scope: "session", roles: ["PARTICIPANT_WEB", "STAFF_WEB", "AR", "HARDWARE"] }]);
+  assert.deepEqual(delivery.audiences, [{ scope: "session", roles: ["PARTICIPANT_WEB", "STAFF_WEB", "AR"] }]);
 });
 
 test("stop-wave retries, concurrent requests and changed timing config retain the original schedule", async () => {

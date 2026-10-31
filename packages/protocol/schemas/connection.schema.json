@@ -593,17 +593,46 @@
           "const": "HARDWARE"
         },
         "activeEffects": {
-          "description": "現在有効な継続出力のsnapshot。空配列は通常出力を意味し、一度限りの音は含めない。",
+          "description": "現在の出力状態の完全なsnapshot。STOP_WAVEはServer共通のstartedAt/endsAtで予約・復元し、終了後は含めない。空配列は通常出力を意味する。一度限りの警告音・成功音は再生し直さない。",
           "type": "array",
           "items": {
-            "type": "object",
-            "required": ["effectType"],
-            "properties": {
-              "effectType": {
-                "enum": ["INTERFERENCE_WARNING_LIGHT", "DIM_LIGHT"]
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "effectType"
+                ],
+                "properties": {
+                  "effectType": {
+                    "enum": [
+                      "INTERFERENCE_WARNING_LIGHT",
+                      "DIM_LIGHT"
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "required": [
+                  "effectType",
+                  "startedAt",
+                  "endsAt"
+                ],
+                "properties": {
+                  "effectType": {
+                    "const": "STOP_WAVE"
+                  },
+                  "startedAt": {
+                    "$ref": "./common.schema.json#/$defs/timestamp"
+                  },
+                  "endsAt": {
+                    "$ref": "./common.schema.json#/$defs/timestamp"
+                  }
+                },
+                "additionalProperties": false
               }
-            },
-            "additionalProperties": false
+            ]
           }
         }
       },

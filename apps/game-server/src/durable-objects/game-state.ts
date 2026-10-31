@@ -33,7 +33,7 @@ import {
 	type GameActionExecution, type IntegrationPreparationExecution, type ProcessedRequestBase,
 } from "../storage/processed-requests";
 import {
-	HARDWARE_OUTBOX_PREFIX, HARDWARE_RELAY_MAX_AGE_MS, HARDWARE_RELAY_RETRY_INTERVAL_MS,
+	HARDWARE_OUTBOX_PREFIX, hardwareRelayDeadline, HARDWARE_RELAY_RETRY_INTERVAL_MS,
 	type HardwareOutboxRecord,
 } from "../storage/hardware-outbox";
 import type { RelayHardwareEventRequest } from "./hardware-hub-routing";
@@ -276,7 +276,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 
 	private async executeAction(action: GameAction, facts: Partial<GameActionFacts> = {}): Promise<GameActionExecution> {
 		await this.recoverGameDeadlines();
-		const mayEnqueueHardwareEvent = action.kind === "startInterference"
+		const mayEnqueueHardwareEvent = action.kind === "startStopWaveEffect" || action.kind === "startInterference"
 			|| action.kind === "interferenceRemovalPresented" || action.kind === "forceClearInterference";
 		// Arm the retry before committing the event outbox so a crash after the transaction cannot strand it.
 		if (mayEnqueueHardwareEvent) await this.armHardwareOutboxAlarm();
@@ -354,7 +354,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 		const records = await this.ctx.storage.list<HardwareOutboxRecord>({ prefix: HARDWARE_OUTBOX_PREFIX });
 		for (const [key, record] of records) {
 			if (!force && record.nextAttemptAt > Date.now()) continue;
-			if (Date.now() - Date.parse(record.createdAt) > HARDWARE_RELAY_MAX_AGE_MS) {
+			if (Date.now() >= hardwareRelayDeadline(record)) {
 				await this.ctx.storage.delete(key);
 				continue;
 			}
@@ -572,7 +572,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 		});
 		const outbox = await this.ctx.storage.list<HardwareOutboxRecord>({ prefix: HARDWARE_OUTBOX_PREFIX });
 		for (const record of outbox.values()) {
-			if (Date.now() - Date.parse(record.createdAt) <= HARDWARE_RELAY_MAX_AGE_MS) deadlines.push(record.nextAttemptAt);
+			deadlines.push(Math.min(record.nextAttemptAt, hardwareRelayDeadline(record)));
 		}
 		if (await this.ctx.storage.get<StartGameIntent>(START_GAME_INTENT_KEY) !== undefined) {
 			deadlines.push(Date.now() + START_GAME_RETRY_MS);

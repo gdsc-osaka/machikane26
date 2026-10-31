@@ -235,8 +235,11 @@ Hardware向け:
 |---|---|---|
 | `INTERFERENCE_WARNING_LIGHT` | LEDの警告点灯を継続 | `INTERFERENCE_STARTED` |
 | `DIM_LIGHT` | LEDを減光した状態で維持 | `INTERFERENCE_ALL_TEAMS_COMPLETED` |
+| `STOP_WAVE` | `startedAt`から`endsAt`までの停止波。開始前も予約として含む | `STOP_WAVE_EFFECT_STARTED` |
 
-`INTERFERENCE_STARTED`を受けたときは警告音もその場で再生できますが、音は一度限りとして扱い、snapshotには含めません。`INTERFERENCE_COMPLETED`の成功音も再接続時に再生しません。空配列は通常出力を意味します。継続出力を変更するeventで保存状態を置き換えるため、減光は警告点灯を置き換えます。時間制限のある停止波の復元は段階4で定義します。
+`INTERFERENCE_STARTED`を受けたときは警告音もその場で再生できますが、音は一度限りとして扱い、snapshotには含めません。`INTERFERENCE_COMPLETED`の成功音も再接続時に再生しません。空配列は通常出力を意味します。減光は警告点灯を置き換えます。
+
+`STOP_WAVE`は`{ "effectType": "STOP_WAVE", "startedAt": "2026-10-30T00:00:02Z", "endsAt": "2026-10-30T00:00:17Z" }`の形で同期します。開始前は直前の警告点灯／減光と予約を一緒に含み、開始時刻で停止波がそれらを置き換えます。演出中はSTOP_WAVEだけ、終了後は空配列にします。機器は受信時刻ではなく同じ絶対時刻で開始・終了し、演出中の再接続は途中状態へ復元します。音PCは対応する音源の経過位置から再開し、LEDは同じ時刻範囲の出力を復元します。snapshotは再生開始指示の追加発火ではなく、同じ予約・現在状態の置換です。重複受信で最初から再生し直しません。
 
 警告点灯中のsnapshot例:
 
@@ -1026,7 +1029,7 @@ Web / ARの表示・再生は次のルールで扱い、再接続時は既存の
 
 ARは再接続時に `STATE_SYNC` の既存項目（`phase`、`stopWaveEffectStarted`、`stopWaveEffectStartedAt`、`stopWaveEffectEndsAt`）を使用し、復元した共通開始・終了時刻に上記のWeb/AR向けルールを適用します。`stopWaveEffectStarted: true` だけで即時再生を開始せず、共通開始時刻が未来であれば待機します。
 
-共有Hardwareの `STATE_SYNC.activeEffects` は、警告点灯・減光という継続出力の完全snapshotです。再接続時にHardwareはsnapshotに合わせ、過去の成功音など一度限りの演出を再実行しません。時間制限のある停止波は `startedAt` / `endsAt` を維持して同期する別段階で扱います。
+共有Hardwareの `STATE_SYNC.activeEffects` は、警告点灯・減光と時刻付きSTOP_WAVEの完全snapshotです。再接続時にHardwareはsnapshotに合わせ、過去の成功音など一度限りの演出を再実行しません。停止波は元の `startedAt` / `endsAt` を維持して復元し、終了後に再生し直しません。配信元sessionの切替・解除は空snapshotで予約を含めて解除します。
 
 ### 6.3 GAME_CLEARED
 
