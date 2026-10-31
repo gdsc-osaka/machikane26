@@ -815,19 +815,6 @@ test("dimming is emitted once per session, not again for teams outside the parti
   assert.deepEqual(fired, ["B"], "参加チームが揃った1回だけ発火する");
 });
 
-test("a team that redeemed but cannot connect still holds back the dim, and staff can finish it", async () => {
-  // 端末が繋がらないチームCも、QRを引き換えていれば参加チームに入る。
-  // AとBが終わっただけで会場を暗くしない。スタッフがCを強制解除して初めて発火する。
-  const storage = memoryStorage(seed({ phase: "INTERFERENCE" }));
-  const facts = participating(["A", "B", "C"]);
-  for (const teamId of ["A", "B"]) {
-    const result = await executeGameAction(storage, action("forceClearInterference", { actor: staffActor, teamId }), NOW, facts);
-    assert.equal(result.events.some(({ kind }) => kind === "allTeamsInterferenceCompleted"), false, teamId);
-  }
-  const rescued = await executeGameAction(storage, action("forceClearInterference", { actor: staffActor, teamId: "C" }), NOW, facts);
-  assert.equal(rescued.events.some(({ kind }) => kind === "allTeamsInterferenceCompleted"), true);
-});
-
 test("a team joining after the dim does not dim the venue a second time", async () => {
   const storage = memoryStorage(seed({ phase: "INTERFERENCE" }));
   for (const teamId of ["A", "B"]) {

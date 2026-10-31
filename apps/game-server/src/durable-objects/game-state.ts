@@ -286,8 +286,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 		return (await this.ctx.storage.get<TeamId[]>(PARTICIPATING_TEAMS_KEY)) ?? [];
 	}
 
-	/** Also called by the QR redemption endpoint, before the team's socket reaches this object. */
-	async recordParticipatingTeam(teamId: TeamId): Promise<void> {
+	private async recordParticipatingTeam(teamId: TeamId): Promise<void> {
 		const current = await this.participatingTeamIds();
 		if (current.includes(teamId)) return;
 		await this.ctx.storage.put(PARTICIPATING_TEAMS_KEY, [...current, teamId]);
@@ -460,8 +459,8 @@ export class GameState extends DurableObject<RuntimeEnv> {
 				await this.initialize(sessionId);
 				const webTeamId = identityTeamId(webConnection.identity);
 				if (webTeamId !== null) await this.initializeTeam(webTeamId);
-				// Redemption already records the team; this is the backstop for a join whose
-				// best-effort call to this object failed. Teams that join late count as well.
+				// A Participant can only authenticate after redeeming the QR, so arriving here is what
+				// makes a team a participant of this session. Teams that join late count as well.
 				if (webConnection.identity.role === "PARTICIPANT_WEB" && webTeamId !== null) {
 					await this.recordParticipatingTeam(webTeamId);
 				}

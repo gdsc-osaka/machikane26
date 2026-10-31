@@ -51,10 +51,6 @@ export async function handleParticipantJoin(request: Request, env: RuntimeEnv, c
 		// The team's previous Access was revoked in the same D1 batch; drop its live sockets too.
 		const game = env.GAME_STATE.getByName(result.sessionId) as unknown as DurableObjectStub<GameState>;
 		await game.closeRevokedParticipantSockets(result.teamId, result.participantAccessId);
-		// Redeeming the QR is what makes the team a participant of this session. Recording it here
-		// rather than when the socket arrives keeps a team whose phone cannot connect from being
-		// left out of the completion check, which would dim the venue while they are still playing.
-		await game.recordParticipatingTeam(result.teamId);
 	} catch {
 		// The join itself succeeded; an old socket still fails its next Cookie check on reconnect.
 		console.error("Could not close sockets of the revoked Participant Access");
