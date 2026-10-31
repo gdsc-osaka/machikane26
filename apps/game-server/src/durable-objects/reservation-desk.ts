@@ -99,47 +99,54 @@ export class ReservationDesk extends DurableObject<RuntimeEnv> {
 		if (slot === null) return { ok: false, reason: "UNKNOWN_SLOT" };
 		if (input.ignoreCutoff !== true && isPastCutoff(slot, input.nowMs)) return { ok: false, reason: "PAST" };
 
-		const record = await this.readSlot(slot.slotId);
-		const decision = assignTeam(toSlotView(record), input.partySize, input.difficulty);
-		if (decision.kind === "reject") return { ok: false, reason: decision.reason };
-
-		let reservationId = newReservationId();
-		while ((await this.ctx.storage.get(reservationKey(reservationId))) !== undefined) {
-			reservationId = newReservationId();
-		}
+		// ハッシュ計算は枠を読む前に済ませる。DOのinput gateが閉じるのはストレージ操作の
+		// 最中だけなので、読みと書きの間に非ストレージのawaitを挟むとgateが開き、別の予約が
+		// 割り込んで同じ席を取る。確保そのものも blockConcurrencyWhile で囲う。
 		const cancelToken = newToken();
-		const member = {
-			reservationId,
-			partySize: input.partySize,
-			status: "booked" as const,
-			cancelTokenHash: await sha256Hex(cancelToken),
-			createdAt: input.nowMs,
-			updatedAt: input.nowMs,
-		};
+		const cancelTokenHash = await sha256Hex(cancelToken);
 
-		if (decision.kind === "join") {
-			const team = record.teams.find((entry) => entry.seatIndex === decision.seatIndex);
-			if (team === undefined) return { ok: false, reason: "FULL" };
-			team.members.push(member);
-		} else {
-			record.teams.push({
-				teamId: `${slot.slotId}-${decision.seatIndex}-${reservationId}`,
-				seatIndex: decision.seatIndex,
-				difficulty: input.difficulty,
-				open: decision.open,
-				members: [member],
+		return this.ctx.blockConcurrencyWhile(async (): Promise<BookResult> => {
+			const record = await this.readSlot(slot.slotId);
+			const decision = assignTeam(toSlotView(record), input.partySize, input.difficulty);
+			if (decision.kind === "reject") return { ok: false, reason: decision.reason };
+
+			let reservationId = newReservationId();
+			while ((await this.ctx.storage.get(reservationKey(reservationId))) !== undefined) {
+				reservationId = newReservationId();
+			}
+			const member = {
+				reservationId,
+				partySize: input.partySize,
+				status: "booked" as const,
+				cancelTokenHash,
+				createdAt: input.nowMs,
+				updatedAt: input.nowMs,
+			};
+
+			if (decision.kind === "join") {
+				const team = record.teams.find((entry) => entry.seatIndex === decision.seatIndex);
+				if (team === undefined) return { ok: false, reason: "FULL" };
+				team.members.push(member);
+			} else {
+				record.teams.push({
+					teamId: `${slot.slotId}-${decision.seatIndex}-${reservationId}`,
+					seatIndex: decision.seatIndex,
+					difficulty: input.difficulty,
+					open: decision.open,
+					members: [member],
+				});
+				record.teams.sort((left, right) => left.seatIndex - right.seatIndex);
+			}
+
+			await this.ctx.storage.put({
+				[slotKey(slot.slotId)]: record,
+				[reservationKey(reservationId)]: { slotId: slot.slotId } satisfies ReservationPointer,
 			});
-			record.teams.sort((left, right) => left.seatIndex - right.seatIndex);
-		}
-
-		await this.ctx.storage.put({
-			[slotKey(slot.slotId)]: record,
-			[reservationKey(reservationId)]: { slotId: slot.slotId } satisfies ReservationPointer,
+			return {
+				ok: true, reservationId, cancelToken, slotId: slot.slotId,
+				difficulty: input.difficulty, partySize: input.partySize,
+			};
 		});
-		return {
-			ok: true, reservationId, cancelToken, slotId: slot.slotId,
-			difficulty: input.difficulty, partySize: input.partySize,
-		};
 	}
 
 	async lookup(reservationId: string, cancelToken: string): Promise<ReservationDetail | null> {
@@ -165,48 +172,64 @@ export class ReservationDesk extends DurableObject<RuntimeEnv> {
 
 	/** `cancelToken` が null のときはスタッフ操作として扱い、トークンを照合しない。 */
 	async cancel(reservationId: string, cancelToken: string | null): Promise<boolean> {
-		const found = await this.findMember(reservationId);
-		if (found === null) return false;
-		const member = found.team.members[found.index];
-		if (cancelToken !== null && member.cancelTokenHash !== (await sha256Hex(cancelToken))) return false;
-		if (member.status === "cancelled") return true;
+		// book と同じ理由で、ハッシュ計算を読み書きの外に出す。
+		const providedHash = cancelToken === null ? null : await sha256Hex(cancelToken);
 
-		member.status = "cancelled";
-		member.updatedAt = Date.now();
-		if (teamFilled(found.team) === 0) {
-			// チームが空になったら席を解放する。本体のレコードは消えるので、本人へ
-			// 「キャンセル済み」と返せるだけの控えをポインタ側へ残す。
-			found.record.teams = found.record.teams.filter((team) => team.teamId !== found.team.teamId);
-			await this.ctx.storage.put(reservationKey(reservationId), {
-				slotId: found.slotId,
-				cancelled: {
-					partySize: member.partySize,
-					difficulty: found.team.difficulty,
-					cancelTokenHash: member.cancelTokenHash,
-				},
-			} satisfies ReservationPointer);
-		}
-		await this.ctx.storage.put(slotKey(found.slotId), found.record);
-		return true;
+		return this.ctx.blockConcurrencyWhile(async () => {
+			const found = await this.findMember(reservationId);
+			if (found === null) return false;
+			const member = found.team.members[found.index];
+			if (providedHash !== null && member.cancelTokenHash !== providedHash) return false;
+			if (member.status === "cancelled") return true;
+			// 受付済みはチームが体験を始めている。本人の端末からは取り消せない。
+			// 誤って受付したときのために、スタッフ操作だけは通す。
+			if (member.status === "checked_in" && providedHash !== null) return false;
+
+			member.status = "cancelled";
+			member.updatedAt = Date.now();
+
+			// 本体のレコードはチーム解散とともに消えるので、本人へ「キャンセル済み」と
+			// 返せるだけの控えをポインタ側へ常に残す。枠とポインタは1回のputで書く。
+			const writes: Record<string, unknown> = {
+				[reservationKey(reservationId)]: {
+					slotId: found.slotId,
+					cancelled: {
+						partySize: member.partySize,
+						difficulty: found.team.difficulty,
+						cancelTokenHash: member.cancelTokenHash,
+					},
+				} satisfies ReservationPointer,
+			};
+			if (teamFilled(found.team) === 0) {
+				found.record.teams = found.record.teams.filter((team) => team.teamId !== found.team.teamId);
+			}
+			writes[slotKey(found.slotId)] = found.record;
+			await this.ctx.storage.put(writes);
+			return true;
+		});
 	}
 
 	async checkIn(reservationId: string): Promise<boolean> {
-		const found = await this.findMember(reservationId);
-		if (found === null) return false;
-		const member = found.team.members[found.index];
-		if (member.status === "cancelled") return false;
-		member.status = "checked_in";
-		member.updatedAt = Date.now();
-		await this.ctx.storage.put(slotKey(found.slotId), found.record);
-		return true;
+		return this.ctx.blockConcurrencyWhile(async () => {
+			const found = await this.findMember(reservationId);
+			if (found === null) return false;
+			const member = found.team.members[found.index];
+			if (member.status === "cancelled") return false;
+			member.status = "checked_in";
+			member.updatedAt = Date.now();
+			await this.ctx.storage.put(slotKey(found.slotId), found.record);
+			return true;
+		});
 	}
 
 	async setSlotClosed(slotId: string, closed: boolean): Promise<boolean> {
 		if (findSlot(slotId) === null) return false;
-		const record = await this.readSlot(slotId);
-		record.closed = closed;
-		await this.ctx.storage.put(slotKey(slotId), record);
-		return true;
+		return this.ctx.blockConcurrencyWhile(async () => {
+			const record = await this.readSlot(slotId);
+			record.closed = closed;
+			await this.ctx.storage.put(slotKey(slotId), record);
+			return true;
+		});
 	}
 
 	async availability(partySize: number, difficulty: Difficulty, nowMs: number): Promise<SlotAvailability[]> {

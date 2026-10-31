@@ -17,20 +17,41 @@ const { findSlot } = require("../src/reservation/timetable.ts");
 
 function desk() {
 	const values = new Map();
+	// 実機では別のリクエストが割り込むので、ストレージ操作のたびに他の処理へ譲る。
+	// マイクロタスクで譲るだけでは、crypto.subtle.digest(マクロタスク)で待っている
+	// 他のリクエストが再開できず、競合を再現できない。
+	const yieldToOthers = () => new Promise((resolve) => setImmediate(resolve));
 	const storage = {
-		get: async (key) => structuredClone(values.get(key)),
+		get: async (key) => {
+			await yieldToOthers();
+			return structuredClone(values.get(key));
+		},
 		put: async (key, value) => {
+			await yieldToOthers();
 			if (typeof key === "object") for (const [name, entry] of Object.entries(key)) values.set(name, structuredClone(entry));
 			else values.set(key, structuredClone(value));
 		},
-		delete: async (key) => values.delete(key),
+		delete: async (key) => {
+			await yieldToOthers();
+			return values.delete(key);
+		},
 		list: async ({ prefix }) => {
+			await yieldToOthers();
 			const result = new Map();
 			for (const [key, value] of values) if (key.startsWith(prefix)) result.set(key, structuredClone(value));
 			return result;
 		},
 	};
-	return new ReservationDesk({ storage }, {});
+	// 本物の input gate が閉じるのはストレージ操作の最中だけなので、読み書きの間に
+	// 非ストレージの await を挟むと割り込まれる。この fake も await のたびに他へ譲るため、
+	// blockConcurrencyWhile で囲っていない読み書きは実機と同じように競合する。
+	let gate = Promise.resolve();
+	const blockConcurrencyWhile = (callback) => {
+		const run = gate.then(callback, callback);
+		gate = run.then(() => undefined, () => undefined);
+		return run;
+	};
+	return new ReservationDesk({ storage, blockConcurrencyWhile }, {});
 }
 
 const SLOT = "20261101-1000";
@@ -156,4 +177,84 @@ test("availability marks slots whose cutoff has passed", async () => {
 	const list = await d.availability(2, "EASY", later);
 	assert.equal(list.find((slot) => slot.slotId === "20261101-1000").state, "past");
 	assert.equal(list.find((slot) => slot.slotId === "20261101-1230").state, "open");
+});
+
+test("simultaneous bookings never oversell the four team seats", async () => {
+	const d = desk();
+	// 同時に5件。席は4つしかないので、成功は4件、残り1件はFULLでなければならない。
+	const results = await Promise.all(
+		Array.from({ length: 5 }, () => d.book({ slotId: SLOT, partySize: 6, difficulty: "HARD", nowMs: BEFORE })),
+	);
+	assert.equal(results.filter((result) => result.ok).length, 4);
+	assert.deepEqual(results.filter((result) => !result.ok), [{ ok: false, reason: "FULL" }]);
+
+	const [slot] = await d.day("2026-11-01");
+	assert.equal(slot.teams.length, 4);
+	assert.deepEqual([...new Set(slot.teams.map((team) => team.seatIndex))].sort(), [0, 1, 2, 3]);
+
+	// 成功した予約はすべて台帳から引ける。上書きで消えたものがあってはならない。
+	const booked = results.filter((result) => result.ok);
+	const onBoard = slot.teams.flatMap((team) => team.members.map((member) => member.reservationId));
+	assert.equal(onBoard.length, 4);
+	for (const result of booked) {
+		assert.ok(onBoard.includes(result.reservationId), `${result.reservationId} が台帳に無い`);
+		assert.notEqual(await d.lookup(result.reservationId, result.cancelToken), null);
+	}
+});
+
+test("simultaneous small bookings merge without losing anyone", async () => {
+	const d = desk();
+	const results = await Promise.all(
+		Array.from({ length: 6 }, () => d.book({ slotId: SLOT, partySize: 2, difficulty: "EASY", nowMs: BEFORE })),
+	);
+	assert.equal(results.filter((result) => result.ok).length, 6);
+	const [slot] = await d.day("2026-11-01");
+	const total = slot.teams.reduce((sum, team) => sum + team.filled, 0);
+	assert.equal(total, 12);
+	for (const team of slot.teams) assert.ok(team.filled <= 6, "6名を超えたチームがある");
+});
+
+test("a cancel racing a booking keeps both outcomes", async () => {
+	const d = desk();
+	const first = await d.book({ slotId: SLOT, partySize: 2, difficulty: "EASY", nowMs: BEFORE });
+	const [cancelled, added] = await Promise.all([
+		d.cancel(first.reservationId, first.cancelToken),
+		d.book({ slotId: SLOT, partySize: 2, difficulty: "EASY", nowMs: BEFORE }),
+	]);
+	assert.equal(cancelled, true);
+	assert.equal(added.ok, true);
+
+	// 後から入れた予約が、キャンセルの書き込みで消えていないこと。
+	assert.notEqual(await d.lookup(added.reservationId, added.cancelToken), null);
+	const [slot] = await d.day("2026-11-01");
+	const total = slot.teams.reduce((sum, team) => sum + team.filled, 0);
+	assert.equal(total, 2);
+});
+
+test("a checked-in reservation cannot be cancelled from the visitor's phone", async () => {
+	const d = desk();
+	const booked = await d.book({ slotId: SLOT, partySize: 2, difficulty: "EASY", nowMs: BEFORE });
+	assert.equal(await d.checkIn(booked.reservationId), true);
+	assert.equal(await d.cancel(booked.reservationId, booked.cancelToken), false);
+	assert.equal((await d.lookup(booked.reservationId, booked.cancelToken)).status, "checked_in");
+	// 誤って受付したときのため、スタッフ操作は通す。
+	assert.equal(await d.cancel(booked.reservationId, null), true);
+});
+
+test("a cancelled member keeps its receipt even after the team is dissolved", async () => {
+	const d = desk();
+	const first = await d.book({ slotId: SLOT, partySize: 2, difficulty: "EASY", nowMs: BEFORE });
+	const second = await d.book({ slotId: SLOT, partySize: 2, difficulty: "EASY", nowMs: BEFORE });
+	// 同じチームに入っていること（相席）。
+	const [before] = await d.day("2026-11-01");
+	assert.equal(before.teams.length, 1);
+
+	assert.equal(await d.cancel(first.reservationId, first.cancelToken), true);
+	assert.equal(await d.cancel(second.reservationId, second.cancelToken), true);
+	const [after] = await d.day("2026-11-01");
+	assert.equal(after.teams.length, 0);
+
+	// 先にキャンセルした方も「キャンセル済み」と答えられること。
+	assert.equal((await d.lookup(first.reservationId, first.cancelToken)).status, "cancelled");
+	assert.equal((await d.lookup(second.reservationId, second.cancelToken)).status, "cancelled");
 });

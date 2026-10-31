@@ -20,6 +20,8 @@ export interface RuntimeEnv {
 	/** Secret: PBKDF2 hash of the shared Staff password (scripts/hash-staff-password.mjs). */
 	STAFF_PASSWORD_HASH?: string;
 	STAFF_LOGIN_LIMITER?: RateLimit;
+	/** 公開の予約APIをIPごとに制限する。cloudflare/wrangler.jsonc の ratelimits。 */
+	RESERVE_LIMITER?: RateLimit;
 	AR_INTEGRATION_OPERATOR_TOKEN?: string;
 	AR_INTEGRATION_SESSION_ID?: string;
 }

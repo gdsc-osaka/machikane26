@@ -19,7 +19,10 @@
   ],
   "keep_vars": true,
   "vars": { "APP_ENV": "production", "AR_INTEGRATION_SESSION_ID": "ar-integration-20261028-run-01" },
-  "ratelimits": [{ "name": "STAFF_LOGIN_LIMITER", "namespace_id": "26046", "simple": { "limit": 30, "period": 60 } }],
+  "ratelimits": [
+    { "name": "STAFF_LOGIN_LIMITER", "namespace_id": "26046", "simple": { "limit": 30, "period": 60 } },
+    { "name": "RESERVE_LIMITER", "namespace_id": "26047", "simple": { "limit": 5, "period": 60 } }
+  ],
   "durable_objects": {
 		"bindings": [
 			{ "name": "GAME_STATE", "class_name": "GameState" },

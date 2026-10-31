@@ -52,6 +52,29 @@ function readCancelToken(body: Record<string, unknown>): string | null {
 	return typeof body.cancelToken === "string" && body.cancelToken.length === 64 ? body.cancelToken : null;
 }
 
+/**
+ * 公開の予約はログインを求めないので、IPごとの回数で歯止めをかける。
+ * 全体で192席しかなく、スクリプトなら一息に埋められるため。Origin の照合は
+ * 別サイトのページからの送信を防ぐもので、ブラウザを使わない直接アクセスは素通りする。
+ * 判定に使う CF-Connecting-IP は Cloudflare が付け直すのでクライアントは詐称できない。
+ */
+async function limitPublicBooking(request: Request, env: RuntimeEnv): Promise<Response | null> {
+	if (env.APP_ENV === "production" && env.RESERVE_LIMITER === undefined) {
+		console.error("RESERVE_LIMITER is not configured");
+		return json({ error: "UNAVAILABLE" }, 503);
+	}
+	if (env.RESERVE_LIMITER === undefined) return null;
+	const requester = request.headers.get("CF-Connecting-IP");
+	if (env.APP_ENV === "production" && !requester) return json({ error: "UNAVAILABLE" }, 503);
+	try {
+		const { success } = await env.RESERVE_LIMITER.limit({ key: `reserve-book:${requester ?? "local"}` });
+		if (!success) return json({ error: "RATE_LIMITED" }, 429, { "Retry-After": "60" });
+	} catch {
+		return json({ error: "UNAVAILABLE" }, 503);
+	}
+	return null;
+}
+
 async function authenticateStaff(request: Request, verify: WebSessionVerifier): Promise<Response | null> {
 	const token = cookieValue(request.headers.get("Cookie"), WEB_COOKIE_NAMES.STAFF_WEB);
 	if (token === null) return json({ error: "UNAUTHENTICATED" }, 401);
@@ -100,6 +123,11 @@ export async function handleReserveRequest(
 	if (body === null) return badRequest();
 
 	if (path === `${RESERVE_PREFIX}/book` || path === `${STAFF_PREFIX}book`) {
+		// スタッフは認証済みで、現場の飛び込み対応で連続して入れることがあるため制限しない。
+		if (!isStaff) {
+			const limited = await limitPublicBooking(request, env);
+			if (limited !== null) return limited;
+		}
 		const input = readBookBody(body);
 		if (input === null) return badRequest();
 		const result = await desk.book({ ...input, nowMs: Date.now(), ignoreCutoff: isStaff });

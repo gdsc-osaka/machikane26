@@ -50,7 +50,8 @@ export interface BookSuccess extends Ticket {
 /** 枠が埋まった・受付が終わった等、やり直しを促す拒否。 */
 export interface BookRefused {
   ok: false;
-  reason: "PARTY_SIZE" | "FULL" | "CLOSED" | "PAST" | "UNKNOWN_SLOT";
+  /** RATE_LIMITED は短時間に送りすぎ。時間をおけば同じ操作が通る。 */
+  reason: "PARTY_SIZE" | "FULL" | "CLOSED" | "PAST" | "UNKNOWN_SLOT" | "RATE_LIMITED";
 }
 
 /** 予約システムそのものに繋がらない。現地受付へ案内する。 */
@@ -101,6 +102,8 @@ export async function book(input: {
     const body = (await response.json()) as { reason: BookRefused["reason"] };
     return { ok: false, reason: body.reason };
   }
+  // 送りすぎ。障害ではないので、時間をおけば同じ操作が通ると伝える。
+  if (response.status === 429) return { ok: false, reason: "RATE_LIMITED" };
   if (!response.ok) throw new ReserveUnavailableError();
   return (await response.json()) as BookSuccess;
 }

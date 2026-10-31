@@ -223,3 +223,65 @@ test("unknown reserve paths are 404", async () => {
 	const response = await handleReserveRequest(get("/api/reserve/nope"), envWith(desk), config, denyStaff);
 	assert.equal(response.status, 404);
 });
+
+function limiter(allow) {
+	const calls = [];
+	return { calls, limit: async (input) => { calls.push(input.key); return { success: allow }; } };
+}
+
+test("public booking is rate limited per IP, staff booking is not", async () => {
+	const desk = fakeDesk();
+	const blocked = limiter(false);
+	const env = { ...envWith(desk), RESERVE_LIMITER: blocked };
+
+	const request = new Request(`${ORIGIN}/api/reserve/book`, {
+		method: "POST",
+		headers: { "Content-Type": "application/json", Origin: ORIGIN, "CF-Connecting-IP": "203.0.113.9" },
+		body: JSON.stringify({ slotId: SLOT, partySize: 2, difficulty: "EASY" }),
+	});
+	const limited = await handleReserveRequest(request, env, config, denyStaff);
+	assert.equal(limited.status, 429);
+	assert.equal(limited.headers.get("Retry-After"), "60");
+	assert.deepEqual(blocked.calls, ["reserve-book:203.0.113.9"]);
+	// 制限に当たった予約は DO まで届かない。
+	assert.equal(desk.calls.filter((call) => call[0] === "book").length, 0);
+
+	const staff = await handleReserveRequest(
+		post("/api/reserve/staff/book", { slotId: SLOT, partySize: 2, difficulty: "EASY" }, { cookie: STAFF_COOKIE }),
+		env, config, allowStaff,
+	);
+	assert.equal(staff.status, 200);
+	assert.equal(blocked.calls.length, 1, "スタッフの代理予約は制限しない");
+});
+
+test("an allowed request passes through the limiter", async () => {
+	const desk = fakeDesk();
+	const allowed = limiter(true);
+	const response = await handleReserveRequest(
+		post("/api/reserve/book", { slotId: SLOT, partySize: 2, difficulty: "EASY" }),
+		{ ...envWith(desk), RESERVE_LIMITER: allowed }, config, denyStaff,
+	);
+	assert.equal(response.status, 200);
+	assert.equal(allowed.calls.length, 1);
+});
+
+test("production refuses to book when the limiter binding is missing", async () => {
+	const desk = fakeDesk();
+	const response = await handleReserveRequest(
+		post("/api/reserve/book", { slotId: SLOT, partySize: 2, difficulty: "EASY" }),
+		{ ...envWith(desk), APP_ENV: "production" }, config, denyStaff,
+	);
+	assert.equal(response.status, 503);
+	assert.equal(desk.calls.filter((call) => call[0] === "book").length, 0);
+});
+
+test("a limiter failure does not silently let the booking through", async () => {
+	const desk = fakeDesk();
+	const broken = { limit: async () => { throw new Error("limiter down"); } };
+	const response = await handleReserveRequest(
+		post("/api/reserve/book", { slotId: SLOT, partySize: 2, difficulty: "EASY" }),
+		{ ...envWith(desk), RESERVE_LIMITER: broken }, config, denyStaff,
+	);
+	assert.equal(response.status, 503);
+	assert.equal(desk.calls.filter((call) => call[0] === "book").length, 0);
+});

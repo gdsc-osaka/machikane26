@@ -111,8 +111,13 @@ export function ReserveFlow() {
     try {
       const result = await book({ slotId, partySize, difficulty });
       if (!result.ok) {
-        // 競合でこの枠が埋まった。最新の空き状況に取り直して選び直してもらう。
         setPending(null);
+        if (result.reason === "RATE_LIMITED") {
+          // 障害ではない。同じ枠をそのまま選び直せる。
+          setNotice("操作が続いています。1分ほどおいてから、もう一度お試しください。");
+          return;
+        }
+        // 競合でこの枠が埋まった。最新の空き状況に取り直して選び直してもらう。
         setNotice(
           result.reason === "FULL"
             ? "この枠は埋まりました。別の枠を選んでください。"
