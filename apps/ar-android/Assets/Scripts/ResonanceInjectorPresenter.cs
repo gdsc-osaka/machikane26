@@ -68,6 +68,9 @@ public class ResonanceInjectorPresenter : MonoBehaviour
     private const float PassDuration = 0.48f;   // 膜の手前拡大・通過時間
     private bool isFormed = false;
     private bool isPassing = false;
+    private Material opticalOverlayMaterial;
+    private bool opticalFilmVisible;
+    private MarkerFilter displayedFilter = MarkerFilter.None;
 
     // チャンネル定義色
     public static readonly Color ColorRed = new Color(1.0f, 0.22f, 0.18f, 1.0f);
@@ -100,6 +103,18 @@ public class ResonanceInjectorPresenter : MonoBehaviour
         {
             gameManager = UnityEngine.Object.FindAnyObjectByType<GameManagerScript>();
         }
+        if (screenTintOverlay != null)
+        {
+            var template = Resources.Load<Material>("OpticalFilterOverlay");
+            if (template != null)
+            {
+                opticalOverlayMaterial = new Material(template);
+                screenTintOverlay.material = opticalOverlayMaterial;
+                screenTintOverlay.color = Color.white;
+                // Apply the optical filter to the camera, beneath the UI controls.
+                screenTintOverlay.transform.SetAsFirstSibling();
+            }
+        }
     }
 
     private void Start()
@@ -117,6 +132,7 @@ public class ResonanceInjectorPresenter : MonoBehaviour
         {
             gameManager.StateChanged -= OnGameStateChanged;
         }
+        if (opticalOverlayMaterial != null) Destroy(opticalOverlayMaterial);
     }
 
     private void OnGameStateChanged(ArGameState state)
@@ -472,6 +488,48 @@ public class ResonanceInjectorPresenter : MonoBehaviour
         return new Color(tx * factor, ty * factor, tz * factor, 1.0f);
     }
 
+    private static Color ScreenTransmission(IEnumerable<OpticalChannel> channels)
+    {
+        float r = 1f, g = 1f, b = 1f;
+        foreach (var channel in channels)
+        {
+            switch (channel)
+            {
+                case OpticalChannel.Red: r *= .98f; g *= .10f; b *= .25f; break;
+                case OpticalChannel.Blue: r *= .12f; g *= .16f; b *= .98f; break;
+                case OpticalChannel.Yellow: r *= .95f; g *= .83f; b *= .12f; break;
+                case OpticalChannel.Green: r *= .16f; g *= .78f; b *= .26f; break;
+            }
+        }
+        return new Color(Mathf.Pow(r, .55f), Mathf.Pow(g, .55f), Mathf.Pow(b, .55f), 1f);
+    }
+
+    private static Color ScreenTransmission(MarkerFilter filter) => filter switch
+    {
+        MarkerFilter.Red => ScreenTransmission(new[] { OpticalChannel.Red }),
+        MarkerFilter.Blue => ScreenTransmission(new[] { OpticalChannel.Blue }),
+        MarkerFilter.Green => ScreenTransmission(new[] { OpticalChannel.Green }),
+        MarkerFilter.Yellow => ScreenTransmission(new[] { OpticalChannel.Yellow }),
+        MarkerFilter.Purple => ScreenTransmission(new[] { OpticalChannel.Red, OpticalChannel.Blue }),
+        MarkerFilter.Orange => ScreenTransmission(new[] { OpticalChannel.Red, OpticalChannel.Yellow }),
+        MarkerFilter.Olive => ScreenTransmission(new[] { OpticalChannel.Red, OpticalChannel.Green }),
+        MarkerFilter.BlueYellow => ScreenTransmission(new[] { OpticalChannel.Blue, OpticalChannel.Yellow }),
+        MarkerFilter.Cyan => ScreenTransmission(new[] { OpticalChannel.Blue, OpticalChannel.Green }),
+        MarkerFilter.YellowGreen => ScreenTransmission(new[] { OpticalChannel.Yellow, OpticalChannel.Green }),
+        _ => Color.white
+    };
+
+    private void SetTintFilm(Color transmission, float halfExtent, float filledFraction)
+    {
+        if (opticalOverlayMaterial == null || screenTintOverlay == null) return;
+        opticalFilmVisible = filledFraction > 0f;
+        opticalOverlayMaterial.SetColor("_IncomingTransmission", transmission);
+        opticalOverlayMaterial.SetFloat("_FilmActive", opticalFilmVisible ? 1f : 0f);
+        opticalOverlayMaterial.SetFloat("_FilmExtent", Mathf.Clamp01(halfExtent));
+        opticalOverlayMaterial.SetFloat("_FilmFill", Mathf.Clamp01(filledFraction));
+        screenTintOverlay.gameObject.SetActive(opticalFilmVisible || displayedFilter != MarkerFilter.None);
+    }
+
     private void UpdateNodeVisuals()
     {
         for (int i = 0; i < 4; i++)
@@ -514,6 +572,8 @@ public class ResonanceInjectorPresenter : MonoBehaviour
 
     private void UpdateChargingVisuals(Color color, float filledFraction)
     {
+        gameManager?.SetOpticalFilm(GetResultingFilter(), 0.13f, filledFraction);
+        SetTintFilm(ScreenTransmission(heldChannels), 0.13f, filledFraction);
         if (filmFrameRect != null)
         {
             filmFrameRect.gameObject.SetActive(true);
@@ -544,6 +604,7 @@ public class ResonanceInjectorPresenter : MonoBehaviour
     {
         isPassing = true;
         MarkerFilter targetFilter = GetResultingFilter();
+        Color targetTransmission = ScreenTransmission(heldChannels);
 
         // 1. プリズム閃光 (約0.1秒)
         if (prismFlashImage != null)
@@ -552,22 +613,8 @@ public class ResonanceInjectorPresenter : MonoBehaviour
             prismFlashImage.color = new Color(1f, 1f, 1f, 0.9f);
         }
 
-        float flashDuration = 0.10f;
         float elapsed = 0f;
-        while (elapsed < flashDuration)
-        {
-            elapsed += Time.deltaTime;
-            float t = elapsed / flashDuration;
-            if (prismFlashImage != null)
-            {
-                prismFlashImage.color = new Color(1f, 1f, 1f, (1f - t) * 0.9f);
-            }
-            yield return null;
-        }
-        if (prismFlashImage != null) prismFlashImage.gameObject.SetActive(false);
-
-        // 2. 膜の手前拡大・通過 (0.48秒、1 / (1 - SmoothStep(t)) の急加速拡大)
-        elapsed = 0f;
+        // The flash overlaps the 0.48s film pass, as in the adopted iOS timing.
         while (elapsed < PassDuration)
         {
             elapsed += Time.deltaTime;
@@ -575,7 +622,14 @@ public class ResonanceInjectorPresenter : MonoBehaviour
             float smoothT = Mathf.SmoothStep(0f, 1f, t);
 
             // Scale: 1.0 から急激に拡大してカメラを通り抜ける
-            float scale = 1.0f / Mathf.Max(0.015f, 1.0f - smoothT);
+            float scale = 1.0f / Mathf.Max(0.012f, 1.0f - smoothT);
+            gameManager?.SetOpticalFilm(targetFilter, Mathf.Min(1f, 0.13f * scale), 1f);
+            SetTintFilm(targetTransmission, Mathf.Min(1f, 0.13f * scale), 1f);
+            if (prismFlashImage != null)
+            {
+                prismFlashImage.color = new Color(1f, 1f, 1f, Mathf.Clamp01(1f - elapsed / 0.10f) * 0.9f);
+                if (elapsed >= 0.10f) prismFlashImage.gameObject.SetActive(false);
+            }
             if (filmFrameRect != null)
             {
                 filmFrameRect.localScale = Vector3.one * scale;
@@ -620,6 +674,8 @@ public class ResonanceInjectorPresenter : MonoBehaviour
 
     private void ResetFilmFrame()
     {
+        gameManager?.SetOpticalFilm(null, 0f, 0f);
+        SetTintFilm(Color.white, 0f, 0f);
         if (filmFrameRect != null)
         {
             filmFrameRect.gameObject.SetActive(false);
@@ -635,6 +691,14 @@ public class ResonanceInjectorPresenter : MonoBehaviour
     {
         if (screenTintOverlay == null) return;
 
+        displayedFilter = filter;
+        if (opticalOverlayMaterial != null)
+        {
+            opticalOverlayMaterial.SetColor("_BaseTransmission", ScreenTransmission(filter));
+            screenTintOverlay.gameObject.SetActive(filter != MarkerFilter.None || opticalFilmVisible);
+            return;
+        }
+
         if (filter == MarkerFilter.None)
         {
             screenTintOverlay.gameObject.SetActive(false);
@@ -648,6 +712,7 @@ public class ResonanceInjectorPresenter : MonoBehaviour
 
     private void SetScreenTintAlpha(Color color, float alpha)
     {
+        if (opticalOverlayMaterial != null) return;
         if (screenTintOverlay == null) return;
         screenTintOverlay.gameObject.SetActive(true);
         screenTintOverlay.color = new Color(color.r, color.g, color.b, alpha * 0.22f);

@@ -96,23 +96,15 @@ Shader "Machikane/InterferencePostProcess"
 
                 if (dirty < 0.001)
                 {
-                    // 清掃波リング境界発光 (mode 2)
-                    if (mode > 1.5)
-                    {
-                        float boundary = exp(-pow((radius - front) / 0.018, 2.0));
-                        if (boundary > 0.01)
-                        {
-                            return float4(float3(0.12, 0.32, 0.40) * boundary * 1.5, boundary * 0.85);
-                        }
-                    }
-                    discard;
-                    return float4(0, 0, 0, 0);
+                    return float4(SampleSceneColor(uv), 1.0);
                 }
 
                 // --- 採用演出 E11: 7px 水平ストリップ変位 ＆ バースト ---
                 float cycle = frac(time / 1.8);
-                float periodic = exp(-pow((cycle - 0.5) / 0.045, 2.0));
-                float attack = exp(-pow((elapsed - 0.85) / 0.13, 2.0));
+                float burstPhase = (cycle - 0.5) / 0.045;
+                float attackPhase = (elapsed - 0.85) / 0.13;
+                float periodic = exp(-burstPhase * burstPhase);
+                float attack = exp(-attackPhase * attackPhase);
                 float burst = max(attack, elapsed > 1.4 ? periodic : 0.0);
 
                 float frame = floor(time * 14.0);
@@ -133,34 +125,30 @@ Shader "Machikane/InterferencePostProcess"
                 float4 cyanTex = float4(SampleSceneColor(clamp(p - float2(split, 0.0), 0.001, 0.999)), 1.0);
 
                 float3 separated = float3(redTex.r, cyanTex.g, cyanTex.b);
-                float3 color = lerp(baseTex.rgb, separated, 0.65 * dirty);
+                float3 color = lerp(baseTex.rgb, separated, 0.55 * dirty);
 
                 // 高周波ノイズグレイン
                 float2 screenPix = floor(uv * _ScreenParams.xy * 0.75);
                 float grain = opticalHash(screenPix + float2(frame * 47.0, frame * 13.0)) - 0.5;
                 float noisyBand = step(0.96, opticalHash(float2(floor(uv.y * height / 3.0), frame + 23.0))) * burst;
 
-                color += grain * (0.02 + 0.10 * burst + 0.28 * noisyBand) * dirty;
+                color += grain * (0.018 + 0.09 * burst + 0.24 * noisyBand) * dirty;
 
                 // レティクル・グリッチ痕跡ライン
                 float trace = step(0.992, opticalHash(float2(floor(uv.y * height / 2.0), frame + 51.0))) * burst * dirty;
-                color = lerp(color, float3(0.40, 0.48, 0.52), trace * 0.35);
-
-                // 赤色妨害カラーティント (基底信号の最低視認性0.55を保持)
-                float redStripe = step(0.72, sin(uv.y * 120.0 + time * 35.0)) * dirty * (0.3 + 0.4 * burst);
-                color = lerp(color, float3(0.95, 0.15, 0.25) * (color.r + 0.5), redStripe * 0.45);
+                color = lerp(color, float3(0.35, 0.42, 0.44), trace * 0.22);
 
                 // 清掃波リング発光 (mode 2)
                 if (mode > 1.5)
                 {
-                    float boundary = exp(-pow((radius - front) / 0.018, 2.0));
-                    color += float3(0.12, 0.32, 0.40) * boundary * 1.5;
+                    float x = (radius - front) / 0.018;
+                    float boundary = exp(-x*x);
+                    color += float3(0.06, 0.16, 0.18) * boundary;
                 }
 
-                // オーバーレイアルファ値: グリッチ帯と色収差、ノイズ部分を浮き上がらせる
-                float alpha = saturate(dirty * (_Intensity * (0.45 + 0.45 * burst + redStripe * 0.35 + trace * 0.4)));
-
-                return float4(color, alpha);
+                // iOS replaces the camera/mineral frame; HUD stays above this overlay.
+                color = lerp(SampleSceneColor(uv), max(color, 0.0), saturate(_Intensity));
+                return float4(color, 1.0);
             }
             ENDHLSL
         }

@@ -115,6 +115,14 @@ public static class GameLifecycleSimulationTest
                 Assert(Mathf.Abs(distanceMaterial.GetFloat("_SubstanceProjectorDistance") - 1.5f) < 0.001f,
                     "追跡喪失中は最後の投影距離を保持すること");
                 tracker.SetDebugState(MarkerMode.Visible, markerObj.transform);
+                SetCameraSpherical(camObj.transform, markerObj.transform, 90f, 45f, 1.1f);
+                gm.SetFilter(MarkerFilter.Blue);
+                SetPrivateField(distancePresenter, "openingElapsed", 0f);
+                Assert(!gm.TryScanFinalPuzzle(cam).Success, "初回表示中はスキャンを受け付けないこと");
+                SetPrivateField(distancePresenter, "openingElapsed", 6.5f);
+                SetPrivateField(distancePresenter, "isPeeling", true);
+                Assert(!gm.TryScanFinalPuzzle(cam).Success, "剥離中は次のスキャンを受け付けないこと");
+                SetPrivateField(distancePresenter, "isPeeling", false);
                 Debug.Log("[PASS] 床原点からの距離反映・追跡喪失中の保持を確認");
             }
             finally
@@ -123,6 +131,21 @@ public static class GameLifecycleSimulationTest
                 UnityEngine.Object.DestroyImmediate(distanceObj);
                 UnityEngine.Object.DestroyImmediate(distanceMaterial);
             }
+
+            var particleObj = CreateFixture("TestAdoptedPeelParticles");
+            try
+            {
+                var particles = particleObj.AddComponent<ParticleSystem>();
+                Assert(AdoptedPeelParticles.Prepare(particles), "採用版の剥離粒子データとマテリアルを読み込めること");
+                int emitted = AdoptedPeelParticles.Apply(particles, particleObj.transform, 1, .5f, 1.1f);
+                var buffer = new ParticleSystem.Particle[64];
+                int actual = particles.GetParticles(buffer);
+                Assert(emitted > 0 && emitted <= 64 && actual == emitted, "剥離線上に粒子を生成すること");
+                Assert(buffer[0].startSize > 0f && buffer[0].startSize <= .003f, "粒子サイズが採用版の寸法内であること");
+                Assert(AdoptedPeelParticles.Apply(particles, particleObj.transform, 3, .5f, 1.1f) == 0,
+                    "最終スキャンでは剥離粒子を出さないこと");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(particleObj); }
 
             // 5.1 Step 1 (青, Yaw 90°, Elev 45°)
             SetCameraSpherical(camObj.transform, markerObj.transform, 90f, 45f, 1.1f);
@@ -145,6 +168,19 @@ public static class GameLifecycleSimulationTest
             var scanSuccess1 = gm.TryScanFinalPuzzle(cam);
             Assert(scanSuccess1.Success, $"5.1 Step 1 のスキャンが成功すること: {scanSuccess1.Message}");
             Assert(gm.CurrentState.FinalPuzzleStep == 1, "5.1 スキャン成功により Step 1 に前進すること");
+
+            // Progress slips only while the tracked observation is away from the next target.
+            SetPrivateField(uim, "isHoleTracked", true);
+            SetPrivateField(uim, "currentDisplayProgress", 35f);
+            SetPrivateField(uim, "peakProgress", 35f);
+            var slip = typeof(UIManager).GetMethod("UpdateProgressSlip", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            var progress = typeof(UIManager).GetField("currentDisplayProgress", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            SetCameraSpherical(camObj.transform, markerObj.transform, 135f, 45f, 1.1f);
+            slip.Invoke(uim, new object[] { 6.5f });
+            Assert(Mathf.Abs((float)progress.GetValue(uim) - 35f) < 0.001f, "目標角度ではゲージを維持すること");
+            SetCameraSpherical(camObj.transform, markerObj.transform, 90f, 45f, 1.1f);
+            slip.Invoke(uim, new object[] { 6.5f });
+            Assert(Mathf.Abs((float)progress.GetValue(uim) - 31f) < 0.001f, "角度が外れた場合だけ35%から31%へ低下すること");
             Debug.Log("[PASS] 5.1 Step 1 (青 / Yaw 90°) TryScanFinalPuzzle 成功確認");
 
             // 5.2 Step 2 (赤, Yaw 135°, Elev 45°)
@@ -203,7 +239,7 @@ public static class GameLifecycleSimulationTest
             Assert(!string.IsNullOrEmpty(gm.CurrentState.GameClearedAt), "7.1 GameClearedAt がセットされていること");
             Debug.Log("[PASS] 7.1 停止波完了シーケンス (StopWaveCompleted -> Finished) 正常動作確認");
 
-            // 7.2 E39 未知物質 (UnknownSubstancePresenter) の停止波リアクション & 白色化（Purified）鎮静化テスト
+            // 7.2 停止波後はiOSと同じく星図を消し、暗い物質を保持する。
             var substanceObj = CreateFixture("Test_UnknownSubstance");
             var mr = substanceObj.AddComponent<MeshRenderer>();
             var shader = Shader.Find("Machikane/BlackBismuth");
@@ -212,16 +248,16 @@ public static class GameLifecycleSimulationTest
             var bismuthField = typeof(UnknownSubstancePresenter).GetField("bismuthRenderer", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
             if (bismuthField != null) bismuthField.SetValue(presenter, mr);
 
-            // Finished 状態の ApplyState により鎮静化（Stabilized）が適用されることを確認
+            // Finished 状態の復元時にも星図を再表示しない。
             presenter.ApplyState(gm.CurrentState);
             var mat = mr.sharedMaterial;
             if (mat != null && shader != null)
             {
-                Assert(mat.GetFloat("_StabilizedProgress") >= 0.99f, "7.2 Finished フェーズで _StabilizedProgress が 1.0 になること");
-                Assert(mat.GetFloat("_StopWaveAbsorption") <= 0.01f, "7.2 Finished フェーズで _StopWaveAbsorption が 0.0 になること");
+                Assert(mat.GetFloat("_OfflineMode") == 7f, "7.2 Finished では星図評価を停止すること");
+                Assert(mat.GetFloat("_ConstellationEmission") == 0f, "7.2 Finished で星図発光が消えること");
             }
             UnityEngine.Object.DestroyImmediate(substanceObj);
-            Debug.Log("[PASS] 7.2 E39 未知物質 鎮静化・白色化（Purified）適用確認");
+            Debug.Log("[PASS] 7.2 停止波後の星図終了状態を確認");
 
             // 7.3 E37 停止波演出（ズーム・シェイク・光糸収束・アフターグロー）のタイムライン計算検証
             Assert(Mathf.Approximately(StopWavePresenter.PreLaunchZoom(2.0f), 1.0f), "7.3 PreLaunchZoom(2.0s) は 1.0 であること");
@@ -439,6 +475,14 @@ public static class GameLifecycleSimulationTest
             var injectorObj = CreateFixture("TestInjector");
             try
             {
+                var transmission = typeof(ResonanceInjectorPresenter).GetMethod("ScreenTransmission",
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static,
+                    null, new[] { typeof(MarkerFilter) }, null);
+                var purpleTransmission = (Color)transmission.Invoke(null, new object[] { MarkerFilter.Purple });
+                Assert(Mathf.Abs(purpleTransmission.r - Mathf.Pow(.98f * .12f, .55f)) < .001f &&
+                       Mathf.Abs(purpleTransmission.g - Mathf.Pow(.10f * .16f, .55f)) < .001f &&
+                       Mathf.Abs(purpleTransmission.b - Mathf.Pow(.25f * .98f, .55f)) < .001f,
+                    "PURPLE画面フィルターの透過率がiOSの減法混色と一致すること");
                 var injector = injectorObj.AddComponent<ResonanceInjectorPresenter>();
                 injector.Init(gm);
 

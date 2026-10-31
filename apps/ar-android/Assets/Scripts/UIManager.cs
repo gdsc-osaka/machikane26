@@ -114,6 +114,24 @@ public class UIManager : MonoBehaviour
         {
             ApplyState(gameManager.CurrentState);
         }
+
+        UpdateProgressSlip(Time.deltaTime);
+    }
+
+    private void UpdateProgressSlip(float deltaTime)
+    {
+        if (gameManager == null || !isHoleTracked || progressAnimCoroutine != null) return;
+        var state = gameManager.CurrentState;
+        if (state.Phase != GamePhase.Interference || !state.FinalPuzzleUnlocked ||
+            state.FinalPuzzleStep < 1 || state.FinalPuzzleStep > 2 ||
+            !gameManager.TryGetAngleMeasurement(out var measurement)) return;
+
+        float targetYaw = state.FinalPuzzleStep == 1 ? 135f : 210f;
+        if (RelativeAngleCalculator.IsAngleWithinTolerance(measurement, targetYaw, 15f, 45f, 12f)) return;
+
+        float floor = state.FinalPuzzleStep == 1 ? 31f : 61f;
+        currentDisplayProgress = Mathf.Max(floor, currentDisplayProgress - Mathf.Max(0f, deltaTime) * (4f / 6.5f));
+        UpdateProgressUI(currentDisplayProgress, peakProgress, isSlipping: peakProgress - currentDisplayProgress > 0.05f);
     }
 
     private void OnScanEvaluated(GameManagerScript.ScanResult result)
@@ -450,16 +468,21 @@ public class UIManager : MonoBehaviour
 
     private IEnumerator CoAnimateProgress(int step, float startVal, float peakVal, float slipVal)
     {
-        // 1. 上昇フェーズ (約2.0秒)
-        float riseDuration = step == 3 ? UnknownSubstancePresenter.FinalScanDuration : 2.0f;
+        // Match the 0.45s acquisition delay and 2.8s linear peel ticket on iOS.
+        float delay = 0f;
+        while (delay < 0.45f)
+        {
+            delay += Time.deltaTime;
+            yield return null;
+        }
+        float riseDuration = UnknownSubstancePresenter.FinalScanDuration;
         float elapsed = 0f;
         while (elapsed < riseDuration)
         {
             elapsed += Time.deltaTime;
             float t = Mathf.Clamp01(elapsed / riseDuration);
-            float smoothT = Mathf.SmoothStep(0f, 1f, t);
-            currentDisplayProgress = Mathf.Lerp(startVal, peakVal, smoothT);
-            peakProgress = currentDisplayProgress;
+            currentDisplayProgress = Mathf.Lerp(startVal, peakVal, t);
+            peakProgress = Mathf.Max(peakProgress, currentDisplayProgress);
 
             UpdateProgressUI(currentDisplayProgress, peakProgress, isSlipping: false, $"ANALYSIS PROGRESS: {currentDisplayProgress:F1}% [SCANNING]");
             yield return null;
@@ -469,33 +492,8 @@ public class UIManager : MonoBehaviour
         peakProgress = peakVal;
         UpdateProgressUI(currentDisplayProgress, peakProgress, isSlipping: false, $"ANALYSIS PROGRESS: {currentDisplayProgress:F0}% [LOCKED]");
 
-        // 2. ピーク安定時間 (0.6秒)
-        yield return new WaitForSeconds(0.6f);
-
-        // 3. スリップフェーズ (Step 1, 2: 35%->31%, 65%->61% へ約4秒かけて一時低下)
-        if (slipVal < peakVal)
+        if (slipVal >= peakVal)
         {
-            float slipDuration = 4.0f;
-            elapsed = 0f;
-            while (elapsed < slipDuration)
-            {
-                elapsed += Time.deltaTime;
-                float t = Mathf.Clamp01(elapsed / slipDuration);
-                float smoothT = Mathf.SmoothStep(0f, 1f, t);
-                currentDisplayProgress = Mathf.Lerp(peakVal, slipVal, smoothT);
-
-                float loss = peakProgress - currentDisplayProgress;
-                UpdateProgressUI(currentDisplayProgress, peakProgress, isSlipping: true, $"ANALYSIS PROGRESS: {currentDisplayProgress:F1}% [SLIP -{loss:F1}%]");
-                yield return null;
-            }
-
-            currentDisplayProgress = slipVal;
-            float finalLoss = peakProgress - currentDisplayProgress;
-            UpdateProgressUI(currentDisplayProgress, peakProgress, isSlipping: true, $"ANALYSIS PROGRESS: {currentDisplayProgress:F0}% [ALIGN NEXT VECTOR]");
-        }
-        else
-        {
-            // Step 3 完了
             UpdateProgressUI(100f, 100f, isSlipping: false, "ANALYSIS PROGRESS: 100% [ALL LAYERS ACQUIRED]");
         }
 

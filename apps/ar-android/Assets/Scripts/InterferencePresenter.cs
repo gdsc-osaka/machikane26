@@ -16,6 +16,7 @@ public class InterferencePresenter : MonoBehaviour
 
     private GameManagerScript gameManager;
     private Coroutine clearingCoroutine;
+    private Material runtimeMaterial;
     private float interferenceElapsed = 0f;
     private int currentMode = 0; // 0: Off, 1: Active, 2: Clearing
 
@@ -30,6 +31,13 @@ public class InterferencePresenter : MonoBehaviour
     private void Awake()
     {
         EnsureOverlayReference();
+        if (Application.isPlaying && interferenceMaterial != null)
+        {
+            // Per-frame animation parameters must not overwrite the project asset.
+            runtimeMaterial = new Material(interferenceMaterial);
+            interferenceMaterial = runtimeMaterial;
+            if (overlayImage != null) overlayImage.material = runtimeMaterial;
+        }
         EnsureSceneColor();
     }
 
@@ -241,5 +249,6 @@ public class InterferencePresenter : MonoBehaviour
         {
             gameManager.StateChanged -= OnStateChanged;
         }
+        if (runtimeMaterial != null) Destroy(runtimeMaterial);
     }
 }

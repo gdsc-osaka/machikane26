@@ -5,6 +5,73 @@ using Tracking;
 
 public static class AdoptedPresentationSetup
 {
+    private static void AddAperture(GameObject root)
+    {
+        const string meshPath = "Assets/Cavity/ScanBoundaryMesh.asset";
+        const string materialPath = "Assets/Cavity/ScanBoundary.mat";
+        var maskMesh = AssetDatabase.LoadAssetAtPath<UnityEngine.Mesh>("Assets/Resources/DepthMask_Annulus.asset");
+        var maskMaterial = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/DepthMask.mat");
+        var boundaryShader = Shader.Find("Machikane/PortalBoundary");
+        if (maskMesh == null || maskMaterial == null || boundaryShader == null)
+            throw new System.InvalidOperationException("観測孔の遮蔽メッシュ・マテリアルまたは境界シェーダーがありません。");
+
+        var boundaryMesh = AssetDatabase.LoadAssetAtPath<UnityEngine.Mesh>(meshPath);
+        if (boundaryMesh == null)
+        {
+            const int segments = 96;
+            var vertices = new Vector3[(segments + 1) * 2];
+            var triangles = new int[segments * 6];
+            for (int i = 0; i <= segments; i++)
+            {
+                float angle = i * Mathf.PI * 2f / segments;
+                var direction = new Vector3(Mathf.Sin(angle), 0f, Mathf.Cos(angle));
+                vertices[i * 2] = direction * 0.40f;
+                vertices[i * 2 + 1] = direction * 0.415f;
+                if (i == segments) continue;
+                int v = i * 2, t = i * 6;
+                triangles[t] = v; triangles[t + 1] = v + 1; triangles[t + 2] = v + 2;
+                triangles[t + 3] = v + 1; triangles[t + 4] = v + 3; triangles[t + 5] = v + 2;
+            }
+            boundaryMesh = new UnityEngine.Mesh { name = "ScanBoundaryMesh", vertices = vertices, triangles = triangles };
+            boundaryMesh.RecalculateBounds();
+            AssetDatabase.CreateAsset(boundaryMesh, meshPath);
+        }
+
+        var boundaryMaterial = AssetDatabase.LoadAssetAtPath<Material>(materialPath);
+        if (boundaryMaterial == null)
+        {
+            boundaryMaterial = new Material(boundaryShader) { name = "ScanBoundary" };
+            boundaryMaterial.SetColor("_Color", new Color(0f, 1f, 1f, 0.4f));
+            AssetDatabase.CreateAsset(boundaryMaterial, materialPath);
+        }
+
+        void AddChild(string name, UnityEngine.Mesh mesh, Material material, float height)
+        {
+            if (root.transform.Find(name) != null) return;
+            var child = new GameObject(name);
+            child.transform.SetParent(root.transform, false);
+            child.transform.localPosition = new Vector3(0f, height, 0f);
+            child.AddComponent<MeshFilter>().sharedMesh = mesh;
+            child.AddComponent<MeshRenderer>().sharedMaterial = material;
+        }
+        AddChild("FloorOcclusion", maskMesh, maskMaterial, 0.001f);
+        AddChild("ScanBoundary", boundaryMesh, boundaryMaterial, 0.002f);
+    }
+
+    [MenuItem("Assets/MachikaneAR/Repair Adopted Aperture")]
+    public static void RepairAdoptedAperture()
+    {
+        const string prefabPath = "Assets/Prefabs/UnknownSubstanceAdopted.prefab";
+        var root = PrefabUtility.LoadPrefabContents(prefabPath);
+        try
+        {
+            AddAperture(root);
+            PrefabUtility.SaveAsPrefabAsset(root, prefabPath);
+            AssetDatabase.SaveAssets();
+        }
+        finally { PrefabUtility.UnloadPrefabContents(root); }
+    }
+
     [MenuItem("Assets/MachikaneAR/Setup Unknown Substance Prefab & Materials")]
     public static void SetupPrefabAndMaterials()
     {
@@ -37,13 +104,21 @@ public static class AdoptedPresentationSetup
         // 2. Cavity.mat の作成 / 取得
         string cavMatPath = "Assets/Cavity/Cavity.mat";
         Material cavMat = AssetDatabase.LoadAssetAtPath<Material>(cavMatPath);
-        Shader litShader = Shader.Find("Universal Render Pipeline/Lit");
-        if (litShader == null) litShader = Shader.Find("Standard");
+        Shader cavityShader = Shader.Find("Machikane/AdoptedCavity");
+        if (cavityShader == null)
+        {
+            Debug.LogError("[AdoptedPresentationSetup] Adopted cavity shader not found!");
+            return;
+        }
 
         if (cavMat == null)
         {
-            cavMat = new Material(litShader);
+            cavMat = new Material(cavityShader);
             AssetDatabase.CreateAsset(cavMat, cavMatPath);
+        }
+        else
+        {
+            cavMat.shader = cavityShader;
         }
 
         Texture2D cavTex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Cavity/cavity-base-color.png");
@@ -64,6 +139,7 @@ public static class AdoptedPresentationSetup
 
         // 4. Prefab用 GameObject の構築
         var root = new GameObject("UnknownSubstanceAdopted");
+        AddAperture(root);
 
         // BlackBismuth Child
         var bbObj = new GameObject("BlackBismuth");

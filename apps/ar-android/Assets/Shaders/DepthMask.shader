@@ -12,6 +12,7 @@ Shader "Custom/DepthMask"
         Pass
         {
             Name "DepthMask"
+            Cull Off
             ZWrite On
             ZTest LEqual
             ColorMask 0

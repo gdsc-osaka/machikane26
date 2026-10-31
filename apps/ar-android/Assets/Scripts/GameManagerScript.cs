@@ -45,6 +45,13 @@ public class GameManagerScript : MonoBehaviour
     public ARContentsManager ContentsManager => arContentsManager;
     public GamePhaseManager PhaseManager => gamePhaseManager;
 
+    public void SetOpticalFilm(MarkerFilter? target, float halfExtent, float filledFraction)
+    {
+        if (substancePresenter == null)
+            substancePresenter = FindAnyObjectByType<UnknownSubstancePresenter>(FindObjectsInactive.Include);
+        substancePresenter?.SetOpticalFilm(target, halfExtent, filledFraction);
+    }
+
     // イベント
     public event Action InterferenceRemovalPresented;
     public event Action FinalPuzzleCompleted;
@@ -464,6 +471,13 @@ public class GameManagerScript : MonoBehaviour
         if (currentState.Phase != GamePhase.Interference || !currentState.FinalPuzzleUnlocked)
         {
             result.Message = "大謎フェーズではありません（未解放または干渉未解除）。";
+            ScanEvaluated?.Invoke(result);
+            return result;
+        }
+
+        if (substancePresenter != null && (!substancePresenter.IsOpeningComplete || substancePresenter.IsPeeling))
+        {
+            result.Message = "演出が終わるまでお待ちください。";
             ScanEvaluated?.Invoke(result);
             return result;
         }

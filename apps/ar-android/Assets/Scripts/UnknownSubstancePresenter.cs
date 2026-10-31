@@ -29,8 +29,8 @@ public class UnknownSubstancePresenter : MonoBehaviour
     public float elevation = 45f;
 
     private Material bismuthMaterial;
+    private Material cavityMaterial;
     private Coroutine activeAnimationCoroutine;
-    private Coroutine stopWaveReactionCoroutine;
     private int lastFinalPuzzleStep = 0;
 
     // PR #35 新演出用ステート
@@ -41,9 +41,7 @@ public class UnknownSubstancePresenter : MonoBehaviour
     private GameManagerScript cachedGameManager;
     private Camera cachedCamera;
 
-    // E39 停止波リアクション・鎮静化演出用ステート
-    private float currentStopWaveAbsorption = 0f;
-    private float currentStabilizedProgress = 0f;
+    // Stop-wave completion suppresses the chart; the mineral remains dark.
     private bool isStabilized = false;
 
     // オフライン演出・共鳴・小謎強発光ステート
@@ -53,6 +51,8 @@ public class UnknownSubstancePresenter : MonoBehaviour
     private float observationYaw = 0f;
     private float observationElevation = 0f;
     private float projectionDistance = 1.1f;
+    private float interferenceElapsed;
+    private float openingElapsed = 6.5f;
     private bool isObservationPoseValid = false;
     private int currentOfflineMode = 0;
     private bool isPeeling = false;
@@ -67,6 +67,8 @@ public class UnknownSubstancePresenter : MonoBehaviour
 
     // Shared with the progress gauge: 65–100% and star ignition finish together.
     public const float FinalScanDuration = 2.8f;
+    public bool IsPeeling => isPeeling;
+    public bool IsOpeningComplete => openingElapsed >= 6.5f;
 
     private static readonly int NoiseAmountProp = Shader.PropertyToID("_NoiseAmount");
     private static readonly int FilterModeProp = Shader.PropertyToID("_FilterMode");
@@ -74,6 +76,11 @@ public class UnknownSubstancePresenter : MonoBehaviour
     private static readonly int PeelAProp = Shader.PropertyToID("_PeelA");
     private static readonly int PeelBProp = Shader.PropertyToID("_PeelB");
     private static readonly int PeelGlowProp = Shader.PropertyToID("_PeelGlow");
+    private static readonly int PeelColorProp = Shader.PropertyToID("_PeelColor");
+    private static readonly int OpeningTimeProp = Shader.PropertyToID("_OpeningTime");
+    private static readonly int IncomingFilterProp = Shader.PropertyToID("_IncomingFilter");
+    private static readonly int FilmExtentProp = Shader.PropertyToID("_FilmExtent");
+    private static readonly int FilmFillProp = Shader.PropertyToID("_FilmFill");
     private static readonly int YawAProp = Shader.PropertyToID("_YawA");
     private static readonly int YawBProp = Shader.PropertyToID("_YawB");
     private static readonly int YawCProp = Shader.PropertyToID("_YawC");
@@ -84,19 +91,27 @@ public class UnknownSubstancePresenter : MonoBehaviour
     private static readonly int Step3ProgressProp = Shader.PropertyToID("_Step3Progress");
     private static readonly int ScreenCenterUVProp = Shader.PropertyToID("_ScreenCenterUV");
     private static readonly int ScreenColorRadiusProp = Shader.PropertyToID("_ScreenColorRadius");
-    private static readonly int StopWaveAbsorptionProp = Shader.PropertyToID("_StopWaveAbsorption");
-    private static readonly int StabilizedProgressProp = Shader.PropertyToID("_StabilizedProgress");
     private static readonly int OfflineModeProp = Shader.PropertyToID("_OfflineMode");
     private static readonly int EffectTimeProp = Shader.PropertyToID("_EffectTime");
     private static readonly int HotGlowProp = Shader.PropertyToID("_HotGlow");
 
     private void Awake()
     {
+        if (Application.isPlaying) openingElapsed = 0f;
         if (bismuthRenderer != null)
         {
-            bismuthMaterial = bismuthRenderer.material;
+            bismuthMaterial = Application.isPlaying ? bismuthRenderer.material : bismuthRenderer.sharedMaterial;
             UpdateProjectorAngles();
         }
+        if (cavityRenderer != null)
+            cavityMaterial = Application.isPlaying ? cavityRenderer.material : cavityRenderer.sharedMaterial;
+        UpdateOpeningMaterials();
+    }
+
+    private void UpdateOpeningMaterials()
+    {
+        bismuthMaterial?.SetFloat(OpeningTimeProp, openingElapsed);
+        cavityMaterial?.SetFloat(OpeningTimeProp, openingElapsed);
     }
 
     public void UpdateProjectorAngles()
@@ -128,9 +143,33 @@ public class UnknownSubstancePresenter : MonoBehaviour
         }
     }
 
+    public static float FilterIndex(MarkerFilter filter) => filter switch
+    {
+        MarkerFilter.Blue => 1f,
+        MarkerFilter.Red => 2f,
+        MarkerFilter.Green => 3f,
+        MarkerFilter.Yellow => 4f,
+        MarkerFilter.Purple => 5f,
+        _ => 0f
+    };
+
+    public void SetOpticalFilm(MarkerFilter? filter, float halfExtent, float filledFraction)
+    {
+        if (bismuthMaterial == null) return;
+        bismuthMaterial.SetFloat(IncomingFilterProp, filter.HasValue ? FilterIndex(filter.Value) : -1f);
+        bismuthMaterial.SetFloat(FilmExtentProp, Mathf.Clamp01(halfExtent));
+        bismuthMaterial.SetFloat(FilmFillProp, Mathf.Clamp01(filledFraction));
+    }
+
     private void Update()
     {
         if (bismuthMaterial == null) return;
+
+        if (openingElapsed < 6.5f)
+        {
+            openingElapsed = Mathf.Min(6.5f, openingElapsed + Time.deltaTime);
+            UpdateOpeningMaterials();
+        }
 
         // 1. スクリーン空間の中心投影 (PR #35: 初回着色同心円展開の起点)
         if (cachedCamera == null) cachedCamera = Camera.main;
@@ -188,6 +227,12 @@ public class UnknownSubstancePresenter : MonoBehaviour
         bismuthMaterial.SetFloat(HotGlowProp, currentHotGlow);
         bismuthMaterial.SetFloat(SmallPuzzleGlowProp, currentHotGlow);
 
+        if (currentOfflineMode == 1)
+        {
+            interferenceElapsed += Time.deltaTime;
+            bismuthMaterial.SetFloat(EffectTimeProp, interferenceElapsed);
+        }
+
         if (currentOfflineMode == 4 && !isStopWaveFading)
         {
             identificationElapsed += Time.deltaTime;
@@ -204,10 +249,14 @@ public class UnknownSubstancePresenter : MonoBehaviour
 
             if (p >= 1.0f)
             {
-                isStopWaveFading = false;
-                bismuthMaterial.SetFloat(ConstellationEmissionProp, 0f);
-                bismuthMaterial.SetFloat(Step3ProgressProp, 0f);
+                FinishIdentification();
             }
+        }
+
+        if (cavityMaterial != null)
+        {
+            cavityMaterial.SetFloat(OfflineModeProp, bismuthMaterial.GetFloat(OfflineModeProp));
+            cavityMaterial.SetFloat(EffectTimeProp, bismuthMaterial.GetFloat(EffectTimeProp));
         }
     }
 
@@ -242,6 +291,13 @@ public class UnknownSubstancePresenter : MonoBehaviour
         }
         if (bismuthMaterial == null || state == null) return;
 
+        // Restoring an already advanced session must not replay the first opening.
+        if (state.FinalPuzzleStep > 0 || state.CoordinatesRevealed || state.StopWaveEffectStarted || state.Phase == GamePhase.Finished)
+        {
+            openingElapsed = 6.5f;
+            UpdateOpeningMaterials();
+        }
+
         bool restoring = !hasAppliedState || visualSessionId != state.SessionId || visualTeamId != state.TeamId ||
                          (prevFinalPuzzleUnlocked && !state.FinalPuzzleUnlocked);
         if (restoring)
@@ -257,16 +313,15 @@ public class UnknownSubstancePresenter : MonoBehaviour
             bismuthMaterial.SetFloat(PeelBProp, state.FinalPuzzleStep >= 2 ? 1f : 0f);
         }
         coordinatesAccepted = state.CoordinatesRevealed;
+        if (appliedFilter != state.CurrentFilter)
+        {
+            // A new optical selection ends the previous peel's color handoff.
+            bismuthMaterial.SetFloat(PeelColorProp, 0f);
+        }
         appliedFilter = state.CurrentFilter;
 
-        // フィルター更新 (0:None, 1:Blue, 2:Red, 3:Purple)
-        float mode = state.CurrentFilter switch
-        {
-            MarkerFilter.Blue => 1.0f,
-            MarkerFilter.Red => 2.0f,
-            MarkerFilter.Purple => 3.0f,
-            _ => 0.0f
-        };
+        // The index follows AdoptedSurface.swift, including green and yellow.
+        float mode = FilterIndex(state.CurrentFilter);
         bismuthMaterial.SetFloat(FilterModeProp, mode);
 
         // 干渉フェーズ (ノイズ妨害および除去演出)
@@ -279,6 +334,7 @@ public class UnknownSubstancePresenter : MonoBehaviour
         }
         else if (state.Phase == GamePhase.Interference && !state.InterferenceCleared)
         {
+            if (currentOfflineMode != 1) interferenceElapsed = 0f;
             currentOfflineMode = 1;
             bismuthMaterial.SetFloat(NoiseAmountProp, 1.0f);
             bismuthMaterial.SetFloat(OfflineModeProp, 1.0f);
@@ -372,143 +428,52 @@ public class UnknownSubstancePresenter : MonoBehaviour
         if (state.StopWaveEffectStarted && state.GetStopWaveStatus(System.DateTimeOffset.UtcNow, out _) != StopWaveStatus.Pending)
             SuppressIdentification();
 
-        // E39 鎮静化状態の復元・整合 (Finished フェーズまたは GameClearedAt が設定済みの場合)
+        // The adopted native renderer keeps the mineral dark after the HUD handover.
         if (state.Phase == GamePhase.Finished || !string.IsNullOrEmpty(state.GameClearedAt))
         {
-            if (!isStabilized)
-            {
-                isStabilized = true;
-                currentStopWaveAbsorption = 0.0f;
-                currentStabilizedProgress = 1.0f;
-                bismuthMaterial.SetFloat(StopWaveAbsorptionProp, 0.0f);
-                bismuthMaterial.SetFloat(StabilizedProgressProp, 1.0f);
-                bismuthMaterial.SetFloat(NoiseAmountProp, 0.0f);
-            }
+            FinishIdentification();
         }
         else
         {
-            // 新セッションリセット時等の初期化
             if (isStabilized && state.Phase != GamePhase.Finished)
             {
                 isStabilized = false;
-                currentStabilizedProgress = 0.0f;
-                currentStopWaveAbsorption = 0.0f;
-                bismuthMaterial.SetFloat(StopWaveAbsorptionProp, 0.0f);
-                bismuthMaterial.SetFloat(StabilizedProgressProp, 0.0f);
             }
         }
     }
 
-    #region Stop Wave & E39 Stabilization Handlers
+    #region Stop Wave Handover
 
     private void OnStopWaveStarted(double seekSeconds)
     {
         SuppressIdentification();
-        if (stopWaveReactionCoroutine != null) StopCoroutine(stopWaveReactionCoroutine);
-        stopWaveReactionCoroutine = StartCoroutine(CoStopWaveReaction(seekSeconds));
-    }
-
-    private IEnumerator CoStopWaveReaction(double seekSeconds)
-    {
-        float t = (float)seekSeconds;
-
-        // 停止波照射タイムライン (5.0s 以降にビーム直撃・マゼンタ励起)
-        while (t < 15.0f)
+        if (seekSeconds >= 0.32)
         {
-            t += Time.deltaTime;
-
-            if (t >= 5.0f)
-            {
-                // 5.0s〜5.4s で急速に 1.0 へ上昇、その後パルス
-                float beamIntensity = Mathf.Clamp01((t - 5.0f) / 0.4f);
-                float pulse = 0.85f + 0.15f * Mathf.Sin((t - 5.0f) * 20f);
-                currentStopWaveAbsorption = beamIntensity * pulse;
-            }
-            else
-            {
-                currentStopWaveAbsorption = 0f;
-            }
-
-            if (bismuthMaterial != null)
-            {
-                bismuthMaterial.SetFloat(StopWaveAbsorptionProp, currentStopWaveAbsorption);
-            }
-
-            yield return null;
+            FinishIdentification();
+            return;
         }
-
-        stopWaveReactionCoroutine = null;
+        stopWaveFadeElapsed = Mathf.Max(0f, (float)seekSeconds);
     }
 
     private void OnStopWaveCompleted()
     {
-        if (stopWaveReactionCoroutine != null)
-        {
-            StopCoroutine(stopWaveReactionCoroutine);
-            stopWaveReactionCoroutine = null;
-        }
-
-        PlayStabilizeAnimation();
+        FinishIdentification();
     }
 
-    /// <summary>
-    /// E39 鎮静化・白色化（Purified）アニメーション
-    /// 停止波照射完了時に物質全体が純白・安定結晶へと浄化される
-    /// </summary>
-    public void PlayStabilizeAnimation(System.Action onComplete = null)
+    private void FinishIdentification()
     {
-        if (activeAnimationCoroutine != null) StopCoroutine(activeAnimationCoroutine);
-        activeAnimationCoroutine = StartCoroutine(CoStabilize(onComplete));
-    }
-
-    private IEnumerator CoStabilize(System.Action onComplete)
-    {
+        if (activeAnimationCoroutine != null) { StopCoroutine(activeAnimationCoroutine); activeAnimationCoroutine = null; }
+        if (resonanceCoroutine != null) { StopCoroutine(resonanceCoroutine); resonanceCoroutine = null; }
+        isPeeling = false;
         isStabilized = true;
-
-        // パーティクルを純白・シアンの浄化カラーで放出
-        if (peelParticles != null)
-        {
-            var main = peelParticles.main;
-            main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.8f, 0.95f, 1.0f), new Color(1.0f, 1.0f, 1.0f));
-            peelParticles.Play();
-        }
-
-        float duration = 1.8f;
-        float elapsed = 0f;
-        float startAbsorption = currentStopWaveAbsorption;
-        float startStabilized = currentStabilizedProgress;
-
-        while (elapsed < duration)
-        {
-            elapsed += Time.deltaTime;
-            float p = Mathf.Clamp01(elapsed / duration);
-            float smoothP = p * p * (3f - 2f * p);
-
-            // 照射エネルギー消散 ＆ 結晶白色化へのシフト
-            currentStopWaveAbsorption = Mathf.Lerp(startAbsorption, 0.0f, smoothP);
-            currentStabilizedProgress = Mathf.Lerp(startStabilized, 1.0f, smoothP);
-
-            if (bismuthMaterial != null)
-            {
-                bismuthMaterial.SetFloat(StopWaveAbsorptionProp, currentStopWaveAbsorption);
-                bismuthMaterial.SetFloat(StabilizedProgressProp, currentStabilizedProgress);
-            }
-
-            yield return null;
-        }
-
-        currentStopWaveAbsorption = 0.0f;
-        currentStabilizedProgress = 1.0f;
-        if (bismuthMaterial != null)
-        {
-            bismuthMaterial.SetFloat(StopWaveAbsorptionProp, 0.0f);
-            bismuthMaterial.SetFloat(StabilizedProgressProp, 1.0f);
-            bismuthMaterial.SetFloat(NoiseAmountProp, 0.0f);
-        }
-
-        if (peelParticles != null) peelParticles.Stop(true, ParticleSystemStopBehavior.StopEmitting);
-        activeAnimationCoroutine = null;
-        onComplete?.Invoke();
+        identificationSuppressed = true;
+        isStopWaveFading = false;
+        currentOfflineMode = 7;
+        bismuthMaterial?.SetFloat(OfflineModeProp, 7f);
+        bismuthMaterial?.SetFloat(ConstellationEmissionProp, 0f);
+        bismuthMaterial?.SetFloat(Step3ProgressProp, 0f);
+        bismuthMaterial?.SetFloat(NoiseAmountProp, 0f);
+        if (peelParticles != null) peelParticles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
     }
 
     #endregion
@@ -609,25 +574,35 @@ public class UnknownSubstancePresenter : MonoBehaviour
     private IEnumerator CoPeel(int step, System.Action onComplete)
     {
         isPeeling = true;
-        float duration = step == 3 ? FinalScanDuration : 2.0f;
-        float elapsed = 0f;
-
+        bismuthMaterial?.SetFloat(PeelColorProp, step);
         if (step == 3)
         {
             currentOfflineMode = 6;
             if (bismuthMaterial != null) bismuthMaterial.SetFloat(OfflineModeProp, 6.0f);
         }
-
-        // パーティクル放出開始
-        if (peelParticles != null)
+        // ProductionPeelTicket holds the first 0.45s, then all three steps
+        // advance over the same 2.8s interval as the progress HUD.
+        float delay = 0f;
+        while (delay < 0.45f)
         {
-            peelParticles.Play();
+            delay += Time.deltaTime;
+            yield return null;
         }
+        float duration = FinalScanDuration;
+        float elapsed = 0f;
+
+        // The adopted pool follows the advancing A/B pattern; the final scan
+        // has no peel particle pool in the iOS implementation.
+        bool adoptedParticles = step <= 2 && AdoptedPeelParticles.Prepare(peelParticles);
+        if (step <= 2 && peelParticles != null && !adoptedParticles) peelParticles.Play();
 
         while (elapsed < duration)
         {
             elapsed += Time.deltaTime;
             float t = Mathf.Clamp01(elapsed / duration);
+
+            if (adoptedParticles)
+                AdoptedPeelParticles.Apply(peelParticles, transform, step, t, projectionDistance);
 
             if (bismuthMaterial != null)
             {
@@ -644,7 +619,7 @@ public class UnknownSubstancePresenter : MonoBehaviour
                 else if (step == 3)
                 {
                     bismuthMaterial.SetFloat(EffectTimeProp, elapsed);
-                    bismuthMaterial.SetFloat(Step3ProgressProp, t * t * (3f - 2f * t));
+                    bismuthMaterial.SetFloat(Step3ProgressProp, t);
                     bismuthMaterial.SetFloat(PeelGlowProp, Mathf.Sin(t * Mathf.PI) * 2.5f);
                 }
             }
@@ -668,10 +643,7 @@ public class UnknownSubstancePresenter : MonoBehaviour
             bismuthMaterial.SetFloat(PeelGlowProp, 0.0f);
         }
 
-        if (peelParticles != null)
-        {
-            peelParticles.Stop();
-        }
+        if (peelParticles != null) peelParticles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
 
         isPeeling = false;
         activeAnimationCoroutine = null;
@@ -696,14 +668,14 @@ public class UnknownSubstancePresenter : MonoBehaviour
     {
         if (resonanceCoroutine != null) StopCoroutine(resonanceCoroutine);
         if (activeAnimationCoroutine != null) StopCoroutine(activeAnimationCoroutine);
-        if (stopWaveReactionCoroutine != null) StopCoroutine(stopWaveReactionCoroutine);
-        resonanceCoroutine = activeAnimationCoroutine = stopWaveReactionCoroutine = null;
+        resonanceCoroutine = activeAnimationCoroutine = null;
         identificationSuppressed = isStopWaveFading = isPeeling = isStabilized = false;
         currentOfflineMode = 0;
-        currentHotGlow = currentSmallPuzzleGlow = currentStabilizedProgress = currentStopWaveAbsorption = 0f;
+        currentHotGlow = currentSmallPuzzleGlow = interferenceElapsed = 0f;
         foreach (int prop in new[] {OfflineModeProp, EffectTimeProp, HotGlowProp, SmallPuzzleGlowProp,
-            ConstellationEmissionProp, Step3ProgressProp, PeelGlowProp, NoiseAmountProp, StabilizedProgressProp, StopWaveAbsorptionProp})
+            ConstellationEmissionProp, Step3ProgressProp, PeelGlowProp, PeelColorProp, NoiseAmountProp})
             bismuthMaterial?.SetFloat(prop, 0f);
+        SetOpticalFilm(null, 0f, 0f);
         if (peelParticles != null) peelParticles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
     }
 
@@ -716,5 +688,6 @@ public class UnknownSubstancePresenter : MonoBehaviour
             cachedGameManager.StopWaveCompleted -= OnStopWaveCompleted;
         }
         if (bismuthMaterial != null && Application.isPlaying) Destroy(bismuthMaterial);
+        if (cavityMaterial != null && Application.isPlaying) Destroy(cavityMaterial);
     }
 }
