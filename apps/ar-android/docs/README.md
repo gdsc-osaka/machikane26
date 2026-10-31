@@ -9,6 +9,7 @@ Unity（AR Foundation 6.6 / ARCore）製 Android AR クライアントの要件�
 docs/
 ├─ README.md                      … この目次
 ├─ TODO.md                        … 実装計画・残存タスクリスト（進捗に合わせて更新）
+├─ desktop-setup.md               … 別PCのUnity・Android・MCP環境セットアップ
 ├─ open-questions.md              … 未決事項・確認済み事項
 ├─ requirements/                  … 何を作るか（要件）
 │  ├─ project-overview.md         … ゲーム全体での AR の役割
@@ -36,6 +37,7 @@ docs/
 
 | 目的 | 読むファイル |
 |---|---|
+| 別PCで開発環境を用意する | `desktop-setup.md` |
 | 初めて触る | `requirements/project-overview.md` → `specifications/script-responsibilities.md` → `design/architecture.md` |
 | トラッキングを実装・調整する | `design/ar-tracking-design.md` → `design/diagnostics.md` → `experiments/` |
 | 通信・フェーズを実装する | `specifications/protocol-integration.md` → `design/game-state-design.md` |

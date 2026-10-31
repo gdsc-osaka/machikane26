@@ -2,6 +2,11 @@
 
 Status: Active (2026-10-31 更新)
 
+## 別PCへの引き継ぎ（2026-10-31）
+
+- [x] Unity・Android・MCP・接続設定のセットアップ手順を [desktop-setup.md](desktop-setup.md) に記録した。
+- [ ] 別PCで手順に従って初回インポート、Unity MCP 接続、Android ビルドを確認する。
+
 ## Unity Editor のマーカー表示（2026-10-31）
 
 - [x] 再生中のスクリプト再読み込み後に XR Simulation の画像追跡が停止していたことを確認。分離した Unity では再起動後に仮想マーカーを認識し、未知物質の生成とカメラ描画を確認した。
