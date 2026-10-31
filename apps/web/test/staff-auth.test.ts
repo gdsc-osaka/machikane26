@@ -141,14 +141,16 @@ test("ログインし直したら、開いていたスタッフ画面に戻す",
   assert.equal(staffLoginPath("/staff"), "/staff/login");
   assert.equal(staffLoginPath("/staff/cue"), "/staff/login?next=%2Fstaff%2Fcue");
   assert.equal(staffReturnPath(new URL(staffLoginPath("/staff/cue"), "https://example.test").search), "/staff/cue");
-  for (const path of ["/staff/nova/control", "/staff/nova/output", "/staff/nova/guide"]) {
+  for (const path of ["/staff/nova/control", "/staff/nova/output", "/staff/nova/guide",
+    "/staff/puzzles", "/staff/puzzles/easy", "/staff/puzzles/normal", "/staff/puzzles/hard"]) {
     assert.equal(staffReturnPath(new URL(staffLoginPath(path), "https://example.test").search), path);
   }
   assert.equal(staffReturnPath(""), "/staff");
 });
 
 test("決まったスタッフ画面以外へは戻さない", () => {
-  for (const next of ["https://evil.example", "//evil.example", "/staff/login", "/staff/../join", "/join", "/staff/cue/"]) {
+  for (const next of ["https://evil.example", "//evil.example", "/staff/login", "/staff/../join", "/join", "/staff/cue/",
+    "/staff/puzzles/unknown", "/staff/puzzles/../login"]) {
     assert.equal(staffReturnPath(`?next=${encodeURIComponent(next)}`), "/staff");
     assert.equal(staffLoginPath(next), "/staff/login");
   }

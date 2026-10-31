@@ -30,8 +30,9 @@ export function useStaffSession() {
 
 export function StaffSessionProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  // ログインと予約台帳はゲーム進行に関わらないので、session管理とゲーム用WebSocketを起動しない。
-  if (pathname === "/staff/login" || pathname === "/staff/reserve") return children;
+  // ログイン・予約台帳・謎の解説は、session管理とゲーム用WebSocketを起動しない。
+  if (pathname === "/staff/login" || pathname === "/staff/reserve"
+    || pathname === "/staff/puzzles" || pathname.startsWith("/staff/puzzles/")) return children;
   return <SessionManagementProvider>{children}</SessionManagementProvider>;
 }
 

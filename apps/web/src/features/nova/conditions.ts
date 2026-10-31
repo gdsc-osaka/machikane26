@@ -79,8 +79,12 @@ export type ObservationSummary = {
  * まま自動再生が走ってしまう。
  */
 export function judgedTeamIds(snapshot: NovaSnapshot): readonly TeamId[] {
-  const participating = snapshot.participatingTeamIds;
-  const scoped = participating === null ? [] : CANONICAL_TEAMS.filter((id) => participating.includes(id));
+  // snapshot は別ウィンドウ（出力画面）から届く。更新前のビルドで開いたままの画面は
+  // このフィールドを持たないので、配列でなければ「分からない」として扱う。
+  const participating: unknown = snapshot.participatingTeamIds;
+  const scoped = Array.isArray(participating)
+    ? CANONICAL_TEAMS.filter((id) => participating.includes(id))
+    : [];
   return scoped.length > 0 ? scoped : CANONICAL_TEAMS;
 }
 
