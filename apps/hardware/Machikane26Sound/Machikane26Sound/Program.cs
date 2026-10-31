@@ -53,6 +53,8 @@ namespace Machikane26Sound
                         }
                         break;
                 }
+
+                Console.WriteLine($"{DateTime.Now:yyyy/MM/dd-HH:mm:ss} Received an event: {eventType}");
             }
         }
 
@@ -77,9 +79,6 @@ namespace Machikane26Sound
 
             string firstSendMessageJson = JsonSerializer.Serialize(firstSendMessage);
             await ws.SendAsync(Encoding.UTF8.GetBytes(firstSendMessageJson), WebSocketMessageType.Text, true, CancellationToken.None);
-
-            await GetJsonDictionary(ws);
-            
         }
 
         private static async Task<Dictionary<string, object>> GetJsonDictionary(WebSocket ws)
