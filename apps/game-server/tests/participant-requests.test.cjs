@@ -27,6 +27,7 @@ function seededDb() {
 	db.prepare("INSERT INTO session_teams VALUES ('s1', 'A', 'now')").run();
 	db.prepare("INSERT INTO observation_point_configs VALUES ('A-1', 'DEV', 'DEV', 'DEV')").run();
 	// One answer row shared by every session and team (migration 0006).
+	db.exec("DELETE FROM game_puzzle_configs WHERE id = 1");
 	db.prepare(`INSERT INTO game_puzzle_configs (id, correct_observation_yaw, correct_wavelength, correct_sensitivity, correct_ra, correct_dec)
 		VALUES (1, 210, 590, 'High', 200, -25)`).run();
 	return db;

@@ -6,6 +6,7 @@ import { TeamCard } from "@/features/staff/components/TeamCard";
 import { ConnectionPanel } from "@/features/staff/components/ConnectionPanel";
 import { isMock } from "@/lib/api";
 import { SessionManagementPanel } from "@/features/staff/session-management/SessionManagementPanel";
+import { ArDeviceManagementPanel } from "@/features/staff/session-management/ArDeviceManagementPanel";
 import { useStaffSession } from "@/features/staff/session-management/StaffSessionProvider";
 
 export default function StaffPage() {
@@ -53,6 +54,7 @@ export default function StaffPage() {
           <p className="rounded-lg border border-base-line bg-base-panel p-5 text-sm text-signal-dim">セッションの準備と切替後、ゲームの進行状況がここに表示されます。</p>
         )}
         <SessionManagementPanel />
+        <ArDeviceManagementPanel />
         {session && <ConnectionPanel connections={session.connections} />}
       </main>
     </div>
