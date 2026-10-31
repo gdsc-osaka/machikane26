@@ -4,10 +4,12 @@ import type { ReactNode } from "react";
 import { WaitingNotice } from "@/app/(participant)/_components/waiting-notice";
 import { BalancedContent, PageHeading } from "@/app/(participant)/_components/ui";
 import { useParticipantState } from "@/features/participant";
+import { completionKind } from "@/features/participant/stage";
 
 /** A session ended by Staff must not be presented as a successful game clear. */
 export function CompletionState({ children }: { children: ReactNode }) {
   const { snapshot } = useParticipantState();
+  const completion = completionKind(snapshot);
 
   if (!snapshot) {
     return (
@@ -23,7 +25,7 @@ export function CompletionState({ children }: { children: ReactNode }) {
     );
   }
 
-  if (snapshot.sessionStatus === "FINISHED" && !snapshot.gameClearedAt && snapshot.phase !== "FINISHED") {
+  if (completion === "ended") {
     return (
       <BalancedContent>
         <PageHeading
@@ -40,12 +42,7 @@ export function CompletionState({ children }: { children: ReactNode }) {
     );
   }
 
-  const hasSuccessfulEnding = Boolean(
-    snapshot.gameClearedAt
-      || snapshot.phase === "FINISHED"
-      || (snapshot.phase === "FINAL_TRANSMISSION" && snapshot.stopWaveEffectStarted),
-  );
-  if (hasSuccessfulEnding) return children;
+  if (completion === "clear") return children;
 
   return (
     <BalancedContent>

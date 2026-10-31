@@ -138,7 +138,7 @@ export async function logoutStaff(fetchImpl: typeof fetch = fetch, timeoutMs = 1
  * ログインし直したあとに戻す画面。決まったスタッフ画面だけを受け付け、
  * `?next=` に入れた外部の URL や任意のパスへは飛ばさない（open redirect を作らない）。
  */
-const STAFF_RETURN_PATHS: readonly string[] = ["/staff", "/staff/cue", "/staff/reserve"];
+const STAFF_RETURN_PATHS: readonly string[] = ["/staff", "/staff/cue", "/staff/nova/control", "/staff/nova/output", "/staff/nova/guide","/staff/reserve"];
 
 export function staffLoginPath(returnTo: string): string {
   return STAFF_RETURN_PATHS.includes(returnTo) && returnTo !== "/staff"

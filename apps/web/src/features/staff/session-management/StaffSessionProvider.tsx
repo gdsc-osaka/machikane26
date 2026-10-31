@@ -36,6 +36,7 @@ export function StaffSessionProvider({ children }: { children: ReactNode }) {
 }
 
 function SessionManagementProvider({ children }: { children: ReactNode }) {
+  const isProjection = usePathname() === "/staff/nova/output";
   const { requireLogin } = useStaffAuth();
   const [management, setManagement] = useState<StaffSessionManagement | null>(null);
   const [fresh, setFresh] = useState(false);
@@ -66,7 +67,12 @@ function SessionManagementProvider({ children }: { children: ReactNode }) {
       setConnectionError(null);
       const current = value.currentSession;
       const changing = value.deviceSwitch !== null && value.deviceSwitch.devices.some((device) => !device.assigned);
-      setStaffSessionTarget(current?.sessionId ?? null, current?.status === "ACTIVE" && current.phase !== "FINISHED" && !value.assignmentConflict && !changing);
+      const stable = !value.assignmentConflict && !changing;
+      setStaffSessionTarget(
+        current?.sessionId ?? null,
+        stable && current?.status === "ACTIVE" && current.phase !== "FINISHED",
+        stable && current?.status === "WAITING" && current.phase === "OBSERVATION",
+      );
     } catch (failure) {
       if (!mounted.current || version !== generation.current) return;
       setFresh(false);
@@ -204,12 +210,12 @@ function SessionManagementProvider({ children }: { children: ReactNode }) {
   const error = actionError ?? connectionError;
   return (
     <Context.Provider value={{ management, fresh, busy, error, refresh, perform, qrIssueAttempts, issueQr }}>
-      <nav aria-label="スタッフ画面" className="flex flex-wrap items-center justify-between gap-3 border-b border-base-line bg-base-panel px-6 py-3 text-sm">
-        <div className="flex gap-5"><Link href="/staff">ダッシュボード</Link><Link href="/staff/cue">演出キュー</Link></div>
+      {!isProjection && <nav aria-label="スタッフ画面" className="flex flex-wrap items-center justify-between gap-3 border-b border-base-line bg-base-panel px-6 py-3 text-sm">
+        <div className="flex gap-5"><Link href="/staff">ダッシュボード</Link><Link href="/staff/cue">演出キュー</Link><Link href="/staff/nova/control">NOVA操作</Link></div>
         {isMock && <span className="text-signal-amber">モック表示</span>}
-      </nav>
-      {!isMock && error && <p role="alert" className="mx-auto max-w-6xl px-6 py-3 text-sm text-signal-red">{error}</p>}
-      {!isMock && !fresh && <p role="status" className="mx-auto max-w-6xl px-6 py-3 text-sm text-signal-amber">最新の状態を確認しています。確認できるまで運営操作を止めています。</p>}
+      </nav>}
+      {!isProjection && !isMock && error && <p role="alert" className="mx-auto max-w-6xl px-6 py-3 text-sm text-signal-red">{error}</p>}
+      {!isProjection && !isMock && !fresh && <p role="status" className="mx-auto max-w-6xl px-6 py-3 text-sm text-signal-amber">最新の状態を確認しています。確認できるまで運営操作を止めています。</p>}
       {children}
     </Context.Provider>
   );

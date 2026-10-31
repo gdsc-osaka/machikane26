@@ -19,12 +19,18 @@ export type Stage =
   | "ended"
   | "clear";
 
+/** A scheduled or playing stop wave is not a confirmed clear. */
+export function completionKind(snapshot: ParticipantStateSyncPayload | null): "pending" | "ended" | "clear" {
+  if (!snapshot) return "pending";
+  if (snapshot.gameClearedAt) return "clear";
+  if (snapshot.sessionStatus === "FINISHED" || snapshot.phase === "FINISHED") return "ended";
+  return "pending";
+}
+
 export function resolveStage(snapshot: ParticipantStateSyncPayload | null): Stage {
   if (!snapshot) return "connecting";
-  if (snapshot.gameClearedAt || snapshot.phase === "FINISHED") {
-    return "clear";
-  }
-  if (snapshot.sessionStatus === "FINISHED") return "ended";
+  const completion = completionKind(snapshot);
+  if (completion === "clear" || completion === "ended") return completion;
   if (snapshot.phase === "FINAL_TRANSMISSION" || snapshot.stopWaveEffectStarted) {
     return "transmission";
   }
@@ -39,6 +45,7 @@ export function resolveStage(snapshot: ParticipantStateSyncPayload | null): Stag
       if (!snapshot.finalPuzzleUnlocked) return "mission2";
       return snapshot.coordinatesRevealed ? "target" : "mission3";
   }
+  return "ended";
 }
 
 /**

@@ -112,7 +112,7 @@ export function SwipeSend({
             {sent ? doneLabel : label}
           </span>
           <span className="mt-0.5 block whitespace-nowrap text-caption font-bold text-white/85">
-            {sent ? "送信完了" : hint}
+            {sent ? "操作済み・結果待ち" : hint}
           </span>
         </span>
 

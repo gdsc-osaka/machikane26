@@ -8,7 +8,7 @@ const T0 = new Date("2026-10-30T10:00:00.000Z");
 async function mockStaffAuth(context, initial = {}) {
   const state = {
     session: "none", // "active" | "none" | "unavailable" | "hanging"
-    expiresAt: new Date(T0.getTime() + 10 * 3_600_000).toISOString(),
+    expiresAt: new Date(Date.now() + 10 * 3_600_000).toISOString(),
     login: 200,
     logout: 204,
     holdLogin: null,
