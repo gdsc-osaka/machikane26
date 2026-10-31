@@ -92,7 +92,7 @@ INTEGER NOT NULL DEFAULT 0 CHECK (value IN (0, 1))
 | `stop_wave_effect_started` | INTEGER | Boolean / default 0 |
 | `stop_wave_effect_started_at` | TEXT | NULL可。Server時刻 |
 | `stop_wave_effect_ends_at` | TEXT | NULL可。Server時刻 |
-| `interference_ends_at` | TEXT | NULL可。未知信号の警告からの制限時間の締切。干渉開始時に1回だけ確定し、再送・2回目の開始では変えない（`src/config/game.ts`、20分） |
+| `interference_ends_at` | TEXT | NULL可。未知信号の警告からの制限時間の締切。干渉開始時に1回だけ確定し、再送・2回目の開始では変えない（`src/config/game.ts`、18分）。締切に達すると、Serverが `INTERFERENCE` のsessionを `FINAL_TRANSMISSION` に進める（DO Alarm、`src/storage/game-deadlines.ts`） |
 | `game_cleared_at` | TEXT | NULL可。Server時刻 |
 | `started_at` | TEXT | NULL可 |
 | `finished_at` | TEXT | NULL可 |

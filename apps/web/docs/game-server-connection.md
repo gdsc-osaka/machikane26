@@ -92,6 +92,8 @@ Content-Type: application/json
 | transmission | `phase: FINAL_TRANSMISSION` | stop-signal, complete（送信したら complete へ。全体演出の開始後は complete のみ） |
 | clear | `gameClearedAt` / `FINISHED` | complete |
 
+制限時間（未知信号の警告から18分）は、Server が干渉開始時に締切（STATE_SYNC の `interferenceEndsAt`）を確定し、Web はそこから残り時間を数える。締切に達すると Server が `phase` を `FINAL_TRANSMISSION` に進めて `FINAL_TRANSMISSION_STARTED` を送るので、大謎が解けていないチームも transmission へ移る。Web のタイマーは表示だけで、0 秒になっても自分では画面を進めない（Server の event か、再接続時の STATE_SYNC で移る）。
+
 `StageGuard`（`[team]/layout.tsx`）が、段階が変わったら先頭の画面へ移し、段階に合わない画面を開いていたら戻す。STATE_SYNC を受け取るまでは動かさない。接続中・再接続中は URL を変えずに `ConnectionOverlay` を重ねる。
 
 ## 4. 送受信する message
@@ -126,7 +128,6 @@ protocol 側で決まったら、ここに書いた場所だけを差し替え�
 | 観測地点の `pointId` | 1チーム1地点として `<team>-1` を送る | `content/participant/inputs.ts` の `observationPayload` |
 | Analysis 開始の message（open-decisions 2.2） | モックは STATE_SYNC で代用 | `mock/mock-client.ts` |
 | 大謎の途中経過（35% / 65%） | Server に届かないため「解析中」と表示し、完了時だけ 100% | `mission3/live-analysis.tsx` |
-| 残り時間が 0 秒になったときの遷移 | Server が干渉開始時に締切（STATE_SYNC の `interferenceEndsAt`）を確定し、Web はそこから数える。0 秒で停止波送信画面（`FINAL_TRANSMISSION`）へ移す Server の処理は、AR にも `FINAL_TRANSMISSION_STARTED` が届くため未実装（担当と確認中）。それまでは 00:00 のまま止まる | `_components/mission-timer.tsx` |
 | ping 間隔・再接続の上限（open-decisions 5） | 再接続は 1 秒から倍々で最大 15 秒 | `lib/game-server/connection.ts` |
 
 ## 7. モックで確認する

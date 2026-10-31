@@ -3,4 +3,4 @@
  * when interference starts and sends it in the Participant STATE_SYNC (`interferenceEndsAt`), so a
  * late join or a reload does not restart the count.
  */
-export const INTERFERENCE_DURATION_MS = 20 * 60 * 1000;
+export const INTERFERENCE_DURATION_MS = 18 * 60 * 1000;

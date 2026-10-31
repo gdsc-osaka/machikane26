@@ -1,6 +1,7 @@
 // This entry point is used ONLY by tests/wrangler.jsonc, never by production src/index.ts.
 export { GameState } from "./game-state-fixture";
 export { HardwareHub } from "../src/durable-objects/hardware-hub";
+export { ReservationDesk } from "../src/durable-objects/reservation-desk";
 export { DeviceManager } from "./device-manager-fixture";
 import { createWorker } from "../src/worker";
 import { d1WebSessionVerifier } from "../src/auth/d1-web-session";

@@ -22,6 +22,8 @@ Version: 0.1
 
 sessionの進行、大謎の解放・完了受理・座標公開、中謎と座標入力の判定の正本はGame Serverです。大謎の途中Stepとfilter・角度の正誤判定はARが担当します。各クライアントの責務は次のとおりです。
 
+ゲーム開始はStaff Webの`GAME_START_REQUESTED`で要求し、Serverが共有HardwareHubの配信元を対象sessionへ切り替えた後に`WAITING`から`ACTIVE`へ進めます。Hub更新に失敗した場合はゲーム開始を保存しません。チーム参加・AR接続・QR表示・READYの全数は開始条件にせず、Participant Webは`STATE_SYNC`から観測画面へ進みます。
+
 | client | 主な責務 |
 |---|---|
 | Participant Web | 参加者入力、現在状態の表示、画面演出 |

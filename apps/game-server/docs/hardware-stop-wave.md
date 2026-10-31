@@ -31,14 +31,14 @@ Hardware担当が実機で確認する際は[停止波の接続・テスト手�
 実Worker試験は専用のローカルDBで実行する。
 
 ```powershell
-node ../../../node_modules/wrangler/bin/wrangler.js d1 migrations apply game-server-db --local --config tests/wrangler.jsonc --persist-to .wrangler/hardware-stopwave-tests
-node ../../../node_modules/wrangler/bin/wrangler.js dev --config tests/wrangler.jsonc --port 8792 --persist-to .wrangler/hardware-stopwave-tests
+npx.cmd wrangler d1 migrations apply game-server-db --local --config tests/wrangler.jsonc --persist-to .wrangler/hardware-stopwave-tests
+npx.cmd wrangler dev --local --config tests/wrangler.jsonc --port 8792 --persist-to .wrangler/hardware-stopwave-tests
 # 別ターミナル、同じapps/game-serverから実行
 node tests/hardware-stop-wave-integration.mjs
 ```
 
 音PC・LEDを模した2本のWebSocketへ同じ時刻が届き、再接続・要求再送でも時刻が変わらず、終了時に両方の出力が解除されることを確認する。実機試験ではない。配信元を選ぶtest専用入口は本番Workerに含まれない。
 
-## 残る結合
+## 本番フローへの接続
 
-観測開始・正式終了からHubの有効配信元を選択・解除する結合（計画の段階5）は今回追加していない。そのため本番の全体フローの完成には、ゲーム進行との結合と機器側の対応が必要。
+mainのゲーム開始・旧session終了処理を取り込み済み。`GAME_START_REQUESTED`による開始時にHubの有効配信元を選択し、session切替で旧sessionを正式終了するときに解除する。この停止波中継と同じ本番フローで使用できる。公開環境での確認にはこの変更のデプロイと、機器側の受信・時刻同期・音や光の出力への対応が必要。

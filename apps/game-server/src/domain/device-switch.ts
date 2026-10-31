@@ -1,6 +1,6 @@
 import { TEAM_IDS, type TeamId } from "./ids";
 
-// Pure rules for switching the four AR devices to a new session (docs/qr-session-ar-spec.md 4 / 6).
+// Pure rules for switching the registered AR devices to a new session (docs/qr-session-ar-spec.md 4 / 6).
 // Transport (WebSocket envelopes, HTTP) and storage (D1, DO Storage) stay outside this module.
 
 export type DeviceSwitchStatus = "PENDING" | "CONNECTED" | "READY" | "FAILED";
@@ -68,7 +68,7 @@ export interface RegisteredDevice {
 
 export type SwitchPlanFailure = "DEVICES_NOT_READY";
 
-/** Exactly one active AR per fixed slot A-D; each gets the next version of its own counter. */
+/** Switch only registered slots (0-4 devices). Duplicate devices in one slot remain invalid. */
 export function planDeviceAssignments(devices: readonly RegisteredDevice[]):
 	| { readonly ok: true; readonly devices: readonly DeviceSwitchRecord[] }
 	| { readonly ok: false; readonly reason: SwitchPlanFailure; readonly missingTeams: readonly TeamId[] } {
@@ -76,11 +76,12 @@ export function planDeviceAssignments(devices: readonly RegisteredDevice[]):
 	for (const device of devices) {
 		if (device.teamSlot !== null) bySlot.set(device.teamSlot, [...(bySlot.get(device.teamSlot) ?? []), device]);
 	}
-	const missingTeams = TEAM_IDS.filter((teamId) => bySlot.get(teamId)?.length !== 1);
+	// Keep the existing error detail field for compatibility; absent slots are now allowed.
+	const missingTeams = TEAM_IDS.filter((teamId) => (bySlot.get(teamId)?.length ?? 0) > 1);
 	if (missingTeams.length > 0) return { ok: false, reason: "DEVICES_NOT_READY", missingTeams };
 	return {
 		ok: true,
-		devices: TEAM_IDS.map((teamId) => {
+		devices: TEAM_IDS.filter((teamId) => bySlot.has(teamId)).map((teamId) => {
 			const device = bySlot.get(teamId)![0];
 			return {
 				clientId: device.clientId, teamId, previousVersion: device.assignmentVersion,
@@ -111,6 +112,11 @@ export function deriveDeviceStatus(device: DeviceSwitchRecord, now: number): Dev
 /** A QR may be issued once the connection is verified; a QR failure does not block issuing a new one. */
 export function qrIssueAllowed(device: DeviceSwitchRecord): boolean {
 	return connectionVerified(device) && (device.failure === null || QR_ERROR_CODES.includes(device.failure.errorCode));
+}
+
+/** Keep an existing, unexpired QR unless a QR failure has been recorded. */
+export function qrIssueNeeded(device: DeviceSwitchRecord, now: number): boolean {
+	return qrIssueAllowed(device) && (!issueValid(device, now) || device.failure !== null);
 }
 
 export function readyCount(deviceSwitch: DeviceSwitch, now: number): number {
@@ -149,7 +155,9 @@ export function applyStatusReport(
 	}
 	if (report.status === "CONNECTED") {
 		// The Server's own connection record may arrive later; it is matched when both exist.
-		return { ok: true, device: { ...device, connectedReport: { requestId, at }, failure: null } };
+		// Reconnecting proves the game connection, not that the latest QR is available.
+		const failure = device.failure !== null && QR_ERROR_CODES.includes(device.failure.errorCode) ? device.failure : null;
+		return { ok: true, device: { ...device, connectedReport: { requestId, at }, failure } };
 	}
 	if (report.status === "READY") {
 		if (device.latestIssue === null || report.issueRequestId !== device.latestIssue.issueRequestId) {
@@ -191,4 +199,13 @@ export function recordGameDisconnection(device: DeviceSwitchRecord, connectionId
 /** A new #34 issue replaces the previous QR; its READY must be reported again. */
 export function recordQrIssue(device: DeviceSwitchRecord, issue: QrIssueRecord): DeviceSwitchRecord {
 	return { ...device, latestIssue: issue, ready: null, failure: null };
+}
+
+/** A failed send must allow reissue, without invalidating a newer or already displayed QR. */
+export function recordQrDeliveryFailure(device: DeviceSwitchRecord, issueRequestId: string, now: number): DeviceSwitchRecord {
+	if (device.latestIssue?.issueRequestId !== issueRequestId || device.ready?.issueRequestId === issueRequestId) return device;
+	return {
+		...device,
+		failure: { errorCode: "QR_UNAVAILABLE", retryable: true, issueRequestId, at: new Date(now).toISOString() },
+	};
 }

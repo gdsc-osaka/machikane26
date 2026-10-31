@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { MissionTimer } from "@/app/(participant)/_components/mission-timer";
 import { Card, PageHeading } from "@/app/(participant)/_components/ui";
-import { teamRoutes } from "@/content/participant/routes";
 import { SwipeSend } from "./swipe-send";
 import { TargetStrip } from "./target-strip";
 
@@ -22,14 +21,7 @@ export const metadata: Metadata = {
   description: screen.description.join(""),
 };
 
-export default async function StopSignalPage({
-  params,
-}: {
-  params: Promise<{ team: string }>;
-}) {
-  const { team } = await params;
-  const routes = teamRoutes(team);
-
+export default function StopSignalPage() {
   return (
     <div className="stack-page flex flex-1 flex-col">
       <PageHeading
@@ -45,7 +37,6 @@ export default async function StopSignalPage({
           label={screen.button.label}
           hint={screen.button.hint}
           doneLabel={screen.button.done}
-          nextHref={routes.complete}
         />
         <p className="text-center text-caption text-text-muted">{screen.note}</p>
       </Card>

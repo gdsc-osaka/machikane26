@@ -40,7 +40,7 @@ export function StageGuard({ segment }: { segment: string }) {
     );
     if (currentKey && UNGUARDED.includes(currentKey)) return;
 
-    const allowed = allowedRoutes(stage, snapshot);
+    const allowed = allowedRoutes(stage);
     const onAllowedRoute =
       serverSegment === segment && currentKey !== undefined && allowed.includes(currentKey);
     if (onAllowedRoute && !stageChanged) return;

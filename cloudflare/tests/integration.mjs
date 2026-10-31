@@ -147,6 +147,42 @@ try {
     Origin: "http://localhost:3000", Cookie: "machikane26_staff_session=fixture-staff",
   }), /401/, "A test Cookie must not pass the production Staff verifier (D1 staff_sessions)");
 
+  // Staff: the login page is Next.js with no Basic auth; login/session/logout reach the Game Server
+  // on the same host, and the issued Cookie admits the Staff WebSocket until logout.
+  for (const path of ["/staff", "/staff/cue", "/staff/login"]) {
+    const staffPage = await fetch(`${baseUrl}${path}`);
+    assert.equal(staffPage.status, 200, path);
+    assert.match(staffPage.headers.get("content-type"), /text\/html/, path);
+    assert.equal(staffPage.headers.get("www-authenticate"), null, `${path} must not ask for Basic auth`);
+  }
+  const staffAuth = `${baseUrl}/api/auth/staff`;
+  const staffLogin = (password) => fetch(`${staffAuth}/login`, {
+    method: "POST", headers: { "Content-Type": "application/json", Origin: "http://localhost:3000" },
+    body: JSON.stringify({ password }),
+  });
+  const staffSession = (cookie) => fetch(`${staffAuth}/session`, { headers: cookie ? { Cookie: cookie } : {} });
+  assert.equal((await staffSession(null)).status, 401);
+  assert.equal((await staffLogin("wrong-password")).status, 401);
+  const staffLoggedIn = await staffLogin("local-unified-staff-password");
+  assert.equal(staffLoggedIn.status, 200);
+  const staffCookie = staffLoggedIn.headers.get("set-cookie").split(";")[0];
+  const staffLive = await staffSession(staffCookie);
+  assert.equal(staffLive.status, 200);
+  assert.deepEqual(Object.keys(await staffLive.json()), ["expiresAt"]);
+  const staff = await connectClient(baseUrl, `role=STAFF_WEB&sessionId=${sessionId}`, {
+    Origin: "http://localhost:3000", Cookie: staffCookie,
+  });
+  clients.push(staff);
+  assert.equal((await staff.wait("STATE_SYNC")).payload.role, "STAFF_WEB");
+  const staffLogout = await fetch(`${staffAuth}/logout`, {
+    method: "POST", headers: { Origin: "http://localhost:3000", Cookie: staffCookie },
+  });
+  assert.equal(staffLogout.status, 204);
+  assert.equal((await staffSession(staffCookie)).status, 401);
+  await assert.rejects(connectClient(baseUrl, `role=STAFF_WEB&sessionId=${sessionId}`, {
+    Origin: "http://localhost:3000", Cookie: staffCookie,
+  }), /401/, "A logged-out Staff Cookie must not reconnect");
+
   // Participant: the unified Worker routes the QR join to the Game Server; the Cookie it sets
   // (checked against the local D1) admits the Participant WebSocket on the same host.
   const issued = execFileSync(process.execPath, [
@@ -204,7 +240,7 @@ try {
     role: "AR", clientId: "unified-invalid", clientVersion: "integration-test", deviceToken: "invalid",
   })));
   assert.equal((await invalid.wait("ERROR")).payload.code, "UNAUTHENTICATED");
-  console.log("PASS: unified pages/assets and bounded operator API; auth/scope/method/team checks; operator prepare/start/clear/final/stop-wave; AR/Hardware event delivery, reservation retries and completion sync; AR action flow; Participant QR join + Cookie WebSocket; no test HTTP trigger");
+  console.log("PASS: unified pages/assets and bounded operator API; auth/scope/method/team checks; operator prepare/start/clear/final/stop-wave; AR/Hardware event delivery, reservation retries and completion sync; AR action flow; Participant QR join + Cookie WebSocket; Staff login page without Basic auth, login/session/WebSocket/logout; no test HTTP trigger");
 } finally {
   for (const { socket } of clients) socket.terminate();
 }

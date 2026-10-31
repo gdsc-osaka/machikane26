@@ -1,6 +1,7 @@
 import { WEB_COOKIE_NAMES } from "../config/connection";
 import type { RuntimeEnv } from "../env";
 import { verifyParticipantAccess } from "../storage/participant-access";
+import type { AuthenticationResult, ParticipantIdentity } from "../auth/identity";
 
 export const PARTICIPANT_SESSION_PATH = "/api/auth/participant/session";
 
@@ -16,6 +17,12 @@ function cookieValue(header: string | null, name: string): string | null {
 	return values.length === 1 && values[0].length > 0 ? values[0] : null;
 }
 
+/** Shared Cookie verification for read-only Participant HTTP endpoints. */
+export async function authenticateParticipantRequest(request: Request, env: RuntimeEnv): Promise<AuthenticationResult<ParticipantIdentity>> {
+	const token = cookieValue(request.headers.get("Cookie"), WEB_COOKIE_NAMES.PARTICIPANT_WEB);
+	return token === null ? { ok: false, reason: "UNAUTHENTICATED" } : verifyParticipantAccess(env.game_server_db, token);
+}
+
 /**
  * Tells Participant Web why its WebSocket cannot open. A browser cannot read the HTTP status of a
  * failed WebSocket upgrade, so "the Server is down" and "this device's registration is missing or
@@ -28,10 +35,8 @@ function cookieValue(header: string | null, name: string): string | null {
  */
 export async function handleParticipantSession(request: Request, env: RuntimeEnv): Promise<Response> {
 	if (request.method !== "GET") return json({ error: "METHOD_NOT_ALLOWED" }, 405, { Allow: "GET" });
-	const token = cookieValue(request.headers.get("Cookie"), WEB_COOKIE_NAMES.PARTICIPANT_WEB);
-	if (token === null) return json({ error: "UNAUTHENTICATED" }, 401);
 	try {
-		const result = await verifyParticipantAccess(env.game_server_db, token);
+		const result = await authenticateParticipantRequest(request, env);
 		if (!result.ok) return json({ error: result.reason }, result.reason === "UNAVAILABLE" ? 503 : 401);
 		return json({ sessionId: result.identity.sessionId, teamId: result.identity.teamId }, 200);
 	} catch {

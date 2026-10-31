@@ -1,7 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { pbkdf2Sync } = require("node:crypto");
-const { handleStaffLogin, handleStaffLogout, STAFF_LOGIN_PATH, STAFF_LOGOUT_PATH } = require("../src/http/staff-login.ts");
+const { handleStaffLogin, handleStaffLogout, handleStaffSession, STAFF_LOGIN_PATH, STAFF_LOGOUT_PATH, STAFF_SESSION_PATH } = require("../src/http/staff-login.ts");
 const { createStaffSession, verifyStaffSession, revokeStaffSession, revokeAllStaffSessions } = require("../src/storage/staff-session.ts");
 const { sha256Hex } = require("../src/auth/tokens.ts");
 const { PRODUCTION_CONNECTION: production, WEB_COOKIE_NAMES, cookieValue } = require("../src/config/connection.ts");
@@ -58,6 +58,37 @@ function loginRequest(body = { password: PASSWORD }, overrides = {}) {
 		body: typeof body === "string" ? body : JSON.stringify(body),
 	});
 }
+
+test("session check returns only expiry for a live Cookie and fails closed otherwise", async () => {
+	const runtime = await env();
+	const issued = await createStaffSession(runtime.game_server_db);
+	const request = (cookie, method = "GET") => new Request(`${production.webOrigin}${STAFF_SESSION_PATH}`, {
+		method,
+		headers: cookie ? { Cookie: `${WEB_COOKIE_NAMES.STAFF_WEB}=${cookie}` } : {},
+	});
+	const valid = await handleStaffSession(request(issued.sessionToken), runtime);
+	assert.equal(valid.status, 200);
+	assert.deepEqual(await valid.json(), { expiresAt: issued.expiresAt });
+	assert.equal(valid.headers.get("Cache-Control"), "no-store");
+	for (const cookie of [null, "wrong-token"]) {
+		const response = await handleStaffSession(request(cookie), runtime);
+		assert.equal(response.status, 401);
+		assert.deepEqual(await response.json(), { error: "UNAUTHENTICATED" });
+	}
+	await revokeStaffSession(runtime.game_server_db, issued.sessionToken);
+	assert.equal((await handleStaffSession(request(issued.sessionToken), runtime)).status, 401);
+	const expired = await createStaffSession(runtime.game_server_db);
+	runtime.game_server_db.rows.at(-1).expires_at = new Date(Date.now() - 1).toISOString();
+	assert.equal((await handleStaffSession(request(expired.sessionToken), runtime)).status, 401);
+	const unavailable = await handleStaffSession(request(issued.sessionToken), {
+		game_server_db: { prepare() { throw new Error("private database detail"); } },
+	});
+	assert.equal(unavailable.status, 503);
+	assert.deepEqual(await unavailable.json(), { error: "UNAVAILABLE" });
+	const wrongMethod = await handleStaffSession(request(null, "POST"), runtime);
+	assert.equal(wrongMethod.status, 405);
+	assert.equal(wrongMethod.headers.get("Allow"), "GET");
+});
 
 test("login issues an HttpOnly Cookie that the verifier then accepts", async () => {
 	const runtime = await env();

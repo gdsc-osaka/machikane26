@@ -3,8 +3,8 @@ import type { ArIdentity } from "../auth/identity";
 import { sha256Hex } from "../auth/tokens";
 import { TRANSPORT_POLICY } from "../config/transport";
 import {
-	applyStatusReport, connectionVerified, deriveDeviceStatus, planDeviceAssignments, qrIssueAllowed, readyCount,
-	recordGameConnection, recordGameDisconnection, recordQrIssue,
+	applyStatusReport, connectionVerified, deriveDeviceStatus, planDeviceAssignments, qrIssueAllowed, qrIssueNeeded, readyCount,
+	recordGameConnection, recordGameDisconnection, recordQrDeliveryFailure, recordQrIssue,
 	type DeviceSwitch, type DeviceSwitchRecord, type StatusReport,
 } from "../domain/device-switch";
 import { isId, type TeamId } from "../domain/ids";
@@ -17,6 +17,8 @@ import { findPreparedSession } from "../storage/sessions";
 import { REPLACED_CONNECTION_CLOSE_CODE } from "../websocket/connection";
 import { DEVICE_CONTROL_PATH } from "./device-manager-stub";
 import type { GameState } from "./game-state";
+import { consumeNextSession, prepareNextSession, readNextSession } from "../application/next-session";
+import type { StaffSessionManagement } from "../../../../packages/staff-contracts/src/session-management";
 
 // The venue's AR device manager (docs/qr-session-ar-spec.md 3.1). One instance outlives every
 // session: it keeps the AR management sockets (/ws/device-control), the session switch and its
@@ -66,6 +68,7 @@ export interface DeviceView {
 
 export interface DeviceSwitchView {
 	readonly switchId: string;
+	readonly requestId: string;
 	readonly targetSessionId: string;
 	readonly createdAt: string;
 	readonly current: boolean;
@@ -99,8 +102,50 @@ function newSwitchId(): string {
 }
 
 export class DeviceManager extends DurableObject<RuntimeEnv> {
-	/** Serializes switch starts: each one reads D1 and other DOs between its checks and writes. */
+	/** Serializes venue preparation, switching and management snapshots across external I/O. */
 	private switchLock: Promise<unknown> = Promise.resolve();
+
+	async prepareNextSession(requestId: string) {
+		const run = this.switchLock.then(() => prepareNextSession(this.ctx.storage, this.env, requestId));
+		this.switchLock = run.catch(() => undefined);
+		return run;
+	}
+
+	async retrySwitch(switchId: string): Promise<StartSwitchResult> {
+		const run = this.switchLock.then(async (): Promise<StartSwitchResult> => {
+			const currentId = await this.ctx.storage.get<string>(CURRENT_SWITCH_KEY);
+			const saved = await this.ctx.storage.get<DeviceSwitch>(switchKey(switchId));
+			if (saved === undefined || currentId !== switchId || saved.replacedAt !== null) return { ok: false, code: "CONFLICT" };
+			return { ok: true, replayed: true, deviceSwitch: await this.applyAndInstruct(saved, saved.previousSessionIds ?? []) };
+		});
+		this.switchLock = run.catch(() => undefined);
+		return run;
+	}
+
+	async getSessionManagement(): Promise<StaffSessionManagement> {
+		const run = this.switchLock.then(() => this.readSessionManagement());
+		this.switchLock = run.catch(() => undefined);
+		return run;
+	}
+
+	private async readSessionManagement(): Promise<StaffSessionManagement> {
+		const devices = await listActiveArDevices(this.env.game_server_db);
+		// Legacy devices without a team slot are not switch targets; their old assignments must
+		// not override the selected session or create a conflict with the current switch.
+		const sessions = [...new Set(devices.flatMap((device) => device.teamSlot === null || device.assignment === null
+			? [] : [device.assignment.sessionId]))];
+		const deviceSwitch = await this.getSwitch("current");
+		// Replacing the four credentials clears their D1 assignments, but must not lose the game being operated.
+		const selected = sessions.length === 1 ? sessions[0]
+			: sessions.length === 0 && deviceSwitch?.devices.every((device) => device.assigned) ? deviceSwitch.targetSessionId : null;
+		const state = selected === null ? null : await gameState(this.env, selected).getState();
+		return {
+			currentSession: state === null ? null : { sessionId: state.sessionId, status: state.status, phase: state.phase },
+			nextSession: await readNextSession(this.ctx.storage),
+			deviceSwitch,
+			assignmentConflict: sessions.length > 1,
+		};
+	}
 
 	async fetch(request: Request): Promise<Response> {
 		const url = new URL(request.url);
@@ -165,7 +210,7 @@ export class DeviceManager extends DurableObject<RuntimeEnv> {
 	// ---------- RPC from the Worker (Staff HTTP) ----------
 
 	/**
-	 * Starts a session switch for the four registered AR devices (docs/session-preparation-web-be-guide.md 6).
+	 * Starts a session switch for the currently registered AR devices (0-4).
 	 * Saved in this order: switch record, previous-session finish, D1 assignments, then device instructions.
 	 * so no device is told before it is allowed to connect. The same requestId resumes the same switch.
 	 */
@@ -174,6 +219,7 @@ export class DeviceManager extends DurableObject<RuntimeEnv> {
 		readonly requestHash: string;
 		readonly targetSessionId: string;
 		readonly replaceIncomplete: boolean;
+		readonly expectedCurrentSwitchId?: string | null;
 	}): Promise<StartSwitchResult> {
 		const run = this.switchLock.then(() => this.startSwitchLocked(input));
 		this.switchLock = run.catch(() => undefined);
@@ -213,12 +259,20 @@ export class DeviceManager extends DurableObject<RuntimeEnv> {
 		if (found === null) return { ok: false, message: "The AR is not part of the current device switch." };
 		if (found.device.gameConnection?.connectionId !== notice.connectionId) return { ok: false, message: "The AR game connection is not the verified one." };
 		if (!qrIssueAllowed(found.device)) return { ok: false, message: "The AR has not reported CONNECTED for this assignment." };
+		if (!qrIssueNeeded(found.device, Date.now())) {
+			return { ok: false, message: "A valid QR has already been issued. Reissue is allowed only after a QR failure or expiry." };
+		}
 		return { ok: true, message: "" };
 	}
 
 	/** #34 issued a code: remember the newest issue before the QR reaches the AR, so READY can be matched. */
 	async recordQrIssue(notice: GameConnectionNotice, issue: { readonly issueRequestId: string; readonly expiresAt: string }): Promise<boolean> {
 		return this.updateCurrentDevice(notice, (device) => recordQrIssue(device, { ...issue, issuedAt: now() }));
+	}
+
+	/** The GameState could not send this issue to the AR. Only the matching issue can change. */
+	async recordQrDeliveryFailure(notice: GameConnectionNotice, issueRequestId: string): Promise<boolean> {
+		return this.updateCurrentDevice(notice, (device) => recordQrDeliveryFailure(device, issueRequestId, Date.now()));
 	}
 
 	// ---------- management socket ----------
@@ -324,6 +378,7 @@ export class DeviceManager extends DurableObject<RuntimeEnv> {
 		if ((await findPreparedSession(db, input.targetSessionId)) === null) return { ok: false, code: "SESSION_NOT_PREPARED" };
 		const currentId = await this.ctx.storage.get<string>(CURRENT_SWITCH_KEY);
 		const current = currentId === undefined ? undefined : await this.ctx.storage.get<DeviceSwitch>(switchKey(currentId));
+		if (input.expectedCurrentSwitchId !== undefined && input.expectedCurrentSwitchId !== (currentId ?? null)) return { ok: false, code: "CONFLICT" };
 		if (current !== undefined && current.completedAt === null && current.replacedAt === null && !input.replaceIncomplete) {
 			return { ok: false, code: "SWITCH_IN_PROGRESS", details: { switchId: current.switchId } };
 		}
@@ -334,20 +389,26 @@ export class DeviceManager extends DurableObject<RuntimeEnv> {
 
 		// Save the switch below before ending any previous sessions, so retries can resume this
 		// cross-DO operation even if a previous session finishes but assignment updates fail.
-		const previousSessionIds = [...new Set(registered.flatMap((device) =>
-			device.assignment !== null && device.assignment.sessionId !== input.targetSessionId ? [device.assignment.sessionId] : []))];
+		const previousSessionIds = [...new Set([
+			...registered.flatMap((device) => device.assignment === null ? [] : [device.assignment.sessionId]),
+			...(current === undefined ? [] : [current.targetSessionId]),
+			...(current?.devices.some((device) => !device.assigned) ? current.previousSessionIds ?? [] : []),
+		].filter((sessionId) => sessionId !== input.targetSessionId))];
 
 		const at = now();
 		const deviceSwitch: DeviceSwitch = {
 			switchId: newSwitchId(), requestId: input.requestId, requestHash: input.requestHash,
 			targetSessionId: input.targetSessionId, previousSessionIds, createdAt: at, devices: plan.devices, completedAt: null, replacedAt: null,
 		};
-		await this.ctx.storage.put({
-			[switchKey(deviceSwitch.switchId)]: deviceSwitch,
-			[requestKey]: { switchId: deviceSwitch.switchId, requestHash: input.requestHash },
-			[CURRENT_SWITCH_KEY]: deviceSwitch.switchId,
-			...(current !== undefined && current.completedAt === null && current.replacedAt === null
-				? { [switchKey(current.switchId)]: { ...current, replacedAt: at } } : {}),
+		await this.ctx.storage.transaction(async (transaction) => {
+			await transaction.put({
+				[switchKey(deviceSwitch.switchId)]: deviceSwitch,
+				[requestKey]: { switchId: deviceSwitch.switchId, requestHash: input.requestHash },
+				[CURRENT_SWITCH_KEY]: deviceSwitch.switchId,
+				...(current !== undefined && current.completedAt === null && current.replacedAt === null
+					? { [switchKey(current.switchId)]: { ...current, replacedAt: at } } : {}),
+			});
+			await consumeNextSession(transaction, input.targetSessionId);
 		});
 		return { ok: true, replayed: false, deviceSwitch: await this.applyAndInstruct(deviceSwitch, previousSessionIds) };
 	}
@@ -373,6 +434,12 @@ export class DeviceManager extends DurableObject<RuntimeEnv> {
 		}
 		for (const device of updated.devices) {
 			if (device.assigned) await this.sendAssignment(updated, device);
+		}
+		// With no AR devices, no READY report will arrive. Complete only after old-session cleanup
+		// succeeded, so a failed switch cannot enable game start ahead of finishing the old session.
+		if (updated.devices.length === 0 && updated.completedAt === null) {
+			updated = this.withCompletion(updated);
+			await this.ctx.storage.put(switchKey(updated.switchId), updated);
 		}
 		return this.view(updated, updated.switchId);
 	}
@@ -437,7 +504,7 @@ export class DeviceManager extends DurableObject<RuntimeEnv> {
 			return clientId ? [clientId] : [];
 		}));
 		return {
-			switchId: deviceSwitch.switchId, targetSessionId: deviceSwitch.targetSessionId, createdAt: deviceSwitch.createdAt,
+			switchId: deviceSwitch.switchId, requestId: deviceSwitch.requestId, targetSessionId: deviceSwitch.targetSessionId, createdAt: deviceSwitch.createdAt,
 			current: deviceSwitch.switchId === currentId, replacedAt: deviceSwitch.replacedAt, completedAt: deviceSwitch.completedAt,
 			readyCount: readyCount(deviceSwitch, at), deviceCount: deviceSwitch.devices.length,
 			devices: deviceSwitch.devices.map((device) => ({

@@ -26,8 +26,8 @@ Node.js 22とリポジトリの依存packageが必要です。未導入ならリ
 
 ```powershell
 cd apps/game-server
-node ../../../node_modules/wrangler/bin/wrangler.js d1 migrations apply game-server-db --local --config tests/wrangler.jsonc --persist-to .wrangler/hardware-stopwave-tests
-node ../../../node_modules/wrangler/bin/wrangler.js dev --config tests/wrangler.jsonc --port 8792 --persist-to .wrangler/hardware-stopwave-tests --ip 0.0.0.0
+npx.cmd wrangler d1 migrations apply game-server-db --local --config tests/wrangler.jsonc --persist-to .wrangler/hardware-stopwave-tests
+npx.cmd wrangler dev --local --config tests/wrangler.jsonc --port 8792 --persist-to .wrangler/hardware-stopwave-tests --ip 0.0.0.0
 ```
 
 `Ready on ...:8792` が出るまで待ち、ターミナルを開いたままにします。専用ローカルDBを使い、通常開発用の `.wrangler/integration-tests` とは分けています。`--ip 0.0.0.0` は同じLANの実機から接続するための指定です。通信できない場合は、Server PCのIPv4、同じLANへの接続、ポート8792に対するWindowsファイアウォールの許可を確認してください。
@@ -171,4 +171,4 @@ eventとsnapshotで同じ時刻が届いても、再生し直したり終了時�
 
 試験後は音PC・LEDの出力を通常状態に戻し、ServerのターミナルをCtrl+Cで停止します。スクリプトは正常終了時にHubの配信元を解除します。
 
-公開環境では `wss://<デプロイ先>/ws/hardware` とServer担当から受け取る `HARDWARE_DEVICE_TOKEN` を使います。ただし今回のtest専用HTTP入口は公開Workerにはありません。公開環境での試験には、このブランチのデプロイと、ゲーム開始・終了からHubの配信元を選択・解除する別途の結合が必要です。ローカルの試験手順をそのまま本番URLへ向けないでください。
+公開環境では `wss://<デプロイ先>/ws/hardware` とServer担当から受け取る `HARDWARE_DEVICE_TOKEN` を使います。ただし今回のtest専用HTTP入口は公開Workerにはありません。mainのゲーム開始・旧session終了時のHub配信元選択・解除は取り込み済みです。この変更をデプロイ後、Staff Webでゲームを開始して配信元を選択し、停止波要求を送って確認します。ローカルの試験手順をそのまま本番URLへ向けないでください。

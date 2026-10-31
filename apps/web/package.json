@@ -13,16 +13,20 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "node --test test/*.test.ts",
-    "test:coordinates": "playwright test --config playwright.coordinates.config.ts"
+    "test:staff": "node --require ../game-server/tests/register-typescript.cjs --test test/staff-*.test.mjs",
+    "test:staff:browser": "playwright test --config playwright.staff.config.ts",
+    "test:coordinates": "playwright test --config playwright.coordinates.config.ts",
+    "test:staff-auth": "playwright test --config playwright.staff-auth.config.ts"
   },
   "dependencies": {
+    "@machikane/core": "*",
+    "@machikane/ts-contracts": "*",
     "@machikane26/ts-contracts": "^0.1.0",
     "@opennextjs/cloudflare": "1.20.12",
     "next": "16.4.1",
+    "qrcode.react": "^4.2.0",
     "react": "19.2.8",
-    "react-dom": "19.2.8",
-    "@machikane/core": "*",
-    "@machikane/ts-contracts": "*"
+    "react-dom": "19.2.8"
   },
   "devDependencies": {
     "@playwright/test": "^1.64.1",

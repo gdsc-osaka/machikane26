@@ -19,12 +19,18 @@ export type Stage =
   | "ended"
   | "clear";
 
+/** A scheduled or playing stop wave is not a confirmed clear. */
+export function completionKind(snapshot: ParticipantStateSyncPayload | null): "pending" | "ended" | "clear" {
+  if (!snapshot) return "pending";
+  if (snapshot.gameClearedAt) return "clear";
+  if (snapshot.sessionStatus === "FINISHED" || snapshot.phase === "FINISHED") return "ended";
+  return "pending";
+}
+
 export function resolveStage(snapshot: ParticipantStateSyncPayload | null): Stage {
   if (!snapshot) return "connecting";
-  if (snapshot.gameClearedAt || snapshot.phase === "FINISHED") {
-    return "clear";
-  }
-  if (snapshot.sessionStatus === "FINISHED") return "ended";
+  const completion = completionKind(snapshot);
+  if (completion === "clear" || completion === "ended") return completion;
   if (snapshot.phase === "FINAL_TRANSMISSION" || snapshot.stopWaveEffectStarted) {
     return "transmission";
   }
@@ -39,6 +45,7 @@ export function resolveStage(snapshot: ParticipantStateSyncPayload | null): Stag
       if (!snapshot.finalPuzzleUnlocked) return "mission2";
       return snapshot.coordinatesRevealed ? "target" : "mission3";
   }
+  return "ended";
 }
 
 /**
@@ -53,20 +60,13 @@ const STAGE_ROUTES: Record<Exclude<Stage, "connecting">, readonly TeamRouteKey[]
   mission3: ["mission3", "mission3Guide"],
   // 解析が 100% になったら座標入力へ（参加者用webフロー 7c）。説明とガイドにも戻れる
   target: ["mission3Target", "mission3TargetMismatch", "mission3", "mission3Guide"],
-  // 停止波を送ったら（Web 内だけの操作）、そのままクリア画面へ進める
-  transmission: ["mission3StopSignal", "complete"],
+  // クリア画面へは GAME_CLEARED / 確定 snapshot で進む。
+  transmission: ["mission3StopSignal"],
   ended: ["complete"],
   clear: ["complete"],
 };
 
-export function allowedRoutes(
-  stage: Stage,
-  snapshot: ParticipantStateSyncPayload | null,
-): readonly TeamRouteKey[] {
+export function allowedRoutes(stage: Stage): readonly TeamRouteKey[] {
   if (stage === "connecting") return [];
-  // 全体演出は観測装置の最終演出画面で見せる。始まったら、送信ボタンを押していなくても参加者 Web はクリア画面へそろえる
-  if (stage === "transmission" && snapshot?.stopWaveEffectStarted) {
-    return ["complete"];
-  }
   return STAGE_ROUTES[stage];
 }
