@@ -51,7 +51,36 @@ function desk() {
 		gate = run.then(() => undefined, () => undefined);
 		return run;
 	};
-	return new ReservationDesk({ storage, blockConcurrencyWhile }, {});
+	const ctx = { storage, blockConcurrencyWhile };
+	const instance = new ReservationDesk(ctx, {});
+	instance.__ctx = ctx;
+	return instance;
+}
+
+/**
+ * blockConcurrencyWhile の callback が投げると、実機では Durable Object ごと終了・
+ * リセットされ、進行中の他の予約まで巻き込まれる。そうなっていないことを確かめるため、
+ * callback が例外で終わったかどうかを記録する desk を作る。
+ */
+function deskWithFailingStorage(failOn) {
+	const d = desk();
+	const ctx = d.__ctx;
+	const original = ctx.storage[failOn];
+	ctx.storage[failOn] = async (...args) => {
+		ctx.storage[failOn] = original;
+		throw new Error("storage unavailable");
+	};
+	let callbackThrew = false;
+	const inner = ctx.blockConcurrencyWhile;
+	ctx.blockConcurrencyWhile = (callback) => inner(async () => {
+		try {
+			return await callback();
+		} catch (error) {
+			callbackThrew = true;
+			throw error;
+		}
+	});
+	return { desk: d, didCallbackThrow: () => callbackThrew };
 }
 
 const SLOT = "20261101-1000";
@@ -257,4 +286,18 @@ test("a cancelled member keeps its receipt even after the team is dissolved", as
 	// 先にキャンセルした方も「キャンセル済み」と答えられること。
 	assert.equal((await d.lookup(first.reservationId, first.cancelToken)).status, "cancelled");
 	assert.equal((await d.lookup(second.reservationId, second.cancelToken)).status, "cancelled");
+});
+
+test("a storage failure surfaces as an error without resetting the object", async () => {
+	const { desk: d, didCallbackThrow } = deskWithFailingStorage("put");
+	await assert.rejects(
+		() => d.book({ slotId: SLOT, partySize: 2, difficulty: "EASY", nowMs: BEFORE }),
+		/storage unavailable/,
+	);
+	// 例外が blockConcurrencyWhile の外へ出ていれば実機ではDOごとリセットされる。
+	assert.equal(didCallbackThrow(), false, "例外を gate の中から投げてはいけない");
+
+	// 同じインスタンスで続けて予約できること。
+	const recovered = await d.book({ slotId: SLOT, partySize: 2, difficulty: "EASY", nowMs: BEFORE });
+	assert.equal(recovered.ok, true);
 });

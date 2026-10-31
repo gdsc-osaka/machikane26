@@ -73,6 +73,25 @@ export interface DaySlotView {
  * 起きない。ロックや楽観的並行制御を書かずに済ませるための構成。
  */
 export class ReservationDesk extends DurableObject<RuntimeEnv> {
+	/**
+	 * 読み書きを直列化する。blockConcurrencyWhile は callback が例外を投げると
+	 * Durable Object ごと終了・リセットするので（公式ドキュメント）、進行中の他の予約まで
+	 * 巻き込まれないよう中で捕まえ、gate を抜けてから投げ直す。呼び出し側のHTTP層が
+	 * 503 に変える。
+	 */
+	private async exclusive<T>(callback: () => Promise<T>): Promise<T> {
+		type Outcome = { ok: true; value: T } | { ok: false; error: unknown };
+		const outcome = await this.ctx.blockConcurrencyWhile<Outcome>(async () => {
+			try {
+				return { ok: true, value: await callback() };
+			} catch (error) {
+				return { ok: false, error };
+			}
+		});
+		if (!outcome.ok) throw outcome.error;
+		return outcome.value;
+	}
+
 	private async readSlot(slotId: string): Promise<SlotRecord> {
 		return (await this.ctx.storage.get<SlotRecord>(slotKey(slotId))) ?? emptySlotRecord();
 	}
@@ -105,7 +124,7 @@ export class ReservationDesk extends DurableObject<RuntimeEnv> {
 		const cancelToken = newToken();
 		const cancelTokenHash = await sha256Hex(cancelToken);
 
-		return this.ctx.blockConcurrencyWhile(async (): Promise<BookResult> => {
+		return this.exclusive(async (): Promise<BookResult> => {
 			const record = await this.readSlot(slot.slotId);
 			const decision = assignTeam(toSlotView(record), input.partySize, input.difficulty);
 			if (decision.kind === "reject") return { ok: false, reason: decision.reason };
@@ -175,7 +194,7 @@ export class ReservationDesk extends DurableObject<RuntimeEnv> {
 		// book と同じ理由で、ハッシュ計算を読み書きの外に出す。
 		const providedHash = cancelToken === null ? null : await sha256Hex(cancelToken);
 
-		return this.ctx.blockConcurrencyWhile(async () => {
+		return this.exclusive(async () => {
 			const found = await this.findMember(reservationId);
 			if (found === null) return false;
 			const member = found.team.members[found.index];
@@ -210,7 +229,7 @@ export class ReservationDesk extends DurableObject<RuntimeEnv> {
 	}
 
 	async checkIn(reservationId: string): Promise<boolean> {
-		return this.ctx.blockConcurrencyWhile(async () => {
+		return this.exclusive(async () => {
 			const found = await this.findMember(reservationId);
 			if (found === null) return false;
 			const member = found.team.members[found.index];
@@ -224,7 +243,7 @@ export class ReservationDesk extends DurableObject<RuntimeEnv> {
 
 	async setSlotClosed(slotId: string, closed: boolean): Promise<boolean> {
 		if (findSlot(slotId) === null) return false;
-		return this.ctx.blockConcurrencyWhile(async () => {
+		return this.exclusive(async () => {
 			const record = await this.readSlot(slotId);
 			record.closed = closed;
 			await this.ctx.storage.put(slotKey(slotId), record);

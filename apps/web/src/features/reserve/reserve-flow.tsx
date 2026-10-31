@@ -80,8 +80,9 @@ export function ReserveFlow() {
           setDetail(found);
           setStage("done");
         }
-      } catch {
-        if (!cancelled) setUnavailable(true);
+      } catch (error) {
+        // 繋がらないときだけ「会場受付へ」にする。使えない控えはここまでに捨てている。
+        if (!cancelled && error instanceof ReserveUnavailableError) setUnavailable(true);
       } finally {
         if (!cancelled) setRestoring(false);
       }

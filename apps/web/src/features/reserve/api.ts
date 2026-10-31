@@ -114,16 +114,16 @@ export async function book(input: {
 /** 控えが無効（キャンセル済みで記録も消えた等）なら null。 */
 export async function lookup(ticket: Ticket): Promise<ReservationDetail | null> {
   const response = await postJson("/api/reserve/lookup", ticket);
-  if (response.status === 404) return null;
-  if (!response.ok) throw new ReserveUnavailableError();
+  // ここへ来る時点で 5xx は postJson が障害として投げている。残る失敗は「この控えでは
+  // 引けない」で、障害と混ぜると壊れた控えを消すきっかけが無くなり、
+  // 「会場受付へ」の画面から永久に抜けられなくなる。
+  if (!response.ok) return null;
   return (await response.json()) as ReservationDetail;
 }
 
 export async function cancel(ticket: Ticket): Promise<boolean> {
   const response = await postJson("/api/reserve/cancel", ticket);
-  if (response.status === 404) return false;
-  if (!response.ok) throw new ReserveUnavailableError();
-  return true;
+  return response.ok;
 }
 
 // 控えの保存。使えない環境（プライベートウィンドウ等）でも予約自体は成立させるため、
