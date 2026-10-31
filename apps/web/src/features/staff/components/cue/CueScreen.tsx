@@ -168,7 +168,7 @@ export function CueScreen({
           </span>
         </div>
 
-        {/* 4つのうちどこにいるか。合図を出すたびに1つ埋まる */}
+        {/* 合図の数だけ並べ、出すたびに1つ埋まる */}
         <div className="mt-2.5 flex gap-1.5">
           {cues.map((c) => (
             <span
@@ -184,7 +184,7 @@ export function CueScreen({
 
       {stale && (
         <p className="mx-5 mt-4 rounded-lg border border-signal-red/40 bg-signal-red/10 px-3 py-2 text-center text-xs text-signal-red">
-          現在は送信できません。接続状態と、ゲームが開始前・終了後ではないか確認してください。
+          現在は送信できません。接続状態と、セッションが終了していないかを確認してください。
         </p>
       )}
 

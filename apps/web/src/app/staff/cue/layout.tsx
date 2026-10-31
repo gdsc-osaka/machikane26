@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 
 /**
- * 演出担当の端末だけがこの画面を開く。
+ * 進行担当の端末が開く画面。ゲーム開始から停止波までの合図をここだけで出す。
  *
- * 進行確認とバグ対策は /staff が持つ。こちらには合図を出す操作しか置かない。
+ * チームごとの様子と救済は /staff/teams、開場前の準備は /staff が持つ。
  */
 export const metadata: Metadata = {
   title: "進行 | スタッフ管理サイト",

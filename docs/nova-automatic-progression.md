@@ -67,8 +67,8 @@ Q4待機中は、Staff接続OPEN・phase=INTERFERENCE・Q4未消化・再生IDLE
 | 接続先 | CueとNOVAが`NEXT_PUBLIC_GAME_SERVER_WS_URL`、次に`NEXT_PUBLIC_GAME_SERVER_URL`、最後に同一originの`/ws`を使う | readonly tokenの追加入力は不要 |
 | セッション | 管理APIの現在sessionIdを接続URLへ上書きし、NOVA Runも同じIDへ切り替える。保存済み履歴を優先して復元する | 「新規Run」はNOVAの再生履歴のみ作り直す。Serverはリセットしない |
 | 上映画面との連携 | 同一origin・ブラウザプロファイルの`BroadcastChannel`。Web Locksで各画面の重複操作を抑止 | 同じPCの専用タブ/別窓で運用。別PCへの遠隔操作は今回の構成に含めない |
-| 操作画面の寿命 | ControlがStaff WebSocketを保持する | 上映中は操作タブを維持し、演出キューは別タブで開く |
-| ゲーム進行 | NOVAは`STATE_SYNC_REQUESTED`のみ送信 | 干渉開始・最終送信・停止波は既存の演出キュー操作を使う。統合する場合も再生処理とServerへの進行要求を分離 |
+| 操作画面の寿命 | ControlがStaff WebSocketを保持する | 上映中は操作タブを維持し、進行は別タブで開く |
+| ゲーム進行 | NOVAは`STATE_SYNC_REQUESTED`のみ送信 | 干渉開始・最終送信・停止波は既存の進行操作を使う。統合する場合も再生処理とServerへの進行要求を分離 |
 | ヘルプ | 「操作方法」から`/staff/nova/guide`を開く。AUTO条件と待機理由を操作画面に表示 | [操作ガイド](nova-operation-guide.md)も参照 |
 
 Q1の手動待ち、Q5の確認ゲート、カウントダウン無効、停止/再接続時AUTO解除、二重再生抑止を維持する。
