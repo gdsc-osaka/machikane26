@@ -27,6 +27,14 @@ export interface GameActionFacts {
 	targetArConnected: boolean;
 	/** The DeviceManager's current session switch matches and has completed AR/QR readiness. */
 	currentDeviceSwitchReady: boolean;
+	/**
+	 * Teams that joined this session through the QR, added as they join.
+	 *
+	 * The session always holds four TeamStates (TEAM_IDS), so "every team cleared" never became
+	 * true unless all four played. Completion is judged against the teams that actually joined.
+	 * Defaults to TEAM_IDS so callers that do not supply it keep the previous behaviour.
+	 */
+	participatingTeamIds: readonly TeamId[];
 }
 
 export type GameAction =
@@ -166,7 +174,7 @@ export function planGameAction(
 	storedTeams: readonly TeamState[],
 	timestamp: string,
 	stopWaveTiming: StopWaveTiming,
-	facts: GameActionFacts = { targetArConnected: false, currentDeviceSwitchReady: false },
+	facts: GameActionFacts = { targetArConnected: false, currentDeviceSwitchReady: false, participatingTeamIds: TEAM_IDS },
 ): GameActionPlan {
 	const teams = TEAM_IDS.map((teamId) => storedTeams.find((team) => team.teamId === teamId) ?? createInitialTeamState(teamId, session.updatedAt));
 	if (!actionAllowed(action)) return rejected(session, teams, "FORBIDDEN");
@@ -230,7 +238,7 @@ export function planGameAction(
 		return accepted(versionedSession, mutableTeams, [
 			{ kind: "interferenceCleared", sessionId: action.sessionId, teamId: action.teamId,
 				stateVersion: versionedSession.stateVersion, occurredAt: timestamp },
-			...(needsCompletion ? interferenceCompletionEvents(action.sessionId, action.teamId, versionedSession.stateVersion, mutableTeams, timestamp) : []),
+			...(needsCompletion ? interferenceCompletionEvents(action.sessionId, action.teamId, versionedSession.stateVersion, mutableTeams, timestamp, facts.participatingTeamIds) : []),
 		], true);
 	}
 
@@ -274,7 +282,7 @@ export function planGameAction(
 		if (!team.interferenceCleared) return rejected(session, teams);
 		team.finalPuzzleUnlocked = true;
 		team.updatedAt = timestamp;
-		const events = interferenceCompletionEvents(action.sessionId, action.teamId, versionedSession.stateVersion, mutableTeams, timestamp);
+		const events = interferenceCompletionEvents(action.sessionId, action.teamId, versionedSession.stateVersion, mutableTeams, timestamp, facts.participatingTeamIds);
 		return accepted(versionedSession, mutableTeams, events, true);
 	}
 
@@ -291,12 +299,18 @@ export function planGameAction(
 /** Shared by the normal AR acknowledgement and Staff force-clear. */
 function interferenceCompletionEvents(
 	sessionId: string, teamId: TeamId, stateVersion: number, teams: readonly TeamState[], occurredAt: string,
+	participatingTeamIds: readonly TeamId[],
 ): GameActionEvent[] {
 	const events: GameActionEvent[] = [
 		{ kind: "teamInterferenceCompleted", sessionId, teamId, stateVersion, occurredAt },
 		{ kind: "finalPuzzleUnlocked", sessionId, teamId, stateVersion, occurredAt },
 	];
-	if (teams.every((team) => team.finalPuzzleUnlocked)) {
+	const participating = teams.filter((team) => participatingTeamIds.includes(team.teamId));
+	// Nobody recorded as joined means the session is driven entirely by Staff (recovery when a phone
+	// never connected, integration sessions). Fall back to all four so force-clearing every team
+	// still dims the venue, which is what happened before participation was tracked.
+	const judged = participating.length > 0 ? participating : teams;
+	if (judged.every((team) => team.finalPuzzleUnlocked)) {
 		events.push({ kind: "allTeamsInterferenceCompleted", sessionId, stateVersion, occurredAt });
 	}
 	return events;

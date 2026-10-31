@@ -50,6 +50,8 @@ import {
 const DEFAULT_AFTER_STORY_AVAILABLE_UNTIL = "2026-12-31T15:00:00.000Z";
 const AFTER_STORY_KEY = "after_story_available_until";
 const START_GAME_INTENT_KEY = "start_game_intent";
+/** Teams that joined this session through the QR (added as they join). */
+const PARTICIPATING_TEAMS_KEY = "participating_teams";
 const START_GAME_RETRY_MS = 1_000;
 
 interface StartGameIntent {
@@ -274,8 +276,25 @@ export class GameState extends DurableObject<RuntimeEnv> {
 		throw new Error("The Hardware source session changed while ending the session.");
 	}
 
+	/**
+	 * Teams that joined this session through the QR.
+	 *
+	 * Kept outside the versioned session record so a connection can add to it without going through
+	 * the action pipeline and bumping stateVersion.
+	 */
+	private async participatingTeamIds(): Promise<TeamId[]> {
+		return (await this.ctx.storage.get<TeamId[]>(PARTICIPATING_TEAMS_KEY)) ?? [];
+	}
+
+	private async recordParticipatingTeam(teamId: TeamId): Promise<void> {
+		const current = await this.participatingTeamIds();
+		if (current.includes(teamId)) return;
+		await this.ctx.storage.put(PARTICIPATING_TEAMS_KEY, [...current, teamId]);
+	}
+
 	private async executeAction(action: GameAction, facts: Partial<GameActionFacts> = {}): Promise<GameActionExecution> {
 		await this.recoverGameDeadlines();
+		const participatingTeamIds = await this.participatingTeamIds();
 		const mayEnqueueHardwareEvent = action.kind === "startStopWaveEffect" || action.kind === "startInterference"
 			|| action.kind === "interferenceRemovalPresented" || action.kind === "forceClearInterference";
 		// Arm the retry before committing the event outbox so a crash after the transaction cannot strand it.
@@ -283,6 +302,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 		const execution = await executeGameAction(this.ctx.storage, action, now(), () => ({
 			targetArConnected: action.kind === "setFinalPuzzleStep" && this.hasConnectedAr(action.sessionId, action.teamId),
 			currentDeviceSwitchReady: facts.currentDeviceSwitchReady ?? false,
+			participatingTeamIds,
 		}));
 		const started = execution.events.find((event) => event.kind === "interferenceStarted");
 		if (started !== undefined) await this.fixInterferenceDeadline(started.occurredAt);
@@ -439,6 +459,11 @@ export class GameState extends DurableObject<RuntimeEnv> {
 				await this.initialize(sessionId);
 				const webTeamId = identityTeamId(webConnection.identity);
 				if (webTeamId !== null) await this.initializeTeam(webTeamId);
+				// A Participant can only authenticate after redeeming the QR, so arriving here is what
+				// makes a team a participant of this session. Teams that join late count as well.
+				if (webConnection.identity.role === "PARTICIPANT_WEB" && webTeamId !== null) {
+					await this.recordParticipatingTeam(webTeamId);
+				}
 			}
 
 			const pair = new WebSocketPair();

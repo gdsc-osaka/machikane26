@@ -759,3 +759,46 @@ test("the time limit does nothing after Staff started the final transmission or 
     assert.equal(ended.alarm(), null);
   }
 });
+
+/** 参加チームを facts で渡す。渡さない場合は従来どおり A〜D の全チームを見る。 */
+function participating(teamIds) {
+  return () => ({ targetArConnected: false, currentDeviceSwitchReady: false, participatingTeamIds: teamIds });
+}
+
+test("dimming fires once every participating team has unlocked, ignoring teams that never joined", async () => {
+  const storage = memoryStorage(seed({ phase: "INTERFERENCE" }));
+  const facts = participating(["A", "B"]);
+
+  const first = await executeGameAction(storage, action("forceClearInterference", { actor: staffActor, teamId: "A" }), NOW, facts);
+  assert.equal(first.response.ok, true);
+  assert.equal(first.events.some(({ kind }) => kind === "allTeamsInterferenceCompleted"), false);
+
+  const second = await executeGameAction(storage, action("forceClearInterference", { actor: staffActor, teamId: "B" }), NOW, facts);
+  assert.equal(second.response.ok, true);
+  // C と D は参加していないので、未解決のままでも発火する。
+  assert.equal(second.events.some(({ kind }) => kind === "allTeamsInterferenceCompleted"), true);
+});
+
+test("dimming waits for every participating team, not just the first two", async () => {
+  const storage = memoryStorage(seed({ phase: "INTERFERENCE" }));
+  const facts = participating(["A", "B", "C"]);
+  for (const teamId of ["A", "B"]) {
+    const result = await executeGameAction(storage, action("forceClearInterference", { actor: staffActor, teamId }), NOW, facts);
+    assert.equal(result.events.some(({ kind }) => kind === "allTeamsInterferenceCompleted"), false, teamId);
+  }
+  const last = await executeGameAction(storage, action("forceClearInterference", { actor: staffActor, teamId: "C" }), NOW, facts);
+  assert.equal(last.events.some(({ kind }) => kind === "allTeamsInterferenceCompleted"), true);
+});
+
+test("with no team recorded as joined, dimming keeps the old all-four rule", async () => {
+  // Staff-only sessions (a phone that never connected, integration runs) must still be able to
+  // reach the dim by force-clearing every team. An empty list must not mean "fire immediately".
+  const storage = memoryStorage(seed({ phase: "INTERFERENCE" }));
+  const facts = participating([]);
+  for (const teamId of ["A", "B", "C"]) {
+    const result = await executeGameAction(storage, action("forceClearInterference", { actor: staffActor, teamId }), NOW, facts);
+    assert.equal(result.events.some(({ kind }) => kind === "allTeamsInterferenceCompleted"), false, teamId);
+  }
+  const last = await executeGameAction(storage, action("forceClearInterference", { actor: staffActor, teamId: "D" }), NOW, facts);
+  assert.equal(last.events.some(({ kind }) => kind === "allTeamsInterferenceCompleted"), true);
+});
