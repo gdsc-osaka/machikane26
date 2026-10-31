@@ -10,7 +10,7 @@
 | `src/http/admin.ts` | Staff 用 HTTP（session 準備・端末登録・切替・進捗） |
 | `src/storage/sessions.ts` | session 準備の D1 記録（`session_preparations` で requestId ごとに冪等） |
 | `src/storage/devices.ts` | AR 端末の登録・credential 照合・D1 割当（接続許可の正本） |
-| `src/domain/device-switch.ts` | 切替の判定（CONNECTED / READY の条件、古い報告の拒否、現在の 4/4） |
+| `src/domain/device-switch.ts` | 切替の判定（登録済み0〜4台の対象決定、CONNECTED / READY、古い報告の拒否） |
 | `src/application/session-switch.ts` / `src/domain/game-state.ts` | 旧sessionを`FINISHED`にする冪等な状態遷移（`gameClearedAt`は設定しない） |
 | `src/durable-objects/device-manager.ts` | 会場に1つの `DeviceManager` DO。管理 WebSocket `/ws/device-control`、切替操作と進捗 |
 | `src/durable-objects/game-state.ts` | session終了RPC、登録端末の認証、接続通知、#34 QR発行前の`DeviceManager`照合 |
@@ -69,7 +69,7 @@ POST /api/admin/device-switches
 { "requestId": "<uuid>", "targetSessionId": "...", "replaceIncomplete"?: false }
 → 202 { "requestId", "replayed", "deviceSwitch": {...} }   受付。完了ではない
 → 404 SESSION_NOT_PREPARED
-→ 409 DEVICES_NOT_READY { missingTeams } / SWITCH_IN_PROGRESS { switchId } / CONFLICT
+→ 409 DEVICES_NOT_READY { missingTeams }（同一チーム枠の登録重複） / SWITCH_IN_PROGRESS { switchId } / CONFLICT
 
 GET /api/admin/device-switches/current
 GET /api/admin/device-switches/{switchId}
@@ -79,7 +79,9 @@ GET /api/admin/device-switches/{switchId}
 - 順序: 切替記録をDOに永続化 → 割当中の全旧sessionを`FINISHED`に更新してSTATE_SYNCを送信 → D1の割当（session・version・switchId）を更新 → 旧sessionのARゲーム接続をclose code `4001`で閉じる → 各端末へ`AR_SESSION_ASSIGNMENT_SET`。
 - クリア前のsessionも切替時に終了する。`status`を`FINISHED`にするが、`gameClearedAt`は設定しないため、参加者Webは成功クリアと区別できる。
 - 同じrequestIdの再送は同じ切替を続行する。旧session終了後に失敗しても再度終了処理を安全に実行し、D1更新・指示を再開する（sessionのstateVersionや端末assignmentVersionを重複して増やさない）。
-- まだ 4/4 になっていない切替があるときは `SWITCH_IN_PROGRESS`。置き換えるときだけ `replaceIncomplete: true`。
+- 切替受付時に登録済みのARだけ（0〜4台）を対象にする。未登録のチーム枠は待たず、同一チーム枠の重複登録だけを拒否する。対象は切替操作ごとに固定し、後から登録した端末を自動追加しない。
+- 対象が0台なら、旧sessionの終了・接続整理が成功した後に切替完了となり、ARの準備待ちなしでゲームを開始できる。旧session終了に失敗した場合は未完了のまま保存し、同じ要求で再開する。
+- 対象が1台以上なら、対象端末すべての接続・QR表示READYを確認して完了とする。対象端末の準備がまだ完了していない切替があるときは `SWITCH_IN_PROGRESS`。置き換えるときだけ `replaceIncomplete: true`。
 
 `devices[]` の項目:
 
@@ -92,7 +94,7 @@ GET /api/admin/device-switches/{switchId}
 | `latestIssue` | 最新の発行ID・期限・期限切れか（URL・code は含めない） |
 | `readyIssueRequestId` / `failure` | READY を受けた発行ID / FAILED の内容 |
 
-`readyCount` は「いま READY の端末数」。切断・期限切れ・QR の出し直しで減る。`completedAt` は初めて 4/4 になった時刻（履歴）。
+`deviceCount`は切替受付時の対象台数（0〜4）。`readyCount` は「いま READY の対象端末数」で、切断・期限切れ・QR の出し直しで減る。`completedAt` は初めて対象端末すべてがREADYになった時刻（履歴）。0台の場合は旧session終了などの切替処理が成功した時刻となる。ゲーム開始は`completedAt`を確認し、4台分の登録・準備完了を必須にしない。
 
 ## 3. 照合の決まり
 
@@ -111,7 +113,7 @@ GET /api/admin/device-switches/{switchId}
 2. Staff の共通パスワードの hash を Secret に入れる。
    [統合 Worker の運用手順](../../../cloudflare/README.md)にある非表示入力から `npm run staff:hash-password -- --stdin` へ渡し、生成した hash を `STAFF_PASSWORD_HASH` Secret に登録する。平文をコマンド引数へ渡さない。
 3. デプロイ（`DeviceManager` の DO migration `v2` はデプロイ時に入る）。
-4. AR 4台を `POST /api/admin/devices` で登録し、各端末に credential を入れる。
+4. 使用するARを `POST /api/admin/devices` で登録し、各端末に credential を入れる。ARなしで確認する場合は登録不要。
 
 D1 に繋がらないときや migration が未適用のとき、ゲーム接続の HELLO は共通 token の経路だけ動く（登録端末は入れない）。
 
