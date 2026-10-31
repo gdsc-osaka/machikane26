@@ -499,9 +499,6 @@ function CompletedReservation({
             <p className="text-sub font-bold text-warning">
               来られなくなった場合は、必ずこの画面からキャンセルしてください。
             </p>
-            <p className="text-caption text-text-muted">
-              開始時刻の5分前を過ぎるとキャンセルできません。お早めにお願いします。
-            </p>
           </SunkenPanel>
 
           <button type="button" onClick={onCancel} disabled={busy} className={`${subButtonClass} mx-auto`}>
