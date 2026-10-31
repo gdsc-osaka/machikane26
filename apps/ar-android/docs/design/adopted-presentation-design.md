@@ -237,3 +237,16 @@ PR31 採用版は、全編13区間・合計 **101.95秒（101,950ms）** の連�
 | SF計器風HUD | `Assets/Scripts/UIManager.cs` / `AdoptedUISetup.cs` | 四隅コーナーブラケット、上部ヘッダー、中央照準レティクル、0→35→31→65→61→100%進捗スリップゲージ |
 | 制御・デバッグUI | `Assets/Scripts/ButtonGamePhaseManager.cs` | 画面左下の単一フィルター切り替えボタン、画面右上のサーバーなしゲーム進行デバッグボタン |
 | 大謎判定ロジック | `Assets/Scripts/GameManagerScript.cs` | Step 1(青/90°/45°), Step 2(赤/135°/45°), Step 3(紫/210°/45°)、許容誤差 Yaw ±15°, Elev ±12° のスキャン判定 |
+
+## 2026-10-31 演出移植レビューの補修
+
+参照元は `../../../ar-ios/MachikaneAR.swiftpm/Sources/Game/OfflineVisualTimeline.swift`、同 `Sources/Resources/adopted-surface.metal.txt` の `project_uv`、同 `Sources/UI/NativeStopWaveHUD.swift`。物体の寸法・星座形状・正解角度を新しく決めず、既存の採用版へ合わせる。
+
+- 65〜100%の点火は `UnknownSubstancePresenter.CoPeel(3)` の2.8秒が所有し、進捗UIも同じ時間とイージングを使う。受理済みsnapshotが途中で届いても点火をmode 4で上書きしない。
+- 初回snapshotで既に完了した剥離は再演せず、同定待ち／同定済みの状態へ復元する。共鳴・ノイズ除去・剥離が `_EffectTime` を同時に更新しないようにする。
+- フィナーレ予約だけでは同定を消さず、HUDの実開始から0.32秒で消す。フェード後はmode 5で星座グラフ評価を止める。
+- 干渉入力には `_CameraOpaqueTexture` を使用する。URPの `requiresColorTexture` をカメラで有効にする（[Unity公式API](https://docs.unity.cn/Packages/com.unity.render-pipelines.universal%4017.0/api/UnityEngine.Rendering.Universal.UniversalAdditionalCameraData.html)）。カメラ映像と不透明な3D物体が対象で、Canvas UIそのものの歪みを保証するものではない。
+- 小謎はRED＋方位210°の既存条件を維持し、面の一様な赤発光より彫刻模様の白熱コアを強調する。Step 3の星は伝播・瞬間フラッシュ・回折光で表現する。
+- 停止波の最終画面はHUD内で保持し、セッションリセットで解除する。停止波全体はUnityネイティブ再構成であり、iOSの採用JSとの完全な描画一致は未検証。
+
+`tests/visual/run.ps1` は実際のUnknownSubstancePresenterとArGameStateをコンパイルし、Unity境界のみスタブ化して10項目を確認する。これはタイムラインの競合・同期・リセットの検証であり、URP GPUシェーダーやAndroid実機の見た目評価の代わりにはならない。

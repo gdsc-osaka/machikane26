@@ -142,10 +142,14 @@ Shader "Machikane/BlackBismuth"
             float2 projectPoint(float3 objPos, float3 right, float3 up, float3 forward, float distance)
             {
                 float3 target = float3(0.0, -0.25, 0.0);
+                // Same floor-origin re-aim as the accepted iOS project_uv (native Y is up).
+                float3 eye = forward * distance + float3(0.0, 0.25, 0.0);
+                float actualDistance = length(eye);
+                float3 aim = eye / actualDistance;
+                float3 vertical = cross(aim, right);
                 float3 r = objPos - target;
-                float depth = dot(r, forward);
-                float denom = max(0.001, distance - depth);
-                return float2(dot(r, right) * distance / denom, dot(r, up) * distance / denom);
+                float denom = max(0.001, actualDistance - dot(r, aim));
+                return float2(dot(r, right), dot(r, vertical)) * actualDistance / denom;
             }
 
             // Pattern A (青)
@@ -233,10 +237,11 @@ Shader "Machikane/BlackBismuth"
             }
 
             // Pattern C (ケンタウルス座 / 紫)
-            float evaluatePatternC(float2 uv, out float starCore)
+            float evaluatePatternC(float2 uv, out float starCore, out float starFlare)
             {
                 float lineVal = 0.0;
                 float pointVal = 0.0;
+                starFlare = 0.0;
 
                 // 17 Centaurus stars coordinates
                 float2 stars[17] = {
@@ -263,7 +268,14 @@ Shader "Machikane/BlackBismuth"
 
                 for (int si = 0; si < 17; si++)
                 {
-                    float d = length(uv - stars[si]);
+                    float2 q = uv - stars[si];
+                    float d = length(q);
+                    if (_OfflineMode > 5.5 && _OfflineMode < 6.5)
+                    {
+                        float rays = exp(-abs(q.x) / 0.009 - abs(q.y) / 0.00024) +
+                                     exp(-abs(q.y) / 0.005 - abs(q.x) / 0.00024);
+                        starFlare = max(starFlare, rays);
+                    }
                     pointVal = max(pointVal, (1.0 - smoothstep(0.0006, 0.0014, d)) + 0.3 * (1.0 - smoothstep(0.0014, 0.003, d)));
                 }
 
@@ -368,8 +380,11 @@ Shader "Machikane/BlackBismuth"
                 float3 rC, uC, fC;
                 getProjectorFrame(_YawC, _ElevationDeg, rC, uC, fC);
                 float2 uvC = projectPoint(input.objectPos, rC, uC, fC, _SubstanceProjectorDistance);
-                float starCoreC;
-                float patternValC = evaluatePatternC(uvC, starCoreC);
+                float starCoreC = 0.0, starFlareC = 0.0, patternValC = 0.0;
+                // Mode 5 is the HUD handover: stop the expensive star graph behind it.
+                if ((_OfflineMode < 4.5 || _OfflineMode > 5.5 || _ConstellationEmission > 0.001) &&
+                    (_FilterMode > 2.5 || _ConstellationEmission > 0.001 || _HotGlow > 0.001 || _Step3Progress > 0.001))
+                    patternValC = evaluatePatternC(uvC, starCoreC, starFlareC);
 
                 // フィルターごとの表示制御 (0:None, 1:Blue, 2:Red, 3:Purple)
                 float3 projEmission = float3(0, 0, 0);
@@ -377,13 +392,13 @@ Shader "Machikane/BlackBismuth"
                 if (_FilterMode > 0.5 && _FilterMode < 1.5) // Blue
                 {
                     float3 blueGlow = float3(0.1, 0.6, 1.0) * patternValA;
-                    float3 wipeGlow = float3(1.0, 1.0, 1.0) * frontGlowA * 2.5;
+                    float3 wipeGlow = float3(1.0, 1.0, 1.0) * frontGlowA * _PeelGlow * 2.5;
                     projEmission += (blueGlow + wipeGlow) * _FilterBlend;
                 }
                 else if (_FilterMode > 1.5 && _FilterMode < 2.5) // Red
                 {
                     float3 redGlow = float3(1.0, 0.2, 0.3) * patternValB;
-                    float3 wipeGlow = float3(1.0, 1.0, 1.0) * frontGlowB * 2.5;
+                    float3 wipeGlow = float3(1.0, 1.0, 1.0) * frontGlowB * _PeelGlow * 2.5;
                     projEmission += (redGlow + wipeGlow) * _FilterBlend;
                 }
                 else if (_FilterMode > 2.5) // Purple (ケンタウルス座)
@@ -397,12 +412,13 @@ Shader "Machikane/BlackBismuth"
                 float2 screenUV = input.screenPos.xy / max(input.screenPos.w, 0.0001);
                 float distFromCenter = length(screenUV - _ScreenCenterUV.xy);
                 float screenColorMask = smoothstep(_ScreenColorRadius, max(0.0, _ScreenColorRadius - 0.20), distFromCenter);
-                projEmission *= screenColorMask;
+                float chartFade = (_OfflineMode > 4.5 && _OfflineMode < 5.5) ? _ConstellationEmission : 1.0;
+                projEmission *= screenColorMask * chartFade;
 
                 // 星座同定エフェクト (E26〜E28 / _OfflineMode = 4)
-                if (_ConstellationEmission > 0.001 || (_OfflineMode > 3.5 && _OfflineMode < 4.5))
+                if (_ConstellationEmission > 0.001)
                 {
-                    float emissiveMult = max(_ConstellationEmission, (_OfflineMode > 3.5 && _OfflineMode < 4.5) ? 1.0 : 0.0);
+                    float emissiveMult = _ConstellationEmission;
                     projEmission += float3(0.8, 0.4, 1.0) * patternValC * emissiveMult * 3.0;
                 }
 
@@ -416,7 +432,10 @@ Shader "Machikane/BlackBismuth"
                     float pulse = 1.0 + 0.08 * sin(_Time.y * 3.5);
                     float3 redEmission = float3(0.72, 0.24, 0.16) * totalHotGlow * 0.70 * facing * pulse * (0.85 + 0.35 * reflected);
                     float3 redCore = float3(1.0, 0.35, 0.2) * totalHotGlow * 1.5 * pow(facing, 2.0);
-                    surface += redEmission + redCore;
+                    // The clue is the three-layer engraving, not a uniformly lit red mesh.
+                    float engraving = max(patternValA, max(patternValB, patternValC));
+                    float3 incandescentCore = float3(1.0, 0.76, 0.56) * engraving * totalHotGlow * 5.0;
+                    surface += redEmission * 0.22 + redCore * engraving + incandescentCore;
                 }
 
                 // 干渉解除直後の共鳴パルス演出 (_OfflineMode = 3, 6.5s タイムライン)
@@ -436,10 +455,10 @@ Shader "Machikane/BlackBismuth"
                 }
 
                 // 5. Step 3 (65〜100%) の結晶内光散乱および星座線パルス伝播演出 (PR #35 / _OfflineMode = 6)
-                float effectiveStep3 = max(_Step3Progress, (_OfflineMode > 5.5 && _OfflineMode < 6.5) ? _EffectTime : 0.0);
+                float effectiveStep3 = (_OfflineMode > 5.5 && _OfflineMode < 6.5) ? _Step3Progress : 0.0;
                 if (effectiveStep3 > 0.001)
                 {
-                    float pulseTime = _Time.y * 1.8;
+                    float pulseTime = _EffectTime * 1.8;
                     float waveFront = frac(pulseTime * 0.45);
                     float waveDist = abs(uvC.y - lerp(-0.09, 0.09, waveFront));
                     float transmission = exp(-pow(waveDist / 0.022, 2.0)) * patternValC;
@@ -448,7 +467,11 @@ Shader "Machikane/BlackBismuth"
 
                     float3 pulseColor = float3(0.16, 0.75, 1.0) * transmission * effectiveStep3 * 2.5;
                     float3 scatterColor = float3(0.35, 0.18, 0.55) * internalScatter * effectiveStep3;
-                    surface += (pulseColor + scatterColor) * facing;
+                    // Traveling ignition and a short diffraction flash, rather than static LED dots.
+                    float starIgnition = smoothstep(0.0, 0.06, effectiveStep3 - saturate((uvC.y + 0.085) / 0.17) * 0.78);
+                    float flash = exp(-pow((effectiveStep3 - 0.84) / 0.055, 2.0));
+                    float3 starFlash = float3(0.78, 0.94, 1.0) * (starCoreC * (2.5 * starIgnition + 7.0 * flash) + starFlareC * flash * 3.0);
+                    surface += (pulseColor + scatterColor) * (0.35 + 0.65 * facing) + starFlash;
                 }
 
                 // 6. 干渉ノイズ画面グリッチ (E11)

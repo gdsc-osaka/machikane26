@@ -29,6 +29,7 @@ Shader "Machikane/InterferencePostProcess"
             #pragma vertex vert
             #pragma fragment frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareOpaqueTexture.hlsl"
 
             struct Attributes
             {
@@ -77,7 +78,7 @@ Shader "Machikane/InterferencePostProcess"
                     return float4(0, 0, 0, 0);
                 }
 
-                float2 uv = input.uv;
+                float2 uv = GetNormalizedScreenSpaceUV(input.positionCS);
                 float elapsed = _Elapsed;
                 float time = _Time.y;
 
@@ -127,9 +128,9 @@ Shader "Machikane/InterferencePostProcess"
                 // 赤/シアン色収差スプリット
                 float split = (1.4 + 4.0 * burst) / 1280.0 * dirty;
 
-                float4 baseTex = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, p);
-                float4 redTex  = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, clamp(p + float2(split, 0.0), 0.001, 0.999));
-                float4 cyanTex = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, clamp(p - float2(split, 0.0), 0.001, 0.999));
+                float4 baseTex = float4(SampleSceneColor(p), 1.0);
+                float4 redTex  = float4(SampleSceneColor(clamp(p + float2(split, 0.0), 0.001, 0.999)), 1.0);
+                float4 cyanTex = float4(SampleSceneColor(clamp(p - float2(split, 0.0), 0.001, 0.999)), 1.0);
 
                 float3 separated = float3(redTex.r, cyanTex.g, cyanTex.b);
                 float3 color = lerp(baseTex.rgb, separated, 0.65 * dirty);

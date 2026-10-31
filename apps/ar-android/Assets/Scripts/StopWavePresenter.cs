@@ -246,7 +246,12 @@ public class StopWavePresenter : MonoBehaviour
     {
         if (state == null) return;
         currentState = state;
-        // 停止波演出中（StopWaveEffectStarted かつ Finished以外）以外は、ビジュアルを確実にリセット・非表示化
+        if (state.Phase == GamePhase.Finished && state.StopWaveEffectStarted)
+        {
+            OnStopWaveCompleted();
+            return;
+        }
+        // Keep the completed HUD until explicit session reset, as in the adopted iOS HUD.
         bool isStopWaveActive = state.StopWaveEffectStarted && state.Phase != GamePhase.Finished;
         if (!isStopWaveActive && gameObject.activeSelf)
         {
@@ -273,6 +278,7 @@ public class StopWavePresenter : MonoBehaviour
 
     private void OnStopWaveCompleted()
     {
+        gameObject.SetActive(true);
         if (activeStopWaveCoroutine != null)
         {
             StopCoroutine(activeStopWaveCoroutine);
@@ -341,8 +347,9 @@ public class StopWavePresenter : MonoBehaviour
             azimuthReadout.text = "";
         }
 
-        // 演出完了時はHUD全体を非アクティブ化して次フェーズ（Finished/リザルト）へ画面を譲る
-        gameObject.SetActive(false);
+        // Hold the final telemetry inside the window; never abruptly remove the adopted HUD.
+        if (telemetryText != null) telemetryText.text = "UNKNOWN SIGNAL TERMINATED // PROXIMA b SILENCED";
+        if (azimuthReadout != null) azimuthReadout.text = GetCoordinatesString();
     }
 
     private IEnumerator CoPlayStopWave(double seekSeconds)

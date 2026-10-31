@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.Rendering.Universal;
 using GameState;
 
 public class InterferencePresenter : MonoBehaviour
@@ -29,6 +30,14 @@ public class InterferencePresenter : MonoBehaviour
     private void Awake()
     {
         EnsureOverlayReference();
+        EnsureSceneColor();
+    }
+
+    private void EnsureSceneColor()
+    {
+        if (Camera.main == null) return;
+        // Sample the rendered AR camera + opaque geometry, never RawImage's white default.
+        Camera.main.GetUniversalAdditionalCameraData().requiresColorTexture = true;
     }
 
     private void EnsureOverlayReference()
@@ -64,6 +73,7 @@ public class InterferencePresenter : MonoBehaviour
     private void Update()
     {
         if (interferenceMaterial == null) return;
+        if (currentMode != 0) EnsureSceneColor();
 
         if (currentMode == 1)
         {
@@ -116,6 +126,7 @@ public class InterferencePresenter : MonoBehaviour
                     StopCoroutine(clearingCoroutine);
                     clearingCoroutine = null;
                 }
+                if (overlayImage != null) overlayImage.enabled = true;
                 currentMode = 1;
                 interferenceElapsed = 0f;
                 interferenceMaterial.SetFloat(ModeProp, 1.0f);

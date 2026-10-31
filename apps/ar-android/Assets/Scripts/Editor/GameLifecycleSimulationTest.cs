@@ -552,7 +552,7 @@ public static class GameLifecycleSimulationTest
             // 17.3 停止波演出中にスタッフ強制ボタン（NextStep）でゲームを完了フェーズ（Finished）へ強制進行できること
             bgm.OnNextStepClicked();
             Assert(gm.CurrentState.Phase == GamePhase.Finished, "17.3 停止波演出中であってもスタッフ操作でFinishedへ強制進行できること");
-            Assert(!stopWaveObj.activeSelf, "17.3 Finished遷移時に停止波演出HUDが自動的に非アクティブ化されていること");
+            Assert(stopWaveObj.activeSelf, "17.3 Finished遷移後も停止波HUDの最終画面を保持すること");
 
             // 17.4 手動で閉じるボタンを押して正常にスタッフモードを終了できること
             bgm.OnCloseStaffMenuClicked();
@@ -724,7 +724,7 @@ public static class GameLifecycleSimulationTest
                 {
                     Assert(!pods[k].gameObject.activeSelf, $"22.3 演出完了時は サブポッド{k}が非アクティブ化されること");
                 }
-                Assert(!swGo.activeSelf, "22.3 演出完了時は StopWavePresenter 全体が非アクティブ化され画面に残留しないこと");
+                Assert(swGo.activeSelf, "22.3 演出完了時は衛星を再出現させずHUDの最終画面を保持すること");
 
                 // セッションリセット実行
                 string prevSessionId = gm.CurrentState.SessionId;

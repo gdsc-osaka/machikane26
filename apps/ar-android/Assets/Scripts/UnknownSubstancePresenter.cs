@@ -56,6 +56,16 @@ public class UnknownSubstancePresenter : MonoBehaviour
     private int currentOfflineMode = 0;
     private bool isPeeling = false;
     private Coroutine resonanceCoroutine;
+    private bool hasAppliedState;
+    private string visualSessionId;
+    private string visualTeamId;
+    private bool identificationSuppressed;
+    private bool coordinatesAccepted;
+    private MarkerFilter appliedFilter;
+    private float identificationElapsed;
+
+    // Shared with the progress gauge: 65–100% and star ignition finish together.
+    public const float FinalScanDuration = 2.8f;
 
     private static readonly int NoiseAmountProp = Shader.PropertyToID("_NoiseAmount");
     private static readonly int FilterModeProp = Shader.PropertyToID("_FilterMode");
@@ -111,7 +121,7 @@ public class UnknownSubstancePresenter : MonoBehaviour
         if (cachedCamera == null) cachedCamera = Camera.main;
         if (cachedCamera != null)
         {
-            Vector3 centerWS = transform.position;
+            Vector3 centerWS = bismuthRenderer.bounds.center;
             Vector3 viewportPos = cachedCamera.WorldToViewportPoint(centerWS);
             if (viewportPos.z > 0)
             {
@@ -129,9 +139,8 @@ public class UnknownSubstancePresenter : MonoBehaviour
             }
         }
 
-        var state = cachedGameManager != null ? cachedGameManager.CurrentState : null;
-        int currentStep = state != null ? state.FinalPuzzleStep : lastFinalPuzzleStep;
-        MarkerFilter currentFilter = state != null ? state.CurrentFilter : MarkerFilter.None;
+        int currentStep = lastFinalPuzzleStep;
+        MarkerFilter currentFilter = appliedFilter;
 
         float targetGlow = 0f;
         bool poseValid = isObservationPoseValid;
@@ -163,6 +172,12 @@ public class UnknownSubstancePresenter : MonoBehaviour
 
         bismuthMaterial.SetFloat(HotGlowProp, currentHotGlow);
         bismuthMaterial.SetFloat(SmallPuzzleGlowProp, currentHotGlow);
+
+        if (currentOfflineMode == 4 && !isStopWaveFading)
+        {
+            identificationElapsed += Time.deltaTime;
+            bismuthMaterial.SetFloat(EffectTimeProp, identificationElapsed);
+        }
 
         // 3. 停止波HUD展開時の星図同定フェードアウト (PR #35: 0.32秒でフェードし投影停止)
         if (isStopWaveFading)
@@ -210,7 +225,24 @@ public class UnknownSubstancePresenter : MonoBehaviour
             bismuthMaterial = Application.isPlaying ? bismuthRenderer.material : bismuthRenderer.sharedMaterial;
             UpdateProjectorAngles();
         }
-        if (bismuthMaterial == null) return;
+        if (bismuthMaterial == null || state == null) return;
+
+        bool restoring = !hasAppliedState || visualSessionId != state.SessionId || visualTeamId != state.TeamId ||
+                         (prevFinalPuzzleUnlocked && !state.FinalPuzzleUnlocked);
+        if (restoring)
+        {
+            ResetVisualState();
+            visualSessionId = state.SessionId;
+            visualTeamId = state.TeamId;
+            hasAppliedState = true;
+            lastFinalPuzzleStep = state.FinalPuzzleStep;
+            prevInterferenceCleared = state.InterferenceCleared;
+            prevFinalPuzzleUnlocked = state.FinalPuzzleUnlocked;
+            bismuthMaterial.SetFloat(PeelAProp, state.FinalPuzzleStep >= 1 ? 1f : 0f);
+            bismuthMaterial.SetFloat(PeelBProp, state.FinalPuzzleStep >= 2 ? 1f : 0f);
+        }
+        coordinatesAccepted = state.CoordinatesRevealed;
+        appliedFilter = state.CurrentFilter;
 
         // フィルター更新 (0:None, 1:Blue, 2:Red, 3:Purple)
         float mode = state.CurrentFilter switch
@@ -261,7 +293,7 @@ public class UnknownSubstancePresenter : MonoBehaviour
             // ステップ前進時に剥離＆光粒子アニメーションを自動再生 (E22 / Step 3 イグニッション含む)
             if (state.FinalPuzzleStep > lastFinalPuzzleStep)
             {
-                if (state.FinalPuzzleStep >= 1 && state.FinalPuzzleStep <= 3)
+                if (!restoring && state.FinalPuzzleStep >= 1 && state.FinalPuzzleStep <= 3)
                 {
                     PlayPeelAnimation(state.FinalPuzzleStep);
                 }
@@ -285,29 +317,22 @@ public class UnknownSubstancePresenter : MonoBehaviour
 
             lastFinalPuzzleStep = state.FinalPuzzleStep;
 
-            // Step 3 (65〜100%) の星間光パルス・内部散乱演出進行度 (PR #35)
-            if (state.FinalPuzzleStep >= 2)
+            // The coroutine owns the ignition clock; snapshots must not replace it at t=0.
+            if (!isPeeling)
             {
-                step3RevealProgress = state.FinalPuzzleStep >= 3 ? 1.0f : 0.65f;
-            }
-            else
-            {
-                step3RevealProgress = 0f;
-            }
-            bismuthMaterial.SetFloat(Step3ProgressProp, step3RevealProgress);
-
-            if (state.FinalPuzzleStep >= 3 || state.CoordinatesRevealed)
-            {
-                if (!isStopWaveFading)
+                step3RevealProgress = state.FinalPuzzleStep >= 3 ? 1f : 0f;
+                bismuthMaterial.SetFloat(Step3ProgressProp, step3RevealProgress);
+                if (state.CoordinatesRevealed && !identificationSuppressed)
                 {
-                    bismuthMaterial.SetFloat(ConstellationEmissionProp, 1.0f);
-                    bismuthMaterial.SetFloat(OfflineModeProp, 4.0f);
+                    if (currentOfflineMode != 4) identificationElapsed = 0f;
                     currentOfflineMode = 4;
+                    bismuthMaterial.SetFloat(OfflineModeProp, 4f);
+                    bismuthMaterial.SetFloat(ConstellationEmissionProp, 1f);
                 }
-            }
-            else if (currentOfflineMode != 6 && currentOfflineMode != 3)
-            {
-                bismuthMaterial.SetFloat(ConstellationEmissionProp, 0.0f);
+                else if (state.FinalPuzzleStep < 3 && currentOfflineMode != 3)
+                {
+                    bismuthMaterial.SetFloat(ConstellationEmissionProp, 0f);
+                }
             }
         }
         else
@@ -328,15 +353,9 @@ public class UnknownSubstancePresenter : MonoBehaviour
             if (peelParticles != null) peelParticles.Stop();
         }
 
-        // 停止波発信フェーズ検知 (停止波HUD展開開始で0.32秒フェード開始)
-        if (state.Phase == GamePhase.FinalTransmission)
-        {
-            if (!isStopWaveFading && bismuthMaterial.GetFloat(ConstellationEmissionProp) > 0.01f)
-            {
-                isStopWaveFading = true;
-                stopWaveFadeElapsed = 0f;
-            }
-        }
+        // A scheduled transmission is not the HUD opening yet. Fade at StopWaveStarted.
+        if (state.StopWaveEffectStarted && state.GetStopWaveStatus(System.DateTimeOffset.UtcNow, out _) != StopWaveStatus.Pending)
+            SuppressIdentification();
 
         // E39 鎮静化状態の復元・整合 (Finished フェーズまたは GameClearedAt が設定済みの場合)
         if (state.Phase == GamePhase.Finished || !string.IsNullOrEmpty(state.GameClearedAt))
@@ -369,6 +388,7 @@ public class UnknownSubstancePresenter : MonoBehaviour
 
     private void OnStopWaveStarted(double seekSeconds)
     {
+        SuppressIdentification();
         if (stopWaveReactionCoroutine != null) StopCoroutine(stopWaveReactionCoroutine);
         stopWaveReactionCoroutine = StartCoroutine(CoStopWaveReaction(seekSeconds));
     }
@@ -471,6 +491,7 @@ public class UnknownSubstancePresenter : MonoBehaviour
             bismuthMaterial.SetFloat(NoiseAmountProp, 0.0f);
         }
 
+        if (peelParticles != null) peelParticles.Stop(true, ParticleSystemStopBehavior.StopEmitting);
         activeAnimationCoroutine = null;
         onComplete?.Invoke();
     }
@@ -482,6 +503,8 @@ public class UnknownSubstancePresenter : MonoBehaviour
     /// </summary>
     public void PlayResonancePulseAnimation(System.Action onComplete = null)
     {
+        if (activeAnimationCoroutine != null) { StopCoroutine(activeAnimationCoroutine); activeAnimationCoroutine = null; }
+        bismuthMaterial?.SetFloat(NoiseAmountProp, 0f);
         if (resonanceCoroutine != null) StopCoroutine(resonanceCoroutine);
         resonanceCoroutine = StartCoroutine(CoResonancePulse(onComplete));
     }
@@ -521,6 +544,7 @@ public class UnknownSubstancePresenter : MonoBehaviour
     /// </summary>
     public void PlayNoiseRemovalAnimation(System.Action onComplete = null)
     {
+        if (resonanceCoroutine != null) { StopCoroutine(resonanceCoroutine); resonanceCoroutine = null; }
         if (activeAnimationCoroutine != null) StopCoroutine(activeAnimationCoroutine);
         activeAnimationCoroutine = StartCoroutine(CoNoiseRemoval(onComplete));
     }
@@ -530,7 +554,7 @@ public class UnknownSubstancePresenter : MonoBehaviour
         currentOfflineMode = 2;
         if (bismuthMaterial != null) bismuthMaterial.SetFloat(OfflineModeProp, 2.0f);
 
-        float duration = 2.5f;
+        float duration = 3.6f;
         float elapsed = 0f;
         while (elapsed < duration)
         {
@@ -560,6 +584,9 @@ public class UnknownSubstancePresenter : MonoBehaviour
     /// </summary>
     public void PlayPeelAnimation(int step, System.Action onComplete = null)
     {
+        if (resonanceCoroutine != null) { StopCoroutine(resonanceCoroutine); resonanceCoroutine = null; }
+        currentOfflineMode = 0;
+        bismuthMaterial?.SetFloat(OfflineModeProp, 0f);
         if (activeAnimationCoroutine != null) StopCoroutine(activeAnimationCoroutine);
         activeAnimationCoroutine = StartCoroutine(CoPeel(step, onComplete));
     }
@@ -567,7 +594,7 @@ public class UnknownSubstancePresenter : MonoBehaviour
     private IEnumerator CoPeel(int step, System.Action onComplete)
     {
         isPeeling = true;
-        float duration = step == 3 ? 2.8f : 2.0f;
+        float duration = step == 3 ? FinalScanDuration : 2.0f;
         float elapsed = 0f;
 
         if (step == 3)
@@ -601,8 +628,8 @@ public class UnknownSubstancePresenter : MonoBehaviour
                 }
                 else if (step == 3)
                 {
-                    bismuthMaterial.SetFloat(EffectTimeProp, t);
-                    bismuthMaterial.SetFloat(Step3ProgressProp, Mathf.Lerp(0.65f, 1.0f, t));
+                    bismuthMaterial.SetFloat(EffectTimeProp, elapsed);
+                    bismuthMaterial.SetFloat(Step3ProgressProp, t * t * (3f - 2f * t));
                     bismuthMaterial.SetFloat(PeelGlowProp, Mathf.Sin(t * Mathf.PI) * 2.5f);
                 }
             }
@@ -616,11 +643,12 @@ public class UnknownSubstancePresenter : MonoBehaviour
             if (step == 2) bismuthMaterial.SetFloat(PeelBProp, 1.0f);
             if (step == 3)
             {
-                currentOfflineMode = 4;
-                bismuthMaterial.SetFloat(OfflineModeProp, 4.0f);
-                bismuthMaterial.SetFloat(ConstellationEmissionProp, 1.0f);
+                currentOfflineMode = coordinatesAccepted && !identificationSuppressed ? 4 : 6;
+                identificationElapsed = 0f;
+                bismuthMaterial.SetFloat(OfflineModeProp, currentOfflineMode);
+                bismuthMaterial.SetFloat(ConstellationEmissionProp, coordinatesAccepted ? 1.0f : 0.0f);
                 bismuthMaterial.SetFloat(Step3ProgressProp, 1.0f);
-                bismuthMaterial.SetFloat(EffectTimeProp, 1.0f);
+                bismuthMaterial.SetFloat(EffectTimeProp, 0.0f);
             }
             bismuthMaterial.SetFloat(PeelGlowProp, 0.0f);
         }
@@ -635,16 +663,43 @@ public class UnknownSubstancePresenter : MonoBehaviour
         onComplete?.Invoke();
     }
 
-    private void OnDestroy()
+    private void SuppressIdentification()
+    {
+        if (identificationSuppressed) return;
+        identificationSuppressed = true;
+        if (activeAnimationCoroutine != null) { StopCoroutine(activeAnimationCoroutine); activeAnimationCoroutine = null; }
+        if (resonanceCoroutine != null) { StopCoroutine(resonanceCoroutine); resonanceCoroutine = null; }
+        isPeeling = false;
+        currentOfflineMode = 5;
+        bismuthMaterial.SetFloat(OfflineModeProp, 5f);
+        bismuthMaterial.SetFloat(Step3ProgressProp, 0f);
+        isStopWaveFading = true;
+        stopWaveFadeElapsed = 0f;
+    }
+
+    private void ResetVisualState()
     {
         if (resonanceCoroutine != null) StopCoroutine(resonanceCoroutine);
         if (activeAnimationCoroutine != null) StopCoroutine(activeAnimationCoroutine);
         if (stopWaveReactionCoroutine != null) StopCoroutine(stopWaveReactionCoroutine);
+        resonanceCoroutine = activeAnimationCoroutine = stopWaveReactionCoroutine = null;
+        identificationSuppressed = isStopWaveFading = isPeeling = isStabilized = false;
+        currentOfflineMode = 0;
+        currentHotGlow = currentSmallPuzzleGlow = currentStabilizedProgress = currentStopWaveAbsorption = 0f;
+        foreach (int prop in new[] {OfflineModeProp, EffectTimeProp, HotGlowProp, SmallPuzzleGlowProp,
+            ConstellationEmissionProp, Step3ProgressProp, PeelGlowProp, NoiseAmountProp, StabilizedProgressProp, StopWaveAbsorptionProp})
+            bismuthMaterial?.SetFloat(prop, 0f);
+        if (peelParticles != null) peelParticles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+    }
 
+    private void OnDestroy()
+    {
+        ResetVisualState();
         if (cachedGameManager != null)
         {
             cachedGameManager.StopWaveStarted -= OnStopWaveStarted;
             cachedGameManager.StopWaveCompleted -= OnStopWaveCompleted;
         }
+        if (bismuthMaterial != null && Application.isPlaying) Destroy(bismuthMaterial);
     }
 }

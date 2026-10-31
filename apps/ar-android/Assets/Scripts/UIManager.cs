@@ -451,7 +451,7 @@ public class UIManager : MonoBehaviour
     private IEnumerator CoAnimateProgress(int step, float startVal, float peakVal, float slipVal)
     {
         // 1. 上昇フェーズ (約2.0秒)
-        float riseDuration = 2.0f;
+        float riseDuration = step == 3 ? UnknownSubstancePresenter.FinalScanDuration : 2.0f;
         float elapsed = 0f;
         while (elapsed < riseDuration)
         {
