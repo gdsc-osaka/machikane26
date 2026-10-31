@@ -107,6 +107,17 @@ export function ArrowRightIcon({ className, ...props }: IconProps) {
   );
 }
 
+export function MapPinIcon({ className, ...props }: IconProps) {
+  return (
+    <svg viewBox="0 0 16 20" fill="none" className={className} aria-hidden {...props}>
+      <g stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round">
+        <path d="M8 18.8 C8 18.8 1.2 12.2 1.2 7.6 A6.8 6.8 0 0 1 14.8 7.6 C14.8 12.2 8 18.8 8 18.8 Z" />
+        <circle cx="8" cy="7.6" r="2.4" />
+      </g>
+    </svg>
+  );
+}
+
 export function ClockIcon({ className, ...props }: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden {...props}>

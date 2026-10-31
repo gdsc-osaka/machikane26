@@ -206,6 +206,7 @@ export function PrimaryButton({
  */
 export function SubButton({
   href,
+  external = false,
   onClick,
   icon,
   children,
@@ -218,7 +219,15 @@ export function SubButton({
   back?: boolean;
   /** 横に2つ並べるときだけ true。単独なら内容幅のまま中央に置く。 */
   grow?: boolean;
-} & ({ href: string; onClick?: never } | { href?: never; onClick: () => void })) {
+} & (
+  | {
+      href: string;
+      /** サイト外（地図など）を新しいタブで開く。予約や進行中の画面を閉じさせない。 */
+      external?: boolean;
+      onClick?: never;
+    }
+  | { href?: never; external?: never; onClick: () => void }
+)) {
   const className = `${subButtonClass} whitespace-nowrap ${
     grow ? "flex-1" : "mx-auto w-fit max-w-full"
   }`;
@@ -235,9 +244,15 @@ export function SubButton({
   );
 
   return href !== undefined ? (
-    <Link href={href} className={className}>
-      {content}
-    </Link>
+    external ? (
+      <a href={href} target="_blank" rel="noopener noreferrer" className={className}>
+        {content}
+      </a>
+    ) : (
+      <Link href={href} className={className}>
+        {content}
+      </Link>
+    )
   ) : (
     <button type="button" onClick={onClick} className={className}>
       {content}
