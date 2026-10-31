@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
 const { executeGameAction, prepareIntegrationSession } = require("../src/storage/processed-requests.ts");
 const { createInitialTeamState } = require("../src/domain/game-state.ts");
+const { TEAM_IDS } = require("../src/domain/ids.ts");
 const { createGameActionEventDelivery, createGameActionResultMessage } = require("../src/application/game-action-messages.ts");
 const { isMessage } = require("../src/protocol/transport.ts");
 const { createGameActionAuditEntries } = require("../src/application/game-action-audit.ts");
@@ -76,7 +77,7 @@ function stepSeed(changes = {}) {
   return initial;
 }
 
-const connectedAr = () => ({ targetArConnected: true });
+const connectedAr = () => ({ targetArConnected: true, participatingTeamIds: TEAM_IDS });
 
 test("step overrides save a command version, never an intermediate Step, and reveal coordinates only at Step 3", async () => {
   for (const targetStep of [1, 2, 3]) {
@@ -801,4 +802,41 @@ test("with no team recorded as joined, dimming keeps the old all-four rule", asy
   }
   const last = await executeGameAction(storage, action("forceClearInterference", { actor: staffActor, teamId: "D" }), NOW, facts);
   assert.equal(last.events.some(({ kind }) => kind === "allTeamsInterferenceCompleted"), true);
+});
+
+test("dimming is emitted once per session, not again for teams outside the participating set", async () => {
+  const storage = memoryStorage(seed({ phase: "INTERFERENCE" }));
+  const facts = participating(["A", "B"]);
+  const fired = [];
+  for (const teamId of ["A", "B", "C", "D"]) {
+    const result = await executeGameAction(storage, action("forceClearInterference", { actor: staffActor, teamId }), NOW, facts);
+    if (result.events.some(({ kind }) => kind === "allTeamsInterferenceCompleted")) fired.push(teamId);
+  }
+  assert.deepEqual(fired, ["B"], "参加チームが揃った1回だけ発火する");
+});
+
+test("a team that redeemed but cannot connect still holds back the dim, and staff can finish it", async () => {
+  // 端末が繋がらないチームCも、QRを引き換えていれば参加チームに入る。
+  // AとBが終わっただけで会場を暗くしない。スタッフがCを強制解除して初めて発火する。
+  const storage = memoryStorage(seed({ phase: "INTERFERENCE" }));
+  const facts = participating(["A", "B", "C"]);
+  for (const teamId of ["A", "B"]) {
+    const result = await executeGameAction(storage, action("forceClearInterference", { actor: staffActor, teamId }), NOW, facts);
+    assert.equal(result.events.some(({ kind }) => kind === "allTeamsInterferenceCompleted"), false, teamId);
+  }
+  const rescued = await executeGameAction(storage, action("forceClearInterference", { actor: staffActor, teamId: "C" }), NOW, facts);
+  assert.equal(rescued.events.some(({ kind }) => kind === "allTeamsInterferenceCompleted"), true);
+});
+
+test("a team joining after the dim does not dim the venue a second time", async () => {
+  const storage = memoryStorage(seed({ phase: "INTERFERENCE" }));
+  for (const teamId of ["A", "B"]) {
+    await executeGameAction(storage, action("forceClearInterference", { actor: staffActor, teamId }), NOW, participating(["A", "B"]));
+  }
+  // Cが遅れて入場し、参加チームが増えた状態でCが完了する。
+  const late = await executeGameAction(
+    storage, action("forceClearInterference", { actor: staffActor, teamId: "C" }), NOW, participating(["A", "B", "C"]),
+  );
+  assert.equal(late.response.ok, true);
+  assert.equal(late.events.some(({ kind }) => kind === "allTeamsInterferenceCompleted"), false, "減光は1セッション1回だけ");
 });

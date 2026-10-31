@@ -235,10 +235,15 @@ export function planGameAction(
 		team.interferenceCleared = true;
 		team.finalPuzzleUnlocked = true;
 		team.updatedAt = timestamp;
+		const completion = needsCompletion
+			? interferenceCompletionEvents(action.sessionId, action.teamId, versionedSession.stateVersion,
+				mutableTeams, timestamp, facts.participatingTeamIds, session.allTeamsCompletedAt !== undefined)
+			: { events: [], dimmed: false };
+		if (completion.dimmed) versionedSession.allTeamsCompletedAt = timestamp;
 		return accepted(versionedSession, mutableTeams, [
 			{ kind: "interferenceCleared", sessionId: action.sessionId, teamId: action.teamId,
 				stateVersion: versionedSession.stateVersion, occurredAt: timestamp },
-			...(needsCompletion ? interferenceCompletionEvents(action.sessionId, action.teamId, versionedSession.stateVersion, mutableTeams, timestamp, facts.participatingTeamIds) : []),
+			...completion.events,
 		], true);
 	}
 
@@ -282,8 +287,10 @@ export function planGameAction(
 		if (!team.interferenceCleared) return rejected(session, teams);
 		team.finalPuzzleUnlocked = true;
 		team.updatedAt = timestamp;
-		const events = interferenceCompletionEvents(action.sessionId, action.teamId, versionedSession.stateVersion, mutableTeams, timestamp, facts.participatingTeamIds);
-		return accepted(versionedSession, mutableTeams, events, true);
+		const completion = interferenceCompletionEvents(action.sessionId, action.teamId, versionedSession.stateVersion,
+			mutableTeams, timestamp, facts.participatingTeamIds, session.allTeamsCompletedAt !== undefined);
+		if (completion.dimmed) versionedSession.allTeamsCompletedAt = timestamp;
+		return accepted(versionedSession, mutableTeams, completion.events, true);
 	}
 
 	if (team.coordinatesRevealed) return accepted(session, teams, [], false);
@@ -299,19 +306,22 @@ export function planGameAction(
 /** Shared by the normal AR acknowledgement and Staff force-clear. */
 function interferenceCompletionEvents(
 	sessionId: string, teamId: TeamId, stateVersion: number, teams: readonly TeamState[], occurredAt: string,
-	participatingTeamIds: readonly TeamId[],
-): GameActionEvent[] {
+	participatingTeamIds: readonly TeamId[], alreadyDimmed: boolean,
+): { events: GameActionEvent[]; dimmed: boolean } {
 	const events: GameActionEvent[] = [
 		{ kind: "teamInterferenceCompleted", sessionId, teamId, stateVersion, occurredAt },
 		{ kind: "finalPuzzleUnlocked", sessionId, teamId, stateVersion, occurredAt },
 	];
 	const participating = teams.filter((team) => participatingTeamIds.includes(team.teamId));
-	// Nobody recorded as joined means the session is driven entirely by Staff (recovery when a phone
-	// never connected, integration sessions). Fall back to all four so force-clearing every team
-	// still dims the venue, which is what happened before participation was tracked.
+	// Nobody recorded as joined means the session is driven entirely by Staff (integration runs).
+	// Fall back to all four so force-clearing every team still dims, as it did before this change.
 	const judged = participating.length > 0 ? participating : teams;
-	if (judged.every((team) => team.finalPuzzleUnlocked)) {
-		events.push({ kind: "allTeamsInterferenceCompleted", sessionId, stateVersion, occurredAt });
-	}
-	return events;
+	// The dim belongs to the moment the last judged team finishes. A team outside `judged`
+	// completing changes nothing, and the marker keeps a late joiner from dimming the venue twice;
+	// the Hardware hub replaces its persistent effects on each one and would drop a live STOP_WAVE.
+	const dimmed = !alreadyDimmed
+		&& judged.some((team) => team.teamId === teamId)
+		&& judged.every((team) => team.finalPuzzleUnlocked);
+	if (dimmed) events.push({ kind: "allTeamsInterferenceCompleted", sessionId, stateVersion, occurredAt });
+	return { events, dimmed };
 }
