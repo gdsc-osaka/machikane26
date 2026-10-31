@@ -342,11 +342,7 @@ export default function NovaControlPage() {
       endpointRef.current?.close();
       lockRelease?.();
     };
-<<<<<<< HEAD
-  }, [requestPlayerSync]);
-=======
-  }, [playControllerFallbackAudio, stopControllerFallbackAudio]);
->>>>>>> 81b4deb (fix(nova): ensure reliable voice playback across autoplay locks and mid-file cue seeks)
+  }, [playControllerFallbackAudio, requestPlayerSync, stopControllerFallbackAudio]);
 
   // Connect to Staff WebSocket if NEXT_PUBLIC_GAME_SERVER_URL is configured
   useEffect(() => {
