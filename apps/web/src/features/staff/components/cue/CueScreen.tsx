@@ -89,10 +89,11 @@ function cueList(session: GameSession, management: StaffSessionManagement | null
     },
     {
       id: "final",
+      // READYは押す条件ではないが、何チーム終わったかは出すタイミングの判断材料になる。
+      // 押せるようになったあとも見えるよう、detail 側にも出す
       label: "停止波ボタン表示",
-      detail: "参加者の画面を切り替える。まだ音は鳴らない",
+      detail: `READY ${ready.length} / ${session.teams.length}。参加者の画面を切り替える。まだ音は鳴らない`,
       ready: canRequestFinalTransmission(session),
-      // READYは条件ではないが、何チーム終わったかは判断材料になる
       waiting: `未知信号の発生待ち（READY ${ready.length} / ${session.teams.length}）`,
       done: phase === "FINAL_TRANSMISSION" || phase === "FINISHED",
       fire: () => api.requestFinalTransmission(),
@@ -203,7 +204,13 @@ export function CueScreen({
             <p className="mb-3 text-center text-[11px] font-medium uppercase tracking-[0.2em] text-signal-dim">
               次の合図
             </p>
+            {/*
+              合図が変われば作り直す。key が無いと、送信成功の表示（2.2秒）が
+              次の合図に変わったあとも残り、押したのに進んでいないように見える。
+              その間に押すと、画面は前の合図を出したまま次の合図が確認状態に入る。
+            */}
             <CueButton
+              key={next.id}
               label={next.label}
               detail={next.ready ? next.detail : next.waiting}
               disabled={!next.ready || stale}
