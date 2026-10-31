@@ -118,19 +118,138 @@ export default function NovaControlPage() {
     socketAdapterRef.current?.requestStateSync();
   }, []);
 
-  const sendIntent = useCallback((intent: NovaIntentPayload) => {
-    const current = playerSummaryRef.current;
-    const envelope: NovaCommandEnvelope = {
-      commandId: `cmd-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      expectedRevision: current.run.revision,
-      intent,
-    };
-    endpointRef.current?.send({
-      type: "INTENT",
-      role: "CONTROLLER",
-      envelope,
-    });
+  // Fallback audio element on Controller in case the Output window has not been clicked yet and its autoplay was blocked by the browser
+  const fallbackAudioRef = useRef<HTMLAudioElement | null>(null);
+  const fallbackAudioTokenRef = useRef<number>(0);
+  const fallbackStopTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null
+  );
+  const fallbackUnlockedRef = useRef<boolean>(false);
+
+  const stopControllerFallbackAudio = useCallback(() => {
+    fallbackAudioTokenRef.current += 1;
+    if (fallbackStopTimerRef.current !== null) {
+      clearTimeout(fallbackStopTimerRef.current);
+      fallbackStopTimerRef.current = null;
+    }
+    if (fallbackAudioRef.current) {
+      fallbackAudioRef.current.onloadedmetadata = null;
+      fallbackAudioRef.current.oncanplay = null;
+      fallbackAudioRef.current.onseeked = null;
+      fallbackAudioRef.current.pause();
+    }
   }, []);
+
+  const unlockControllerFallbackAudio = useCallback(() => {
+    if (fallbackUnlockedRef.current || typeof window === "undefined") return;
+    if (!fallbackAudioRef.current) {
+      fallbackAudioRef.current = new Audio();
+      fallbackAudioRef.current.preload = "auto";
+    }
+    const audio = fallbackAudioRef.current;
+    const prevSrc = audio.src;
+    audio.muted = false;
+    audio.volume = 1.0;
+    audio.src =
+      "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
+    audio
+      .play()
+      .then(() => {
+        audio.pause();
+        fallbackUnlockedRef.current = true;
+        if (prevSrc && !prevSrc.startsWith("data:")) {
+          audio.src = prevSrc;
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const playControllerFallbackAudio = useCallback(
+    (url: string, seekSec: number, durationSec: number) => {
+      stopControllerFallbackAudio();
+      const token = ++fallbackAudioTokenRef.current;
+      if (!fallbackAudioRef.current) {
+        fallbackAudioRef.current = new Audio();
+        fallbackAudioRef.current.preload = "auto";
+      }
+      const audio = fallbackAudioRef.current;
+      audio.muted = false;
+      audio.volume = 1.0;
+
+      let started = false;
+      const startPlay = () => {
+        if (started || token !== fallbackAudioTokenRef.current) return;
+        started = true;
+        audio.onloadedmetadata = null;
+        audio.oncanplay = null;
+        try {
+          if (seekSec > 0.01) {
+            audio.currentTime = seekSec;
+          } else {
+            audio.currentTime = 0;
+          }
+        } catch {
+          // Ignore seek error
+        }
+        audio
+          .play()
+          .then(() => {
+            if (token !== fallbackAudioTokenRef.current) return;
+            fallbackUnlockedRef.current = true;
+            if (durationSec > 0) {
+              fallbackStopTimerRef.current = setTimeout(() => {
+                if (token === fallbackAudioTokenRef.current) {
+                  stopControllerFallbackAudio();
+                }
+              }, Math.ceil(durationSec * 1000) + 100);
+            }
+          })
+          .catch(() => {});
+      };
+
+      const targetHref = new URL(url, window.location.origin).href;
+      if (audio.src === targetHref && audio.readyState >= 1) {
+        startPlay();
+      } else {
+        audio.onloadedmetadata = startPlay;
+        audio.oncanplay = startPlay;
+        audio.src = url;
+        audio.load();
+      }
+    },
+    [stopControllerFallbackAudio]
+  );
+
+  const sendIntent = useCallback(
+    (intent: NovaIntentPayload) => {
+      if (
+        intent.kind === "PLAY" ||
+        intent.kind === "RESUME" ||
+        intent.kind === "REPLAY" ||
+        intent.kind === "RECOVER_DECISION"
+      ) {
+        unlockControllerFallbackAudio();
+      } else if (
+        intent.kind === "PAUSE" ||
+        intent.kind === "STOP_TO_IDLE" ||
+        intent.kind === "EMERGENCY_ESC"
+      ) {
+        stopControllerFallbackAudio();
+      }
+      const current = playerSummaryRef.current;
+      const envelope: NovaCommandEnvelope = {
+        commandId: `cmd-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        expectedRevision: current.run.revision,
+        intent,
+      };
+      endpointRef.current?.send({
+        type: "INTENT",
+        role: "CONTROLLER",
+        envelope,
+      });
+    },
+    [stopControllerFallbackAudio, unlockControllerFallbackAudio]
+  );
 
   // Acquire single-controller lock and connect BroadcastChannel to Output window
   useEffect(() => {
@@ -175,6 +294,24 @@ export default function NovaControlPage() {
           if (msg.type === "PLAYER_STATE") {
             playerSummaryRef.current = msg.state;
             setPlayerSummary(msg.state);
+            if (
+              msg.state.mediaState === "IDLE" ||
+              msg.state.mediaState === "PAUSED"
+            ) {
+              stopControllerFallbackAudio();
+            }
+            return;
+          }
+          if (msg.type === "AUDIO_FALLBACK_START") {
+            playControllerFallbackAudio(
+              msg.audioUrl,
+              msg.seekSec,
+              msg.durationSec
+            );
+            return;
+          }
+          if (msg.type === "AUDIO_FALLBACK_STOP") {
+            stopControllerFallbackAudio();
             return;
           }
           if (msg.type === "COMMAND_RESULT") {
@@ -201,10 +338,15 @@ export default function NovaControlPage() {
 
     return () => {
       cancelled = true;
+      stopControllerFallbackAudio();
       endpointRef.current?.close();
       lockRelease?.();
     };
+<<<<<<< HEAD
   }, [requestPlayerSync]);
+=======
+  }, [playControllerFallbackAudio, stopControllerFallbackAudio]);
+>>>>>>> 81b4deb (fix(nova): ensure reliable voice playback across autoplay locks and mid-file cue seeks)
 
   // Connect to Staff WebSocket if NEXT_PUBLIC_GAME_SERVER_URL is configured
   useEffect(() => {
@@ -465,6 +607,22 @@ export default function NovaControlPage() {
                 }`}
               >
                 素材: {playerSummary.assetsReady ? "READY" : "SETUP未完了"}
+              </span>
+
+              <span
+                data-testid="audio-ready-badge"
+                className={`rounded-full px-3 py-1 font-mono font-semibold ${
+                  playerSummary.audioUnlocked
+                    ? "border border-emerald-500/50 bg-emerald-950/70 text-emerald-300"
+                    : "border border-cyan-500/50 bg-cyan-950/70 text-cyan-200"
+                }`}
+                title={
+                  playerSummary.audioUnlocked
+                    ? "上映画面側の音声出力ロックが解除されています"
+                    : "上映画面を1回クリックすると上映画面側から音声が鳴ります（未クリック時も操作画面側から自動フォールバック再生されます）"
+                }
+              >
+                音声: {playerSummary.audioUnlocked ? "Output解除済" : "自動補完待機 (Outputを1回クリック推奨)"}
               </span>
 
               {/* Server Socket Status */}

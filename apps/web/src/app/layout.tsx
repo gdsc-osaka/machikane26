@@ -33,9 +33,12 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html
       lang="ja"
+      suppressHydrationWarning
       className={`${notoSansJP.variable} ${geistMono.variable} antialiased`}
     >
-      <body className="flex min-h-[100dvh] flex-col">{children}</body>
+      <body className="flex min-h-[100dvh] flex-col" suppressHydrationWarning>
+        {children}
+      </body>
     </html>
   );
 }

@@ -46,6 +46,17 @@ export type NovaOutgoingChannelMessage =
       state: NovaPlayerRuntimeSummary;
     }
   | {
+      type: "AUDIO_FALLBACK_START";
+      role: "PLAYER";
+      audioUrl: string;
+      seekSec: number;
+      durationSec: number;
+    }
+  | {
+      type: "AUDIO_FALLBACK_STOP";
+      role: "PLAYER";
+    }
+  | {
       type: "HEARTBEAT";
       role: NovaWindowRole;
     };
@@ -105,6 +116,23 @@ export type NovaChannelMessage =
       senderId: string;
       role: "PLAYER";
       state: NovaPlayerRuntimeSummary;
+      sentAt: number;
+    }
+  | {
+      localProtocolVersion: typeof NOVA_LOCAL_PROTOCOL_VERSION;
+      type: "AUDIO_FALLBACK_START";
+      senderId: string;
+      role: "PLAYER";
+      audioUrl: string;
+      seekSec: number;
+      durationSec: number;
+      sentAt: number;
+    }
+  | {
+      localProtocolVersion: typeof NOVA_LOCAL_PROTOCOL_VERSION;
+      type: "AUDIO_FALLBACK_STOP";
+      senderId: string;
+      role: "PLAYER";
       sentAt: number;
     }
   | {
@@ -206,6 +234,24 @@ export function validateNovaChannelMessage(
     case "PLAYER_STATE": {
       if (msg.role !== "PLAYER" || !msg.state || typeof msg.state !== "object") {
         return { ok: false, reason: "PLAYER_STATE の構造が不正です。" };
+      }
+      return { ok: true, message: msg as unknown as NovaChannelMessage };
+    }
+
+    case "AUDIO_FALLBACK_START": {
+      if (
+        msg.role !== "PLAYER" ||
+        typeof msg.audioUrl !== "string" ||
+        typeof msg.seekSec !== "number"
+      ) {
+        return { ok: false, reason: "AUDIO_FALLBACK_START の構造が不正です。" };
+      }
+      return { ok: true, message: msg as unknown as NovaChannelMessage };
+    }
+
+    case "AUDIO_FALLBACK_STOP": {
+      if (msg.role !== "PLAYER") {
+        return { ok: false, reason: "AUDIO_FALLBACK_STOP の構造が不正です。" };
       }
       return { ok: true, message: msg as unknown as NovaChannelMessage };
     }

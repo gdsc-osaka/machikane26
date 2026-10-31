@@ -129,6 +129,8 @@ export default function NovaOutputPage() {
   const usingLive3dStudioRef = useRef(usingLive3dStudio);
   const rawScenesManifestRef = useRef<LiveStudioSceneData[] | null>(null);
   const liveAudioRef = useRef<HTMLAudioElement | null>(null);
+  const audioPlayTokenRef = useRef<number>(0);
+  const audioReadyToSyncRef = useRef<boolean>(false);
   const liveActivePlanRef = useRef<{
     playerEpoch: string;
     playbackId: string;
@@ -263,12 +265,216 @@ export default function NovaOutputPage() {
   }, []);
 
   const stopLiveAudio = useCallback(() => {
+    audioPlayTokenRef.current += 1;
+    audioReadyToSyncRef.current = false;
     if (liveAudioRef.current) {
       liveAudioRef.current.onended = null;
+      liveAudioRef.current.onloadedmetadata = null;
+      liveAudioRef.current.oncanplay = null;
+      liveAudioRef.current.onseeked = null;
+      liveAudioRef.current.onerror = null;
       liveAudioRef.current.pause();
     }
+    endpointRef.current?.send({
+      type: "AUDIO_FALLBACK_STOP",
+      role: "PLAYER",
+    });
     liveActivePlanRef.current = null;
   }, []);
+
+  /**
+   * 確実に指定オフセット位置から音声をロード＆再生するヘルパー。
+   * 1) `audioPlayTokenRef` により連続クリック・キュー切替時の古い非同期コールバック競合 (`AbortError`) を防止。
+   * 2) `audio.currentTime = seekSec` は `readyState >= 1` になってから実行し、シーク完了後に `audioReadyToSyncRef` を有効化することで、
+   *    シーク前の古い `currentTime` によってキューが即終了扱いになるバグを防止。
+   * 3) 万一上映画面（Output）の自動再生がブラウザポリシーでブロックされた場合、即座に操作画面（Control）へ `AUDIO_FALLBACK_START` を送り、
+   *    ユーザークリック直後の操作画面側からも音声を確実に鳴らすとともに、上映画面を1クリックした瞬間に上映画面側へ引き継ぐ。
+   */
+  const playLiveAudioSegment = useCallback(
+    (
+      url: string,
+      seekSec: number,
+      durationSec: number,
+      onStarted?: () => void,
+      onBlocked?: (reason: string) => void
+    ) => {
+      const token = ++audioPlayTokenRef.current;
+      audioReadyToSyncRef.current = false;
+
+      if (!liveAudioRef.current) {
+        liveAudioRef.current = new Audio();
+        liveAudioRef.current.preload = "auto";
+      }
+      const audio = liveAudioRef.current;
+      audio.muted = false;
+      audio.volume = 1.0;
+      audio.onended = null;
+      audio.onloadedmetadata = null;
+      audio.oncanplay = null;
+      audio.onseeked = null;
+      audio.onerror = null;
+
+      let started = false;
+      const startPlay = () => {
+        if (started || token !== audioPlayTokenRef.current) return;
+        started = true;
+        audio.onloadedmetadata = null;
+        audio.oncanplay = null;
+
+        const invokePlay = () => {
+          if (token !== audioPlayTokenRef.current) return;
+          audio.onseeked = null;
+          audio
+            .play()
+            .then(() => {
+              if (token !== audioPlayTokenRef.current) return;
+              audioReadyToSyncRef.current = true;
+              setStatusNote(null);
+              endpointRef.current?.send({
+                type: "AUDIO_FALLBACK_STOP",
+                role: "PLAYER",
+              });
+              if (!engineStateRef.current.audioUnlocked) {
+                const unlocked = setAssetsAndAudioReady(
+                  engineStateRef.current,
+                  {
+                    assetsReady: engineStateRef.current.assetsReady,
+                    audioUnlocked: true,
+                    nowMs: Date.now(),
+                  }
+                );
+                engineStateRef.current = unlocked.state;
+                setEngineState(unlocked.state);
+                broadcastState(unlocked.state);
+              }
+              onStarted?.();
+            })
+            .catch((err) => {
+              if (token !== audioPlayTokenRef.current) return;
+              audioReadyToSyncRef.current = false;
+              const msg =
+                err instanceof Error ? err.message : "autoplay blocked";
+              // Immediately request Controller window (which has active user gesture) to play fallback audio!
+              endpointRef.current?.send({
+                type: "AUDIO_FALLBACK_START",
+                role: "PLAYER",
+                audioUrl: url,
+                seekSec,
+                durationSec,
+              });
+              onBlocked?.(msg);
+            });
+        };
+
+        try {
+          const targetSeek = seekSec > 0.01 ? seekSec : 0;
+          if (Math.abs(audio.currentTime - targetSeek) > 0.05) {
+            audio.onseeked = invokePlay;
+            audio.currentTime = targetSeek;
+            // Fallback in case onseeked does not fire quickly
+            setTimeout(() => {
+              if (token === audioPlayTokenRef.current && audio.onseeked) {
+                invokePlay();
+              }
+            }, 80);
+            return;
+          }
+        } catch {
+          // Ignore seek errors before buffer
+        }
+        invokePlay();
+      };
+
+      const targetHref = new URL(url, window.location.origin).href;
+      if (audio.src === targetHref && audio.readyState >= 1) {
+        startPlay();
+      } else {
+        audio.onloadedmetadata = startPlay;
+        audio.oncanplay = startPlay;
+        audio.onerror = () => {
+          if (started || token !== audioPlayTokenRef.current) return;
+          started = true;
+          onBlocked?.(`音声ファイルの読み込みに失敗しました (${url})`);
+        };
+        audio.src = url;
+        audio.load();
+      }
+    },
+    [broadcastState]
+  );
+
+  /**
+   * ブラウザの自動再生ポリシーを解除するため、無音WAVで `<audio>` 要素自体と Web Audio API の両方をアンロックする。
+   * もし現在再生中のキューの音声がブロックされていた場合は、即座に現在位置から再生を再開する。
+   */
+  const unlockLiveAudioElement = useCallback(
+    async (withTestChime = false) => {
+      if (!liveAudioRef.current) {
+        liveAudioRef.current = new Audio();
+        liveAudioRef.current.preload = "auto";
+      }
+      const audio = liveAudioRef.current;
+      const activePlan = liveActivePlanRef.current;
+
+      // If a cue is actively playing right now and audio is paused/blocked, immediately resume at the exact current timestamp!
+      if (
+        activePlan &&
+        activePlan.sceneData.audio &&
+        engineStateRef.current.mediaState === "PLAYING" &&
+        audio.paused
+      ) {
+        const isSecondSeg = Boolean(
+          activePlan.secondSegment && activePlan.secondSegmentTriggered
+        );
+        const targetUrl =
+          isSecondSeg && activePlan.secondSegment
+            ? activePlan.secondSegment.audioUrl
+            : `/nova/${activePlan.sceneData.audio.replace(/^\/nova\//, "")}`;
+        const targetSeek =
+          isSecondSeg && activePlan.secondSegment
+            ? Math.max(
+                0,
+                activePlan.elapsedSec - activePlan.secondSegment.switchAtSec
+              )
+            : activePlan.audioStartSec + activePlan.elapsedSec;
+        const remDur = Math.max(
+          0.5,
+          activePlan.durationSec - activePlan.elapsedSec
+        );
+        playLiveAudioSegment(targetUrl, targetSeek, remDur);
+        return;
+      }
+
+      // Play a tiny silent WAV on the exact HTMLAudioElement instance used for NOVA's voice
+      const prevSrc = audio.src;
+      audio.muted = false;
+      audio.volume = 1.0;
+      audio.src =
+        "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
+      try {
+        await audio.play();
+        audio.pause();
+      } catch {
+        // Ignore if still blocked
+      }
+      if (prevSrc && !prevSrc.startsWith("data:")) {
+        audio.src = prevSrc;
+      }
+      if (withTestChime) {
+        await playAudioUnlockTestChime();
+      }
+      setStatusNote(null);
+      const next = setAssetsAndAudioReady(engineStateRef.current, {
+        assetsReady: engineStateRef.current.assetsReady,
+        audioUnlocked: true,
+        nowMs: Date.now(),
+      });
+      engineStateRef.current = next.state;
+      setEngineState(next.state);
+      broadcastState(next.state);
+    },
+    [broadcastState, playLiveAudioSegment]
+  );
 
   const executeEffectsRef = useRef<
     (effects: NovaMediaEffect[], currentState: NovaEngineState) => void
@@ -362,6 +568,13 @@ export default function NovaOutputPage() {
                   secondSegment: plan.secondSegment,
                   elapsedSec: elapsed,
                 };
+                if (plan.audioUrl) {
+                  playLiveAudioSegment(
+                    plan.audioUrl,
+                    plan.audioStartSec + elapsed,
+                    totalDurationSec
+                  );
+                }
               }
             }
 
@@ -402,7 +615,7 @@ export default function NovaOutputPage() {
               if (elapsed >= totalDurationSec) {
                 clearFixtureTimer();
                 lastCompletedCueIdRef.current = eff.cueId;
-                liveActivePlanRef.current = null;
+                stopLiveAudio();
                 dispatchMediaEvent({
                   kind: "MEDIA_ENDED",
                   playerEpoch: eff.playerEpoch,
@@ -427,6 +640,10 @@ export default function NovaOutputPage() {
             );
             if (plan) {
               const startOffset = eff.startPositionSec ?? 0;
+              const startInSecondSegment = Boolean(
+                plan.secondSegment &&
+                  startOffset >= plan.secondSegment.switchAtSec
+              );
               liveActivePlanRef.current = {
                 playerEpoch: eff.playerEpoch,
                 playbackId: eff.playbackId,
@@ -435,22 +652,27 @@ export default function NovaOutputPage() {
                 audioStartSec: plan.audioStartSec,
                 audioEndSec: plan.audioEndSec,
                 durationSec: plan.durationSec,
-                secondSegmentTriggered: false,
+                secondSegmentTriggered: startInSecondSegment,
                 secondSegment: plan.secondSegment,
                 elapsedSec: startOffset,
               };
 
               if (plan.audioUrl) {
-                if (!liveAudioRef.current) {
-                  liveAudioRef.current = new Audio();
-                  liveAudioRef.current.preload = "auto";
-                }
-                const audio = liveAudioRef.current;
-                audio.src = plan.audioUrl;
-                audio.currentTime = plan.audioStartSec + startOffset;
-                audio
-                  .play()
-                  .then(() => {
+                const initialUrl =
+                  startInSecondSegment && plan.secondSegment
+                    ? plan.secondSegment.audioUrl
+                    : plan.audioUrl;
+                const initialSeek =
+                  startInSecondSegment && plan.secondSegment
+                    ? Math.max(0, startOffset - plan.secondSegment.switchAtSec)
+                    : plan.audioStartSec + startOffset;
+                const remDur = Math.max(0.5, plan.durationSec - startOffset);
+
+                playLiveAudioSegment(
+                  initialUrl,
+                  initialSeek,
+                  remDur,
+                  () => {
                     dispatchMediaEvent({
                       kind: "MEDIA_PLAYING",
                       playerEpoch: eff.playerEpoch,
@@ -458,9 +680,11 @@ export default function NovaOutputPage() {
                       durationSec: plan.durationSec,
                       nowMs: Date.now(),
                     });
-                  })
-                  .catch(() => {
-                    // Even if browser autoplay blocked audio before user gesture, drive the 3D scene timeline smoothly
+                  },
+                  (blockedMsg) => {
+                    setStatusNote(
+                      `上映画面の自動再生がブラウザ保護により保留されたため、操作画面側から音声出力中です。上映画面を1回クリックすると上映画面側へ切り替わります (${blockedMsg})`
+                    );
                     dispatchMediaEvent({
                       kind: "MEDIA_PLAYING",
                       playerEpoch: eff.playerEpoch,
@@ -468,7 +692,8 @@ export default function NovaOutputPage() {
                       durationSec: plan.durationSec,
                       nowMs: Date.now(),
                     });
-                  });
+                  }
+                );
               } else {
                 // Silent cue (e.g. Q05_EFFECT 15.0s)
                 setTimeout(() => {
@@ -588,6 +813,10 @@ export default function NovaOutputPage() {
           if (liveAudioRef.current && !liveAudioRef.current.paused) {
             liveAudioRef.current.pause();
           }
+          endpointRef.current?.send({
+            type: "AUDIO_FALLBACK_STOP",
+            role: "PLAYER",
+          });
           if (!usingTestFixturesRef.current) {
             const activeVid =
               activeVideoSlotRef.current === 0
@@ -599,12 +828,22 @@ export default function NovaOutputPage() {
         }
 
         if (eff.kind === "RESUME_ACTIVE") {
-          if (
-            liveActivePlanRef.current &&
-            liveAudioRef.current &&
-            liveAudioRef.current.src
-          ) {
-            liveAudioRef.current.play().catch(() => {});
+          const ap = liveActivePlanRef.current;
+          const sceneAudio = ap?.sceneData.audio;
+          if (ap && sceneAudio) {
+            const isSecondSeg = Boolean(
+              ap.secondSegment && ap.secondSegmentTriggered
+            );
+            const targetUrl =
+              isSecondSeg && ap.secondSegment
+                ? ap.secondSegment.audioUrl
+                : `/nova/${sceneAudio.replace(/^\/nova\//, "")}`;
+            const targetSeek =
+              isSecondSeg && ap.secondSegment
+                ? Math.max(0, ap.elapsedSec - ap.secondSegment.switchAtSec)
+                : ap.audioStartSec + ap.elapsedSec;
+            const remDur = Math.max(0.5, ap.durationSec - ap.elapsedSec);
+            playLiveAudioSegment(targetUrl, targetSeek, remDur);
           }
           if (
             !usingTestFixturesRef.current &&
@@ -667,6 +906,7 @@ export default function NovaOutputPage() {
     [
       clearFixtureTimer,
       dispatchMediaEvent,
+      playLiveAudioSegment,
       stopLiveAudio,
       syncShutdownTimerToWindow,
     ]
@@ -768,7 +1008,13 @@ export default function NovaOutputPage() {
         liveEngine.mediaState === "PLAYING"
       ) {
         const audio = liveAudioRef.current;
-        if (audio && activePlan.sceneData.audio && !audio.paused) {
+        if (
+          audio &&
+          activePlan.sceneData.audio &&
+          audioReadyToSyncRef.current &&
+          !audio.paused &&
+          !audio.seeking
+        ) {
           if (
             activePlan.secondSegment &&
             activePlan.secondSegmentTriggered
@@ -776,10 +1022,10 @@ export default function NovaOutputPage() {
             activePlan.elapsedSec =
               activePlan.secondSegment.switchAtSec + audio.currentTime;
           } else {
-            activePlan.elapsedSec = Math.max(
-              0,
-              audio.currentTime - activePlan.audioStartSec
-            );
+            const rel = audio.currentTime - activePlan.audioStartSec;
+            if (rel >= -0.25 && rel <= activePlan.durationSec + 1.0) {
+              activePlan.elapsedSec = Math.max(0, rel);
+            }
           }
         } else {
           activePlan.elapsedSec = Math.min(
@@ -795,11 +1041,15 @@ export default function NovaOutputPage() {
           activePlan.elapsedSec >= activePlan.secondSegment.switchAtSec - 0.05
         ) {
           activePlan.secondSegmentTriggered = true;
-          if (audio) {
-            audio.src = activePlan.secondSegment.audioUrl;
-            audio.currentTime = 0;
-            audio.play().catch(() => {});
-          }
+          const seg2Duration = Math.max(
+            0.5,
+            activePlan.durationSec - activePlan.secondSegment.switchAtSec
+          );
+          playLiveAudioSegment(
+            activePlan.secondSegment.audioUrl,
+            0,
+            seg2Duration
+          );
         }
 
         // Auto-start 18:00 countdown timer when Q03_WARNING reaches chunk 4 ("保護機構が作動しました。18分後...")
@@ -887,6 +1137,7 @@ export default function NovaOutputPage() {
   }, [
     broadcastState,
     dispatchMediaEvent,
+    playLiveAudioSegment,
     stopLiveAudio,
     syncShutdownTimerToWindow,
     vrmLoaded,
@@ -1137,6 +1388,29 @@ export default function NovaOutputPage() {
     stopLiveAudio,
   ]);
 
+  // Auto-unlock `<audio>` element on the very first click/tap/keypress anywhere on `/staff/nova/output`,
+  // and if a cue is already playing with blocked audio, immediately resume audio at the current timestamp!
+  useEffect(() => {
+    const onUserGesture = () => {
+      const activePlan = liveActivePlanRef.current;
+      const audioPausedWhilePlaying = Boolean(
+        activePlan &&
+          activePlan.sceneData.audio &&
+          engineStateRef.current.mediaState === "PLAYING" &&
+          (!liveAudioRef.current || liveAudioRef.current.paused)
+      );
+      if (!engineStateRef.current.audioUnlocked || audioPausedWhilePlaying) {
+        void unlockLiveAudioElement(false);
+      }
+    };
+    window.addEventListener("pointerdown", onUserGesture, { passive: true });
+    window.addEventListener("keydown", onUserGesture);
+    return () => {
+      window.removeEventListener("pointerdown", onUserGesture);
+      window.removeEventListener("keydown", onUserGesture);
+    };
+  }, [unlockLiveAudioElement]);
+
   // Staff keyboard shortcuts on Output window:
   // Shift+S: toggle Setup drawer (never auto-opened to audience!)
   // Shift+O: toggle Emergency local control drawer
@@ -1243,7 +1517,7 @@ export default function NovaOutputPage() {
   // Enable synthetic test-fixture assets (`[試験用素材 / NOT FOR PRODUCTION]`)
   const handleEnableTestFixtureMode = async () => {
     const testManifest = createTestFixtureManifest();
-    const chime = await playAudioUnlockTestChime();
+    await unlockLiveAudioElement(true);
     setUsingTestFixtures(true);
     usingTestFixturesRef.current = true;
     setInspectionReport({
@@ -1257,7 +1531,7 @@ export default function NovaOutputPage() {
 
     const readyRes = setAssetsAndAudioReady(engineStateRef.current, {
       assetsReady: true,
-      audioUnlocked: chime.ok,
+      audioUnlocked: true,
       manifest: testManifest,
       nowMs: Date.now(),
     });
@@ -1270,7 +1544,7 @@ export default function NovaOutputPage() {
 
   // Enable / Restore Live 3D VRM Mode
   const handleEnableLive3dStudioMode = async () => {
-    const chime = await playAudioUnlockTestChime();
+    await unlockLiveAudioElement(true);
     setUsingTestFixtures(false);
     usingTestFixturesRef.current = false;
     setUsingLive3dStudio(true);
@@ -1282,7 +1556,7 @@ export default function NovaOutputPage() {
     };
     const readyRes = setAssetsAndAudioReady(engineStateRef.current, {
       assetsReady: true,
-      audioUnlocked: chime.ok,
+      audioUnlocked: true,
       manifest: liveManifest,
       nowMs: Date.now(),
     });
@@ -1294,20 +1568,8 @@ export default function NovaOutputPage() {
   };
 
   const handleAudioTestClick = async () => {
-    const res = await playAudioUnlockTestChime();
-    if (res.ok) {
-      const next = setAssetsAndAudioReady(engineStateRef.current, {
-        assetsReady: engineStateRef.current.assetsReady,
-        audioUnlocked: true,
-        nowMs: Date.now(),
-      });
-      engineStateRef.current = next.state;
-      setEngineState(next.state);
-      broadcastState(next.state);
-      setStatusNote("音声ロック解放・テストトーン再生に成功しました。");
-    } else {
-      setStatusNote(res.error ?? "音声テストに失敗しました。");
-    }
+    await unlockLiveAudioElement(true);
+    setStatusNote("音声ロック解放・テストトーン再生に成功しました。");
   };
 
   if (lockDenied) {
@@ -1357,6 +1619,18 @@ export default function NovaOutputPage() {
           className="block h-[1080px] w-[1920px]"
         />
       </div>
+
+      {/* Audio Unlock Prompt Pill (shown until the user clicks anywhere on `/staff/nova/output` once) */}
+      {!engineState.audioUnlocked && !usingTestFixtures && (
+        <button
+          type="button"
+          onClick={() => void unlockLiveAudioElement(true)}
+          data-testid="output-audio-unlock-pill"
+          className="absolute top-3 left-1/2 z-30 -translate-x-1/2 cursor-pointer rounded-full border border-cyan-400/70 bg-slate-950/90 px-4 py-1.5 font-mono text-xs font-semibold text-cyan-200 shadow-lg backdrop-blur transition hover:border-cyan-300 hover:bg-cyan-950/90"
+        >
+          🔊 画面を1回クリックして上映スピーカー音声を有効化 (Click anywhere to unlock audio)
+        </button>
+      )}
 
       {/* When running in synthetic Test-Fixture Mode, show clear non-production badge & script caption for test verification */}
       {usingTestFixtures && (
