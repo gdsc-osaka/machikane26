@@ -9,6 +9,7 @@ import type { RuntimeEnv } from "./env";
 import { DEVICE_CONTROL_PATH, deviceManager } from "./durable-objects/device-manager-stub";
 import { handleAdminRequest, isAdminPath } from "./http/admin";
 import { handleParticipantJoin, PARTICIPANT_JOIN_PATH } from "./http/participant-join";
+import { handleReserveRequest, isReservePath } from "./http/reserve";
 import { handleParticipantSession, PARTICIPANT_SESSION_PATH } from "./http/participant-session";
 import { handleParticipantAfterStory, PARTICIPANT_AFTER_STORY_PATH } from "./http/participant-after-story";
 import { handleStaffLogin, handleStaffLogout, handleStaffSession, STAFF_LOGIN_PATH, STAFF_LOGOUT_PATH, STAFF_SESSION_PATH } from "./http/staff-login";
@@ -33,6 +34,9 @@ export function createWorker(verifyWebSession?: WebSessionVerifier) {
 			if (url.pathname === STAFF_LOGOUT_PATH) return handleStaffLogout(request, env, config);
 			if (url.pathname === STAFF_SESSION_PATH) return handleStaffSession(request, env);
 			if (isAdminPath(url.pathname)) return handleAdminRequest(request, env, config, verifyWebSession ?? d1WebSessionVerifier(env));
+			if (isReservePath(url.pathname)) {
+				return handleReserveRequest(request, env, config, verifyWebSession ?? d1WebSessionVerifier(env));
+			}
 			if (isArIntegrationOpsPath(url.pathname)) return handleArIntegrationOpsRequest(request, env);
 			if (url.pathname === HARDWARE_WEBSOCKET_PATH) {
 				if (request.method !== "GET") return new Response("Method not allowed", { status: 405 });

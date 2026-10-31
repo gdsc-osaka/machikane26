@@ -25,11 +25,13 @@ test("unified deployment targets the existing Web Worker/domain and D1 without t
     { name: "GAME_STATE", class_name: "GameState" },
     { name: "DEVICE_MANAGER", class_name: "DeviceManager" },
     { name: "HARDWARE_HUB", class_name: "HardwareHub" },
+    { name: "RESERVATION_DESK", class_name: "ReservationDesk" },
   ]);
   assert.deepEqual(config.migrations, [
     { tag: "v1", new_sqlite_classes: ["GameState"] },
     { tag: "v2", new_sqlite_classes: ["DeviceManager"] },
     { tag: "v3", new_sqlite_classes: ["HardwareHub"] },
+    { tag: "v4", new_sqlite_classes: ["ReservationDesk"] },
   ]);
   assert.deepEqual(config.d1_databases, [{ binding: "game_server_db", database_name: "game-server-db",
     database_id: "5d5845a7-88e9-4dff-bb9a-03f0847a586a", migrations_dir: "apps/game-server/migrations" }]);

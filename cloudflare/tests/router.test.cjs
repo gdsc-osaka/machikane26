@@ -111,3 +111,21 @@ test("only the bounded operator API prefix goes to Game Server; other APIs still
     assert.equal(await response.text(), expectedTarget);
   }
 });
+
+test("reserve API paths go to the Game Server while the page stays on Next.js", async () => {
+  const env = {};
+  const ctx = {};
+  for (const path of ["/api/reserve/availability?size=2&difficulty=EASY", "/api/reserve/book", "/api/reserve/staff/day?date=2026-11-01"]) {
+    const worker = createUnifiedWorker(
+      { fetch: () => assert.fail(`Must not route ${path} to Next.js`) },
+      { fetch: () => new Response("game") },
+    );
+    assert.equal(await (await worker.fetch(new Request(`https://example.test${path}`), env, ctx)).text(), "game");
+  }
+
+  const pageWorker = createUnifiedWorker(
+    { fetch: () => new Response("web") },
+    { fetch: () => assert.fail("Must not route the reserve page to Game Server") },
+  );
+  assert.equal(await (await pageWorker.fetch(new Request("https://example.test/reserve"), env, ctx)).text(), "web");
+});
