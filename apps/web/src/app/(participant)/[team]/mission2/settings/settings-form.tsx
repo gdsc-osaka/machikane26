@@ -5,7 +5,7 @@ import { Spinner } from "@/app/(participant)/_components/indicators";
 import { SelectableGrid } from "@/app/(participant)/_components/selectable";
 import { useSessionState } from "@/app/(participant)/_components/session-state";
 import { useTeamSegment } from "@/app/(participant)/_components/use-team";
-import { Card, StatusChip, SunkenPanel } from "@/app/(participant)/_components/ui";
+import { ActionButton, Card, StatusChip, SunkenPanel } from "@/app/(participant)/_components/ui";
 import { WaitingNotice } from "@/app/(participant)/_components/waiting-notice";
 import { describeRequestError, useParticipantClient, useParticipantState } from "@/features/participant";
 import {
@@ -24,10 +24,13 @@ type SendState =
   | { kind: "error"; message: string };
 
 /**
- * 観測波長と感度を選ぶ。両方そろうたびに研究室サーバーへ送り、Server が判定する。
+ * 観測波長と感度を選び、「登録」で研究室サーバーへ送って Server が判定する。
+ *
+ * 選んだだけでは送らない。組み合わせは4×4の16通りしかなく、選ぶたびに送っていると
+ * 総当たりで解けてしまうため、1回の試行を参加者の意思で区切る。
  *
  * 正解すると AR がノイズ除去を表示し、それが終わると Server から FINAL_PUZZLE_UNLOCKED が届いて
- * 大謎の画面へ移る（画面の切り替えは StageGuard が行う）。保存ボタンは置かない。
+ * 大謎の画面へ移る（画面の切り替えは StageGuard が行う）。
  */
 export function SettingsForm({
   wavelength,
@@ -59,15 +62,19 @@ export function SettingsForm({
     editing && !cleared,
   );
 
-  const change = async (next: InterferenceInput) => {
+  const values = interferenceValues(input);
+  const ready = values !== null;
+
+  // 選ぶだけ。送信は「登録」を押したときだけ行う。
+  const change = (next: InterferenceInput) => {
     if (cleared) return;
     setInput(next);
     setEditing(true);
-    const values = interferenceValues(next);
-    if (!values) {
-      setSend({ kind: "idle" });
-      return;
-    }
+    setSend({ kind: "idle" });
+  };
+
+  const register = async () => {
+    if (cleared || !values || send.kind === "sending") return;
     const id = ++latest.current;
     setSend({ kind: "sending" });
     try {
@@ -112,6 +119,15 @@ export function SettingsForm({
           value={input.sensitivity}
           onChange={(next) => change({ ...input, sensitivity: next })}
         />
+
+        {cleared ? null : (
+          <ActionButton
+            state={send.kind === "sending" ? "busy" : ready ? "ready" : "disabled"}
+            onClick={register}
+          >
+            {ready ? "この設定で登録する" : "波長と感度を選んでください"}
+          </ActionButton>
+        )}
 
         <SendStatus send={send} cleared={cleared} waitTitle={waitTitle} />
       </Card>
@@ -159,7 +175,7 @@ function SendStatus({
       <p className={`text-caption font-bold ${warn ? "text-danger-soft" : "text-text-muted"}`}>
         {
           {
-            idle: "波長と感度を両方選ぶと、研究室サーバーに送られます",
+            idle: "観測波長と感度を選んで、登録してください",
             error: send.kind === "error" ? send.message : "",
           }[send.kind]
         }
