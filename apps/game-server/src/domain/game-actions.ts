@@ -235,15 +235,11 @@ export function planGameAction(
 		team.interferenceCleared = true;
 		team.finalPuzzleUnlocked = true;
 		team.updatedAt = timestamp;
-		const completion = needsCompletion
-			? interferenceCompletionEvents(action.sessionId, action.teamId, versionedSession.stateVersion,
-				mutableTeams, timestamp, facts.participatingTeamIds, session.allTeamsCompletedAt !== undefined)
-			: { events: [], dimmed: false };
-		if (completion.dimmed) versionedSession.allTeamsCompletedAt = timestamp;
 		return accepted(versionedSession, mutableTeams, [
 			{ kind: "interferenceCleared", sessionId: action.sessionId, teamId: action.teamId,
 				stateVersion: versionedSession.stateVersion, occurredAt: timestamp },
-			...completion.events,
+			...(needsCompletion ? interferenceCompletionEvents(action.sessionId, action.teamId,
+				versionedSession.stateVersion, mutableTeams, timestamp, facts.participatingTeamIds) : []),
 		], true);
 	}
 
@@ -287,10 +283,9 @@ export function planGameAction(
 		if (!team.interferenceCleared) return rejected(session, teams);
 		team.finalPuzzleUnlocked = true;
 		team.updatedAt = timestamp;
-		const completion = interferenceCompletionEvents(action.sessionId, action.teamId, versionedSession.stateVersion,
-			mutableTeams, timestamp, facts.participatingTeamIds, session.allTeamsCompletedAt !== undefined);
-		if (completion.dimmed) versionedSession.allTeamsCompletedAt = timestamp;
-		return accepted(versionedSession, mutableTeams, completion.events, true);
+		const events = interferenceCompletionEvents(action.sessionId, action.teamId,
+			versionedSession.stateVersion, mutableTeams, timestamp, facts.participatingTeamIds);
+		return accepted(versionedSession, mutableTeams, events, true);
 	}
 
 	if (team.coordinatesRevealed) return accepted(session, teams, [], false);
@@ -306,8 +301,8 @@ export function planGameAction(
 /** Shared by the normal AR acknowledgement and Staff force-clear. */
 function interferenceCompletionEvents(
 	sessionId: string, teamId: TeamId, stateVersion: number, teams: readonly TeamState[], occurredAt: string,
-	participatingTeamIds: readonly TeamId[], alreadyDimmed: boolean,
-): { events: GameActionEvent[]; dimmed: boolean } {
+	participatingTeamIds: readonly TeamId[],
+): GameActionEvent[] {
 	const events: GameActionEvent[] = [
 		{ kind: "teamInterferenceCompleted", sessionId, teamId, stateVersion, occurredAt },
 		{ kind: "finalPuzzleUnlocked", sessionId, teamId, stateVersion, occurredAt },
@@ -316,12 +311,11 @@ function interferenceCompletionEvents(
 	// Nobody recorded as joined means the session is driven entirely by Staff (integration runs).
 	// Fall back to all four so force-clearing every team still dims, as it did before this change.
 	const judged = participating.length > 0 ? participating : teams;
-	// The dim belongs to the moment the last judged team finishes. A team outside `judged`
-	// completing changes nothing, and the marker keeps a late joiner from dimming the venue twice;
-	// the Hardware hub replaces its persistent effects on each one and would drop a live STOP_WAVE.
-	const dimmed = !alreadyDimmed
-		&& judged.some((team) => team.teamId === teamId)
-		&& judged.every((team) => team.finalPuzzleUnlocked);
-	if (dimmed) events.push({ kind: "allTeamsInterferenceCompleted", sessionId, stateVersion, occurredAt });
-	return { events, dimmed };
+	// The dim belongs to the moment a judged team finishes and leaves none outstanding. Completions
+	// by teams outside `judged` (Staff tidying up a team nobody played) change nothing, so they do
+	// not relay the effect again. The event reaches Hardware only.
+	if (judged.some((team) => team.teamId === teamId) && judged.every((team) => team.finalPuzzleUnlocked)) {
+		events.push({ kind: "allTeamsInterferenceCompleted", sessionId, stateVersion, occurredAt });
+	}
+	return events;
 }

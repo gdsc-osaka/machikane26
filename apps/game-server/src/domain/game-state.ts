@@ -18,14 +18,6 @@ export interface GameSessionState {
 	stopWaveEffectStartedAt?: string;
 	stopWaveEffectEndsAt?: string;
 	gameClearedAt?: string;
-	/**
-	 * When the venue dim (INTERFERENCE_ALL_TEAMS_COMPLETED) was emitted. Absent until then.
-	 *
-	 * The Hardware hub replaces its whole persistent effect set with DIM_LIGHT on that event, so a
-	 * second one would drop a live STOP_WAVE. Judging completion against a subset of teams makes
-	 * repeats possible (a team outside the subset completing, or a late joiner), hence this marker.
-	 */
-	allTeamsCompletedAt?: string;
 }
 
 export interface StopWaveSchedule {

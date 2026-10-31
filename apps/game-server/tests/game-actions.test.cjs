@@ -804,7 +804,7 @@ test("with no team recorded as joined, dimming keeps the old all-four rule", asy
   assert.equal(last.events.some(({ kind }) => kind === "allTeamsInterferenceCompleted"), true);
 });
 
-test("dimming is emitted once per session, not again for teams outside the participating set", async () => {
+test("a team outside the participating set completing does not relay the dim again", async () => {
   const storage = memoryStorage(seed({ phase: "INTERFERENCE" }));
   const facts = participating(["A", "B"]);
   const fired = [];
@@ -815,15 +815,17 @@ test("dimming is emitted once per session, not again for teams outside the parti
   assert.deepEqual(fired, ["B"], "参加チームが揃った1回だけ発火する");
 });
 
-test("a team joining after the dim does not dim the venue a second time", async () => {
+test("a team joining late dims again once it finishes, which Hardware applies without losing a stop wave", async () => {
   const storage = memoryStorage(seed({ phase: "INTERFERENCE" }));
   for (const teamId of ["A", "B"]) {
     await executeGameAction(storage, action("forceClearInterference", { actor: staffActor, teamId }), NOW, participating(["A", "B"]));
   }
-  // Cが遅れて入場し、参加チームが増えた状態でCが完了する。
+  // Cが遅れて入場し、参加チームが増えた状態でCが完了する。参加している全チームが
+  // 解き終わった時点なので、ここで減光して構わない。受け取るのはHardwareだけで、
+  // hubは進行中の停止波を残す（hardware-hub-routing の updatePersistentEffects）。
   const late = await executeGameAction(
     storage, action("forceClearInterference", { actor: staffActor, teamId: "C" }), NOW, participating(["A", "B", "C"]),
   );
   assert.equal(late.response.ok, true);
-  assert.equal(late.events.some(({ kind }) => kind === "allTeamsInterferenceCompleted"), false, "減光は1セッション1回だけ");
+  assert.equal(late.events.some(({ kind }) => kind === "allTeamsInterferenceCompleted"), true);
 });
