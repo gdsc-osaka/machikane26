@@ -128,6 +128,7 @@ export default function NovaOutputPage() {
   const usingTestFixturesRef = useRef(usingTestFixtures);
   const usingLive3dStudioRef = useRef(usingLive3dStudio);
   const rawScenesManifestRef = useRef<LiveStudioSceneData[] | null>(null);
+  const vrmLoadedRef = useRef(false);
   const liveAudioRef = useRef<HTMLAudioElement | null>(null);
   const audioPlayTokenRef = useRef<number>(0);
   const audioReadyToSyncRef = useRef<boolean>(false);
@@ -142,6 +143,9 @@ export default function NovaOutputPage() {
     secondSegmentTriggered: boolean;
     secondSegment?: { audioUrl: string; switchAtSec: number };
     elapsedSec: number;
+    audioMode: "LOADING" | "OUTPUT_AUDIO" | "FALLBACK_AUDIO" | "SILENT_CUE";
+    wallClockAnchorMs: number;
+    wallClockAnchorElapsedSec: number;
   } | null>(null);
   const lastCompletedCueIdRef = useRef<NovaCueId | null>(null);
 
@@ -329,6 +333,9 @@ export default function NovaOutputPage() {
             .then(() => {
               if (token !== audioPlayTokenRef.current) return;
               audioReadyToSyncRef.current = true;
+              if (liveActivePlanRef.current) {
+                liveActivePlanRef.current.audioMode = "OUTPUT_AUDIO";
+              }
               setStatusNote(null);
               endpointRef.current?.send({
                 type: "AUDIO_FALLBACK_STOP",
@@ -352,6 +359,12 @@ export default function NovaOutputPage() {
             .catch((err) => {
               if (token !== audioPlayTokenRef.current) return;
               audioReadyToSyncRef.current = false;
+              if (liveActivePlanRef.current) {
+                liveActivePlanRef.current.audioMode = "FALLBACK_AUDIO";
+                liveActivePlanRef.current.wallClockAnchorMs = performance.now();
+                liveActivePlanRef.current.wallClockAnchorElapsedSec =
+                  liveActivePlanRef.current.elapsedSec;
+              }
               const msg =
                 err instanceof Error ? err.message : "autoplay blocked";
               // Immediately request Controller window (which has active user gesture) to play fallback audio!
@@ -416,36 +429,45 @@ export default function NovaOutputPage() {
       const audio = liveAudioRef.current;
       const activePlan = liveActivePlanRef.current;
 
-      // If a cue is actively playing right now and audio is paused/blocked, immediately resume at the exact current timestamp!
-      if (
-        activePlan &&
-        activePlan.sceneData.audio &&
-        engineStateRef.current.mediaState === "PLAYING" &&
-        audio.paused
-      ) {
-        const isSecondSeg = Boolean(
-          activePlan.secondSegment && activePlan.secondSegmentTriggered
-        );
-        const targetUrl =
-          isSecondSeg && activePlan.secondSegment
-            ? activePlan.secondSegment.audioUrl
-            : `/nova/${activePlan.sceneData.audio.replace(/^\/nova\//, "")}`;
-        const targetSeek =
-          isSecondSeg && activePlan.secondSegment
-            ? Math.max(
-                0,
-                activePlan.elapsedSec - activePlan.secondSegment.switchAtSec
-              )
-            : activePlan.audioStartSec + activePlan.elapsedSec;
-        const remDur = Math.max(
-          0.5,
-          activePlan.durationSec - activePlan.elapsedSec
-        );
-        playLiveAudioSegment(targetUrl, targetSeek, remDur);
+      // If a cue is actively playing right now, NEVER overwrite `audio.src` with a silent data WAV!
+      if (activePlan && engineStateRef.current.mediaState === "PLAYING") {
+        if (
+          activePlan.sceneData.audio &&
+          (activePlan.audioMode === "FALLBACK_AUDIO" || audio.paused)
+        ) {
+          const isSecondSeg = Boolean(
+            activePlan.secondSegment && activePlan.secondSegmentTriggered
+          );
+          const targetUrl =
+            isSecondSeg && activePlan.secondSegment
+              ? activePlan.secondSegment.audioUrl
+              : `/nova/${activePlan.sceneData.audio.replace(/^\/nova\//, "")}`;
+          const targetSeek =
+            isSecondSeg && activePlan.secondSegment
+              ? Math.max(
+                  0,
+                  activePlan.elapsedSec - activePlan.secondSegment.switchAtSec
+                )
+              : activePlan.audioStartSec + activePlan.elapsedSec;
+          const remDur = Math.max(
+            0.5,
+            activePlan.durationSec - activePlan.elapsedSec
+          );
+          playLiveAudioSegment(targetUrl, targetSeek, remDur);
+        } else if (!engineStateRef.current.audioUnlocked) {
+          const next = setAssetsAndAudioReady(engineStateRef.current, {
+            assetsReady: engineStateRef.current.assetsReady,
+            audioUnlocked: true,
+            nowMs: Date.now(),
+          });
+          engineStateRef.current = next.state;
+          setEngineState(next.state);
+          broadcastState(next.state);
+        }
         return;
       }
 
-      // Play a tiny silent WAV on the exact HTMLAudioElement instance used for NOVA's voice
+      // When idle (no cue currently playing), unlock `<audio>` using a silent WAV
       const prevSrc = audio.src;
       audio.muted = false;
       audio.volume = 1.0;
@@ -567,6 +589,9 @@ export default function NovaOutputPage() {
                   secondSegmentTriggered: false,
                   secondSegment: plan.secondSegment,
                   elapsedSec: elapsed,
+                  audioMode: plan.audioUrl ? "LOADING" : "SILENT_CUE",
+                  wallClockAnchorMs: performance.now(),
+                  wallClockAnchorElapsedSec: elapsed,
                 };
                 if (plan.audioUrl) {
                   playLiveAudioSegment(
@@ -655,6 +680,9 @@ export default function NovaOutputPage() {
                 secondSegmentTriggered: startInSecondSegment,
                 secondSegment: plan.secondSegment,
                 elapsedSec: startOffset,
+                audioMode: plan.audioUrl ? "LOADING" : "SILENT_CUE",
+                wallClockAnchorMs: performance.now(),
+                wallClockAnchorElapsedSec: startOffset,
               };
 
               if (plan.audioUrl) {
@@ -810,6 +838,11 @@ export default function NovaOutputPage() {
         }
 
         if (eff.kind === "PAUSE_ACTIVE") {
+          if (liveActivePlanRef.current) {
+            liveActivePlanRef.current.wallClockAnchorElapsedSec =
+              liveActivePlanRef.current.elapsedSec;
+            liveActivePlanRef.current.wallClockAnchorMs = performance.now();
+          }
           if (liveAudioRef.current && !liveAudioRef.current.paused) {
             liveAudioRef.current.pause();
           }
@@ -829,6 +862,10 @@ export default function NovaOutputPage() {
 
         if (eff.kind === "RESUME_ACTIVE") {
           const ap = liveActivePlanRef.current;
+          if (ap) {
+            ap.wallClockAnchorElapsedSec = ap.elapsedSec;
+            ap.wallClockAnchorMs = performance.now();
+          }
           const sceneAudio = ap?.sceneData.audio;
           if (ap && sceneAudio) {
             const isSecondSeg = Boolean(
@@ -954,7 +991,7 @@ export default function NovaOutputPage() {
         if (!engineStateRef.current.assetsReady) {
           const liveManifest = {
             ...DEFAULT_NOVA_MANIFEST,
-            countdownSyncEnabled: false,
+            countdownSyncEnabled: true,
           };
           const readyRes = setAssetsAndAudioReady(engineStateRef.current, {
             assetsReady: true,
@@ -970,18 +1007,25 @@ export default function NovaOutputPage() {
         console.warn("Failed to load /nova/scenes_manifest.json:", err);
       });
 
-    let lastFrameTime = performance.now();
+    let lastTickTime = performance.now();
+    let lastRenderTime = performance.now();
     let lastProgressDispatch = 0;
 
-    const animate = (now: number) => {
+    /**
+     * バックグラウンドタブや別ウィンドウの背面に隠れている時でも `setInterval` と `requestAnimationFrame` の
+     * 両方から呼び出されるタイムライン進行関数。
+     * これにより、1画面PCで `/staff/nova/control` タブを見ている間も：
+     * - 音声の再生位置と進捗バー (`MEDIA_PROGRESS`) がリアルタイムに進む
+     * - `Q01_FILTER` の後半音声切替 (22.847s) や `Q03_WARNING` の 41.029s スライス停止が確実に発火する
+     * - 再生終了 (`MEDIA_ENDED`) が即座に発火し、後で `/staff/nova/output` タブを開いた時に「無音でアニメだけ最初から再生される」バグを防ぐ
+     */
+    const tickTimeline = (now: number) => {
       if (cancelled) return;
-      rafId = requestAnimationFrame(animate);
+      const dt = Math.min(0.5, Math.max(0.001, (now - lastTickTime) / 1000));
+      lastTickTime = now;
 
-      const dt = Math.min(0.1, Math.max(0.001, (now - lastFrameTime) / 1000));
-      lastFrameTime = now;
-      const animT = now / 1000;
-
-      if (window.vrmReady && !vrmLoaded) {
+      if (window.vrmReady && !vrmLoadedRef.current) {
+        vrmLoadedRef.current = true;
         setVrmLoaded(true);
       }
 
@@ -1008,30 +1052,35 @@ export default function NovaOutputPage() {
         liveEngine.mediaState === "PLAYING"
       ) {
         const audio = liveAudioRef.current;
-        if (
-          audio &&
-          activePlan.sceneData.audio &&
-          audioReadyToSyncRef.current &&
-          !audio.paused &&
-          !audio.seeking
-        ) {
-          if (
-            activePlan.secondSegment &&
-            activePlan.secondSegmentTriggered
-          ) {
-            activePlan.elapsedSec =
-              activePlan.secondSegment.switchAtSec + audio.currentTime;
-          } else {
-            const rel = audio.currentTime - activePlan.audioStartSec;
-            if (rel >= -0.25 && rel <= activePlan.durationSec + 1.0) {
-              activePlan.elapsedSec = Math.max(0, rel);
+        if (activePlan.audioMode === "OUTPUT_AUDIO" && audio) {
+          if (audioReadyToSyncRef.current && !audio.seeking) {
+            if (
+              activePlan.secondSegment &&
+              activePlan.secondSegmentTriggered
+            ) {
+              activePlan.elapsedSec =
+                activePlan.secondSegment.switchAtSec + audio.currentTime;
+            } else {
+              const rel = audio.currentTime - activePlan.audioStartSec;
+              if (rel >= -0.25 && rel <= activePlan.durationSec + 1.5) {
+                activePlan.elapsedSec = Math.max(0, rel);
+              }
+            }
+            if (
+              audio.ended &&
+              (!activePlan.secondSegment || activePlan.secondSegmentTriggered)
+            ) {
+              activePlan.elapsedSec = activePlan.durationSec;
             }
           }
-        } else {
-          activePlan.elapsedSec = Math.min(
-            activePlan.durationSec,
-            activePlan.elapsedSec + dt
-          );
+        } else if (
+          activePlan.audioMode === "FALLBACK_AUDIO" ||
+          activePlan.audioMode === "SILENT_CUE"
+        ) {
+          const wallElapsed =
+            activePlan.wallClockAnchorElapsedSec +
+            Math.max(0, (now - activePlan.wallClockAnchorMs) / 1000);
+          activePlan.elapsedSec = Math.min(activePlan.durationSec, wallElapsed);
         }
 
         // Check if Q01_FILTER needs to switch from 2a audio to 2b audio
@@ -1104,6 +1153,20 @@ export default function NovaOutputPage() {
           });
         }
       }
+    };
+
+    const animate = (now: number) => {
+      if (cancelled) return;
+      rafId = requestAnimationFrame(animate);
+
+      tickTimeline(now);
+
+      const renderDt = Math.min(
+        0.1,
+        Math.max(0.001, (now - lastRenderTime) / 1000)
+      );
+      lastRenderTime = now;
+      const animT = now / 1000;
 
       // 3. Render 60fps 3D VRM NOVA + Sci-Fi Monitor + Subtitles onto `#out` canvas!
       if (
@@ -1116,22 +1179,27 @@ export default function NovaOutputPage() {
             currentPlan.sceneData,
             currentPlan.elapsedSec,
             animT,
-            dt
+            renderDt
           );
         } else {
           const idleScene = buildLiveIdleSceneData({
             rawManifest: rawScenesManifestRef.current,
-            idleId: liveEngine.activeIdleId,
+            idleId: engineStateRef.current.activeIdleId,
             lastCompletedCueId: lastCompletedCueIdRef.current,
           });
-          window.renderSceneFrame(idleScene, 0, animT, dt);
+          window.renderSceneFrame(idleScene, 0, animT, renderDt);
         }
       }
     };
 
+    const bgInterval = setInterval(() => {
+      tickTimeline(performance.now());
+    }, 80);
+
     rafId = requestAnimationFrame(animate);
     return () => {
       cancelled = true;
+      clearInterval(bgInterval);
       cancelAnimationFrame(rafId);
     };
   }, [
@@ -1140,7 +1208,6 @@ export default function NovaOutputPage() {
     playLiveAudioSegment,
     stopLiveAudio,
     syncShutdownTimerToWindow,
-    vrmLoaded,
   ]);
 
   const dispatchLocalIntent = useCallback(
@@ -1202,7 +1269,7 @@ export default function NovaOutputPage() {
       const existingRun = loadNovaRunForSession(lastSessionId);
       const liveManifest = {
         ...DEFAULT_NOVA_MANIFEST,
-        countdownSyncEnabled: false,
+        countdownSyncEnabled: true,
       };
       let hydrated = createInitialEngineState({
         sessionId: lastSessionId,
@@ -1552,7 +1619,7 @@ export default function NovaOutputPage() {
 
     const liveManifest = {
       ...DEFAULT_NOVA_MANIFEST,
-      countdownSyncEnabled: false,
+      countdownSyncEnabled: true,
     };
     const readyRes = setAssetsAndAudioReady(engineStateRef.current, {
       assetsReady: true,

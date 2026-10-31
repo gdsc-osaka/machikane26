@@ -146,20 +146,15 @@ export default function NovaControlPage() {
       fallbackAudioRef.current = new Audio();
       fallbackAudioRef.current.preload = "auto";
     }
-    const audio = fallbackAudioRef.current;
-    const prevSrc = audio.src;
-    audio.muted = false;
-    audio.volume = 1.0;
-    audio.src =
-      "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
-    audio
+    const probe = new Audio(
+      "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA"
+    );
+    probe.volume = 0.01;
+    probe
       .play()
       .then(() => {
-        audio.pause();
+        probe.pause();
         fallbackUnlockedRef.current = true;
-        if (prevSrc && !prevSrc.startsWith("data:")) {
-          audio.src = prevSrc;
-        }
       })
       .catch(() => {});
   }, []);
@@ -1402,6 +1397,10 @@ export default function NovaControlPage() {
                             sendIntent({
                               kind: "PLAY",
                               cueId: cue.cueId,
+                              interruptCurrent:
+                                playerSummary.mediaState === "PLAYING" ||
+                                playerSummary.mediaState === "PAUSED" ||
+                                playerSummary.mediaState === "PREPARING",
                             })
                           }
                           className="rounded bg-slate-800 px-2.5 py-1 font-semibold text-cyan-200 hover:bg-cyan-600 hover:text-white disabled:opacity-30"
