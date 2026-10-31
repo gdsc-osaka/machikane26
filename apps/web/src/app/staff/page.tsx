@@ -4,6 +4,7 @@ import { useGameState } from "@/features/staff/hooks/useGameState";
 import { PhaseBar } from "@/features/staff/components/PhaseBar";
 import { TeamCard } from "@/features/staff/components/TeamCard";
 import { ConnectionPanel } from "@/features/staff/components/ConnectionPanel";
+import { HardwareConnectionPanel } from "@/features/staff/components/HardwareConnectionPanel";
 import { isMock } from "@/lib/api";
 import { SessionManagementPanel } from "@/features/staff/session-management/SessionManagementPanel";
 import { ArDeviceManagementPanel } from "@/features/staff/session-management/ArDeviceManagementPanel";
@@ -55,6 +56,7 @@ export default function StaffPage() {
         )}
         <SessionManagementPanel />
         <ArDeviceManagementPanel />
+        <HardwareConnectionPanel />
         {session && <ConnectionPanel connections={session.connections} />}
       </main>
     </div>
