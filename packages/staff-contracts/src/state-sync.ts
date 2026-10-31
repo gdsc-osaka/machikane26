@@ -46,6 +46,8 @@ export interface StaffStateSyncPayload {
   stopWaveEffectStartedAt: Timestamp | null;
   stopWaveEffectEndsAt: Timestamp | null;
   gameClearedAt: Timestamp | null;
+  /** QRから入場したチーム。完了判定や演出の自動進行を参加チームだけで見るために使う。 */
+  participatingTeamIds: TeamId[];
 }
 
 /** connection.schema.json#/$defs/participantStateSyncPayload */

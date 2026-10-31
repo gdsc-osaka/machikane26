@@ -490,7 +490,6 @@
           "items": {
             "$ref": "./common.schema.json#/$defs/teamId"
           },
-          "uniqueItems": true,
           "minItems": 0,
           "maxItems": 4
         }

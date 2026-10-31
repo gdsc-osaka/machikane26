@@ -233,7 +233,7 @@ function buildValidator() {
     // minLength / maxLength 用。ajv の補助モジュールと同じくコードポイント数を数える
     "(text) => Array.from(text).length",
   );
-  if (/require\(/.test(code)) {
+  if (/require\(/.test(code)) {
     throw new Error("検証コードに実行時の require が残っている。ブラウザで動かないので生成を見直すこと。");
   }
   return `${HEADER}/* eslint-disable */\n// @ts-nocheck\n${code}\n`;

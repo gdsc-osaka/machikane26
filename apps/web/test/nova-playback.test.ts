@@ -1377,4 +1377,12 @@ test("参加チームだけで小謎の正解を判定する。参加してい�
   // 誰も記録されていない場合も4チーム基準（スタッフ主導のセッション）
   const none = summarizeObservations({ ...base, participatingTeamIds: [] });
   assert.equal(none.state, "INCOMPLETE");
+
+  // 正規でない値しか来なかった場合も4チーム基準へ戻す。
+  // 判定対象が空のまま every/=== で比べると「全員正解」と誤って成立する。
+  const broken = summarizeObservations({
+    ...base,
+    participatingTeamIds: ["teamA", "x"] as unknown as ("A" | "B" | "C" | "D")[],
+  });
+  assert.equal(broken.state, "INCOMPLETE", "壊れた値で自動再生を走らせない");
 });

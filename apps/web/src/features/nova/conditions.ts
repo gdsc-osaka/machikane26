@@ -70,6 +70,20 @@ export type ObservationSummary = {
   detail: string;
 };
 
+/**
+ * 判定の対象にするチーム。
+ *
+ * QRから入場したチームだけを見る。参加していないチームを待つと、4チーム揃わない
+ * セッションで台詞の連鎖が止まる。対象が1つも無いとき（Server未対応・記録ゼロ・
+ * 壊れた値）は4チーム基準へ戻す。空集合に「全員達成」と答えると、誰も確認しない
+ * まま自動再生が走ってしまう。
+ */
+export function judgedTeamIds(snapshot: NovaSnapshot): readonly TeamId[] {
+  const participating = snapshot.participatingTeamIds;
+  const scoped = participating === null ? [] : CANONICAL_TEAMS.filter((id) => participating.includes(id));
+  return scoped.length > 0 ? scoped : CANONICAL_TEAMS;
+}
+
 export function summarizeObservations(snapshot: NovaSnapshot | null): ObservationSummary {
   if (!snapshot) {
     return {
@@ -97,10 +111,7 @@ export function summarizeObservations(snapshot: NovaSnapshot | null): Observatio
   // 判定はQRから入場したチームだけで行う。参加していないチームは観測を出しようがなく、
   // 4チーム揃うまで待つと、それ以降の台詞（Q03以降）まで永久に進まない。
   // Server が送ってこない場合（null）は従来どおり4チームで見る。
-  const participating = snapshot.participatingTeamIds;
-  const judged = participating !== null && participating.length > 0
-    ? CANONICAL_TEAMS.filter((id) => participating.includes(id))
-    : CANONICAL_TEAMS;
+  const judged = judgedTeamIds(snapshot);
 
   let correctCount = 0;
   let incorrectCount = 0;
@@ -409,18 +420,24 @@ export function evaluateAllCues(params: {
         reason = teamSet ? teamSet.reason : "チーム情報不正";
         waitingDetail = reason;
       } else {
-        const revealedTeams = snapshot.teams.filter((t) => t.coordinatesRevealed);
-        const readyTeams = snapshot.teams.filter((t) => t.ready);
-        if (revealedTeams.length === 4) {
+        // 小謎と同じく参加チームだけで見る。ここを4固定のままにすると、
+        // 2チームのセッションでは Q05_SOURCE から先（Q06_ENDING まで）が止まる。
+        const judged = judgedTeamIds(snapshot);
+        const inScope = snapshot.teams.filter((t) => judged.includes(t.teamId));
+        const revealedTeams = inScope.filter((t) => t.coordinatesRevealed);
+        const readyTeams = inScope.filter((t) => t.ready);
+        const total = judged.length;
+        const scope = total === CANONICAL_TEAMS.length ? "全4チーム（A〜D）" : `参加 ${judged.join("・")}`;
+        if (revealedTeams.length === total) {
           condition = "TRUE";
-          reason = `全4チーム（A〜D）の coordinatesRevealed が true（座標入力READY: ${readyTeams.length}/4）`;
+          reason = `${scope}の coordinatesRevealed が true（座標入力READY: ${readyTeams.length}/${total}）`;
           waitingDetail = prereqMet ? "条件成立（再生可能）" : "Q04_TRACE 完了待ち";
         } else {
           condition = "FALSE";
-          reason = `大謎完了(coordinatesRevealed) ${revealedTeams.length}/4（READY ${readyTeams.length}/4 と区別。21分経過だけでは自動発話しません）`;
+          reason = `大謎完了(coordinatesRevealed) ${revealedTeams.length}/${total}（READY ${readyTeams.length}/${total} と区別。21分経過だけでは自動発話しません）`;
           waitingDetail = localGates.q05TimeLimitRescueConfirmed
-            ? `時間救済確認済み（大謎完了 ${revealedTeams.length}/4・スタッフ手動判断で再生可能）`
-            : `全4チームの coordinatesRevealed 待ち（現在 ${revealedTeams.length}/4）`;
+            ? `時間救済確認済み（大謎完了 ${revealedTeams.length}/${total}・スタッフ手動判断で再生可能）`
+            : `${scope}の coordinatesRevealed 待ち（現在 ${revealedTeams.length}/${total}）`;
         }
       }
     } else if (cueId === "Q05_SEND_GUIDE") {

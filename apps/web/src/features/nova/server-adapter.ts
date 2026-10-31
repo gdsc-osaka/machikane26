@@ -13,6 +13,16 @@ import type {
 } from "./model.ts";
 import { staffSocketUrl } from "../../lib/staff-connection.ts";
 
+const CANONICAL_TEAM_IDS: readonly TeamId[] = ["A", "B", "C", "D"];
+
+/** 正規のチームIDだけを返す。配列でない・1件も正規でない場合は「分からない」として null。 */
+function toParticipatingTeamIds(value: unknown): TeamId[] | null {
+  if (!Array.isArray(value)) return null;
+  const ids = value.filter((id): id is TeamId => CANONICAL_TEAM_IDS.includes(id as TeamId));
+  if (ids.length === 0) return value.length === 0 ? [] : null;
+  return [...new Set(ids)];
+}
+
 function buildStaffSocketUrl(url: string, sessionId: string): string {
   return staffSocketUrl(url, sessionId);
 }
@@ -90,9 +100,9 @@ export function toNovaSnapshot(params: {
     teams: Array.isArray(payload.teams)
       ? payload.teams.map((t) => toNovaTeamSnapshot(t as StaffTeamStateWithOptionalObservation))
       : [],
-    participatingTeamIds: Array.isArray(payload.participatingTeamIds)
-      ? (payload.participatingTeamIds as TeamId[])
-      : null,
+    // 構造チェックだけで受け取る経路があるので、ここで正規のIDへ絞る。
+    // 壊れた値をそのまま通すと、判定対象が空になって「全員正解」と誤解される。
+    participatingTeamIds: toParticipatingTeamIds(payload.participatingTeamIds),
     stopWaveEffectStarted: Boolean(payload.stopWaveEffectStarted),
     stopWaveEffectStartedAt: payload.stopWaveEffectStartedAt ?? null,
     stopWaveEffectEndsAt: payload.stopWaveEffectEndsAt ?? null,
