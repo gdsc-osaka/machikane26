@@ -51,7 +51,7 @@ Status: Review (2026-10-27 更新)
 途中の Step 1・2 はサーバーに送りません（ARアプリ内で完結）。
 - **通知の保留と再接続時リコンサイル**:
   - `INTERFERENCE_REMOVAL_PRESENTED` および `FINAL_PUZZLE_COMPLETED` は、通信瞬断等で切断中に呼ばれた場合でも保留フラグ／保留リクエスト（`pendingInterferenceRemovalNotice`, `pendingFinalPuzzleNotice`）に記録される。
-  - 再接続後の `STATE_SYNC` 受信時に、サーバー側の解禁状態（`interferenceCleared`, `finalPuzzleUnlocked`, `coordinatesRevealed`）とリコンサイルされ、未受理であれば自動的に再送される。`TEAM_RESET` やセッション切替時にはこれら保留フラグも確実にリセットされる。
+  - HELLOだけでは再送せず、再接続後の初回 `STATE_SYNC` でサーバー側の解禁状態（`interferenceCleared`, `finalPuzzleUnlocked`, `coordinatesRevealed`）と照合し、未受理であれば同じ `requestId` で再送する。`TEAM_RESET` やセッション切替時にはこれら保留フラグも確実にリセットされる。
 
 ### 2.2 管理接続
 
@@ -181,3 +181,20 @@ AR 向け `STATE_SYNC` の項目と、ローカル状態への反映方法です
 | `OnSectionCorrect` / `OnSectionIncorrect` | 大謎の Step 判定（AR 内で完結。通信なし） |
 | `FILTER_CHANGED` / `STAR_PATTERN_OBSERVED` / `SECTION_OBSERVED` | 送信しない（AR 内で完結） |
 | `FINAL_SIGNAL_DECODED` | `FINAL_PUZZLE_COMPLETED` |
+
+## 7. 通信復旧の実装上の境界（2026-10-31）
+
+- `GameServerClient` / `DeviceControlClient` はソケットごとの世代を保持する。切断・再設定で旧世代の処理を無効化し、受信メッセージはUnityのUpdate/Tickで処理する。
+- 同じsession/teamへの再接続は進捗・適用フィルター・保留通知を保持する。別のsession/teamおよびTEAM_RESETは保留通知を破棄する。
+- 2種類の完了通知は1論理操作につき1つのrequestIdを持つ。送信中の追加SCANや重複STATE_SYNCで同じ通知を多重送信しない。応答が10秒ない場合は同じIDで再試行し、該当する受理応答または同期済みフラグで終了する。
+- ゲーム接続の通信断は2〜30秒の指数backoffで復旧する。ユーザー切断、HELLO拒否、認証を拒否するCloseでは自動再接続を抑止する。管理接続のCONNECTED報告はゲーム側STATE_SYNC後に行い、管理再認証時にも再照合する。
+- この変更で停止波の端末間時刻同期方式（Issue #59）、Server、共通Protocol、CIは変更しない。
+
+Windowsでのローカル回帰確認（Visual Studio Build Tools / Roslynと同梱Newtonsoft.Jsonを使用）:
+
+```powershell
+# リポジトリ直下から実行
+& ./apps/ar-android/tests/network/run.ps1
+```
+
+コンパイルする対象は実際の通信クライアント・GamePhaseManager・wire DTO・ArGameState。Unity/UI境界だけをスタブ化し、送信先はfixtureで差し替えるため外部Serverへの通信は行わない。通常ビルドには `AR_NETWORK_FIXTURE` を定義しない。35項目の成功はUnity全体のビルド、端末のpause/resume、実機描画、実Serverでの同期成功を意味しない。

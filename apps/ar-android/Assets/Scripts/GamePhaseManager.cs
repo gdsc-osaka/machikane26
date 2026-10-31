@@ -276,6 +276,8 @@ public class GamePhaseManager : MonoBehaviour
     {
         if (ok && gameManager != null)
         {
+            sessionId = assignedSessionId;
+            teamId = assignedTeamId;
             var current = gameManager.CurrentState;
             bool isSameSessionAndTeam = current != null &&
                                         current.Assigned &&
@@ -300,6 +302,9 @@ public class GamePhaseManager : MonoBehaviour
     {
         if (gameManager == null || payload == null) return;
 
+        var local = gameManager.CurrentState;
+        bool preserveLocal = payload.assigned && local.SessionId == client.AssignedSessionId &&
+                             local.TeamId == client.AssignedTeamId;
         var syncState = new ArGameState
         {
             Assigned = payload.assigned,
@@ -315,7 +320,9 @@ public class GamePhaseManager : MonoBehaviour
             GameClearedAt = payload.gameClearedAt,
 
             // 大謎が未完了の場合は、メモリ内の途中 Step を維持（protocol-integration.md §3）
-            FinalPuzzleStep = payload.coordinatesRevealed ? 3 : gameManager.CurrentState.FinalPuzzleStep
+            FinalPuzzleStep = payload.coordinatesRevealed ? 3 : (preserveLocal ? local.FinalPuzzleStep : 0),
+            CurrentFilter = preserveLocal ? local.CurrentFilter : MarkerFilter.None,
+            InterferenceRemovalPresented = preserveLocal && local.InterferenceRemovalPresented
         };
 
         gameManager.ApplyState(syncState);

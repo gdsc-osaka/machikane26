@@ -66,10 +66,16 @@ namespace Network
         private bool reportedConnected = false;
         private string currentQrIssueId = null;
 
+        private readonly SemaphoreSlim sendGate = new SemaphoreSlim(1, 1);
+        private int connectionGeneration;
         private bool authenticated = false;
         private string lastHelloRequestId = null;
         private readonly ConcurrentQueue<Action> mainThreadActions = new ConcurrentQueue<Action>();
         private bool wasGameServerAuthenticated = false;
+        private DateTime nextStatusSyncAt = DateTime.MinValue;
+#if AR_NETWORK_FIXTURE
+        internal Func<string, Task> FixtureSend;
+#endif
 
         public bool IsManagementConnected => isConnected;
         public bool IsAuthenticated => authenticated;
@@ -143,6 +149,12 @@ namespace Network
                     }
                 }
                 wasGameServerAuthenticated = isAuth;
+                if (authenticated && currentAssignment != null && isAuth && !reportedConnected &&
+                    DateTime.UtcNow >= nextStatusSyncAt)
+                {
+                    nextStatusSyncAt = DateTime.UtcNow.AddSeconds(5);
+                    _ = gameServerClient.SendStateSyncRequestedAsync();
+                }
             }
         }
 
@@ -219,7 +231,14 @@ namespace Network
         public void Configure(string url, string id, string teamSlot, string token)
         {
             autoReconnect = true;
-            managementUrl = BuildManagementUrl(url);
+            string endpoint = BuildManagementUrl(url);
+            if (managementUrl != endpoint || clientId != id || slot != teamSlot)
+            {
+                currentAssignment = null;
+                currentQrIssueId = null;
+                qrModal?.HideQR();
+            }
+            managementUrl = endpoint;
             clientId = id;
             slot = teamSlot;
             deviceToken = token;
@@ -257,6 +276,20 @@ namespace Network
                 }
             }
 
+            // The manual game setup is the operator's latest choice for both sockets.
+            var configuredGame = FindAnyObjectByType<GamePhaseManager>();
+            if (configuredGame != null && PlayerPrefs.GetInt("gameServer.manualConfigured", 0) == 1)
+            {
+                managementUrl = BuildManagementUrl(configuredGame.ServerBaseUrl);
+                clientId = configuredGame.ClientId;
+                slot = configuredGame.TeamId;
+                deviceToken = configuredGame.DeviceToken;
+            }
+            else if (configuredGame != null && string.IsNullOrWhiteSpace(deviceToken))
+            {
+                deviceToken = configuredGame.DeviceToken;
+            }
+
             if (string.IsNullOrWhiteSpace(clientId))
             {
                 var gpm = FindAnyObjectByType<GamePhaseManager>();
@@ -288,7 +321,7 @@ namespace Network
                 }
                 else
                 {
-                    string savedGameUrl = PlayerPrefs.GetString("gameServer.serverUrl", "");
+                    string savedGameUrl = PlayerPrefs.GetString("gameServer.serverBaseUrl", "");
                     if (!string.IsNullOrWhiteSpace(savedGameUrl))
                     {
                         managementUrl = BuildManagementUrl(savedGameUrl);
@@ -313,15 +346,20 @@ namespace Network
         public async void Connect()
         {
             if (isConnected || isConnecting) return;
+            Disconnect();
             isConnecting = true;
 
             cts = new CancellationTokenSource();
             webSocket = new ClientWebSocket();
+            var socket = webSocket;
+            var token = cts.Token;
+            int generation = connectionGeneration;
 
             try
             {
                 var uri = new Uri(managementUrl);
-                await webSocket.ConnectAsync(uri, cts.Token);
+                await socket.ConnectAsync(uri, token);
+                if (generation != connectionGeneration || token.IsCancellationRequested) return;
                 isConnected = true;
                 isConnecting = false;
                 Debug.Log($"[DeviceControlClient] Connected to {managementUrl}");
@@ -330,10 +368,11 @@ namespace Network
                 await SendHelloAsync();
 
                 // 受信ループ開始
-                _ = ReceiveLoopAsync(cts.Token);
+                _ = ReceiveLoopAsync(socket, generation, token);
             }
             catch (Exception ex)
             {
+                if (generation != connectionGeneration || token.IsCancellationRequested) return;
                 Debug.LogWarning($"[DeviceControlClient] Connection failed: {ex.Message}");
                 isConnected = false;
                 isConnecting = false;
@@ -346,6 +385,8 @@ namespace Network
 
         public void Disconnect()
         {
+            connectionGeneration++;
+            reportedConnected = false;
             if (reconnectCts != null)
             {
                 reconnectCts.Cancel();
@@ -408,18 +449,41 @@ namespace Network
 
         private async Task SendRawAsync(string message)
         {
-            if (webSocket == null || webSocket.State != WebSocketState.Open) return;
-
-            byte[] bytes = Encoding.UTF8.GetBytes(message);
-            await webSocket.SendAsync(new ArraySegment<byte>(bytes), WebSocketMessageType.Text, true, CancellationToken.None);
+            var socket = webSocket;
+            int generation = connectionGeneration;
+            var token = cts?.Token ?? CancellationToken.None;
+            await sendGate.WaitAsync(token);
+            try
+            {
+                if (generation != connectionGeneration) throw new OperationCanceledException();
+#if AR_NETWORK_FIXTURE
+                if (FixtureSend != null) { await FixtureSend(message); return; }
+#endif
+                if (socket == null || socket.State != WebSocketState.Open)
+                    throw new InvalidOperationException("Management socket is not open.");
+                byte[] bytes = Encoding.UTF8.GetBytes(message);
+                await socket.SendAsync(new ArraySegment<byte>(bytes), WebSocketMessageType.Text, true, token);
+            }
+            finally { sendGate.Release(); }
         }
 
-        private async Task ReceiveLoopAsync(CancellationToken token)
+        private async Task SendStatusAsync(string json)
+        {
+            int generation = connectionGeneration;
+            try { await SendRawAsync(json); }
+            catch (Exception)
+            {
+                if (generation == connectionGeneration) reportedConnected = false;
+                Debug.LogWarning("[DeviceControlClient] Switch status send failed; awaiting resynchronization.");
+            }
+        }
+
+        private async Task ReceiveLoopAsync(ClientWebSocket socket, int generation, CancellationToken token)
         {
             var buffer = new byte[8192];
             using var ms = new MemoryStream();
 
-            while (!token.IsCancellationRequested && webSocket != null && webSocket.State == WebSocketState.Open)
+            while (!token.IsCancellationRequested && socket.State == WebSocketState.Open)
             {
                 try
                 {
@@ -427,12 +491,13 @@ namespace Network
                     WebSocketReceiveResult result;
                     do
                     {
-                        result = await webSocket.ReceiveAsync(new ArraySegment<byte>(buffer), token);
+                        result = await socket.ReceiveAsync(new ArraySegment<byte>(buffer), token);
                         if (result.MessageType == WebSocketMessageType.Close)
                         {
+                            if (generation != connectionGeneration || token.IsCancellationRequested) return;
                             try
                             {
-                                await webSocket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Closing", token);
+                                await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Closing", token);
                             }
                             catch { }
 
@@ -455,7 +520,7 @@ namespace Network
                     }
 
                     string text = Encoding.UTF8.GetString(ms.ToArray());
-                    mainThreadActions.Enqueue(() => HandleIncomingMessage(text));
+                    mainThreadActions.Enqueue(() => { if (generation == connectionGeneration) HandleIncomingMessage(text); });
                 }
                 catch (Exception ex)
                 {
@@ -467,7 +532,9 @@ namespace Network
                 }
             }
 
+            if (generation != connectionGeneration || token.IsCancellationRequested) return;
             isConnected = false;
+            authenticated = false;
             if (autoReconnect && !token.IsCancellationRequested)
             {
                 ScheduleReconnect();
@@ -525,6 +592,10 @@ namespace Network
                         {
                             authenticated = true;
                             reconnectAttempt = 0;
+                            // CONNECTED/READY must be reported again after management reconnection.
+                            reportedConnected = false;
+                            if (gameServerClient?.State == WebSocketConnectionState.Authenticated)
+                                _ = gameServerClient.SendStateSyncRequestedAsync();
                             Debug.Log($"[DeviceControlClient] Management connection authenticated for client {clientId}. Awaiting assignment...");
                         }
                         else
@@ -548,9 +619,9 @@ namespace Network
                         break;
                 }
             }
-            catch (Exception ex)
+            catch (Exception)
             {
-                Debug.LogError($"[DeviceControlClient] Parse error: {ex.Message}\nRaw: {json}");
+                Debug.LogError("[DeviceControlClient] Failed to parse management message.");
             }
         }
 
@@ -579,11 +650,8 @@ namespace Network
                         // 同一割当の再送: 既にゲーム接続済みまたは同期済みなら切断・再接続せず状態維持
                         if (gameServerClient != null && (gameServerClient.State == WebSocketConnectionState.Connected || gameServerClient.State == WebSocketConnectionState.Authenticated))
                         {
-                            if (!reportedConnected)
-                            {
-                                ReportSwitchStatus("CONNECTED", currentQrIssueId);
-                                reportedConnected = true;
-                            }
+                            if (gameServerClient.State == WebSocketConnectionState.Authenticated)
+                                _ = gameServerClient.SendStateSyncRequestedAsync();
                             return;
                         }
                     }
@@ -612,8 +680,8 @@ namespace Network
                 {
                     // 同一セッション・チームで既に接続中であれば、ゲームを切断・進捗リセットせず接続維持
                     Debug.Log($"[DeviceControlClient] Already connected to assigned session {payload.sessionId} / team {payload.teamId}. Maintaining connection.");
-                    ReportSwitchStatus("CONNECTED", null);
-                    reportedConnected = true;
+                    if (gameServerClient.State == WebSocketConnectionState.Authenticated)
+                        _ = gameServerClient.SendStateSyncRequestedAsync();
                 }
                 else
                 {
@@ -629,17 +697,16 @@ namespace Network
         private void OnGameStateSyncReceived(StateSyncPayload stateSync, int stateVersion)
         {
             // 1. CONNECTED 報告 (未報告の場合)
-            if (currentAssignment != null && !reportedConnected && isConnected)
+            if (currentAssignment != null && !reportedConnected && authenticated &&
+                gameServerClient != null && gameServerClient.SessionId == currentAssignment.sessionId &&
+                gameServerClient.TeamId == currentAssignment.teamId)
             {
                 reportedConnected = true;
                 ReportSwitchStatus("CONNECTED", null);
             }
 
-            // 2. 参加者用 QR コードの受信確認 (STATE_SYNC 経由)
-            if (stateSync.participantJoinQR != null && !string.IsNullOrEmpty(stateSync.participantJoinQR.joinUrl))
-            {
-                OnParticipantJoinQrReceived(stateSync.participantJoinQR);
-            }
+            // GameServerClient emits ParticipantJoinQrReceived for both snapshot and event.
+            // Handle it only there, so one snapshot cannot generate two READY reports.
         }
 
         /// <summary>
@@ -652,6 +719,7 @@ namespace Network
             // 既に同一 issueRequestId で表示中の場合は重複処理をスキップ
             if (currentQrIssueId == qrData.issueRequestId && qrModal != null && qrModal.IsShowing)
             {
+                if (authenticated) ReportSwitchStatus("READY", currentQrIssueId);
                 return;
             }
 
@@ -704,7 +772,7 @@ namespace Network
 
         private void ReportSwitchStatus(string status, string issueRequestId, string errorCode = null, bool? retryable = null)
         {
-            if (currentAssignment == null) return;
+            if (currentAssignment == null || !authenticated) return;
 
             int version = currentAssignment.assignmentVersion > 0
                 ? currentAssignment.assignmentVersion
@@ -737,7 +805,7 @@ namespace Network
                 NullValueHandling = NullValueHandling.Include
             };
             string json = JsonConvert.SerializeObject(envelope, settings);
-            _ = SendRawAsync(json);
+            _ = SendStatusAsync(json);
             Debug.Log($"[DeviceControlClient] Reported Switch Status: {status} (SwitchId: {currentAssignment.switchId}, Version: {version}, IssueId: {reqIdForPayload}, Error: {errorCode})");
         }
     }
