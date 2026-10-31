@@ -681,6 +681,7 @@ test("参加者が回答すると、Staffの接続へ STATE_SYNC が押し出さ
   db.prepare("INSERT INTO game_sessions VALUES ('session-01', NULL, NULL, '2099-01-01T00:00:00.000Z', 'now', 'now')").run();
   db.prepare("INSERT INTO session_teams VALUES ('session-01', 'A', 'now')").run();
   db.prepare("INSERT INTO observation_point_configs VALUES ('A-1', 'DEV', 'DEV', 'DEV')").run();
+  db.exec("DELETE FROM game_puzzle_configs WHERE id = 1");
   db.prepare(`INSERT INTO game_puzzle_configs (id, correct_observation_yaw, correct_wavelength, correct_sensitivity, correct_ra, correct_dec)
     VALUES (1, 210, 590, 'High', 200, -25)`).run();
   const { state, socket: participantSocket, sockets, values } = setup(participant, undefined, { game_server_db: fakeD1(db) });
@@ -747,6 +748,7 @@ test("処理中の観測が終わってからリセットし、現在の回答�
     db.prepare("INSERT INTO game_sessions VALUES ('session-01', NULL, NULL, '2099-01-01T00:00:00.000Z', 'now', 'now')").run();
     db.prepare("INSERT INTO session_teams VALUES ('session-01', 'A', 'now')").run();
     db.prepare("INSERT INTO observation_point_configs VALUES ('A-1', 'DEV', 'DEV', 'DEV')").run();
+    db.exec("DELETE FROM game_puzzle_configs WHERE id = 1");
     db.prepare(`INSERT INTO game_puzzle_configs (id, correct_observation_yaw, correct_wavelength, correct_sensitivity, correct_ra, correct_dec)
       VALUES (1, 210, 590, 'High', 200, -25)`).run();
     const delegate = fakeD1(db);

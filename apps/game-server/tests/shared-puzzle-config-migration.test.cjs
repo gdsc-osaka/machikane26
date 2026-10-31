@@ -6,6 +6,7 @@ const { DatabaseSync } = require("node:sqlite");
 
 const initialSchema = readFileSync(resolve(__dirname, "../migrations/0000_create_initial_schema.sql"), "utf8");
 const migration = readFileSync(resolve(__dirname, "../migrations/0006_create_shared_game_puzzle_configs.sql"), "utf8");
+const productionSeed = readFileSync(resolve(__dirname, "../migrations/0007_seed_shared_game_puzzle_config.sql"), "utf8");
 const insertAnswer = `INSERT INTO game_puzzle_configs
   (id, correct_observation_yaw, correct_wavelength, correct_sensitivity, correct_ra, correct_dec)
   VALUES (?, ?, ?, ?, ?, ?)`;
@@ -15,6 +16,26 @@ function database(t) {
   t.after(() => db.close());
   db.exec(initialSchema);
   return db;
+}
+
+for (const existingAnswers of [null, [1, 90, 450, "Low", 12, 35]]) {
+  test(`production seed installs shared answers ${existingAnswers ? "over an existing setup row" : "on an empty table"} and can be reapplied`, (t) => {
+    const db = database(t);
+    db.exec(migration);
+    if (existingAnswers) db.prepare(insertAnswer).run(...existingAnswers);
+
+    db.exec(productionSeed);
+    db.exec(productionSeed);
+
+    assert.deepEqual(db.prepare("SELECT * FROM game_puzzle_configs").all().map((row) => ({ ...row })), [{
+      id: 1,
+      correct_observation_yaw: 210,
+      correct_wavelength: 590,
+      correct_sensitivity: "High",
+      correct_ra: 217,
+      correct_dec: -62,
+    }]);
+  });
 }
 
 test("shared config migration preserves legacy answers and requires an explicit shared seed", (t) => {
