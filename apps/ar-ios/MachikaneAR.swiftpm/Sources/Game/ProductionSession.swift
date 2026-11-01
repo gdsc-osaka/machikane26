@@ -41,11 +41,10 @@ public final class ProductionSession: ObservableObject {
     public init() {
         configuredCoordinates = ProductionCoordinateStore.load() ?? CelestialCoordinates(ra: 217, dec: -62)
         tracking.enableProductionMode()
-        if let savedFloor = ProductionFloorStore.load() {
-            floorConfiguration = savedFloor
-            tracking.configureProductionFloor(savedFloor)
-            notice = "床マーカーをカメラに映し、接続を確認してください"
-        }
+        let initialFloor = ProductionFloorStore.loadOrDefault()
+        floorConfiguration = initialFloor
+        tracking.configureProductionFloor(initialFloor)
+        notice = "床マーカーをカメラに映し、接続を確認してください"
         connection.$progress.sink { [weak self] value in self?.apply(value) }.store(in: &cancellables)
         connection.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }.store(in: &cancellables)
     }

@@ -225,7 +225,7 @@ public struct ProductionPresentationToken: Equatable {
     }
 }
 
-/// The confirmed printed marker width is 20 cm. An operator must still confirm the floor point.
+/// The confirmed printed marker width is 20 cm. The operator may change the floor point and orientation.
 public struct ProductionFloorConfiguration: Equatable, Codable {
     public static let defaultWidthMeters: Double = 0.20
     public var widthMeters: Double?
@@ -244,6 +244,13 @@ public struct ProductionFloorConfiguration: Equatable, Codable {
 /// Only explicitly applied and valid physical setup is restored on subsequent launches.
 enum ProductionFloorStore {
     static let key = "production.floorConfiguration.v1"
+
+    /// Start a new installation with the setup screen's 20 cm / A-1 / 0° defaults.
+    /// Explicitly saved settings always take precedence.
+    static func loadOrDefault(defaults: UserDefaults = .standard) -> ProductionFloorConfiguration {
+        load(defaults: defaults) ?? ProductionFloorConfiguration(
+            widthMeters: ProductionFloorConfiguration.defaultWidthMeters, pointId: "A-1", yawOffsetDegrees: 0)
+    }
 
     static func load(defaults: UserDefaults = .standard) -> ProductionFloorConfiguration? {
         guard let data = defaults.data(forKey: key),

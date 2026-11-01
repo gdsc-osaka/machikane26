@@ -212,9 +212,6 @@ private struct ProductionSetupView: View {
                 }.disabled(control.isEnabled)
                 Section("新しい床マーカー") {
                     Text("マーカーの実幅は20cmを初期値にしています。異なる場合は変更してください。")
-                    if session.floorConfiguration.pointId == nil {
-                        Text("初回は床地点と設置方向を確認し、床設定を適用してください。")
-                    }
                     TextField("実幅（cm）", text: $width).keyboardType(.decimalPad)
                     Picker("床地点", selection: $point) { ForEach(["A-1", "A-2", "A-3", "A-4"], id: \.self) { Text($0) } }
                     Picker("設置方向の較正", selection: $yaw) { ForEach([0, 90, 180, 270], id: \.self) { Text("\($0)°") } }
@@ -261,7 +258,7 @@ private struct ProductionTrackingControls: View {
             Text("十字は床面の固定確認用です。補正OFFでは設置時の位置へ戻し、画像マーカーからの追従補正を止めます。")
                 .font(.caption).foregroundStyle(.secondary)
             Text(tracking.floorDiagnostics.summary).font(.caption.monospaced()).textSelection(.enabled)
-            Button("床マーカーを再スキャン", action: rescan)
+            Button("ARをリセット（床マーカーを再認識）", action: rescan)
             Text("通信・チーム・解析進捗は保持します。閉じてから床を再捕捉してください。")
                 .font(.caption).foregroundStyle(.secondary)
         }

@@ -22,7 +22,7 @@ for mask in 0..<16 {
  let valid = channels.count <= 1 || Set(channels) == Set([OpticalChannel.red,.blue])
  check((selected(channels).filter != nil) == valid, "all 16 mixtures \(mask)")
 }
-for (step,colors,yaw) in [(0,[OpticalChannel.blue],Float(90)),(1,[.red],135),(2,[.red,.blue],210)] {
+for (step,colors,yaw) in [(0,[OpticalChannel.blue],Float(90)),(1,[.red],135),(2,[.red,.blue],135)] {
  check(scan(step,colors,yaw) == .accepted(step: step+1), "centre \(step)")
  for dy: Float in [-15,15] { for de: Float in [-12,12] {
    check(scan(step,colors,yaw+dy,45+de) == .accepted(step: step+1), "inclusive tolerance \(step)")
@@ -30,7 +30,8 @@ for (step,colors,yaw) in [(0,[OpticalChannel.blue],Float(90)),(1,[.red],135),(2,
  check(scan(step,colors,yaw+15.01) == .wrongAngle, "outside yaw")
  check(scan(step,colors,yaw,57.01) == .wrongAngle, "outside elevation")
 }
-check(scan(2,[.red,.blue],-150) == .accepted(step:3), "210=-150")
+check(scan(2,[.red,.blue],135) == .accepted(step:3), "purple 135° is accepted")
+check(scan(2,[.red,.blue],210) == .wrongAngle, "previous purple 210° is rejected")
 check(scan(0,[.blue],90,age:0.5) == .accepted(step:1), "500ms inclusive")
 for age: Double in [-0.001,0.5001,.infinity,.nan] { check(scan(0,[.blue],90,age:age) == .staleTracking, "stale/future/nonfinite") }
 check(scan(0,[.blue],.nan) == .staleTracking,"nonfinite yaw")
@@ -135,14 +136,19 @@ let floorSuiteName = "production-floor-test-" + UUID().uuidString
 let floorDefaults = UserDefaults(suiteName: floorSuiteName)!
 floorDefaults.removePersistentDomain(forName: floorSuiteName)
 check(ProductionFloorStore.load(defaults: floorDefaults) == nil,"new installation does not assume a floor point")
+let automaticFloor = ProductionFloorStore.loadOrDefault(defaults: floorDefaults)
+check(automaticFloor.isReady && automaticFloor.widthMeters == 0.20 && automaticFloor.pointId == "A-1" && automaticFloor.yawOffsetDegrees == 0,
+    "new installation starts with the 20cm A-1 floor configuration")
 let confirmedFloor = ProductionFloorConfiguration(widthMeters:0.24,pointId:"A-3",yawOffsetDegrees:90)
 check(ProductionFloorStore.save(confirmedFloor,defaults:floorDefaults),"save confirmed floor")
 check(ProductionFloorStore.load(defaults:floorDefaults) == confirmedFloor,"restore the exact confirmed size, point and direction")
+check(ProductionFloorStore.loadOrDefault(defaults:floorDefaults) == confirmedFloor,"explicit floor settings override the automatic default")
 let badFloor = ProductionFloorConfiguration(widthMeters:0,pointId:"A-1")
 check(!ProductionFloorStore.save(badFloor,defaults:floorDefaults),"reject invalid saved width")
 check(ProductionFloorStore.load(defaults:floorDefaults) == confirmedFloor,"invalid save does not overwrite confirmed floor")
 floorDefaults.set(Data("not-json".utf8),forKey:ProductionFloorStore.key)
 check(ProductionFloorStore.load(defaults:floorDefaults) == nil,"ignore corrupt floor data")
+check(ProductionFloorStore.loadOrDefault(defaults:floorDefaults) == automaticFloor,"corrupt floor data falls back to the automatic default")
 let missingPoint = ProductionFloorConfiguration(widthMeters:0.20,pointId:nil)
 floorDefaults.set(try! JSONEncoder().encode(missingPoint),forKey:ProductionFloorStore.key)
 check(ProductionFloorStore.load(defaults:floorDefaults) == nil,"ignore unconfirmed saved floor point")
