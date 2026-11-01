@@ -147,6 +147,8 @@ export default function NovaOutputPage() {
     secondSegmentTriggered: boolean;
     secondSegment?: { audioUrl: string; switchAtSec: number };
     elapsedSec: number;
+    /** 喋り出しを待つ間だけ映す場面。背景は赤いまま、まだ喋っていない字幕は出さない。 */
+    holdSceneData?: LiveStudioSceneData;
   } | null>(null);
   const lastCompletedCueIdRef = useRef<NovaCueId | null>(null);
 
@@ -461,6 +463,7 @@ export default function NovaOutputPage() {
               };
 
               const startPlayback = () => {
+                if (liveActivePlanRef.current) liveActivePlanRef.current.holdSceneData = undefined;
                 if (plan.audioUrl) {
                   if (!liveAudioRef.current) {
                     liveAudioRef.current = new Audio();
@@ -505,9 +508,16 @@ export default function NovaOutputPage() {
               };
 
               // Q03_WARNING は警告音を先に鳴らすため、喋り出しを遅らせる。待つ間は PREPARING のまま
-              // 最初のフレームを映し、その間に止められたり別の台詞に替わったりしたら何もしない。
+              // 最初のフレームを映すので、背景は先に赤くなる。最初の字幕だけは喋り出すまで隠す。
+              // 待つ間に止められたり別の台詞に替わったりしたら何もしない。
               const startDelayMs = startOffset === 0 ? plan.startDelayMs ?? 0 : 0;
               if (startDelayMs > 0) {
+                liveActivePlanRef.current.holdSceneData = {
+                  ...plan.sceneData,
+                  chunks: plan.sceneData.chunks.map((chunk, i) =>
+                    i === 0 ? { ...chunk, caption: "" } : chunk
+                  ),
+                };
                 const playbackId = eff.playbackId;
                 setTimeout(() => {
                   if (liveActivePlanRef.current?.playbackId !== playbackId) return;
@@ -898,7 +908,7 @@ export default function NovaOutputPage() {
         const currentPlan = liveActivePlanRef.current;
         if (currentPlan) {
           window.renderSceneFrame(
-            currentPlan.sceneData,
+            currentPlan.holdSceneData ?? currentPlan.sceneData,
             currentPlan.elapsedSec,
             animT,
             dt
