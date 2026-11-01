@@ -63,8 +63,35 @@ struct QRVisibilityFixture {
         guard count("FAILED") == 1 && control.qrIssueId == issue else {
             fatalError("Hiding settings must report unavailability without discarding the issued QR")
         }
+        guard !control.fixturePendingStatuses(issue: issue).contains("READY") else {
+            fatalError("A pending READY must not be retried while its QR is hidden")
+        }
         control.qrRendered(issue: issue, succeeded: true)
         guard count("READY") == 2 else { fatalError("Returning from settings must report READY again") }
+        guard !control.fixturePendingStatuses(issue: issue).contains("FAILED") else {
+            fatalError("A pending hidden report must not be retried after this QR is visible again")
+        }
+        let replacement = UUID().uuidString
+        receive(["protocolVersion": "0.1", "type": "PARTICIPANT_JOIN_QR_SET", "sessionId": "fixture-session",
+                 "teamId": "A", "timestamp": stamp, "stateVersion": 3,
+                 "payload": ["issueRequestId": replacement, "joinUrl": "https://example.test/join-new",
+                             "expiresAt": ProtocolDateFormatter.string(from: Date().addingTimeInterval(60))]])
+        for _ in 0..<100 {
+            if control.qrIssueId == replacement { break }
+            try? await Task.sleep(nanoseconds: 20_000_000)
+        }
+        guard control.qrIssueId == replacement else { fatalError("Replacement QR did not propagate") }
+        control.qrHidden(issue: issue)
+        control.qrRendered(issue: issue, succeeded: true)
+        guard count("READY") == 2 && count("FAILED") == 1 else {
+            fatalError("Callbacks for the old image must not change the replacement's status")
+        }
+        control.qrRendered(issue: replacement, succeeded: true)
+        guard count("READY") == 3 else { fatalError("Replacement QR should report its own READY") }
+        control.qrRendered(issue: replacement, succeeded: false)
+        guard count("FAILED") == 2 && !control.fixturePendingStatuses(issue: replacement).contains("READY") else {
+            fatalError("A rendering failure must supersede the replacement's pending READY")
+        }
         control.stop(clearGame: true); game.fixtureSend = nil; control.fixtureControlSend = nil
         print("PASS: delayed CONNECTED, QR visibility and same-issue redisplay")
     }

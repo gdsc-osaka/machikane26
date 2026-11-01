@@ -73,6 +73,8 @@ final class DeviceControlService: NSObject, ObservableObject {
     private var pendingReports: [String: (data: Data, assignment: DeviceAssignment, status: String, issue: String?, retries: Int)] = [:]
     private var reportedConnected = false
     private var displayedIssue: String?
+    /// The QR image may finish rendering before the queued CONNECTED callback runs.
+    private var visibleRenderedIssue: String?
     private var gameWasSynced = false
     private var applying = false
     private var qrExpiry: Date?
@@ -96,6 +98,9 @@ final class DeviceControlService: NSObject, ObservableObject {
     internal func fixtureReleaseGameStatus() {
         fixtureHoldGameStatus = false
         gameStatusChanged(game.status)
+    }
+    internal func fixturePendingStatuses(issue: String) -> [String] {
+        pendingReports.values.filter { $0.issue == issue }.map { $0.status }
     }
     #endif
 
@@ -546,7 +551,10 @@ final class DeviceControlService: NSObject, ObservableObject {
                     report("FAILED", issue: nil, error: "QR_UNAVAILABLE", retryable: true)
                     status = "QRを再発行してください"
                 }
-                if let issue = displayedIssue, qrIssueId == issue { report("READY", issue: issue) }
+                if let issue = visibleRenderedIssue, qrIssueId == issue {
+                    if displayedIssue == issue { report("READY", issue: issue) }
+                    else { qrRendered(issue: issue, succeeded: true) }
+                }
             }
         } else {
             switch value {
@@ -623,7 +631,10 @@ final class DeviceControlService: NSObject, ObservableObject {
             rejectedIssueId = nil; clockExpiredIssueId = nil
         }
         if let issue = qrIssueId, let expiry = qrExpiry { scheduleQRExpiry(issue: issue, expiry: expiry) }
-        if !game.timeSyncPending { gameProgressChanged(game.progress) }
+        if !game.timeSyncPending {
+            gameProgressChanged(game.progress)
+            if let issue = visibleRenderedIssue { qrRendered(issue: issue, succeeded: true) }
+        }
     }
     private func scheduleQRExpiry(issue: String, expiry: Date) {
         expiryWork?.cancel(); expiryWork = nil
@@ -648,6 +659,13 @@ final class DeviceControlService: NSObject, ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + min(remaining, 30), execute: work)
     }
     func qrRendered(issue: String, succeeded: Bool) {
+        guard issue == qrIssueId else { return }
+        if succeeded { visibleRenderedIssue = issue }
+        else {
+            visibleRenderedIssue = nil
+            displayedIssue = nil
+            discardSupersededQRReports(issue: issue, visible: false)
+        }
         guard !game.timeSyncPending,
               DeviceControlPolicy.canReportReady(issue: issue, currentIssue: qrIssueId, expires: qrExpiry, now: game.serverClock.now(),
             managementOnline: authenticated, gameSynced: game.status == .synced, connectedReported: reportedConnected) else { return }
@@ -671,7 +689,9 @@ final class DeviceControlService: NSObject, ObservableObject {
         clearQR()
     }
     func qrHidden(issue: String) {
-        guard qrIssueId == issue, displayedIssue == issue else { return }
+        guard qrIssueId == issue else { return }
+        if visibleRenderedIssue == issue { visibleRenderedIssue = nil }
+        guard displayedIssue == issue else { return }
         discardSupersededQRReports(issue: issue, visible: false)
         displayedIssue = nil
         report("FAILED", issue: issue, error: "QR_UNAVAILABLE", retryable: true)
@@ -686,7 +706,7 @@ final class DeviceControlService: NSObject, ObservableObject {
     private func clearQR() {
         expiryWork?.cancel(); expiryWork = nil
         pendingReports = pendingReports.filter { $0.value.status != "READY" }
-        qrIssueId = nil; qrUrl = nil; qrTeam = nil; qrExpiry = nil; displayedIssue = nil
+        qrIssueId = nil; qrUrl = nil; qrTeam = nil; qrExpiry = nil; displayedIssue = nil; visibleRenderedIssue = nil
     }
     private func report(_ statusValue: String, issue: String?, error: String? = nil, retryable: Bool? = nil) {
         guard authenticated, let a = currentAssignment else { return }
