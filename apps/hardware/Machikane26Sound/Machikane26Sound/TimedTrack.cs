@@ -44,6 +44,14 @@ namespace Machikane26Sound
             }
             return new SoundTrack(format, samples.ToArray());
         }
+
+        /// <summary>Tracks rendered in the same format, back to back.</summary>
+        public static SoundTrack Concat(params SoundTrack[] tracks)
+        {
+            WaveFormat format = tracks[0].Format;
+            if (tracks.Any(track => !track.Format.Equals(format))) throw new ArgumentException("Tracks must share one format");
+            return new SoundTrack(format, [.. tracks.SelectMany(track => track.Samples)]);
+        }
     }
 
     /// <summary>
