@@ -22,7 +22,7 @@ function fixture() {
  const storage={get:async k=>structuredClone(values.get(k)),put:async(k,v)=>{if(failSwitch && k==='switch:switch-1'){failSwitch=false;throw Error('injected storage failure');} if(typeof k==='object')for(const [a,b] of Object.entries(k))values.set(a,structuredClone(b));else values.set(k,structuredClone(v));},delete:async k=>values.delete(k)};
  storage.transaction=async fn=>fn(storage);
  const closed=[]; const dbApi=fakeD1(db);
- const env={game_server_db:dbApi,GAME_STATE:{getByName:()=>({getState:async()=>({status:'WAITING'}),closeDeviceAssignments:async assignments=>closed.push(...assignments)})}};
+ const env={game_server_db:dbApi,GAME_STATE:{getByName:()=>({getState:async()=>({status:'WAITING'}),closeDeviceAssignments:async assignments=>closed.push(...assignments),closeDeviceSockets:async()=>{}})}};
  const manager=new DeviceManager({storage,getWebSockets:()=>[]},env);
  return { db,dbApi,manager,values,closed,failSwitch:()=>{failSwitch=true;} };
 }
@@ -74,6 +74,60 @@ test('a superseding Staff revocation during D1-to-DO recovery clears stale switc
   assert.equal(f.values.has('pending_anonymous_claim'),false);
   assert.equal(f.values.get('switch:switch-1').devices.length,0);
   assert.deepEqual(f.closed,[{clientId:one,assignmentVersion:1,switchId:'switch-1'}]);
+ }finally{f.db.close();}
+});
+test('legacy Staff revocation cannot interleave after recovery reads the D1 claim',async()=>{
+ const f=fixture();try {
+  await f.manager.claimTeamLocked(one,request('A'));
+  f.failSwitch();
+  await assert.rejects(f.manager.claimTeamLocked(two,request('A',true,one,1)),/injected storage failure/);
+  const storage=f.manager.ctx.storage, original=storage.transaction;
+  let enter,release; const entered=new Promise(r=>enter=r), hold=new Promise(r=>release=r); let paused=false;
+  storage.transaction=async fn=>{if(!paused){paused=true;enter();await hold;}return original(fn);};
+  const recovery=f.manager.getSessionManagement();
+  await entered;
+  const revoke=f.manager.revokeLegacyArDevice(two);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(f.db.prepare('SELECT revoked_at FROM managed_devices WHERE client_id=?').get(two).revoked_at,null);
+  release();await recovery;assert.equal(await revoke,true);
+  assert.ok(f.db.prepare('SELECT revoked_at FROM managed_devices WHERE client_id=?').get(two).revoked_at);
+  assert.equal(f.values.has('pending_anonymous_claim'),false);
+  assert.equal(f.values.get('switch:switch-1').devices.some(d=>d.clientId===two && d.assigned),false);
+ }finally{f.db.close();}
+});
+test('a D1 write bypassing the manager during recovery reproduces the stale-switch hazard',async()=>{
+ const f=fixture();try {
+  await f.manager.claimTeamLocked(one,request('A'));
+  f.failSwitch();
+  await assert.rejects(f.manager.claimTeamLocked(two,request('A',true,one,1)),/injected storage failure/);
+  const storage=f.manager.ctx.storage, original=storage.transaction;
+  let entered=false;
+  storage.transaction=async fn=>{
+   if(!entered){entered=true;f.db.prepare("UPDATE managed_devices SET revoked_at='race' WHERE client_id=?").run(two);}
+   return original(fn);
+  };
+  await f.manager.recoverPendingClaim();
+  assert.ok(f.db.prepare('SELECT revoked_at FROM managed_devices WHERE client_id=?').get(two).revoked_at);
+  assert.equal(f.values.get('switch:switch-1').devices.some(d=>d.clientId===two && d.assigned),true,
+   'shows why every Staff writer must use the manager lock');
+ }finally{f.db.close();}
+});
+test('legacy Staff registration waits for recovery and leaves its replacement authoritative',async()=>{
+ const f=fixture();try {
+  await f.manager.claimTeamLocked(one,request('A'));
+  f.failSwitch();
+  await assert.rejects(f.manager.claimTeamLocked(two,request('A',true,one,1)),/injected storage failure/);
+  const storage=f.manager.ctx.storage, original=storage.transaction;
+  let enter,release; const entered=new Promise(r=>enter=r), hold=new Promise(r=>release=r); let paused=false;
+  storage.transaction=async fn=>{if(!paused){paused=true;enter();await hold;}return original(fn);};
+  const recovery=f.manager.getSessionManagement(); await entered;
+  const registration=f.manager.registerLegacyArDevice('legacy-new','A');
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(f.db.prepare('SELECT client_id FROM managed_devices WHERE client_id=?').get('legacy-new'),undefined);
+  release();await recovery;const result=await registration;
+  assert.ok(result.credential);assert.deepEqual(result.revokedClientIds,[two]);
+  assert.ok(f.db.prepare('SELECT revoked_at FROM managed_devices WHERE client_id=?').get(two).revoked_at);
+  assert.equal(f.values.get('switch:switch-1').devices.some(d=>d.clientId===two && d.assigned),false);
  }finally{f.db.close();}
 });
 test('GameState reads and QR reports never wait for the DeviceManager switch lock',async()=>{
