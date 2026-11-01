@@ -43,6 +43,9 @@ struct DeviceControlSetupSection: View {
         }
         .onChange(of: control.teamConflict) { conflict in showTakeover = conflict != nil }
         .onChange(of: control.selectedAnonymousTeam) { team in anonymousSlot = team }
+        .onChange(of: control.isClaimPending) { pending in
+            if !pending && control.teamConflict == nil { anonymousSlot = control.selectedAnonymousTeam }
+        }
         .alert("このチームはすでに使用されています", isPresented: $showTakeover) {
             Button("キャンセル", role: .cancel) {
                 control.cancelTeamTakeover(); anonymousSlot = control.anonymousSavedSlot

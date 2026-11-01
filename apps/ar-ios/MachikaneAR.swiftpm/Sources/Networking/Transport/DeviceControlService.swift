@@ -60,6 +60,8 @@ final class DeviceControlService: NSObject, ObservableObject {
     private var helloId: String?
     private var pendingClaim: (requestId: String, team: String)?
     private var requestedTeamOnHello: String?
+    private var uncertainTeam: String?
+    private var claimTimeout: DispatchWorkItem?
     private var authenticated = false
     private var foreground = true
     private var wantsConnection = false
@@ -153,7 +155,22 @@ final class DeviceControlService: NSObject, ObservableObject {
               let text = String(data: data, encoding: .utf8) else { status = "チーム選択を送信できません"; return }
         pendingClaim = (request, team); isClaimPending = true
         status = "チーム\(team)の割当を確認中"
-        send(text, generation: epoch)
+        let generation = epoch
+        send(text, generation: generation)
+        let timeout = DispatchWorkItem { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self, DeviceControlPolicy.shouldReconcileClaim(timeoutRequestId: request,
+                    pendingRequestId: self.pendingClaim?.requestId, timeoutEpoch: generation, currentEpoch: self.epoch) else { return }
+                // The request may already have committed. Reopen management and read the
+                // authoritative assignment; never repeat a takeover automatically.
+                self.uncertainTeam = team
+                self.requestedTeamOnHello = nil
+                self.failTransport()
+                self.status = "応答がないため、現在のチーム割当を再同期しています"
+            }
+        }
+        claimTimeout?.cancel(); claimTimeout = timeout
+        DispatchQueue.main.asyncAfter(deadline: .now() + 10, execute: timeout)
     }
 
     func configure(urlString: String, clientId: String, slot: String, token: String) {
@@ -204,13 +221,14 @@ final class DeviceControlService: NSObject, ObservableObject {
     func stop(clearGame: Bool = false) {
         wantsConnection = false; isEnabled = false; reconnectWork?.cancel(); reconnectWork = nil
         closeTransport(); currentAssignment = nil; pendingReports.removeAll()
-        teamConflict = nil; pendingClaim = nil; requestedTeamOnHello = nil; isClaimPending = false
+        teamConflict = nil; pendingClaim = nil; requestedTeamOnHello = nil; uncertainTeam = nil; isClaimPending = false
         clearQR(); rejectedIssueId = nil; reportedConnected = false; gameWasSynced = false; observedGameGeneration = nil
         if clearGame { game.prepareForDeviceAssignment() }
         status = "管理接続: 未接続"
     }
     private func closeTransport() {
         epoch = UUID(); helloTimeout?.cancel(); helloTimeout = nil
+        claimTimeout?.cancel(); claimTimeout = nil
         socket?.cancel(with: .normalClosure, reason: nil); socket = nil
         transport?.invalidateAndCancel(); transport = nil
         authenticated = false; managementOnline = false; helloId = nil
@@ -329,6 +347,7 @@ final class DeviceControlService: NSObject, ObservableObject {
                     // Never reclaim the old team without an operator choosing it again.
                     currentAssignment = nil; pendingReports.removeAll(); clearQR()
                     game.prepareForDeviceAssignment()
+                    uncertainTeam = nil
                     status = "以前のチームは解除されています。接続設定でチームを選んでください"
                 } else {
                     requestTeam(slot)
@@ -342,7 +361,8 @@ final class DeviceControlService: NSObject, ObservableObject {
             guard let request = d["requestId"] as? String, let pending = pendingClaim,
                   request == pending.requestId, let team = p["teamId"] as? String, team == pending.team,
                   let result = p["status"] as? String else { return }
-            pendingClaim = nil; isClaimPending = false
+            claimTimeout?.cancel(); claimTimeout = nil
+            pendingClaim = nil
             if result == "CLAIMED" {
                 if currentAssignment?.teamId != team {
                     currentAssignment = nil; pendingReports.removeAll(); clearQR()
@@ -351,16 +371,24 @@ final class DeviceControlService: NSObject, ObservableObject {
                 }
                 slot = team; selectedAnonymousTeam = team; defaults.set(team, forKey: "deviceControl.anonymousSlot")
                 defaults.set(true, forKey: "deviceControl.anonymousEverClaimed")
-                status = p["sessionId"] is NSNull ? "チーム\(team)を確保。セッション待ち" : "チーム\(team)を確保。同期待ち"
+                if let uncertain = uncertainTeam, uncertain != team {
+                    status = "再同期しました。現在はチーム\(team)です。必要ならチーム\(uncertain)を再選択してください"
+                } else {
+                    status = p["sessionId"] is NSNull ? "チーム\(team)を確保。セッション待ち" : "チーム\(team)を確保。同期待ち"
+                }
+                uncertainTeam = nil
             } else if result == "TEAM_IN_USE", let occupant = p["occupantId"] as? String,
                       ConnectionStateMachine.isValidClientId(occupant), let n = p["assignmentVersion"] as? NSNumber,
                       CFGetTypeID(n) != CFBooleanGetTypeID(), n.doubleValue.rounded() == n.doubleValue,
                       n.doubleValue >= 0, n.doubleValue <= 9_007_199_254_740_991 {
                 teamConflict = AnonymousTeamConflict(team: team, occupantId: occupant, assignmentVersion: n.intValue)
+                uncertainTeam = nil
                 status = "チーム\(team)は別のiPadが使用中です"
             } else {
+                uncertainTeam = nil
                 status = "割当が変更されました。チームをもう一度選択してください"
             }
+            isClaimPending = false
             return
         }
         if type == "AR_SESSION_ASSIGNMENT_SET" {
@@ -383,7 +411,8 @@ final class DeviceControlService: NSObject, ObservableObject {
         }
         if type == "ERROR" {
             if let request = d["requestId"] as? String, request == pendingClaim?.requestId {
-                pendingClaim = nil; isClaimPending = false
+                claimTimeout?.cancel(); claimTimeout = nil
+                pendingClaim = nil; uncertainTeam = nil; isClaimPending = false
                 status = "チーム選択が拒否されました (\(p["code"] as? String ?? "UNKNOWN"))"
                 return
             }

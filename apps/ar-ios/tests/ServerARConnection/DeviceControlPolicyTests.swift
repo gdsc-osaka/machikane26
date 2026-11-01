@@ -1,6 +1,15 @@
 import Foundation
 
 func runDeviceControlPolicyTests() {
+    let epoch = UUID(), staleEpoch = UUID()
+    assertTest(DeviceControlPolicy.shouldReconcileClaim(timeoutRequestId: "r1", pendingRequestId: "r1", timeoutEpoch: epoch, currentEpoch: epoch),
+        "Only the current pending claim timeout starts reconciliation")
+    assertTest(!DeviceControlPolicy.shouldReconcileClaim(timeoutRequestId: "r1", pendingRequestId: nil, timeoutEpoch: epoch, currentEpoch: epoch),
+        "A timeout after the matching result is ignored")
+    assertTest(!DeviceControlPolicy.shouldReconcileClaim(timeoutRequestId: "r1", pendingRequestId: "r2", timeoutEpoch: epoch, currentEpoch: epoch),
+        "An old request timeout cannot cancel a newer claim")
+    assertTest(!DeviceControlPolicy.shouldReconcileClaim(timeoutRequestId: "r1", pendingRequestId: "r1", timeoutEpoch: staleEpoch, currentEpoch: epoch),
+        "A timeout from a replaced socket is ignored")
     let claimRequest = try! DeviceControlPolicy.claimData(team: "B", takeover: true, occupant: "anon_other", version: 0,
         requestId: "claim-test", timestamp: "2026-10-27T00:00:00.000Z")
     let claimObject = try! JSONSerialization.jsonObject(with: claimRequest) as! [String: Any]

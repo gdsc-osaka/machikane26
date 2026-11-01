@@ -11,6 +11,10 @@ enum DeviceAssignmentDecision: Equatable { case apply, duplicate, stale, conflic
 
 /// Pure rules shared by the live controller and its transport tests.
 enum DeviceControlPolicy {
+    static func shouldReconcileClaim(timeoutRequestId: String, pendingRequestId: String?,
+                                     timeoutEpoch: UUID, currentEpoch: UUID) -> Bool {
+        timeoutEpoch == currentEpoch && timeoutRequestId == pendingRequestId
+    }
     /// A conflict confirmation is tied to the exact occupant and assignment generation.
     static func claimData(team: String, takeover: Bool, occupant: String?, version: Int?,
                           requestId: String, timestamp: String) throws -> Data {
