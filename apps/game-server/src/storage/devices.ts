@@ -28,6 +28,15 @@ interface DeviceRow {
 const COLUMNS = `client_id, team_slot, assigned_session_id, assigned_team_id, assignment_version,
 	assignment_switch_id, revoked_at, credential_hash`;
 
+/** Public, locally generated IDs are identifiers, not authentication secrets. */
+export function isAnonymousArId(clientId: string): boolean {
+	return /^anon_[a-f0-9-]{32,36}$/i.test(clientId);
+}
+
+export function arCredentialHash(clientId: string, credential: string): Promise<string> {
+	return sha256Hex(isAnonymousArId(clientId) && credential === "" ? `public-ar:${clientId}` : credential);
+}
+
 function toDevice(row: DeviceRow): ArDevice | null {
 	if (!isId(row.client_id)) return null;
 	const teamSlot = isTeamId(row.team_slot) ? row.team_slot : null;
@@ -82,9 +91,46 @@ export async function authenticateArDevice(db: D1Database, clientId: string, cre
 		.bind(clientId).first<DeviceRow>();
 	if (row === null) return { ok: false, reason: "NOT_REGISTERED" };
 	const device = toDevice(row);
-	if (device === null || row.credential_hash !== await sha256Hex(credential)) return { ok: false, reason: "UNAUTHENTICATED" };
+	if (device === null || row.credential_hash !== await arCredentialHash(clientId, credential)) return { ok: false, reason: "UNAUTHENTICATED" };
 	if (device.revoked) return { ok: false, reason: "REVOKED" };
 	return { ok: true, device };
+}
+
+/** Commit the slot replacement and its new assignment in one D1 transaction. */
+export async function claimAnonymousArDevice(db: D1Database, input: {
+	clientId: string; teamId: TeamId; sessionId: string | null; switchId: string | null;
+	assignmentVersion: number; victimId: string | null; victimVersion: number | null;
+	oldSlots: readonly { sessionId: string; teamId: TeamId }[];
+}): Promise<boolean> {
+	if (!isAnonymousArId(input.clientId)) return false;
+	const at = new Date().toISOString();
+	const hash = await arCredentialHash(input.clientId, "");
+	// Guard the eviction too, so an ID already registered with a real credential is never overwritten.
+	const guard = `(NOT EXISTS (SELECT 1 FROM managed_devices WHERE client_id = ?) OR EXISTS
+		(SELECT 1 FROM managed_devices WHERE client_id = ? AND role = 'AR' AND credential_hash = ?))`;
+	const mutations = [
+		db.prepare(`UPDATE managed_devices SET revoked_at = ? WHERE role = 'AR' AND client_id = ?
+			AND team_slot = ? AND assignment_version = ? AND revoked_at IS NULL AND ${guard}`)
+			.bind(at, input.victimId, input.teamId, input.victimVersion, input.clientId, input.clientId, hash),
+		db.prepare(`INSERT INTO managed_devices (client_id, role, credential_hash, assigned_session_id, assigned_team_id, issued_at, revoked_at, team_slot, assignment_version, assignment_switch_id)
+			SELECT ?, 'AR', ?, ?, ?, ?, NULL, ?, ?, ? WHERE
+			((? IS NOT NULL AND changes() = 1) OR (? IS NULL AND NOT EXISTS
+				(SELECT 1 FROM managed_devices WHERE role = 'AR' AND team_slot = ? AND revoked_at IS NULL AND client_id != ?)))
+			ON CONFLICT(client_id) DO UPDATE SET
+			team_slot = excluded.team_slot, assigned_session_id = excluded.assigned_session_id,
+			assigned_team_id = excluded.assigned_team_id, assignment_version = excluded.assignment_version,
+			assignment_switch_id = excluded.assignment_switch_id, revoked_at = NULL
+			WHERE managed_devices.role = 'AR' AND managed_devices.credential_hash = excluded.credential_hash`)
+			.bind(input.clientId, hash, input.sessionId, input.sessionId === null ? null : input.teamId,
+				at, input.teamId, input.assignmentVersion, input.switchId, input.victimId, input.victimId, input.teamId, input.clientId),
+	];
+	for (const old of input.oldSlots) mutations.push(db.prepare(`UPDATE participant_join_codes SET revoked_at = ?
+		WHERE session_id = ? AND team_id = ? AND redeemed_at IS NULL AND revoked_at IS NULL AND EXISTS
+		(SELECT 1 FROM managed_devices WHERE client_id = ? AND credential_hash = ? AND team_slot = ?
+		 AND assignment_version = ? AND revoked_at IS NULL)`)
+		.bind(at, old.sessionId, old.teamId, input.clientId, hash, input.teamId, input.assignmentVersion));
+	const result = await db.batch(mutations);
+	return result[1].meta.changes === 1;
 }
 
 /**

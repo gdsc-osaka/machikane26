@@ -49,7 +49,12 @@ export type EmptyPayload = Record<string, never>;
 // ---------- connection.schema.json ----------
 
 export type ClientHelloPayload = {
-  role: DeviceRole;
+  role: "AR";
+  clientId: Id;
+  clientVersion: string;
+  deviceToken: string;
+} | {
+  role: "HARDWARE";
   clientId: Id;
   clientVersion: string;
   deviceToken: string;
@@ -476,6 +481,21 @@ export type ArSessionSwitchStatusResultPayload = {
   assignmentVersion: AssignmentVersion;
 };
 
+export type ArTeamClaimRequestPayload = {
+  teamId: TeamId;
+  takeover: boolean;
+  expectedOccupantId: Id | null;
+  expectedAssignmentVersion: number | null;
+};
+
+export type ArTeamClaimResultPayload = {
+  status: "CLAIMED" | "TEAM_IN_USE" | "STALE";
+  teamId: TeamId;
+  sessionId: Id | null;
+  occupantId: Id | null;
+  assignmentVersion: number | null;
+};
+
 // ---------- session.schema.json ----------
 
 export type GameStartPayload = Record<string, never>;
@@ -565,6 +585,8 @@ export const MESSAGE_TYPES = [
   "AR_SESSION_ASSIGNMENT_SET",
   "AR_SESSION_SWITCH_STATUS",
   "AR_SESSION_SWITCH_STATUS_RESULT",
+  "AR_TEAM_CLAIM_REQUESTED",
+  "AR_TEAM_CLAIM_RESULT",
   "GAME_START_REQUESTED",
   "GAME_START_REQUESTED_RESULT",
   "ANALYSIS_START_REQUESTED",
@@ -629,6 +651,8 @@ export interface PayloadByType {
   AR_SESSION_ASSIGNMENT_SET: ArSessionAssignmentSetPayload;
   AR_SESSION_SWITCH_STATUS: ArSessionSwitchStatusPayload;
   AR_SESSION_SWITCH_STATUS_RESULT: ArSessionSwitchStatusResultPayload;
+  AR_TEAM_CLAIM_REQUESTED: ArTeamClaimRequestPayload;
+  AR_TEAM_CLAIM_RESULT: ArTeamClaimResultPayload;
   GAME_START_REQUESTED: GameStartPayload;
   GAME_START_REQUESTED_RESULT: GameStartResultPayload;
   ANALYSIS_START_REQUESTED: AnalysisStartPayload;
