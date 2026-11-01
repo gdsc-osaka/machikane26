@@ -81,13 +81,35 @@ final class DeviceControlService: NSObject, ObservableObject {
     private var resumePlaying = false
     private var missingQRFromRestart = false
     private var observedGameGeneration: Int?
-    private let defaults = UserDefaults.standard
+    private let defaults: UserDefaults
 
-    init(game: ServerConnectionService) {
-        self.game = game
+    #if QR_VISIBILITY_FIXTURE
+    // Only the transport boundary and callback ordering are controlled by the fixture.
+    internal var fixtureControlSend: ((String) -> Void)?
+    internal var fixtureHoldGameStatus = false
+    internal func fixtureAssign(_ assignment: DeviceAssignment) {
+        clientId = "fixture-ipad"; credential = "fixture-token"; slot = assignment.teamId
+        managementURL = URL(string: "wss://127.0.0.1:1/ws/device-control")
+        authenticated = true; managementOnline = true; wantsConnection = true; isEnabled = true
+        apply(assignment)
+    }
+    internal func fixtureReleaseGameStatus() {
+        fixtureHoldGameStatus = false
+        gameStatusChanged(game.status)
+    }
+    #endif
+
+    init(game: ServerConnectionService, defaults: UserDefaults = .standard) {
+        self.game = game; self.defaults = defaults
         super.init()
         game.$status.receive(on: DispatchQueue.main).sink { [weak self] value in
-            Task { @MainActor [weak self] in self?.gameStatusChanged(value) }
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                #if QR_VISIBILITY_FIXTURE
+                if self.fixtureHoldGameStatus { return }
+                #endif
+                self.gameStatusChanged(value)
+            }
         }.store(in: &subscriptions)
         game.$progress.receive(on: DispatchQueue.main).sink { [weak self] value in
             Task { @MainActor [weak self] in self?.gameProgressChanged(value) }
@@ -305,6 +327,9 @@ final class DeviceControlService: NSObject, ObservableObject {
         }
     }
     private func send(_ text: String, generation: UUID) {
+        #if QR_VISIBILITY_FIXTURE
+        if let fixtureControlSend { fixtureControlSend(text); return }
+        #endif
         socket?.send(.string(text)) { [weak self] error in
             guard let error else { return }
             Task { @MainActor [weak self] in
