@@ -809,8 +809,12 @@ export interface InterferenceStartResultPayload {
   ok: true;
   phase: "INTERFERENCE";
 }
+/**
+ * effectAtはServerが決める少し未来の共通開始時刻。AR・Hardwareは受信時刻ではなくeffectAtでノイズ表示・警告点灯・警告音を始める。
+ */
 export interface InterferenceStartedPayload {
   phase: "INTERFERENCE";
+  effectAt: string;
 }
 /**
  * Participant Webで選んだ中謎のwavelength・sensitivity（感度）。両方そろったときだけ送る。
@@ -843,11 +847,12 @@ export interface InterferenceCompletedPayload {
   effectType: "SUCCESS_SOUND";
 }
 /**
- * session内の全team完了後、共有Hardwareの全体LEDを暗くする通知。
+ * session内の全team完了後、共有Hardwareの全体LEDを暗くする通知。effectAtはServerが決める共通開始時刻で、LEDは受信時刻ではなくeffectAtで減光する。
  */
 export interface InterferenceAllTeamsCompletedPayload {
   completed: true;
   effectType: "DIM_LIGHT";
+  effectAt: string;
 }
 export interface FinalPuzzleUnlockedPayload {
   unlocked: true;

@@ -46,7 +46,9 @@ struct ProductionContentView: View {
                 .opacity(OfflineVisualTimeline.identificationOpacity(mode: session.tracking.offlineVisual.mode, elapsed: session.tracking.offlineVisual.elapsed))
                 .ignoresSafeArea().allowsHitTesting(false)
             OfflineAngleReadout(tracking: session.tracking,dimmed: session.isPeeling || session.filterPanelOpen || session.injector.isBusy,now: session.now).ignoresSafeArea()
-            if isStopWavePlaying { NativeStopWaveHUD(state: session.stopWaveClock).allowsHitTesting(false) }
+            // Mounted hidden once the stop wave is due, so the web view and its assets are loaded before
+            // startedAt. Creating it at startedAt spent the opening on loading and the HUD appeared late.
+            if mountsStopWaveHUD { NativeStopWaveHUD(state: session.stopWaveClock).allowsHitTesting(false) }
             VStack(spacing: 0) {
                 HStack {
                     Spacer()
@@ -111,6 +113,7 @@ struct ProductionContentView: View {
             .onChange(of: scenePhase) { phase in control.setForeground(phase == .active); session.setForeground(phase == .active) }
     }
     private var isStopWavePlaying: Bool { switch session.stopWaveClock { case .playing, .ended: return true; default: return false } }
+    private var mountsStopWaveHUD: Bool { session.stopWaveClock != .idle || session.communication.phase == "FINAL_TRANSMISSION" }
     private var showsScanControls: Bool {
         session.communication.finalPuzzleUnlocked && (!session.communication.coordinatesRevealed || (session.tracking.offlineVisual.mode == 4 && session.tracking.offlineVisual.elapsed < 1))
             && ProductionScanGate.phaseAllowsScan(session.communication.phase) && !isStopWavePlaying

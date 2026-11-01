@@ -1,10 +1,8 @@
 ﻿using NAudio.CoreAudioApi;
+using System.Globalization;
 using System.Net.WebSockets;
-using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
-using System.Security.Cryptography;
-using System.Windows.Forms;
 using DotNetEnv;
 
 namespace Machikane26Sound
@@ -15,56 +13,82 @@ namespace Machikane26Sound
         private const string successSoundPath = "success.wav";
         private const string stopWave1SoundPath = "stopwave1.wav";
 
+        private const int WarningLoudVolume = 100;
+        private const int WarningQuietVolume = 60;
+        private const int SuccessVolume = 100;
+        private const int StopWaveVolume = 25;
+
+        private const int MaxMessageBytes = 1 << 20;
+        private static readonly TimeSpan ReconnectDelay = TimeSpan.FromSeconds(2);
+
         static async Task Main()
         {
             MMDevice userSelectDevice = SoundManager.GetUserSelectDevice();
 
             Env.Load();
+            var uri = new Uri(Environment.GetEnvironmentVariable("GAME_SERVER_URL")
+                ?? throw new InvalidOperationException("GAME_SERVER_URL is not set"));
 
-            var ws = new ClientWebSocket();
-            var uri = new Uri(Environment.GetEnvironmentVariable("GAME_SERVER_URL"));
+            using var sound = new SoundManager(userSelectDevice, TimeSpan.FromMilliseconds(OutputOffsetMilliseconds()));
+            var effects = new EffectPlayer(
+                sound,
+                warning: SoundTrack.Render(sound.Format, [
+                    .. Enumerable.Repeat((warningSoundPath, WarningLoudVolume), 2),
+                    .. Enumerable.Repeat((warningSoundPath, WarningQuietVolume), 6),
+                ]),
+                success: SoundTrack.Render(sound.Format, (successSoundPath, SuccessVolume)),
+                stopWave: SoundTrack.Render(sound.Format, [
+                    (stopWave1SoundPath, StopWaveVolume),
+                    .. Enumerable.Repeat((successSoundPath, StopWaveVolume), 6),
+                ]));
+            Console.WriteLine($"Output latency: {sound.OutputLatency.TotalMilliseconds:0} ms");
+
+            // The Hub replays the current state on every HELLO, so reconnecting is always safe. Playback
+            // already scheduled keeps its Server times while the connection is down.
+            while (true)
+            {
+                try
+                {
+                    await RunConnection(uri, effects);
+                }
+                // Whatever ends a connection, the venue PC must keep trying rather than exit.
+                catch (Exception exception)
+                {
+                    Console.WriteLine($"{FormatTime(DateTimeOffset.UtcNow)} Connection lost: {exception.Message}");
+                }
+                await Task.Delay(ReconnectDelay);
+            }
+        }
+
+        public static string FormatTime(DateTimeOffset time) =>
+            time.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture);
+
+        private static double OutputOffsetMilliseconds() =>
+            double.TryParse(Environment.GetEnvironmentVariable("SOUND_OUTPUT_OFFSET_MS"), NumberStyles.Float,
+                CultureInfo.InvariantCulture, out double value) ? value : 0;
+
+        private static async Task RunConnection(Uri uri, EffectPlayer effects)
+        {
+            using var ws = new ClientWebSocket();
             await ws.ConnectAsync(uri, CancellationToken.None);
-
-            Console.WriteLine("Connected!");
+            Console.WriteLine($"{FormatTime(DateTimeOffset.UtcNow)} Connected!");
 
             // WebSocket接続・再接続直後の最初の処理
             await CommunicateHello(ws);
 
+            long lastStateVersion = -1;
             while (true)
             {
-                Task<Dictionary<string, object>> task = GetJsonDictionary(ws);
-                Dictionary<string, object> jsonDict = await task;
-
-                bool isParseSuccess = Enum.TryParse<EventType>(jsonDict["type"].ToString(), out EventType eventType);
-
-                if (!isParseSuccess) continue;
-
-                switch (eventType)
+                string? message = await ReceiveMessage(ws);
+                if (message is null) return;
+                try
                 {
-                    case EventType.INTERFERENCE_STARTED:
-                        const int RepeatNum100 = 2;
-                        for (int i = 0; i < RepeatNum100; i++)
-                        {
-                            await SoundManager.Play(userSelectDevice, warningSoundPath, 100);
-                        }                        
-
-                        const int RepeatNum60 = 6;
-                        for (int i = 0; i < RepeatNum60; i++)
-                        {
-                            await SoundManager.Play(userSelectDevice, warningSoundPath, 60);
-                        }
-                        break;
-
-                    case EventType.STOP_WAVE_EFFECT_STARTED:
-                        await SoundManager.Play(userSelectDevice, stopWave1SoundPath, 25);
-                        for (int i = 0; i < 6; i++)
-                        {
-                            await SoundManager.Play(userSelectDevice, successSoundPath, 25);
-                        }
-                        break;
+                    lastStateVersion = HandleMessage(message, effects, lastStateVersion);
                 }
-
-                Console.WriteLine($"{DateTime.Now:yyyy/MM/dd-HH:mm:ss} Received an event: {eventType}");
+                catch (Exception exception) when (exception is JsonException or InvalidOperationException or FormatException)
+                {
+                    Console.WriteLine($"{FormatTime(DateTimeOffset.UtcNow)} Ignored a malformed message: {exception.Message}");
+                }
             }
         }
 
@@ -77,12 +101,12 @@ namespace Machikane26Sound
                 ["requestId"] = Guid.NewGuid(),
                 ["sessionId"] = null,
                 ["teamId"] = null,
-                ["timestamp"] = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"),
-                ["payload"] = new Dictionary<string, string>
+                ["timestamp"] = FormatTime(DateTimeOffset.UtcNow),
+                ["payload"] = new Dictionary<string, string?>
                 {
                     ["role"] = "HARDWARE",
                     ["clientId"] = "sound-pc-01",
-                    ["clientVersion"] = "0.1.0",
+                    ["clientVersion"] = "0.2.0",
                     ["deviceToken"] = Environment.GetEnvironmentVariable("DEVICE_TOKEN")
                 }
             };
@@ -91,23 +115,121 @@ namespace Machikane26Sound
             await ws.SendAsync(Encoding.UTF8.GetBytes(firstSendMessageJson), WebSocketMessageType.Text, true, CancellationToken.None);
         }
 
-        private static async Task<Dictionary<string, object>> GetJsonDictionary(WebSocket ws)
+        /// <summary>Joins the frames of one message. Returns null when the Server closes.</summary>
+        private static async Task<string?> ReceiveMessage(WebSocket ws)
         {
-            var buffer = new byte[1024];
-            var segment = new ArraySegment<byte>(buffer);
-            WebSocketReceiveResult result = await ws.ReceiveAsync(segment, CancellationToken.None);
-            string message = Encoding.UTF8.GetString(buffer, 0, result.Count);
-            var dict = JsonSerializer.Deserialize<Dictionary<string, object>>(message);
-
-            return dict;
+            var buffer = new byte[8192];
+            using var message = new MemoryStream();
+            while (true)
+            {
+                WebSocketReceiveResult result = await ws.ReceiveAsync(new ArraySegment<byte>(buffer), CancellationToken.None);
+                if (result.MessageType == WebSocketMessageType.Close)
+                {
+                    Console.WriteLine($"{FormatTime(DateTimeOffset.UtcNow)} Closed by the Server: {result.CloseStatus} {result.CloseStatusDescription}");
+                    return null;
+                }
+                message.Write(buffer, 0, result.Count);
+                if (message.Length > MaxMessageBytes) throw new InvalidDataException("A message exceeded the size limit");
+                if (result.EndOfMessage) return Encoding.UTF8.GetString(message.GetBuffer(), 0, (int)message.Length);
+            }
         }
-    }
 
-    public enum EventType
-    {
-        INTERFERENCE_STARTED,
-        INTERFERENCE_COMPLETED,
-        FINAL_TRANSMISSION_STARTED,
-        STOP_WAVE_EFFECT_STARTED
+        /// <returns>The highest Hub stateVersion seen on this connection.</returns>
+        private static long HandleMessage(string raw, EffectPlayer effects, long lastStateVersion)
+        {
+            DateTimeOffset receivedAt = DateTimeOffset.UtcNow;
+            using JsonDocument document = JsonDocument.Parse(raw);
+            JsonElement root = document.RootElement;
+            string? type = root.TryGetProperty("type", out JsonElement typeElement) && typeElement.ValueKind == JsonValueKind.String
+                ? typeElement.GetString() : null;
+            long? stateVersion = root.TryGetProperty("stateVersion", out JsonElement versionElement)
+                && versionElement.ValueKind == JsonValueKind.Number ? versionElement.GetInt64() : null;
+            JsonElement payload = root.TryGetProperty("payload", out JsonElement payloadElement)
+                && payloadElement.ValueKind == JsonValueKind.Object ? payloadElement : default;
+
+            switch (type)
+            {
+                case "CLIENT_HELLO_RESULT":
+                    bool accepted = payload.ValueKind == JsonValueKind.Object && payload.TryGetProperty("accepted", out JsonElement value)
+                        && value.ValueKind == JsonValueKind.True;
+                    Console.WriteLine($"{FormatTime(receivedAt)} HELLO {(accepted ? "accepted" : "rejected")}");
+                    break;
+
+                case "STATE_SYNC":
+                    // The Hub can publish a snapshot ahead of the event that produced it, so only snapshots
+                    // are ordered by version. Events are one-shots and are never dropped this way.
+                    if (stateVersion < lastStateVersion)
+                    {
+                        Console.WriteLine($"{FormatTime(receivedAt)} Ignored a stale STATE_SYNC (stateVersion {stateVersion})");
+                        break;
+                    }
+                    ApplySnapshot(payload, effects, receivedAt);
+                    break;
+
+                case "INTERFERENCE_STARTED":
+                    DateTimeOffset effectAt = ReadTime(payload, "effectAt") ?? receivedAt;
+                    Console.WriteLine($"{FormatTime(receivedAt)} Received {type}: effectAt {FormatTime(effectAt)}");
+                    effects.PlayWarning(effectAt);
+                    break;
+
+                case "INTERFERENCE_COMPLETED":
+                    Console.WriteLine($"{FormatTime(receivedAt)} Received {type}");
+                    effects.PlaySuccess();
+                    break;
+
+                case "STOP_WAVE_EFFECT_STARTED":
+                    if (ReadTime(payload, "startedAt") is { } startedAt && ReadTime(payload, "endsAt") is { } endsAt && endsAt > startedAt)
+                    {
+                        Console.WriteLine($"{FormatTime(receivedAt)} Received {type}: {FormatTime(startedAt)} - {FormatTime(endsAt)}");
+                        effects.SyncStopWave(startedAt, endsAt);
+                    }
+                    break;
+
+                case "ERROR":
+                    string? code = payload.ValueKind == JsonValueKind.Object && payload.TryGetProperty("code", out JsonElement codeElement)
+                        ? codeElement.ToString() : null;
+                    Console.WriteLine($"{FormatTime(receivedAt)} Server error: {code}");
+                    break;
+
+                // INTERFERENCE_ALL_TEAMS_COMPLETED dims the LED; there is nothing to play.
+                default:
+                    Console.WriteLine($"{FormatTime(receivedAt)} Received {type}");
+                    break;
+            }
+            return stateVersion is { } version ? Math.Max(lastStateVersion, version) : lastStateVersion;
+        }
+
+        /// <summary>
+        /// A complete snapshot: a STOP_WAVE entry keeps or restores the reservation at its original times,
+        /// and its absence cancels it. Warning light and dim are LED states with no sound.
+        /// </summary>
+        private static void ApplySnapshot(JsonElement payload, EffectPlayer effects, DateTimeOffset receivedAt)
+        {
+            if (payload.ValueKind != JsonValueKind.Object
+                || !payload.TryGetProperty("activeEffects", out JsonElement activeEffects)
+                || activeEffects.ValueKind != JsonValueKind.Array) return;
+
+            foreach (JsonElement effect in activeEffects.EnumerateArray())
+            {
+                if (effect.ValueKind == JsonValueKind.Object && effect.TryGetProperty("effectType", out JsonElement effectType)
+                    && effectType.ValueKind == JsonValueKind.String && effectType.GetString() == "STOP_WAVE"
+                    && ReadTime(effect, "startedAt") is { } startedAt && ReadTime(effect, "endsAt") is { } endsAt && endsAt > startedAt)
+                {
+                    Console.WriteLine($"{FormatTime(receivedAt)} STATE_SYNC: stop wave {FormatTime(startedAt)} - {FormatTime(endsAt)}");
+                    effects.SyncStopWave(startedAt, endsAt);
+                    return;
+                }
+            }
+            Console.WriteLine($"{FormatTime(receivedAt)} STATE_SYNC: no stop wave");
+            effects.ClearStopWave();
+        }
+
+        private static DateTimeOffset? ReadTime(JsonElement element, string name)
+        {
+            if (element.ValueKind != JsonValueKind.Object || !element.TryGetProperty(name, out JsonElement value)
+                || value.ValueKind != JsonValueKind.String) return null;
+            return DateTimeOffset.TryParse(value.GetString(), CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out DateTimeOffset time) ? time : null;
+        }
     }
 }

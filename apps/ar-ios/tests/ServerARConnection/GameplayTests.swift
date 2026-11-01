@@ -14,6 +14,7 @@ public func runGameplayTests() {
     testStaffOverrideBehavior()
     testStateVersionOrderingAndGaps()
     testStopWaveTimelineCalculations()
+    testInterferenceEffectAt()
     testErrorHandlingAndSecretMasking()
 
     print("=== Finished GameplayProtocol & GameplayState Tests ===")
@@ -169,14 +170,14 @@ private func testGameplayEnvelopeDecodingSuccess() {
       "teamId": null,
       "timestamp": "2026-10-17T03:00:00.000Z",
       "stateVersion": 1,
-      "payload": { "phase": "INTERFERENCE" }
+      "payload": { "phase": "INTERFERENCE", "effectAt": "2026-10-17T03:00:00.500Z" }
     }
     """
     if let env1 = try? ARGameplayEnvelope.decode(Data(json1.utf8)) {
         assertEqual(env1.type, "INTERFERENCE_STARTED", "env1 type matches")
         assertEqual(env1.teamId, nil, "env1 teamId is nil")
         assertEqual(env1.stateVersion, 1, "env1 stateVersion is 1")
-        assertEqual(env1.payload, .interferenceStarted(phase: "INTERFERENCE"), "env1 payload matches")
+        assertEqual(env1.payload, .interferenceStarted(phase: "INTERFERENCE", effectAt: "2026-10-17T03:00:00.500Z"), "env1 payload matches")
     } else {
         assertTest(false, "env1 should decode successfully")
     }
@@ -339,7 +340,7 @@ private func testGameplayEnvelopeValidationFailures() {
       "teamId": null,
       "timestamp": "2026-10-17T03:00:00.000Z",
       "stateVersion": 1,
-      "payload": { "phase": "INTERFERENCE" }
+      "payload": { "phase": "INTERFERENCE", "effectAt": "2026-10-17T03:00:00.500Z" }
     }
     """
     var threwForbidden = false
@@ -383,7 +384,7 @@ private func testGameplayEnvelopeValidationFailures() {
       "teamId": "A",
       "timestamp": "2026-10-17T03:00:00.000Z",
       "stateVersion": 1,
-      "payload": { "phase": "INTERFERENCE" }
+      "payload": { "phase": "INTERFERENCE", "effectAt": "2026-10-17T03:00:00.500Z" }
     }
     """
     var threwBadTeam = false
@@ -893,7 +894,7 @@ private func testStateVersionOrderingAndGaps() {
         teamId: nil,
         timestamp: "2026-10-17T03:01:00.000Z",
         stateVersion: 5,
-        payload: .interferenceStarted(phase: "INTERFERENCE")
+        payload: .interferenceStarted(phase: "INTERFERENCE", effectAt: "2026-10-17T03:00:00.500Z")
     )
     let sameVerEffects = state.receive(sameVerMsg)
     assertEqual(state.phase, "INTERFERENCE", "Same-version message is accepted")
@@ -911,7 +912,7 @@ private func testStateVersionOrderingAndGaps() {
         teamId: nil,
         timestamp: "2026-10-17T03:00:30.000Z",
         stateVersion: 4,
-        payload: .interferenceStarted(phase: "OBSERVATION")
+        payload: .interferenceStarted(phase: "OBSERVATION", effectAt: "2026-10-17T03:00:00.500Z")
     )
     let staleEffects = state.receive(staleMsg)
     assertEqual(state.phase, "INTERFERENCE", "Phase not rolled back by stale message")
@@ -937,6 +938,58 @@ private func testStateVersionOrderingAndGaps() {
         if case .requestSync = $0 { return true }
         return false
     }), "Version gap emits .requestSync effect")
+}
+
+// MARK: - 10b. Interference Shared Start Time
+
+private func testInterferenceEffectAt() {
+    print("\n--- 10b. Interference Shared Start Time ---")
+
+    func decodeStarted(_ payload: String) -> ARGameplayDecodeError? {
+        let json = """
+        {
+          "protocolVersion": "0.1",
+          "type": "INTERFERENCE_STARTED",
+          "sessionId": "session-001",
+          "teamId": null,
+          "timestamp": "2026-10-17T03:00:00.000Z",
+          "stateVersion": 1,
+          "payload": \(payload)
+        }
+        """
+        do { _ = try ARGameplayEnvelope.decode(Data(json.utf8)); return nil }
+        catch let error as ARGameplayDecodeError { return error }
+        catch { return .invalidJson }
+    }
+    assertEqual(decodeStarted(#"{ "phase": "INTERFERENCE" }"#), .invalidPayload, "INTERFERENCE_STARTED without effectAt is rejected")
+    assertEqual(decodeStarted(#"{ "phase": "INTERFERENCE", "effectAt": "soon" }"#), .invalidPayload, "A non-ISO effectAt is rejected")
+    assertEqual(decodeStarted(#"{ "phase": "INTERFERENCE", "effectAt": "2026-10-17T03:00:00.500Z" }"#), nil, "effectAt with milliseconds decodes")
+
+    var state = ARCommunicationState()
+    state.setConnectionReady(true)
+    let snapshot = ARStateSyncData(
+        assigned: true, phase: "ANALYSIS", interferenceCleared: false, finalPuzzleUnlocked: false,
+        coordinatesRevealed: false, stopWaveEffectStarted: false, stopWaveEffectStartedAt: nil,
+        stopWaveEffectEndsAt: nil, gameClearedAt: nil, stateVersion: 1, sessionId: "session-001",
+        teamId: "A", timestamp: "2026-10-17T03:00:00.000Z")
+    _ = state.applySnapshot(snapshot)
+    let effectAt = ProtocolDateFormatter.date(from: "2026-10-17T03:00:00.500Z")!
+    _ = state.receive(ARGameplayEnvelope(
+        protocolVersion: "0.1", type: "INTERFERENCE_STARTED", requestId: nil, sessionId: "session-001",
+        teamId: nil, timestamp: "2026-10-17T03:00:00.000Z", stateVersion: 2,
+        payload: .interferenceStarted(phase: "INTERFERENCE", effectAt: "2026-10-17T03:00:00.500Z")))
+    assertTest(state.noiseVisible, "Interference is recorded on receipt")
+    assertTest(!state.isNoiseShown(at: effectAt.addingTimeInterval(-0.1)), "Noise waits for effectAt")
+    assertTest(state.isNoiseShown(at: effectAt), "Noise starts at effectAt")
+
+    // A reconnect snapshot reports interference that is already underway.
+    _ = state.applySnapshot(ARStateSyncData(
+        assigned: true, phase: "INTERFERENCE", interferenceCleared: false, finalPuzzleUnlocked: false,
+        coordinatesRevealed: false, stopWaveEffectStarted: false, stopWaveEffectStartedAt: nil,
+        stopWaveEffectEndsAt: nil, gameClearedAt: nil, stateVersion: 2, sessionId: "session-001",
+        teamId: "A", timestamp: "2026-10-17T03:00:00.000Z"))
+    assertEqual(state.noiseEffectAt, nil, "Snapshot clears the pending start time")
+    assertTest(state.isNoiseShown(at: effectAt.addingTimeInterval(-10)), "Noise from a snapshot shows at once")
 }
 
 // MARK: - 10. Stop Wave Timeline Calculations

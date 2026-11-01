@@ -187,7 +187,8 @@ export class MockParticipantClient implements ParticipantGameClient {
         return {
           label: "未知信号を開始",
           run: () => {
-            this.emit("INTERFERENCE_STARTED", { phase: "INTERFERENCE" });
+            // 本物の Server は AR・LED・音の開始をそろえる時刻を 500ms 先に置く。参加者 Web は待たずに進む
+            this.emit("INTERFERENCE_STARTED", { phase: "INTERFERENCE", effectAt: new Date(Date.now() + 500).toISOString() });
             // 本物の Server と同じく、干渉開始の時点で締切を確定して STATE_SYNC で渡す
             const started = this.requireSnapshot();
             this.sendStateSync({ ...started, interferenceEndsAt: new Date(Date.now() + MISSION_DURATION_MS).toISOString() }, { record: false });

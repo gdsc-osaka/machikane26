@@ -161,7 +161,7 @@ test("message limits count UTF-8 bytes, not JS characters", () => {
 
 test("outbound validation and one failed socket do not stop another recipient", (t) => {
   t.mock.method(console, "error", () => {});
-  const event = { ...request("INTERFERENCE_STARTED", { teamId: null, payload: { phase: "INTERFERENCE" } }), stateVersion: 1 };
+  const event = { ...request("INTERFERENCE_STARTED", { teamId: null, payload: { phase: "INTERFERENCE", effectAt: "2026-10-17T00:00:00.500Z" } }), stateVersion: 1 };
   delete event.requestId;
   const sent = [];
   const broken = { send() { throw new Error("closed"); }, close() {} };

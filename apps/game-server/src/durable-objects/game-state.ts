@@ -320,6 +320,12 @@ export class GameState extends DurableObject<RuntimeEnv> {
 	}
 
 	private async publishAction(action: GameAction, execution: GameActionExecution): Promise<void> {
+		// Relay to Hardware alongside the socket fan-out, not after it. The relay has the longest path
+		// (Hub RPC and its storage), so waiting for every socket first left LED and sound the last to hear
+		// an effect. Game progress is already committed: a transient Hub failure must never reject that
+		// game action.
+		const hardwareRelay = this.flushHardwareOutbox(true)
+			.catch(() => console.error("Could not read or update the Hardware event outbox"));
 		await this.dispatchGameActionEvents(action.sessionId, execution.events.map(createGameActionEventDelivery));
 		const pendingStart = action.kind === "startGame"
 			? await this.ctx.storage.get<StartGameIntent>(START_GAME_INTENT_KEY) : undefined;
@@ -348,9 +354,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 		if (pendingStart?.action.requestId === action.requestId && execution.response.ok) {
 			await this.ctx.storage.delete(START_GAME_INTENT_KEY);
 		}
-		// Game progress is already committed. A transient Hub failure must never reject that game action.
-		try { await this.flushHardwareOutbox(true); }
-		catch { console.error("Could not read or update the Hardware event outbox"); }
+		await hardwareRelay;
 		if (execution.changed && action.kind === "forceClearInterference") {
 			for (const socket of this.ctx.getWebSockets()) {
 				const attachment = getAttachment(socket);
@@ -1121,16 +1125,23 @@ export class GameState extends DurableObject<RuntimeEnv> {
 
 	private async dispatchGameActionEvents(sessionId: string, events: readonly GameActionEventDelivery[]): Promise<void> {
 		if (events.length === 0) return;
+		const receives = (attachment: ConnectionAttachment, event: GameActionEventDelivery) => event.audiences.some((audience) =>
+			audience.scope === "session"
+				? receivesSessionEvent(attachment, sessionId, audience.roles)
+				: receivesTeamEvent(attachment, sessionId, audience.teamId, audience.roles));
+		const recipients = this.ctx.getWebSockets().flatMap((socket) => {
+			if (socket.readyState !== 1) return [];
+			const attachment = getAttachment(socket);
+			return attachment !== null && events.some((event) => receives(attachment, event)) ? [{ socket, attachment }] : [];
+		});
+		// Revalidate all recipients at once, and once per action rather than once per event. Checking them
+		// one at a time made each AR wait for the D1 round trips of every socket ahead of it, so devices
+		// that should start together received the same event at different times.
+		const active = await Promise.all(recipients.map(({ socket, attachment }) => this.connectionActive(socket, attachment)));
 		for (const event of events) {
-			for (const socket of this.ctx.getWebSockets()) {
-				if (socket.readyState !== 1) continue;
-				const attachment = getAttachment(socket);
-				if (attachment === null) continue;
-				const shouldReceive = event.audiences.some((audience) => audience.scope === "session"
-					? receivesSessionEvent(attachment, sessionId, audience.roles)
-					: receivesTeamEvent(attachment, sessionId, audience.teamId, audience.roles));
-				if (shouldReceive && await this.connectionActive(socket, attachment)) sendJson(socket, event.message);
-			}
+			recipients.forEach(({ socket, attachment }, index) => {
+				if (active[index] && receives(attachment, event)) sendJson(socket, event.message);
+			});
 		}
 	}
 }

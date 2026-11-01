@@ -41,6 +41,7 @@ public class GameManagerScript : MonoBehaviour
     public event Action<ArGameState> StateChanged;
 
     private Coroutine stopWaveWaitCoroutine;
+    private Coroutine interferenceStartCoroutine;
 
     private void Start()
     {
@@ -177,6 +178,41 @@ public class GameManagerScript : MonoBehaviour
         target.InterferenceCleared = false;
         target.InterferenceRemovalPresented = false;
         ApplyState(target);
+    }
+
+    /// <summary>
+    /// Server 共通の開始時刻 effectAt にノイズ表示を始め、LED の警告点灯・警告音とそろえる。
+    /// 過ぎてから届いたとき、または effectAt を読めないときはすぐに始める。
+    /// </summary>
+    public void ScheduleInterferenceStart(string effectAt)
+    {
+        CancelInterferenceStart();
+        if (DateTimeOffset.TryParse(effectAt, out var startAt) && DateTimeOffset.UtcNow < startAt)
+        {
+            interferenceStartCoroutine = StartCoroutine(WaitAndStartInterference(startAt));
+            return;
+        }
+        StartInterference();
+    }
+
+    private System.Collections.IEnumerator WaitAndStartInterference(DateTimeOffset startAt)
+    {
+        // 待つのは準備猶予の 500ms 程度なので、フレームごとに確かめる
+        while (DateTimeOffset.UtcNow < startAt)
+        {
+            yield return null;
+        }
+        interferenceStartCoroutine = null;
+        StartInterference();
+    }
+
+    private void CancelInterferenceStart()
+    {
+        if (interferenceStartCoroutine != null)
+        {
+            StopCoroutine(interferenceStartCoroutine);
+            interferenceStartCoroutine = null;
+        }
     }
 
     public void ClearInterference()
@@ -332,6 +368,7 @@ public class GameManagerScript : MonoBehaviour
 
     public void ResetForNewSession(string sessionId, string teamId)
     {
+        CancelInterferenceStart();
         if (stopWaveWaitCoroutine != null)
         {
             StopCoroutine(stopWaveWaitCoroutine);

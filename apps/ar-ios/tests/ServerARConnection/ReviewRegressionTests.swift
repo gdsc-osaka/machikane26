@@ -33,7 +33,7 @@ public func runReviewRegressionTests() {
     var state = ARCommunicationState()
     state.setConnectionReady(true)
     _ = state.applySnapshot(reviewSnapshot(5))
-    let started = reviewEvent("INTERFERENCE_STARTED", version: 6, team: nil, payload: .interferenceStarted(phase: "INTERFERENCE"))
+    let started = reviewEvent("INTERFERENCE_STARTED", version: 6, team: nil, payload: .interferenceStarted(phase: "INTERFERENCE", effectAt: "2026-10-17T03:00:00.500Z"))
     _ = state.receive(started)
     _ = state.receive(reviewEvent("INTERFERENCE_CLEARED", version: 6, payload: .interferenceCleared(cleared: true)))
     assertTest(state.interferenceCleared, "Same-version distinct events are applied")

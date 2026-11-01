@@ -2,6 +2,7 @@ import { GameState as ProductionGameState } from "../src/durable-objects/game-st
 import { isId, isTeamId } from "../src/domain/ids";
 import { getAttachment, receivesSessionEvent } from "../src/websocket/connection";
 import { PROTOCOL_VERSION, sendJson } from "../src/protocol/transport";
+import { SYNCED_EFFECT_START_DELAY_MS } from "../src/config/game-timing";
 
 // Bound only by tests/wrangler.jsonc; production has no HTTP game-state mutation.
 export class GameState extends ProductionGameState {
@@ -52,7 +53,8 @@ export class GameState extends ProductionGameState {
 		const event = {
 			protocolVersion: PROTOCOL_VERSION, type: "INTERFERENCE_STARTED",
 			sessionId, teamId: null, timestamp: state.updatedAt,
-			stateVersion: state.stateVersion, payload: { phase: state.phase },
+			stateVersion: state.stateVersion,
+			payload: { phase: state.phase, effectAt: new Date(Date.parse(state.updatedAt) + SYNCED_EFFECT_START_DELAY_MS).toISOString() },
 		};
 		for (const socket of this.ctx.getWebSockets()) {
 			const attachment = getAttachment(socket);

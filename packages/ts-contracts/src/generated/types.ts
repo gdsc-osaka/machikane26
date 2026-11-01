@@ -215,8 +215,10 @@ export type InterferenceStartResultPayload = {
   phase: "INTERFERENCE";
 };
 
+/** effectAtはServerが決める少し未来の共通開始時刻。AR・Hardwareは受信時刻ではなくeffectAtでノイズ表示・警告点灯・警告音を始める。 */
 export type InterferenceStartedPayload = {
   phase: "INTERFERENCE";
+  effectAt: Timestamp;
 };
 
 /** Participant Webで選んだ中謎のwavelength・sensitivity（感度）。両方そろったときだけ送る。 */
@@ -252,10 +254,11 @@ export type InterferenceCompletedPayload = {
   effectType: "SUCCESS_SOUND";
 };
 
-/** session内の全team完了後、共有Hardwareの全体LEDを暗くする通知。 */
+/** session内の全team完了後、共有Hardwareの全体LEDを暗くする通知。effectAtはServerが決める共通開始時刻で、LEDは受信時刻ではなくeffectAtで減光する。 */
 export type InterferenceAllTeamsCompletedPayload = {
   completed: true;
   effectType: "DIM_LIGHT";
+  effectAt: Timestamp;
 };
 
 /** Staffが参加者の代わりにwavelength・sensitivityを入れる。指定した側だけ更新し、通常の入力と同じ判定を通す。値は通常の入力と同じ4択。 */
