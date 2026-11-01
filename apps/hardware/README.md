@@ -42,3 +42,4 @@
 - 止めていたBGMは、また流すときに頭から再生します。
 - 再接続時は `STATE_SYNC` の `INTERFERENCE_WARNING_LIGHT` で合わせます。警告点灯中なら受信した時点から `bgm_warning.wav`、点灯していなければ `bgm_normal.wav` です（過ぎた警告音は鳴らし直しません）。
 - 音量は `Program.cs` の `NormalBgmVolume`・`WarningBgmVolume`（既定30）で変えます。効果音とBGMは足し算で混ぜるので、上げすぎると重なったときに音が割れます。
+- BGMファイル（`bgm_normal.wav`・`bgm_warning.wav`）が存在しない、読み取れない、または不正な形式である場合でも、エラーをログ出力した上でBGMなしで起動を継続します（警告音・成功音・停止波などの効果音機能およびWebSocket通信はそのまま正常に動作します）。
