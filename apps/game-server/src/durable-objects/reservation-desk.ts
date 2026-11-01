@@ -4,9 +4,9 @@ import type { RuntimeEnv } from "../env";
 import { assignTeam, slotAvailability, type AvailabilityState } from "../reservation/assign";
 import {
 	emptySlotRecord, newReservationId, newToken, reservationKey, slotKey, SLOT_KEY_PREFIX,
-	teamFilled, toSlotView, type ReservationStatus, type SlotRecord, type TeamRecord,
+	teamFilled, toSlotView, type MemberRecord, type ReservationStatus, type SlotRecord, type TeamRecord,
 } from "../reservation/records";
-import { allSlots, findSlot, isPastCutoff, slotsOfDay, type Difficulty } from "../reservation/timetable";
+import { allSlots, findSlot, isExpired, isPastCutoff, slotsOfDay, type Difficulty } from "../reservation/timetable";
 
 export interface BookInput {
 	slotId: string;
@@ -15,14 +15,23 @@ export interface BookInput {
 	nowMs: number;
 	/** スタッフの代理予約だけが受付終了を越えられる。 */
 	ignoreCutoff?: boolean;
+	/**
+	 * 予約する端末に残っていた控え。予約は端末ごとに期限内1件までで、その判定に使う。
+	 * 期限内で受付前なら新しい予約と入れ替えてキャンセルし、受付済みなら予約を断る。
+	 * 期限切れ・キャンセル済み・照合できない控えは無視する。ログインが無いので、
+	 * 控えを送らなければ2件目も取れる。うっかりの二重予約を防ぐためのもの。
+	 */
+	replaces?: { reservationId: string; cancelToken: string };
 }
 
 export type BookResult =
 	| {
 		ok: true; reservationId: string; cancelToken: string; slotId: string;
 		difficulty: Difficulty; partySize: number;
+		/** 入れ替えでキャンセルした前の予約。入れ替えが無ければ付けない。 */
+		replacedReservationId?: string;
 	}
-	| { ok: false; reason: "PARTY_SIZE" | "FULL" | "CLOSED" | "PAST" | "UNKNOWN_SLOT" };
+	| { ok: false; reason: "PARTY_SIZE" | "FULL" | "CLOSED" | "PAST" | "UNKNOWN_SLOT" | "CHECKED_IN" };
 
 /**
  * 予約番号から枠を引くポインタ。`cancelled` はチームごと席を解放したあとに残す控えで、
@@ -43,6 +52,16 @@ export interface ReservationDetail {
 	partySize: number;
 	difficulty: Difficulty;
 	status: ReservationStatus;
+	/** 枠の開始から10分を過ぎた。サーバーの時刻で判定し、端末の時計のずれに左右されない。 */
+	expired: boolean;
+}
+
+/** 予約台から引いた1件の予約。枠のレコードごと持ち、書き換えてから put する。 */
+interface FoundMember {
+	slotId: string;
+	record: SlotRecord;
+	team: TeamRecord;
+	index: number;
 }
 
 export interface SlotAvailability {
@@ -100,9 +119,7 @@ export class ReservationDesk extends DurableObject<RuntimeEnv> {
 		return this.ctx.storage.get<ReservationPointer>(reservationKey(reservationId));
 	}
 
-	private async findMember(
-		reservationId: string,
-	): Promise<{ slotId: string; record: SlotRecord; team: TeamRecord; index: number } | null> {
+	private async findMember(reservationId: string): Promise<FoundMember | null> {
 		const pointer = await this.readPointer(reservationId);
 		if (pointer === undefined) return null;
 		const record = await this.readSlot(pointer.slotId);
@@ -111,6 +128,44 @@ export class ReservationDesk extends DurableObject<RuntimeEnv> {
 			if (index !== -1) return { slotId: pointer.slotId, record, team, index };
 		}
 		return null;
+	}
+
+	/**
+	 * 予約をキャンセル済みにし、書き込む内容を `writes` へ足す。最後の1人ならチームごと
+	 * 席を解放する。本体のレコードはチーム解散とともに消えるので、本人へ「キャンセル済み」と
+	 * 返せるだけの控えをポインタ側へ常に残す。枠とポインタは呼び出し側が1回のputで書く。
+	 */
+	private releaseMember(found: FoundMember, nowMs: number, writes: Record<string, unknown>): void {
+		const member = found.team.members[found.index];
+		member.status = "cancelled";
+		member.updatedAt = nowMs;
+		writes[reservationKey(member.reservationId)] = {
+			slotId: found.slotId,
+			cancelled: {
+				partySize: member.partySize,
+				difficulty: found.team.difficulty,
+				cancelTokenHash: member.cancelTokenHash,
+			},
+		} satisfies ReservationPointer;
+		if (teamFilled(found.team) === 0) {
+			found.record.teams = found.record.teams.filter((team) => team.teamId !== found.team.teamId);
+		}
+		writes[slotKey(found.slotId)] = found.record;
+	}
+
+	/**
+	 * 端末の控えが、まだ期限内の予約を指しているか。照合できない・キャンセル済み・
+	 * 期限切れの控えは「無いもの」として null を返す。
+	 */
+	private async activeMember(
+		reservationId: string, tokenHash: string, nowMs: number,
+	): Promise<(FoundMember & { member: MemberRecord }) | null> {
+		const found = await this.findMember(reservationId);
+		if (found === null) return null;
+		const member = found.team.members[found.index];
+		if (member.cancelTokenHash !== tokenHash || member.status === "cancelled") return null;
+		if (expiredAt(found.slotId, nowMs)) return null;
+		return { ...found, member };
 	}
 
 	async book(input: BookInput): Promise<BookResult> {
@@ -123,9 +178,28 @@ export class ReservationDesk extends DurableObject<RuntimeEnv> {
 		// 割り込んで同じ席を取る。確保そのものも blockConcurrencyWhile で囲う。
 		const cancelToken = newToken();
 		const cancelTokenHash = await sha256Hex(cancelToken);
+		const replaces = input.replaces;
+		const replacesHash = replaces === undefined ? null : await sha256Hex(replaces.cancelToken);
 
 		return this.exclusive(async (): Promise<BookResult> => {
-			const record = await this.readSlot(slot.slotId);
+			// 失敗で返るまでは何も書かない。入れ替えでも、新しい席が取れなければ前の予約は残る。
+			const writes: Record<string, unknown> = {};
+			const previous = replaces === undefined || replacesHash === null
+				? null
+				: await this.activeMember(replaces.reservationId, replacesHash, input.nowMs);
+			if (previous?.member.status === "checked_in") {
+				// 受付済みは本人の端末から取り消せない。期限が過ぎるまでは、この端末の1件として数える。
+				return { ok: false, reason: "CHECKED_IN" };
+			}
+			const replacedReservationId = previous?.member.reservationId;
+
+			// 同じ枠での入れ替えは、前の席を先に空けてから割り当てる。満席の枠でも
+			// 自分の席を手放せば入り直せる。
+			const record = previous !== null && previous.slotId === slot.slotId
+				? previous.record
+				: await this.readSlot(slot.slotId);
+			if (previous !== null) this.releaseMember(previous, input.nowMs, writes);
+
 			const decision = assignTeam(toSlotView(record), input.partySize, input.difficulty);
 			if (decision.kind === "reject") return { ok: false, reason: decision.reason };
 
@@ -157,18 +231,18 @@ export class ReservationDesk extends DurableObject<RuntimeEnv> {
 				record.teams.sort((left, right) => left.seatIndex - right.seatIndex);
 			}
 
-			await this.ctx.storage.put({
-				[slotKey(slot.slotId)]: record,
-				[reservationKey(reservationId)]: { slotId: slot.slotId } satisfies ReservationPointer,
-			});
+			writes[slotKey(slot.slotId)] = record;
+			writes[reservationKey(reservationId)] = { slotId: slot.slotId } satisfies ReservationPointer;
+			await this.ctx.storage.put(writes);
 			return {
 				ok: true, reservationId, cancelToken, slotId: slot.slotId,
 				difficulty: input.difficulty, partySize: input.partySize,
+				...(replacedReservationId === undefined ? {} : { replacedReservationId }),
 			};
 		});
 	}
 
-	async lookup(reservationId: string, cancelToken: string): Promise<ReservationDetail | null> {
+	async lookup(reservationId: string, cancelToken: string, nowMs: number): Promise<ReservationDetail | null> {
 		const found = await this.findMember(reservationId);
 		if (found === null) {
 			// 最後の1人がキャンセルするとチームごと席を解放するため、本体のレコードは残らない。
@@ -179,6 +253,7 @@ export class ReservationDesk extends DurableObject<RuntimeEnv> {
 			return {
 				reservationId, slotId: pointer.slotId, partySize: pointer.cancelled.partySize,
 				difficulty: pointer.cancelled.difficulty, status: "cancelled",
+				expired: expiredAt(pointer.slotId, nowMs),
 			};
 		}
 		const member = found.team.members[found.index];
@@ -186,6 +261,7 @@ export class ReservationDesk extends DurableObject<RuntimeEnv> {
 		return {
 			reservationId, slotId: found.slotId, partySize: member.partySize,
 			difficulty: found.team.difficulty, status: member.status,
+			expired: expiredAt(found.slotId, nowMs),
 		};
 	}
 
@@ -204,25 +280,8 @@ export class ReservationDesk extends DurableObject<RuntimeEnv> {
 			// 誤って受付したときのために、スタッフ操作だけは通す。
 			if (member.status === "checked_in" && providedHash !== null) return false;
 
-			member.status = "cancelled";
-			member.updatedAt = Date.now();
-
-			// 本体のレコードはチーム解散とともに消えるので、本人へ「キャンセル済み」と
-			// 返せるだけの控えをポインタ側へ常に残す。枠とポインタは1回のputで書く。
-			const writes: Record<string, unknown> = {
-				[reservationKey(reservationId)]: {
-					slotId: found.slotId,
-					cancelled: {
-						partySize: member.partySize,
-						difficulty: found.team.difficulty,
-						cancelTokenHash: member.cancelTokenHash,
-					},
-				} satisfies ReservationPointer,
-			};
-			if (teamFilled(found.team) === 0) {
-				found.record.teams = found.record.teams.filter((team) => team.teamId !== found.team.teamId);
-			}
-			writes[slotKey(found.slotId)] = found.record;
+			const writes: Record<string, unknown> = {};
+			this.releaseMember(found, Date.now(), writes);
 			await this.ctx.storage.put(writes);
 			return true;
 		});
@@ -280,4 +339,10 @@ export class ReservationDesk extends DurableObject<RuntimeEnv> {
 			};
 		});
 	}
+}
+
+/** 台帳に無い枠（タイムテーブルから消えた枠）は、もう来場できないので期限切れとみなす。 */
+function expiredAt(slotId: string, nowMs: number): boolean {
+	const slot = findSlot(slotId);
+	return slot === null || isExpired(slot, nowMs);
 }
