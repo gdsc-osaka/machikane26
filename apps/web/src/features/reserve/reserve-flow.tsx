@@ -28,7 +28,9 @@ import {
   type Difficulty,
   type ReservationDetail,
   type SlotAvailability,
+  type Ticket,
 } from "./api";
+import { dayOf, slotStartMs, ticketState, type TicketState } from "./ticket-state";
 
 const PARTY_SIZES = [1, 2, 3, 4, 5, 6] as const;
 
@@ -57,6 +59,14 @@ export function ReserveFlow() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [unavailable, setUnavailable] = useState(false);
+  /**
+   * 画面に出している予約（`detail`）の控え。キャンセルや変更ではこれを送り、localStorage を
+   * 読み直さない。保存できない環境でも同じ画面の中では使えるようにするためと、別のタブが
+   * localStorage を書き換えても、画面に出していない予約を取り消さないため。
+   */
+  const [ticket, setTicket] = useState<Ticket | null>(null);
+  /** 別の時間へ変更している最中の、いまの予約。新しい予約が取れたときにサーバーがキャンセルする。 */
+  const [replacing, setReplacing] = useState<ReservationDetail | null>(null);
 
   /**
    * 予約システムに繋がらないときだけ「会場受付へ」の画面にする。
@@ -81,7 +91,8 @@ export function ReserveFlow() {
         const found = ticket === null ? null : await lookup(ticket);
         if (cancelled) return;
         if (ticket !== null && found === null) clearTicket();
-        if (found !== null) {
+        if (ticket !== null && found !== null) {
+          setTicket(ticket);
           setDetail(found);
           setStage("done");
         }
@@ -123,17 +134,54 @@ export function ReserveFlow() {
     }
   };
 
+  /**
+   * 新しく予約する前に、別のタブなどでこの端末に期限内の予約ができていないかを確かめる。
+   * あればその完了画面へ移って true を返す。使えない控えはここで捨てる。
+   */
+  const showActiveReservation = async (): Promise<boolean> => {
+    const stored = readTicket();
+    if (stored === null) return false;
+    const found = await lookup(stored);
+    if (found === null) {
+      clearTicket();
+      return false;
+    }
+    const state = ticketState(found);
+    if (state !== "active" && state !== "checked_in") return false;
+    setPending(null);
+    setTicket(stored);
+    setDetail(found);
+    setStage("done");
+    setNotice("この端末には、すでに予約があります。時間を変える場合は「別の時間に変更する」から選び直してください。");
+    return true;
+  };
+
   const reserve = async (slotId: string) => {
     if (partySize === null || difficulty === null || busy) return;
     setBusy(true);
     setNotice(null);
     try {
-      const result = await book({ slotId, partySize, difficulty });
+      // 変更のときだけ、画面に出している予約を入れ替え対象として送る。確認画面で
+      // 「キャンセルされます」と伝えた予約以外は、黙って取り消さない。
+      const replaces = replacing !== null ? ticket : null;
+      if (replaces === null && (await showActiveReservation())) return;
+      const result = await book({ slotId, partySize, difficulty, ...(replaces === null ? {} : { replaces }) });
       if (!result.ok) {
         setPending(null);
         if (result.reason === "RATE_LIMITED") {
           // 障害ではない。同じ枠をそのまま選び直せる。
           setNotice("操作が続いています。1分ほどおいてから、もう一度お試しください。");
+          return;
+        }
+        if (result.reason === "CHECKED_IN" && replaces !== null) {
+          // 変更の途中で受付が済んだ。いまの状態を取り直して完了画面へ戻す。
+          const found = await lookup(replaces);
+          setReplacing(null);
+          if (found !== null) {
+            setDetail(found);
+            setStage("done");
+          }
+          setNotice("受付が済んだため、この予約は変更できません。変更は受付スタッフへお申し付けください。");
           return;
         }
         // 競合でこの枠が埋まった。最新の空き状況に取り直して選び直してもらう。
@@ -145,15 +193,24 @@ export function ReserveFlow() {
         await loadSlots(partySize, difficulty);
         return;
       }
-      saveTicket({ reservationId: result.reservationId, cancelToken: result.cancelToken });
+      const saved = { reservationId: result.reservationId, cancelToken: result.cancelToken };
+      saveTicket(saved);
+      setTicket(saved);
       setDetail({
         reservationId: result.reservationId,
         slotId: result.slotId,
         partySize: result.partySize,
         difficulty: result.difficulty,
         status: "booked",
+        expired: false,
       });
       setPending(null);
+      setReplacing(null);
+      setNotice(
+        result.replacedReservationId === undefined
+          ? null
+          : `前の予約（予約番号 ${result.replacedReservationId}）はキャンセルしました。`,
+      );
       setStage("done");
     } catch (error) {
       reportFailure(error);
@@ -165,18 +222,39 @@ export function ReserveFlow() {
   /** 予約を持っていない状態へ戻す。キャンセル後と、無効な控えを捨てるときに使う。 */
   const startOver = (message: string | null) => {
     clearTicket();
+    setTicket(null);
     setDetail(null);
     setSlots(null);
     setDay(null);
     setPartySize(null);
     setDifficulty(null);
     setPending(null);
+    setReplacing(null);
     setStage("choose");
     setNotice(message);
   };
 
+  /** いまの予約を残したまま枠を選び直す。キャンセルは新しい予約が取れたときにサーバーが行う。 */
+  const startChange = () => {
+    if (detail === null || ticket === null || busy) return;
+    setReplacing(detail);
+    setPartySize(detail.partySize);
+    setDifficulty(detail.difficulty);
+    setSlots(null);
+    setDay(null);
+    setPending(null);
+    setNotice(null);
+    setStage("choose");
+  };
+
+  const stopChange = () => {
+    setReplacing(null);
+    setPending(null);
+    setNotice(null);
+    setStage("done");
+  };
+
   const cancelReservation = async () => {
-    const ticket = readTicket();
     if (ticket === null || busy) return;
     setBusy(true);
     try {
@@ -233,6 +311,7 @@ export function ReserveFlow() {
         busy={busy}
         notice={notice}
         onCancel={cancelReservation}
+        onChange={startChange}
         onStartOver={() => startOver(null)}
       />
     );
@@ -242,10 +321,26 @@ export function ReserveFlow() {
     <section className="flex flex-col gap-5">
       <PageHeading
         eyebrow="RESERVATION"
-        title="参加予約"
+        title={replacing === null ? "参加予約" : "予約の変更"}
         description={["人数と難易度を選ぶと、空いている時間が表示されます。"]}
       />
-      <VenueMapButton />
+      {replacing === null ? (
+        <VenueMapButton />
+      ) : (
+        <>
+          <SunkenPanel role="status" className="flex flex-col gap-1 px-4 py-3">
+            <p className="text-sub font-bold text-text-strong">
+              いまの予約（予約番号 {replacing.reservationId}・{describeSlot(replacing.slotId)}）
+            </p>
+            <p className="text-sub text-text-on-sub">
+              新しい予約が取れたときに、自動でキャンセルされます。取れなかったときは、いまの予約がそのまま残ります。
+            </p>
+          </SunkenPanel>
+          <SubButton back onClick={stopChange}>
+            変更をやめる
+          </SubButton>
+        </>
+      )}
 
       {notice !== null ? (
         <SunkenPanel role="status" className="px-4 py-3 text-sub text-text-on-sub">
@@ -276,8 +371,10 @@ export function ReserveFlow() {
           ))}
         </div>
         <p className="text-caption text-text-faint">
-          7名以上の場合は、分けてご予約ください。3名以下のご予約は、同じ難易度の別のグループと
-          同じチームになることがあります。
+          {/* 改行を文中に入れると、JSX がそこを空白にして日本語の途中に隙間が空く。 */}
+          {"7名以上の場合は、あらかじめ6名以下のグループに分かれ、グループごとに代表の方がそれぞれの端末からご予約ください。"}
+          {"1台の端末で持てる予約は1件です。"}
+          {"3名以下のご予約は、同じ難易度の別のグループと同じチームになることがあります。"}
         </p>
       </Card>
 
@@ -324,6 +421,7 @@ export function ReserveFlow() {
               slot={pending}
               partySize={partySize}
               difficulty={difficulty}
+              replacing={replacing}
               busy={busy}
               onConfirm={() => reserve(pending.slotId)}
               onCancel={() => setPending(null)}
@@ -432,6 +530,7 @@ function ConfirmDialog({
   slot,
   partySize,
   difficulty,
+  replacing,
   busy,
   onConfirm,
   onCancel,
@@ -439,6 +538,8 @@ function ConfirmDialog({
   slot: SlotAvailability;
   partySize: number;
   difficulty: Difficulty;
+  /** 変更中なら、新しい予約と引き換えにキャンセルされる予約。 */
+  replacing: ReservationDetail | null;
   busy: boolean;
   onConfirm: () => void;
   onCancel: () => void;
@@ -483,13 +584,19 @@ function ConfirmDialog({
           <Row label="人数" value={`${partySize}名`} />
         </div>
 
+        {replacing !== null ? (
+          <p className="mt-3 text-sub font-bold text-warning">
+            いまの予約（予約番号 {replacing.reservationId}・{describeSlot(replacing.slotId)}）はキャンセルされます。
+          </p>
+        ) : null}
+
         <p className="mt-3 text-caption text-text-muted">
           予約すると予約番号が表示されます。料金は当日、受付でお支払いください。
         </p>
 
         <div className="mt-4 flex flex-col gap-2">
           <ActionButton state={busy ? "busy" : "ready"} onClick={onConfirm}>
-            この時間で予約する
+            {replacing === null ? "この時間で予約する" : "この時間に変更する"}
           </ActionButton>
           <button
             type="button"
@@ -505,22 +612,46 @@ function ConfirmDialog({
   );
 }
 
+/** 完了画面の見出し。控えの状態ごとに、来場者が次にすることを書く。 */
+const COMPLETED_HEADING: Record<TicketState, { title: string; description: string[] }> = {
+  active: { title: "予約が完了しました", description: ["当日は、この予約番号を受付でお伝えください。"] },
+  checked_in: {
+    title: "受付済みの予約",
+    description: ["この予約は受付が済んでいます。", "変更は受付スタッフへお申し付けください。"],
+  },
+  expired: {
+    title: "予約の期限が過ぎました",
+    description: [
+      "開始から10分が過ぎ、この予約は終了しました。",
+      "別の時間に参加する場合は、新しく予約してください。",
+    ],
+  },
+  cancelled: { title: "キャンセル済み", description: ["この予約はキャンセルされています。"] },
+};
+
 function CompletedReservation({
   detail,
   busy,
   notice,
   onCancel,
+  onChange,
   onStartOver,
 }: {
   detail: ReservationDetail;
   busy: boolean;
-  /** キャンセルに失敗したときなど、この画面で起きたことを伝える。 */
+  /** キャンセルに失敗したときや、変更で前の予約を取り消したときなど、この画面で起きたことを伝える。 */
   notice: string | null;
   onCancel: () => void;
-  /** 控えを捨てて最初から選び直す。キャンセル済みの行き止まりを避けるために要る。 */
+  /** いまの予約を残したまま、別の時間を選び直す。 */
+  onChange: () => void;
+  /**
+   * 控えを捨てて最初から選び直す。控えは1件しか持てないので、キャンセル済み・期限切れの
+   * 控えが残ると次の予約へ進めなくなる。
+   */
   onStartOver: () => void;
 }) {
-  const startAtMs = slotStartMs(detail.slotId);
+  const state = ticketState(detail);
+  const heading = COMPLETED_HEADING[state];
 
   return (
     <section className="flex flex-col gap-5">
@@ -529,15 +660,7 @@ function CompletedReservation({
           {notice}
         </SunkenPanel>
       ) : null}
-      <PageHeading
-        eyebrow="RESERVED"
-        title={detail.status === "cancelled" ? "キャンセル済み" : "予約が完了しました"}
-        description={
-          detail.status === "cancelled"
-            ? ["この予約はキャンセルされています。"]
-            : ["当日は、この予約番号を受付でお伝えください。"]
-        }
-      />
+      <PageHeading eyebrow="RESERVED" title={heading.title} description={heading.description} />
 
       <Card className="flex flex-col items-center gap-1 p-5">
         <p className="text-caption font-bold tracking-[0.25em] text-accent">予約番号</p>
@@ -547,17 +670,12 @@ function CompletedReservation({
       </Card>
 
       <Card className="flex flex-col gap-2 p-4">
-        <Row label="日時" value={`${formatDate(dayOf(detail.slotId))} ${formatTime(startAtMs)}`} />
+        <Row label="日時" value={describeSlot(detail.slotId)} />
         <Row label="難易度" value={DIFFICULTY_LABEL[detail.difficulty]} />
         <Row label="人数" value={`${detail.partySize}名`} />
       </Card>
 
-      {detail.status === "cancelled" ? (
-        // スタッフがキャンセルした場合もここに来る。控えが残ったままだと再予約できない。
-        <button type="button" onClick={onStartOver} className={`${subButtonClass} mx-auto`}>
-          新しく予約する
-        </button>
-      ) : (
+      {state === "active" ? (
         <>
           <VenueMapButton />
 
@@ -568,16 +686,32 @@ function CompletedReservation({
             </p>
           </SunkenPanel>
 
-          {detail.status === "checked_in" ? (
-            <p className="text-center text-caption text-text-muted">
-              受付が済んでいます。変更は受付スタッフへお申し付けください。
-            </p>
-          ) : (
-            <button type="button" onClick={onCancel} disabled={busy} className={`${subButtonClass} mx-auto`}>
+          <div className="flex gap-3">
+            {/* キャンセルの送信中に変更へ進むと、結果が変更画面に割り込む。 */}
+            <button
+              type="button"
+              onClick={onChange}
+              disabled={busy}
+              className={`${subButtonClass} flex-1 disabled:cursor-not-allowed disabled:opacity-50`}
+            >
+              別の時間に変更する
+            </button>
+            <button
+              type="button"
+              onClick={onCancel}
+              disabled={busy}
+              className={`${subButtonClass} flex-1 disabled:cursor-not-allowed disabled:opacity-50`}
+            >
               {busy ? "処理しています" : "予約をキャンセルする"}
             </button>
-          )}
+          </div>
         </>
+      ) : state === "checked_in" ? (
+        <VenueMapButton />
+      ) : (
+        <ActionButton state={busy ? "busy" : "ready"} onClick={onStartOver}>
+          新しく予約する
+        </ActionButton>
       )}
     </section>
   );
@@ -600,18 +734,7 @@ function Row({ label, value }: { label: string; value: string }) {
   );
 }
 
-// `slotId` は `YYYYMMDD-HHMM` のJST壁時計。表示のために UTC エポックへ直す。
-const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
-
-function dayOf(slotId: string): string {
-  return `${slotId.slice(0, 4)}-${slotId.slice(4, 6)}-${slotId.slice(6, 8)}`;
-}
-
-function slotStartMs(slotId: string): number {
-  const year = Number(slotId.slice(0, 4));
-  const month = Number(slotId.slice(4, 6));
-  const date = Number(slotId.slice(6, 8));
-  const hour = Number(slotId.slice(9, 11));
-  const minute = Number(slotId.slice(11, 13));
-  return Date.UTC(year, month - 1, date, hour, minute) - JST_OFFSET_MS;
+/** `11/2(月) 14:00` の形。予約番号と並べて、どの予約の話かを示す。 */
+function describeSlot(slotId: string): string {
+  return `${formatDate(dayOf(slotId))} ${formatTime(slotStartMs(slotId))}`;
 }

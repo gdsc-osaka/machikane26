@@ -18,6 +18,8 @@ export const MERGE_MAX_PARTY = 3;
 
 const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
 const CUTOFF_MS = 5 * 60 * 1000;
+/** 予約が有効なまま扱われるのは、枠の開始からこの時間まで。遅れて来た組を受け入れる余裕。 */
+export const EXPIRY_GRACE_MS = 10 * 60 * 1000;
 const SLOT_INTERVAL_MINUTES = 30;
 const FIRST_SLOT_MINUTES = 10 * 60;
 const LAST_SLOT_MINUTES = 17 * 60 + 30;
@@ -82,4 +84,12 @@ export function slotsOfDay(day: string): Slot[] {
 /** 受付終了。枠の開始5分前を過ぎていれば true。 */
 export function isPastCutoff(slot: Slot, nowMs: number): boolean {
 	return nowMs >= slot.startAtMs - CUTOFF_MS;
+}
+
+/**
+ * 予約の期限切れ。枠の開始から10分を過ぎていれば true。
+ * 期限内の予約は端末ごとに1件までで、期限切れになれば次の予約の妨げにならない。
+ */
+export function isExpired(slot: Slot, nowMs: number): boolean {
+	return nowMs >= slot.startAtMs + EXPIRY_GRACE_MS;
 }
