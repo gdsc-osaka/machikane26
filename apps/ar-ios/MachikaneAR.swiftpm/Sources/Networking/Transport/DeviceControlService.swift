@@ -45,6 +45,7 @@ final class DeviceControlService: NSObject, ObservableObject {
     @Published private(set) var qrUrl: String?
     @Published private(set) var qrTeam: String?
     @Published private(set) var usesAnonymousDevice = false
+    @Published private(set) var selectedAnonymousTeam = "A"
     @Published private(set) var teamConflict: AnonymousTeamConflict?
     @Published private(set) var isClaimPending = false
     private let game: ServerConnectionService
@@ -117,7 +118,7 @@ final class DeviceControlService: NSObject, ObservableObject {
         let id = anonymousClientId()
         stop(clearGame: true)
         usesAnonymousDevice = true
-        self.clientId = id; self.slot = slot; credential = ""; managementURL = url
+        self.clientId = id; self.slot = slot; selectedAnonymousTeam = slot; credential = ""; managementURL = url
         requestedTeamOnHello = restoring ? nil : slot
         defaults.set("anonymous", forKey: "deviceControl.mode")
         defaults.set(url.absoluteString, forKey: "deviceControl.anonymousURL")
@@ -315,7 +316,8 @@ final class DeviceControlService: NSObject, ObservableObject {
                     ["A", "B", "C", "D"].contains($0) ? $0 : nil
                 }
                 if let assigned {
-                    slot = assigned; defaults.set(assigned, forKey: "deviceControl.anonymousSlot")
+                    slot = assigned; selectedAnonymousTeam = assigned
+                    defaults.set(assigned, forKey: "deviceControl.anonymousSlot")
                     defaults.set(true, forKey: "deviceControl.anonymousEverClaimed")
                 }
                 if let requested {
@@ -347,7 +349,7 @@ final class DeviceControlService: NSObject, ObservableObject {
                     reportedConnected = false; gameWasSynced = false; observedGameGeneration = nil
                     game.prepareForDeviceAssignment()
                 }
-                slot = team; defaults.set(team, forKey: "deviceControl.anonymousSlot")
+                slot = team; selectedAnonymousTeam = team; defaults.set(team, forKey: "deviceControl.anonymousSlot")
                 defaults.set(true, forKey: "deviceControl.anonymousEverClaimed")
                 status = p["sessionId"] is NSNull ? "チーム\(team)を確保。セッション待ち" : "チーム\(team)を確保。同期待ち"
             } else if result == "TEAM_IN_USE", let occupant = p["occupantId"] as? String,

@@ -36,10 +36,13 @@ struct DeviceControlSetupSection: View {
             Button("管理接続とゲーム接続を停止") { control.stop(clearGame: true) }
         }
         .onAppear {
-            anonymousURL = control.anonymousSavedURL; anonymousSlot = control.anonymousSavedSlot
+            anonymousURL = control.anonymousSavedURL
+            anonymousSlot = control.usesAnonymousDevice ? control.selectedAnonymousTeam : control.anonymousSavedSlot
             url = control.savedURL; clientId = control.savedClientId; slot = control.savedSlot
+            showTakeover = control.teamConflict != nil
         }
         .onChange(of: control.teamConflict) { conflict in showTakeover = conflict != nil }
+        .onChange(of: control.selectedAnonymousTeam) { team in anonymousSlot = team }
         .alert("このチームはすでに使用されています", isPresented: $showTakeover) {
             Button("キャンセル", role: .cancel) {
                 control.cancelTeamTakeover(); anonymousSlot = control.anonymousSavedSlot
