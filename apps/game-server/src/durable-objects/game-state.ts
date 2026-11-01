@@ -1020,6 +1020,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 				// teams と同じく、4つの固定IDの部分集合しか作れない。送信前のSchema検証でも
 				// maxItems を確認している（生成型は長さごとのタプルになるため型だけ合わせる）。
 				participatingTeamIds: (await this.participatingTeamIds()) as StaffStateSyncPayload["participatingTeamIds"],
+				finalTransmissionReason: state.finalTransmissionReason ?? null,
 				...stopWave,
 			};
 		} else if (identity.assignment === null) {

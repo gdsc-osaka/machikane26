@@ -178,6 +178,8 @@ Staff Web向け:
 
 `participatingTeamIds` はQRから入場したチーム。完了判定や演出の自動進行を、参加していないチームに引きずられないようにするために使う。
 
+`finalTransmissionReason` は最終送信へ移行した理由。`STAFF` はスタッフ・運営操作、`TIMEOUT` はServerの制限時間切れで、未遷移・旧保存データは `null`。旧Serverとの互換性のため省略可能。Staff/NOVA向けにのみ送り、AR・Hardwareのpayloadは変更しない。時間切れの移行後にスタッフが同じ操作を再送しても、理由は `TIMEOUT` のまま維持する。NOVAはこれを使い、大謎やQ04の完了を待たずQ05へ進める。
+
 割り当て済みAR向け:
 
 ```json
