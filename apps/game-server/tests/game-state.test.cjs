@@ -36,6 +36,12 @@ function setup(identity = null, deadline = Date.now() + 10_000, extraEnv = {}) {
   let alarm = null;
   const socket = makeSocket(identity, deadline);
   const sockets = [socket];
+  if (extraEnv.AUTO_START_PAIR) {
+    const participantSocket = makeSocket(participant);
+    const arSocket = makeSocket(arIdentity);
+    arSocket.attachment.device = { credentialHash: "a".repeat(64), assignmentVersion: 1, switchId: "switch-01", connectionId: "connection-01" };
+    sockets.push(participantSocket, arSocket);
+  }
   const ctx = {
     getWebSockets: () => sockets,
     blockConcurrencyWhile: async (callback) => callback(),
@@ -90,6 +96,12 @@ function setup(identity = null, deadline = Date.now() + 10_000, extraEnv = {}) {
         if (sql.includes("FROM staff_sessions WHERE staff_session_id = ?")) return {
           bind: () => ({ first: async () => ({ expires_at: "2099-01-01T00:00:00Z", revoked_at: null }) }),
         };
+        if (!database && sql.includes("FROM participant_accesses WHERE participant_access_id = ?")) return {
+          bind: () => ({ first: async () => ({ session_id: "session-01", team_id: "A", expires_at: "2099-01-01T00:00:00Z", revoked_at: null }) }),
+        };
+        if (!database && extraEnv.AUTO_START_PAIR && sql.includes("FROM managed_devices WHERE client_id = ?")) return {
+          bind: () => ({ first: async () => ({ client_id: "ar-01", team_slot: "A", assigned_session_id: "session-01", assigned_team_id: "A", assignment_version: 1, assignment_switch_id: "switch-01", revoked_at: null, credential_hash: "a".repeat(64) }) }),
+        };
         if (!database && sql.includes("FROM managed_devices")) return {
           bind: () => ({ first: async () => null }),
         };
@@ -115,10 +127,12 @@ function startEnvironment(ready = true) {
   let calls = 0;
   let currentSwitch = ready ? {
     current: true, replacedAt: null, targetSessionId: "session-01", completedAt: "2026-10-30T00:00:00.000Z",
+    switchId: "switch-01", devices: [{ clientId: "ar-01", teamId: "A", assigned: true, assignmentVersion: 1 }],
   } : null;
   let afterUpdate = null;
   return {
     env: {
+      AUTO_START_PAIR: ready,
       DEVICE_MANAGER: { getByName: () => ({ getSwitch: async () => currentSwitch }) },
       HARDWARE_HUB: { getByName: () => ({
         readRouteState: async () => ({ activeSessionId: source, stateVersion: calls }),
@@ -135,6 +149,7 @@ function startEnvironment(ready = true) {
     source: () => source, calls: () => calls,
     afterNextUpdate(callback) { afterUpdate = callback; },
     switchAway() { currentSwitch = null; },
+    setSwitch(value) { currentSwitch = value; },
   };
 }
 
@@ -143,7 +158,7 @@ const startAction = (requestId = randomUUID()) => ({
   actor: { kind: "staff", principalId: "staff-01", sessionId: "session-01", teamId: null },
 });
 
-test("game start requires a completed current switch and sends ACTIVE state to Staff and Participant", async () => {
+test("game start requires an eligible live pair and sends ACTIVE state to Staff and Participant", async () => {
   const ready = startEnvironment();
   const { state, socket, sockets, values } = setup(staff, undefined, ready.env);
   await state.prepareSession("session-01");
@@ -171,9 +186,9 @@ test("game start requires a completed current switch and sends ACTIVE state to S
   assert.equal(unready.calls(), 0);
 });
 
-test("a completed zero-device switch permits game start and selects the Hardware source without AR sockets", async () => {
+test("a completed zero-device switch cannot start without a connected team", async () => {
   const ready = startEnvironment();
-  const { state, values, sockets } = setup(staff, undefined, { ...ready.env,
+  const { state, values, sockets } = setup(staff, undefined, { ...ready.env, AUTO_START_PAIR: false,
     DEVICE_MANAGER: { getByName: () => ({ getSwitch: async () => ({
       current: true, replacedAt: null, targetSessionId: "session-01", completedAt: new Date().toISOString(),
       devices: [], deviceCount: 0, readyCount: 0,
@@ -182,9 +197,77 @@ test("a completed zero-device switch permits game start and selects the Hardware
   await state.prepareSession("session-01");
   assert.equal(sockets.some((socket) => socket.attachment.identity?.role === "AR"), false);
   const result = await state.applyGameAction(startAction());
-  assert.equal(result.response.ok, true);
+  assert.equal(result.response.ok, false);
+  assert.equal(values.get("game_session_state").status, "WAITING");
+  assert.equal(ready.source(), null);
+});
+
+test("one live team starts an incompletely ready four-device switch; retries remain idempotent", async () => {
+  const ready = startEnvironment();
+  ready.setSwitch({ current: true, replacedAt: null, targetSessionId: "session-01", completedAt: null, switchId: "switch-01",
+    devices: ["A", "B", "C", "D"].map((teamId) => ({ clientId: `ar-${teamId === "A" ? "01" : teamId}`, teamId, assigned: true, assignmentVersion: 1 })) });
+  const { state, values, sockets } = setup(staff, undefined, ready.env);
+  await state.prepareSession("session-01");
+  const action = startAction();
+  assert.equal((await state.applyGameAction(action)).response.ok, true);
   assert.equal(values.get("game_session_state").status, "ACTIVE");
-  assert.equal(ready.source(), "session-01");
+  assert.equal(sockets.find((s) => s.attachment.identity?.role === "PARTICIPANT_WEB").sent.at(-1).payload.sessionStatus, "ACTIVE");
+  sockets.forEach((s) => { if (s.attachment.identity?.role !== "STAFF_WEB") s.readyState = 3; });
+  assert.equal((await state.applyGameAction(action)).response.ok, true, "a completed request replays even after disconnection");
+  assert.equal(ready.calls(), 1);
+});
+
+test("game start rejects disconnected, mismatched, expired or revoked participants and stale AR assignments", async () => {
+  for (const scenario of ["participant closed", "ar closed", "different team", "wrong session", "expired participant", "revoked participant", "stale switch", "stale assignment", "unassigned target"]) {
+    const ready = startEnvironment();
+    const { state, values, sockets } = setup(staff, undefined, ready.env);
+    const participantSocket = sockets.find((s) => s.attachment.identity?.role === "PARTICIPANT_WEB");
+    const arSocket = sockets.find((s) => s.attachment.identity?.role === "AR");
+    if (scenario === "participant closed") participantSocket.readyState = 3;
+    if (scenario === "ar closed") arSocket.readyState = 3;
+    if (scenario === "different team") participantSocket.attachment.identity = { ...participant, teamId: "B" };
+    if (scenario === "wrong session") participantSocket.attachment.identity = { ...participant, sessionId: "session-02" };
+    if (scenario === "expired participant") participantSocket.attachment.identity = { ...participant, expiresAt: "2000-01-01T00:00:00Z" };
+    if (scenario === "revoked participant") {
+      const original = state.env.game_server_db.prepare;
+      state.env.game_server_db.prepare = (sql) => sql.includes("FROM participant_accesses WHERE participant_access_id = ?")
+        ? { bind: () => ({ first: async () => ({ session_id: "session-01", team_id: "A", expires_at: "2099-01-01T00:00:00Z", revoked_at: "2026-10-30T00:00:00Z" }) }) }
+        : original(sql);
+    }
+    if (scenario === "stale switch") arSocket.attachment.device.switchId = "old-switch";
+    if (scenario === "stale assignment") arSocket.attachment.device.assignmentVersion = 2;
+    if (scenario === "unassigned target") ready.setSwitch({ current: true, replacedAt: null, targetSessionId: "session-01", completedAt: null, switchId: "switch-01",
+      devices: [{ clientId: "ar-01", teamId: "A", assigned: true, assignmentVersion: 1 }, { clientId: "ar-02", teamId: "B", assigned: false, assignmentVersion: 1 }] });
+    await state.prepareSession("session-01");
+    const result = await state.applyGameAction(startAction());
+    assert.equal(result.response.ok, false, scenario);
+    assert.equal(values.get("game_session_state").status, "WAITING", scenario);
+    assert.equal(ready.calls(), 0, scenario);
+  }
+});
+
+test("a current unregistered test-token AR can form a team on a zero-device switch", async () => {
+  const ready = startEnvironment();
+  const { state, values, sockets } = setup(staff, undefined, { ...ready.env, AUTO_START_PAIR: false,
+    DEVICE_MANAGER: { getByName: () => ({ getSwitch: async () => ({ current: true, replacedAt: null,
+      switchId: "switch-empty", targetSessionId: "session-01", devices: [], completedAt: new Date().toISOString() }) }) },
+  });
+  sockets.push(makeSocket(participant), makeSocket(arIdentity));
+  await state.prepareSession("session-01");
+  assert.equal((await state.applyGameAction(startAction())).response.ok, true);
+  assert.equal(values.get("game_session_state").status, "ACTIVE");
+});
+
+test("a team disconnecting while Hardware routing is updated cancels the pending start", async () => {
+  const ready = startEnvironment();
+  const { state, values, sockets } = setup(staff, undefined, ready.env);
+  await state.prepareSession("session-01");
+  ready.afterNextUpdate(() => { sockets.find((s) => s.attachment.identity?.role === "PARTICIPANT_WEB").readyState = 3; });
+  const result = await state.applyGameAction(startAction());
+  assert.equal(result.response.code, "INVALID_STATE");
+  assert.equal(values.get("game_session_state").status, "WAITING");
+  assert.equal(ready.source(), null);
+  assert.equal(values.has("start_game_intent"), false);
 });
 
 test("a conflicting game-start request ID cannot switch the Hardware source", async () => {

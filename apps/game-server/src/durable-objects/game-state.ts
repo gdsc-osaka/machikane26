@@ -16,7 +16,7 @@ import { authorizeMessage } from "../protocol/permissions";
 import { sendTimeSyncResult } from "../protocol/time-sync";
 import { parseMessage, PROTOCOL_VERSION, requestIdOf, safeClose, sendJson, type ErrorCode, type WebSocketMessage } from "../protocol/transport";
 import type { StaffStateSyncPayload } from "../protocol/generated/messages";
-import { issueJoinCode } from "../storage/participant-access";
+import { issueJoinCode, isParticipantAccessCurrent } from "../storage/participant-access";
 import { authenticateArDevice, findArDevice, isArConnectionCurrent } from "../storage/devices";
 import { sha256Hex } from "../auth/tokens";
 import type { GameConnectionNotice } from "./device-manager";
@@ -210,8 +210,43 @@ export class GameState extends DurableObject<RuntimeEnv> {
 
 	private async currentDeviceSwitchReady(sessionId: string): Promise<boolean> {
 		const deviceSwitch = await deviceManager(this.env).getSwitch("current");
-		return deviceSwitch !== null && deviceSwitch.current && deviceSwitch.replacedAt === null
-			&& deviceSwitch.targetSessionId === sessionId && deviceSwitch.completedAt !== null;
+		if (deviceSwitch === null || !deviceSwitch.current || deviceSwitch.replacedAt !== null
+			|| deviceSwitch.targetSessionId !== sessionId || deviceSwitch.devices.some((device) => !device.assigned)) return false;
+		// Require both actual live connections for the same team. Neither the list of teams that
+		// joined in the past nor the historical all-devices READY flag proves they are still online.
+		const sockets = this.ctx.getWebSockets().flatMap((socket) => {
+			if (socket.readyState !== 1) return [];
+			const attachment = getAttachment(socket);
+			return attachment === null ? [] : [{ socket, attachment }];
+		});
+		for (const teamId of TEAM_IDS) {
+			const participants = sockets.filter(({ attachment }) => receivesTeamEvent(attachment, sessionId, teamId, ["PARTICIPANT_WEB"]));
+			const ars = sockets.filter(({ attachment }) => {
+				const identity = attachment.identity;
+				return identity?.role === "AR" && receivesTeamEvent(attachment, sessionId, teamId, ["AR"])
+					&& (attachment.device === undefined || (attachment.device.switchId === deviceSwitch.switchId
+						&& deviceSwitch.devices.some((device) => device.clientId === identity.clientId
+							&& device.teamId === teamId && device.assigned && device.assignmentVersion === attachment.device?.assignmentVersion)));
+			});
+			for (const participant of participants) {
+				const identity = participant.attachment.identity;
+				if (identity?.role !== "PARTICIPANT_WEB" || !await isParticipantAccessCurrent(this.env.game_server_db,
+					identity.participantAccessId, sessionId, teamId)) continue;
+				for (const ar of ars) {
+					if (!await this.connectionActive(ar.socket, ar.attachment)
+						|| ar.socket.readyState !== 1 || participant.socket.readyState !== 1) continue;
+					const current = await deviceManager(this.env).getSwitch("current");
+					if (current !== null && current.current && current.replacedAt === null
+						&& current.switchId === deviceSwitch.switchId && current.targetSessionId === sessionId
+						&& current.devices.every((device) => device.assigned)
+						&& await isParticipantAccessCurrent(this.env.game_server_db, identity.participantAccessId, sessionId, teamId)
+						&& ar.socket.readyState === 1 && participant.socket.readyState === 1
+						&& receivesTeamEvent(ar.attachment, sessionId, teamId, ["AR"])
+						&& receivesTeamEvent(participant.attachment, sessionId, teamId, ["PARTICIPANT_WEB"])) return true;
+				}
+			}
+		}
+		return false;
 	}
 
 	private async completeStartGameIntent(intent: StartGameIntent): Promise<GameActionExecution> {
@@ -567,7 +602,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 				const execution = action.kind === "startGame" ? await this.executeStartGame(action) : await this.executeAction(action);
 				if (!execution.response.ok) {
 					const errorMessage = action.kind === "startGame" && execution.response.code === "INVALID_STATE"
-						? "Game start requires the current session in WAITING / OBSERVATION and a completed AR switch with QR setup."
+						? "ゲーム開始には端末の割り当てと、同じチームの参加者Web・ARの接続が必要です。セッションと接続を確認してください。"
 						: "The game action was rejected.";
 					this.sendError(socket, attachment, message.requestId, execution.response.code, errorMessage, false);
 				} else {
