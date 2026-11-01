@@ -269,7 +269,8 @@ extension ProductionSession {
         case .playing, .ended: desired = .stopWave
         default:
             if communication.coordinatesRevealed || communication.completedSteps >= 3 { desired = .identified }
-            else if communication.noiseVisible { desired = .interference }
+            // Wait for the Server's effectAt so the noise starts with the LED warning and the warning sound.
+            else if communication.isNoiseShown(at: date) { desired = .interference }
             else if communication.interferenceCleared && !communication.finalPuzzleUnlocked { desired = .removal }
             else if communication.finalPuzzleUnlocked {
                 if visualCue == .removal || (visualCue == .resonance && date.timeIntervalSince(visualCueStartedAt) < 6.5) { desired = .resonance }

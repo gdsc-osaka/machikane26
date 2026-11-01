@@ -3,3 +3,7 @@
 export const STOP_WAVE_EFFECT_DURATION_MS = 15_000;
 // Provisional lead time for device preparation; tune after the real-device timing test.
 export const STOP_WAVE_EFFECT_START_DELAY_MS = 2_000;
+// Lead time from an instant effect (interference start, all-teams dim) to its shared effectAt. It covers
+// the socket fan-out and the Hardware Hub relay so AR, LED and sound start together. A delivery that
+// needs the 1 s relay retry arrives after effectAt and starts on arrival. Tune after the device test.
+export const SYNCED_EFFECT_START_DELAY_MS = 500;

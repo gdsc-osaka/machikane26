@@ -35,7 +35,7 @@ namespace Network
         public event Action<WebSocketConnectionState> ConnectionStateChanged;
         public event Action<bool, string, string> ClientHelloResultReceived;
         public event Action<StateSyncPayload, int> StateSyncReceived;
-        public event Action InterferenceStartedReceived;
+        public event Action<string> InterferenceStartedReceived;
         public event Action InterferenceClearedReceived;
         public event Action<bool, bool> InterferenceRemovalPresentedResultReceived;
         public event Action<int, string> FinalPuzzleStepSetReceived;
@@ -361,7 +361,10 @@ namespace Network
                         break;
 
                     case "INTERFERENCE_STARTED":
-                        mainThreadActions.Enqueue(() => InterferenceStartedReceived?.Invoke());
+                        // 型付きで読む。JObject 経由だと ISO 時刻が DateTime に変換され、ミリ秒と UTC が落ちる
+                        var interferenceStarted = JsonConvert.DeserializeObject<InterferenceStartedMessage>(json);
+                        string effectAt = interferenceStarted?.payload?.effectAt;
+                        mainThreadActions.Enqueue(() => InterferenceStartedReceived?.Invoke(effectAt));
                         break;
 
                     case "INTERFERENCE_CLEARED":

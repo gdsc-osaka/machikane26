@@ -240,7 +240,7 @@ Hardware向け:
 | `DIM_LIGHT` | LEDを減光した状態で維持 | `INTERFERENCE_ALL_TEAMS_COMPLETED` |
 | `STOP_WAVE` | `startedAt`から`endsAt`までの停止波。開始前も予約として含む | `STOP_WAVE_EFFECT_STARTED` |
 
-`INTERFERENCE_STARTED`を受けたときは警告音もその場で再生できますが、音は一度限りとして扱い、snapshotには含めません。`INTERFERENCE_COMPLETED`の成功音も再接続時に再生しません。空配列は通常出力を意味します。減光は警告点灯を置き換えます。
+`INTERFERENCE_STARTED`を受けたときは警告音も鳴らしますが、受信時刻ではなく`payload.effectAt`に開始します。音は一度限りとして扱い、snapshotには含めません。`INTERFERENCE_COMPLETED`の成功音も再接続時に再生しません。空配列は通常出力を意味します。減光は警告点灯を置き換えます。
 
 `STOP_WAVE`は`{ "effectType": "STOP_WAVE", "startedAt": "2026-10-30T00:00:02Z", "endsAt": "2026-10-30T00:00:17Z" }`の形で同期します。開始前は直前の警告点灯／減光と予約を一緒に含み、開始時刻で停止波がそれらを置き換えます。演出中はSTOP_WAVEだけ、終了後は空配列にします。機器は受信時刻ではなく同じ絶対時刻で開始・終了し、演出中の再接続は途中状態へ復元します。音PCは対応する音源の経過位置から再開し、LEDは同じ時刻範囲の出力を復元します。snapshotは再生開始指示の追加発火ではなく、同じ予約・現在状態の置換です。重複受信で最初から再生し直しません。
 
@@ -533,12 +533,15 @@ Server → 同じsessionのParticipant Web / Staff Web / 割り当て済みAR、
 {
   "type": "INTERFERENCE_STARTED",
   "payload": {
-    "phase": "INTERFERENCE"
+    "phase": "INTERFERENCE",
+    "effectAt": "2026-10-05T09:40:00.500Z"
   }
 }
 ```
 
 Participant Webは警告画面へ遷移し、ARはノイズ表示を開始し、Hardwareは警告音などの固定演出を開始します。現在はHardware専用effect messageへ変換せず、全roleが同じeventを受け取ってroleごとの動作を行います。
+
+`effectAt` は、ARのノイズ表示・LEDの警告点灯・音PCの警告音をそろえて始めるための共通開始時刻です。Serverが干渉開始を確定した時刻に準備猶予（初期値500ms）を足して1回だけ決め、Hardwareへの再送でも変えません。ARとHardwareは受信した瞬間ではなく `effectAt` に開始し、`effectAt` を過ぎてから受け取ったときはすぐに開始します。音PCは警告音を `effectAt` からの経過位置から鳴らします。Participant Webの画面遷移と状態の確定は受信時に行い、`effectAt` を待ちません。時刻の判断は停止波と同じく各端末の時計で行います。
 
 ### 4.2 INTERFERENCE_SETTINGS_SUBMITTED / RESULT
 
@@ -633,12 +636,15 @@ Server → Hardware:
 
 session内の全teamの中謎完了をServerが確認したとき、session全体の演出開始を通知します。`teamId` は `null` です。Hardwareは全体LEDを `DIM_LIGHT` に切り替えます。このeventはsessionごとに一度だけ送信し、再接続時の `STATE_SYNC` では再送しません。
 
+`effectAt` は減光を始める共通時刻です。`INTERFERENCE_STARTED` と同じく、Serverが完了を確定した時刻に準備猶予（初期値500ms）を足して決めます。LEDは受信時刻ではなく `effectAt` に減光し、過ぎてから受け取ったときはすぐに減光します。
+
 ```json
 {
   "type": "INTERFERENCE_ALL_TEAMS_COMPLETED",
   "payload": {
     "completed": true,
-    "effectType": "DIM_LIGHT"
+    "effectType": "DIM_LIGHT",
+    "effectAt": "2026-10-05T09:52:10.500Z"
   }
 }
 ```

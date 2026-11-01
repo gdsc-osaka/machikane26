@@ -52,7 +52,7 @@ function setup() {
 }
 
 const started = (sessionId, stateVersion = 1) => createEnvelope("INTERFERENCE_STARTED", {
-  sessionId, teamId: null, stateVersion, payload: { phase: "INTERFERENCE" },
+  sessionId, teamId: null, stateVersion, payload: { phase: "INTERFERENCE", effectAt: "2026-10-30T00:00:00.500Z" },
 });
 
 test("Staff Hardware status includes only open authenticated sockets and separates sound, LED and other IDs", async () => {
@@ -202,7 +202,7 @@ test("Hardware STATE_SYNC restores only persistent light state across Hub restar
 
   const allCompleted = createEnvelope("INTERFERENCE_ALL_TEAMS_COMPLETED", {
     sessionId: "session-A", teamId: null, stateVersion: 10,
-    payload: { completed: true, effectType: "DIM_LIGHT" },
+    payload: { completed: true, effectType: "DIM_LIGHT", effectAt: "2026-10-30T00:00:00.500Z" },
   });
   await restartedHub.relayHardwareEvent({ deliveryId: "session-A:all-completed", sourceSessionId: "session-A", message: allCompleted });
   assert.deepEqual(values.get("hardware_route_state").activeEffects, [{ effectType: "DIM_LIGHT" }]);
@@ -349,7 +349,7 @@ test("the dim ends the interference light but keeps a stop wave that is already 
   // 停止波の最中に、遅れたチームの完了で減光が届く。
   const dim = createEnvelope("INTERFERENCE_ALL_TEAMS_COMPLETED", {
     sessionId: "session-A", teamId: null, stateVersion: 11,
-    payload: { completed: true, effectType: "DIM_LIGHT" },
+    payload: { completed: true, effectType: "DIM_LIGHT", effectAt: "2026-10-30T00:00:00.500Z" },
   });
   await hub.relayHardwareEvent({ deliveryId: "late-dim", sourceSessionId: "session-A", message: dim });
 

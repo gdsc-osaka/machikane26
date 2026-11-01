@@ -1,4 +1,5 @@
 import type { ClientRole } from "../auth/identity";
+import { SYNCED_EFFECT_START_DELAY_MS } from "../config/game-timing";
 import type { GameAction, GameActionEvent, GameActionResponse } from "../domain/game-actions";
 import type { TeamId } from "../domain/ids";
 import { createEnvelope } from "../protocol/envelope";
@@ -100,6 +101,14 @@ export function createTeamReadyDelivery(
 	};
 }
 
+/**
+ * Shared start time for an instant effect that AR, LED and sound play together. Derived from the
+ * committed occurredAt, so a Hardware relay retry carries the same time instead of a later one.
+ */
+function syncedEffectAt(occurredAt: string): string {
+	return new Date(Date.parse(occurredAt) + SYNCED_EFFECT_START_DELAY_MS).toISOString();
+}
+
 export function createGameActionEventDelivery(event: GameActionEvent): GameActionEventDelivery {
 	switch (event.kind) {
 		case "stopWaveEffectStarted":
@@ -130,7 +139,7 @@ export function createGameActionEventDelivery(event: GameActionEvent): GameActio
 			return {
 				message: createEnvelope("INTERFERENCE_STARTED", {
 					sessionId: event.sessionId, teamId: null, stateVersion: event.stateVersion,
-					payload: { phase: "INTERFERENCE" },
+					payload: { phase: "INTERFERENCE", effectAt: syncedEffectAt(event.occurredAt) },
 				}, event.occurredAt),
 				audiences: [{ scope: "session", roles: ["PARTICIPANT_WEB", "STAFF_WEB", "AR", "HARDWARE"] }],
 			};
@@ -154,7 +163,7 @@ export function createGameActionEventDelivery(event: GameActionEvent): GameActio
 			return {
 				message: createEnvelope("INTERFERENCE_ALL_TEAMS_COMPLETED", {
 					sessionId: event.sessionId, teamId: null, stateVersion: event.stateVersion,
-					payload: { completed: true, effectType: "DIM_LIGHT" },
+					payload: { completed: true, effectType: "DIM_LIGHT", effectAt: syncedEffectAt(event.occurredAt) },
 				}, event.occurredAt),
 				audiences: [{ scope: "session", roles: ["HARDWARE"] }],
 			};

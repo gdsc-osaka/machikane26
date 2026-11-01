@@ -196,6 +196,24 @@ namespace Network
     }
 
     [Serializable]
+    public class InterferenceStartedMessage : BaseMessage
+    {
+        [JsonProperty("payload")]
+        public InterferenceStartedPayload payload;
+    }
+
+    [Serializable]
+    public class InterferenceStartedPayload
+    {
+        [JsonProperty("phase")]
+        public string phase;
+
+        // ノイズ表示・LED の警告点灯・警告音をそろえる Server 共通の開始時刻
+        [JsonProperty("effectAt")]
+        public string effectAt;
+    }
+
+    [Serializable]
     public class InterferenceRemovalPresentedResultMessage : BaseMessage
     {
         [JsonProperty("payload")]

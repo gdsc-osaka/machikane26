@@ -497,13 +497,18 @@
       "additionalProperties": false
     },
     "interferenceStartedPayload": {
+      "description": "effectAtはServerが決める少し未来の共通開始時刻。AR・Hardwareは受信時刻ではなくeffectAtでノイズ表示・警告点灯・警告音を始める。",
       "type": "object",
       "required": [
-        "phase"
+        "phase",
+        "effectAt"
       ],
       "properties": {
         "phase": {
           "const": "INTERFERENCE"
+        },
+        "effectAt": {
+          "$ref": "./common.schema.json#/$defs/timestamp"
         }
       },
       "additionalProperties": false
@@ -632,11 +637,12 @@
       "additionalProperties": false
     },
     "interferenceAllTeamsCompletedPayload": {
-      "description": "session内の全team完了後、共有Hardwareの全体LEDを暗くする通知。",
+      "description": "session内の全team完了後、共有Hardwareの全体LEDを暗くする通知。effectAtはServerが決める共通開始時刻で、LEDは受信時刻ではなくeffectAtで減光する。",
       "type": "object",
       "required": [
         "completed",
-        "effectType"
+        "effectType",
+        "effectAt"
       ],
       "properties": {
         "completed": {
@@ -644,6 +650,9 @@
         },
         "effectType": {
           "const": "DIM_LIGHT"
+        },
+        "effectAt": {
+          "$ref": "./common.schema.json#/$defs/timestamp"
         }
       },
       "additionalProperties": false

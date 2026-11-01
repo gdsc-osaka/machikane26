@@ -421,6 +421,79 @@ test("the last team's success sound and all-team dim event both relay at the sam
   assert.notEqual(finalEffects[0].deliveryId, finalEffects[1].deliveryId);
 });
 
+test("interference start and the all-team dim carry one effectAt, kept across a Hardware relay retry", async (t) => {
+  const now = Date.parse("2026-10-30T00:00:00Z");
+  t.mock.timers.enable({ apis: ["Date"], now });
+  const relays = [];
+  let available = false;
+  const { state, socket } = setup(staff, undefined, { HARDWARE_HUB: { getByName: () => ({
+    relayHardwareEvent: async (request) => {
+      if (!available) throw new Error("Hub temporarily unavailable");
+      relays.push(request);
+      return { status: "accepted", stateVersion: relays.length };
+    },
+  }) } });
+  await state.prepareIntegrationSession("session-01", randomUUID());
+  const operator = { kind: "operator", principalId: "test-operator", sessionId: "session-01", teamId: null };
+  await state.applyGameAction({ kind: "startInterference", requestId: randomUUID(), sessionId: "session-01", actor: operator });
+  const startAt = new Date(now + 500).toISOString();
+  assert.equal(socket.sent.find(({ type }) => type === "INTERFERENCE_STARTED").payload.effectAt, startAt);
+
+  available = true;
+  t.mock.timers.setTime(now + 1500);
+  await state.alarm();
+  assert.equal(relays[0].message.type, "INTERFERENCE_STARTED");
+  assert.equal(relays[0].message.payload.effectAt, startAt, "a retry relays the committed start time, not a later one");
+
+  t.mock.timers.setTime(now + 60_000);
+  for (const teamId of ["A", "B", "C", "D"]) {
+    await state.applyGameAction({ kind: "forceClearInterference", requestId: randomUUID(), sessionId: "session-01", teamId, actor: operator });
+  }
+  const dim = relays.find(({ message }) => message.type === "INTERFERENCE_ALL_TEAMS_COMPLETED");
+  assert.equal(dim.message.payload.effectAt, new Date(now + 60_500).toISOString());
+});
+
+test("the Hardware relay does not wait for socket revalidation, which checks every recipient once and at once", async () => {
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const lookups = [];
+  const slowDatabase = {
+    batch: async () => [],
+    prepare(sql) {
+      const statement = {
+        bind: () => statement,
+        first: async () => {
+          if (sql.includes("FROM managed_devices")) { lookups.push(sql); await gate; }
+          return null;
+        },
+        run: async () => ({}), all: async () => ({ results: [] }),
+      };
+      return statement;
+    },
+  };
+  const relays = [];
+  const { state, sockets } = setup(staff, undefined, { game_server_db: slowDatabase, HARDWARE_HUB: { getByName: () => ({
+    relayHardwareEvent: async (request) => { relays.push(request); return { status: "accepted", stateVersion: relays.length }; },
+  }) } });
+  await state.prepareIntegrationSession("session-01", randomUUID());
+  const ars = ["A", "B", "C", "D"].map((teamId) => makeSocket(
+    { ...arIdentity, clientId: `ar-${teamId}`, assignment: { sessionId: "session-01", teamId } }, undefined, "session-01", null));
+  sockets.push(...ars);
+  const operator = { kind: "operator", principalId: "test-operator", sessionId: "session-01", teamId: null };
+  const pending = state.applyGameAction({ kind: "startInterference", requestId: randomUUID(), sessionId: "session-01", actor: operator });
+  for (let turn = 0; turn < 50 && (lookups.length < ars.length || relays.length === 0); turn++) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  assert.equal(lookups.length, ars.length, "every AR is revalidated together, not after the one before it");
+  assert.equal(relays.length, 1, "Hardware hears the effect while the AR checks are still waiting on D1");
+  assert.equal(ars.some((ar) => ar.sent.length > 0), false);
+
+  release();
+  await pending;
+  for (const ar of ars) assert.deepEqual(ar.sent.map(({ type }) => type), ["INTERFERENCE_STARTED"]);
+  assert.equal(lookups.length, ars.length, "one check per socket per action");
+});
+
 test("stop-wave outbox retries beyond the one-shot TTL without moving its schedule or clear deadline", async (t) => {
   const now = Date.parse("2026-10-30T00:00:00Z");
   t.mock.timers.enable({ apis: ["Date"], now });

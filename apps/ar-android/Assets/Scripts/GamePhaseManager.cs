@@ -183,9 +183,9 @@ public class GamePhaseManager : MonoBehaviour
         };
     }
 
-    private void OnInterferenceStarted()
+    private void OnInterferenceStarted(string effectAt)
     {
-        gameManager?.StartInterference();
+        gameManager?.ScheduleInterferenceStart(effectAt);
     }
 
     private void OnInterferenceCleared()

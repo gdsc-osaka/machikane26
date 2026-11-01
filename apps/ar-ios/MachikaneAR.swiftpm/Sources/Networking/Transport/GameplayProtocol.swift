@@ -77,7 +77,8 @@ public enum ARGameplayDecodeError: String, Error, Equatable, Sendable {
 public enum ARGameplayPayload: Equatable, Sendable {
     case teamReset(teamId: String)
     case participantJoinQR(issueRequestId: String, joinUrl: String, expiresAt: String)
-    case interferenceStarted(phase: String)
+    /// effectAt is the Server's shared start time for the noise, the LED warning and the warning sound.
+    case interferenceStarted(phase: String, effectAt: String)
     case interferenceCleared(cleared: Bool)
     case interferenceRemovalPresentedResult(ok: Bool, finalPuzzleUnlocked: Bool)
     case finalPuzzleCompletedResult(accepted: Bool)
@@ -239,12 +240,13 @@ public struct ARGameplayEnvelope: Sendable {
             decodedPayload = .participantJoinQR(issueRequestId: id, joinUrl: text, expiresAt: expiry)
 
         case "INTERFERENCE_STARTED":
-            guard Set(payloadDict.keys) == Set(["phase"]),
+            guard Set(payloadDict.keys) == Set(["phase", "effectAt"]),
                   let phase = payloadDict["phase"] as? String,
-                  phase == "INTERFERENCE" else {
+                  phase == "INTERFERENCE",
+                  let effectAt = payloadDict["effectAt"] as? String, ProtocolDateFormatter.isValidISO8601(effectAt) else {
                 throw ARGameplayDecodeError.invalidPayload
             }
-            decodedPayload = .interferenceStarted(phase: phase)
+            decodedPayload = .interferenceStarted(phase: phase, effectAt: effectAt)
 
         case "INTERFERENCE_CLEARED":
             guard Set(payloadDict.keys) == Set(["cleared"]),

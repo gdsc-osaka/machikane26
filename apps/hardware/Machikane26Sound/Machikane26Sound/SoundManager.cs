@@ -1,30 +1,53 @@
 ﻿using NAudio.CoreAudioApi;
 using NAudio.Wave;
-using System;
-using System.Collections.Generic;
-using System.Text;
+using NAudio.Wave.SampleProviders;
 
 namespace Machikane26Sound
 {
-    internal class SoundManager
+    /// <summary>
+    /// One output stream that stays open for the whole run. Every sound is a mixer input, so starting
+    /// one costs no device initialisation and sounds can overlap instead of queueing behind each other.
+    /// </summary>
+    internal sealed class SoundManager : IDisposable
     {
-        public static async Task Play(MMDevice mMDevice, string soundPath, int volumeParcent)
+        // Short enough that the start position the audio thread computes is close to what is heard.
+        private const int RequestedLatencyMilliseconds = 40;
+
+        private readonly WasapiPlayer player;
+        private readonly MixingSampleProvider mixer;
+
+        /// <param name="outputOffset">Extra delay to the speaker beyond the stream latency (Bluetooth,
+        /// an external mixer). Measure it on site and set SOUND_OUTPUT_OFFSET_MS.</param>
+        public SoundManager(MMDevice device, TimeSpan outputOffset)
         {
-            var player = new WasapiPlayerBuilder()
-                .WithDevice(mMDevice)
+            player = new WasapiPlayerBuilder()
+                .WithDevice(device)
+                .WithSharedMode()
+                .WithEventSync()
+                .WithLatency(RequestedLatencyMilliseconds)
+                .WithMmcssThreadPriority("Pro Audio")
                 .Build();
-
-            var audioFile = new AudioFileReader(soundPath);
-            audioFile.Volume = (float)volumeParcent / 100;
-            player.Init(audioFile);
-
-            var tcs = new TaskCompletionSource();
-            player.PlaybackStopped += (sender, args) => tcs.TrySetResult();
-
+            // Shared mode never resamples for us, so mix at the device rate.
+            Format = WaveFormat.CreateIeeeFloatWaveFormat(player.DeviceMixFormat.SampleRate, 2);
+            mixer = new MixingSampleProvider(Format) { ReadFully = true };
+            player.Init(mixer.ToWaveProvider());
+            OutputLatency = TimeSpan.FromMilliseconds(player.LatencyMilliseconds) + outputOffset;
             player.Play();
-
-            await tcs.Task;
         }
+
+        public WaveFormat Format { get; }
+
+        /// <summary>Time from handing samples to the stream until they are heard.</summary>
+        public TimeSpan OutputLatency { get; }
+
+        public TimedTrack Play(SoundTrack track, DateTimeOffset? startAt, DateTimeOffset? endsAt, string label)
+        {
+            var playback = new TimedTrack(track, startAt, endsAt, OutputLatency, label);
+            mixer.AddMixerInput(playback);
+            return playback;
+        }
+
+        public void Dispose() => player.Dispose();
 
         public static MMDevice GetUserSelectDevice()
         {
@@ -36,7 +59,7 @@ namespace Machikane26Sound
             }
 
             Console.WriteLine("Input the number of audio device:");
-            int deviceNumber = int.Parse(Console.ReadLine());
+            int deviceNumber = int.Parse(Console.ReadLine() ?? "");
 
             MMDevice userSelectDevice = mMDevices[deviceNumber];
             return userSelectDevice;

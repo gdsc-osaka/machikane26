@@ -26,6 +26,8 @@ public struct ARCommunicationState: Sendable {
     public private(set) var coordinatesRevealed: Bool
     public private(set) var completedSteps: Int
     public private(set) var noiseVisible: Bool
+    /// Shared start time of the noise from INTERFERENCE_STARTED. Nil when the noise is already showing.
+    public private(set) var noiseEffectAt: String?
     public private(set) var lastStateVersion: Int?
     public private(set) var stopWaveStartedAt: String?
     public private(set) var stopWaveEndsAt: String?
@@ -52,6 +54,7 @@ public struct ARCommunicationState: Sendable {
         self.coordinatesRevealed = false
         self.completedSteps = 0
         self.noiseVisible = false
+        self.noiseEffectAt = nil
         self.lastStateVersion = nil
         self.stopWaveStartedAt = nil
         self.stopWaveEndsAt = nil
@@ -105,6 +108,8 @@ public struct ARCommunicationState: Sendable {
 
         // ノイズ表示フラグ: INTERFERENCE フェーズかつノイズ未解除
         noiseVisible = snapshot.assigned && (snapshot.phase == "INTERFERENCE") && !(snapshot.interferenceCleared ?? false)
+        // A snapshot reports interference that has already started, so the noise shows at once.
+        noiseEffectAt = nil
 
         if coordinatesRevealed {
             finalCompletionRejected = false
@@ -178,7 +183,7 @@ public struct ARCommunicationState: Sendable {
             completedSteps = 0; pendingNotices.removeAll(); appliedOverrideRequestIds.removeAll(); processedEvents.removeAll()
             finalCompletionRejected = false; rejectedNoticeType = nil; lastErrorCode = nil
             interferenceCleared = false; finalPuzzleUnlocked = false; coordinatesRevealed = false
-            noiseVisible = false; stopWaveStartedAt = nil; stopWaveEndsAt = nil; participantJoinQR = nil
+            noiseVisible = false; noiseEffectAt = nil; stopWaveStartedAt = nil; stopWaveEndsAt = nil; participantJoinQR = nil
             lastStateVersion = nil; isConnectionReady = false
             return [.requestSync, .log(event: "TEAM_RESET_APPLIED", details: "")]
         }
@@ -224,12 +229,13 @@ public struct ARCommunicationState: Sendable {
         case .teamReset: break // Handled before watermark validation.
         case .participantJoinQR(let id, let url, let expiry):
             participantJoinQR = ParticipantJoinQR(issueRequestId: id, joinUrl: url, expiresAt: expiry)
-        case .interferenceStarted(let newPhase):
+        case .interferenceStarted(let newPhase, let effectAt):
             phase = newPhase
             noiseVisible = true
+            noiseEffectAt = effectAt
             interferenceCleared = false
             if rejectedNoticeType == "INTERFERENCE_REMOVAL_PRESENTED" { rejectedNoticeType = nil; lastErrorCode = nil }
-            effects.append(.log(event: "INTERFERENCE_STARTED", details: "phase=\(newPhase)"))
+            effects.append(.log(event: "INTERFERENCE_STARTED", details: "phase=\(newPhase) effectAt=\(effectAt)"))
 
         case .interferenceCleared(let cleared):
             interferenceCleared = cleared
@@ -293,6 +299,14 @@ public struct ARCommunicationState: Sendable {
         }
 
         return effects
+    }
+
+    /// Whether to draw the noise now. It waits for effectAt so it appears together with the LED warning
+    /// and the warning sound; a late event or a snapshot shows it at once.
+    public func isNoiseShown(at now: Date) -> Bool {
+        guard noiseVisible else { return false }
+        guard let effectAt = noiseEffectAt, let start = ProtocolDateFormatter.date(from: effectAt) else { return true }
+        return now >= start
     }
 
     public mutating func finishNoisePresentation() -> [ARCommunicationEffect] {

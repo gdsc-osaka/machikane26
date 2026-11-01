@@ -10,7 +10,8 @@ window.updateStopWave=s=>{
  if(!s.active){if(raf)cancelAnimationFrame(raf);raf=0;panel.style.opacity=0;lastSceneTime=-1;lastTail=-1;tailStart=null;drawNativeHud(light,false,0,0);return}
  if(!raf)raf=requestAnimationFrame(draw);
 };
-StopWave.preloadAssets().then(()=>{ready=true;if(state.active&&!raf)raf=requestAnimationFrame(draw)});
+// The HUD is mounted hidden before startedAt. Draw one frame while hidden so the opening does not pay for it.
+StopWave.preloadAssets().then(()=>{ready=true;if(state.active){if(!raf)raf=requestAnimationFrame(draw)}else StopWave.render(scene,{timeMs:0,fixture:'ar-aim-launch',seed:37,reducedMotion:false,afterglowTailMs:0})});
 function draw(now){
  raf=0;if(!state.active)return;
  if(now-lastFrame<1000/30){raf=requestAnimationFrame(draw);return}lastFrame=now;
