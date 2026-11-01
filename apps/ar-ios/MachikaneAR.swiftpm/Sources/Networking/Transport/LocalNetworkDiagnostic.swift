@@ -23,6 +23,7 @@ final class LocalNetworkDiagnostic: ObservableObject {
     private var request: URLSessionDataTask?
     private var deadline: DispatchWorkItem?
     private var tcpReached = false
+    private var lastLocalNetworkDenied = false
 
     func start(_ text: String) {
         cancel()
@@ -38,6 +39,7 @@ final class LocalNetworkDiagnostic: ObservableObject {
         let id = UUID()
         generation = id
         tcpReached = false
+        lastLocalNetworkDenied = false
         tcpResult = "TCP確認中"
         httpsResult = "HTTPS: 未確認"
         isRunning = true
@@ -51,16 +53,17 @@ final class LocalNetworkDiagnostic: ObservableObject {
                 localDenied = false
             }
             Task { @MainActor [weak self] in
-                guard let self, self.generation == id, self.isRunning else { return }
+                guard let self, self.generation == id, self.isRunning, !self.tcpReached else { return }
+                self.lastLocalNetworkDenied = localDenied
                 if localDenied {
-                    self.tcpResult = "TCP: ローカルネットワークへのアクセスが拒否されました"
+                    // The system can report denial before the permission alert is answered.
+                    // Keep the same connection alive so it can become ready after approval.
+                    self.tcpResult = "TCP: ローカルネットワークの許可を確認中"
                     self.httpsResult = "HTTPS: 未確認"
-                    self.finish()
                     return
                 }
                 switch state {
                 case .ready:
-                    guard !self.tcpReached else { return }
                     self.tcpReached = true
                     self.tcpResult = "TCP: 到達（暗号化通信は別途確認）"
                     self.connection?.stateUpdateHandler = nil
@@ -71,6 +74,8 @@ final class LocalNetworkDiagnostic: ObservableObject {
                     self.tcpResult = "TCP: 接続できませんでした（原因不明）"
                     self.httpsResult = "HTTPS: 未確認"
                     self.finish()
+                case .waiting:
+                    self.tcpResult = "TCP: 接続待ち（原因を確認中）"
                 default:
                     break
                 }
@@ -80,7 +85,9 @@ final class LocalNetworkDiagnostic: ObservableObject {
             Task { @MainActor [weak self] in
                 guard let self, self.generation == id, self.isRunning else { return }
                 if self.tcpReached { self.httpsResult = "HTTPS: 時間内に確認できませんでした" }
-                else { self.tcpResult = "TCP: 時間内に確認できませんでした（原因不明）" }
+                else if self.lastLocalNetworkDenied {
+                    self.tcpResult = "TCP: 時間内にローカルネットワークの許可が得られませんでした（未回答・拒否を含む）"
+                } else { self.tcpResult = "TCP: 時間内に確認できませんでした（原因不明）" }
                 self.finish()
             }
         }
