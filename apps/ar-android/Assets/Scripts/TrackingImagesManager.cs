@@ -28,11 +28,6 @@ public class TrackingImagesManager : MonoBehaviour
     [SerializeField]
     private TrackingParameters parameters = new();
 
-    [Header("Moving Image Settings (Physical Filter Cards)")]
-    [Tooltip("手持ちで動かす物理フィルターカードの画像名リスト")]
-    [SerializeField]
-    private List<string> movingImageNames = new() { "RedFilter", "BlueFilter", "PurpleFilter", "filter_red", "filter_blue", "filter_purple", "filter_green" };
-
     [Header("Debug References (Preserved from Scene)")]
 #pragma warning disable CS0414, CS0169
     [SerializeField]
@@ -66,7 +61,86 @@ public class TrackingImagesManager : MonoBehaviour
     public TrackingParameters Parameters => parameters;
     public CameraMotionTracker CameraMotion => cameraMotionTracker;
     public IReadOnlyDictionary<string, MarkerTracker> AllTrackers => trackers;
-    public bool IsObservationHoleTracked => trackers.TryGetValue("augmented-images-earth", out var t) && (t.Mode == MarkerMode.Visible || t.Mode == MarkerMode.Holding);
+    /// <summary>
+    /// 本番観測孔マーカーの既定画像名 ("image")
+    /// </summary>
+    public const string PrimaryObservationHoleImageName = "image";
+
+    /// <summary>
+    /// 観測孔として認識するマーカー画像名の一覧（本番 "image", 互換 "augmented-images-earth"）
+    /// </summary>
+    public static readonly string[] ObservationHoleImageNames = new[] { PrimaryObservationHoleImageName, "augmented-images-earth" };
+
+    /// <summary>
+    /// 指定された画像名が観測孔マーカーであるかを判定
+    /// </summary>
+    public static bool IsObservationHole(string imageName)
+    {
+        if (string.IsNullOrEmpty(imageName)) return false;
+        for (int i = 0; i < ObservationHoleImageNames.Length; i++)
+        {
+            if (string.Equals(ObservationHoleImageNames[i], imageName, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// 現在表示可能な（Visible の）観測孔マーカーが存在するか
+    /// </summary>
+    public bool IsObservationHoleTracked
+    {
+        get
+        {
+            for (int i = 0; i < ObservationHoleImageNames.Length; i++)
+            {
+                if (trackers.TryGetValue(ObservationHoleImageNames[i], out var t) && t.Mode == MarkerMode.Visible)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// 現在アクティブな観測孔のマーカールート Transform
+    /// </summary>
+    public Transform ObservationHoleTransform
+    {
+        get
+        {
+            // 1. Visible 状態の観測孔マーカーを最優先
+            for (int i = 0; i < ObservationHoleImageNames.Length; i++)
+            {
+                if (trackers.TryGetValue(ObservationHoleImageNames[i], out var t) &&
+                    t.Mode == MarkerMode.Visible && t.MarkerRoot != null)
+                {
+                    return t.MarkerRoot;
+                }
+            }
+            // 2. Holding 状態の観測孔マーカー
+            for (int i = 0; i < ObservationHoleImageNames.Length; i++)
+            {
+                if (trackers.TryGetValue(ObservationHoleImageNames[i], out var t) &&
+                    t.Mode == MarkerMode.Holding && t.MarkerRoot != null)
+                {
+                    return t.MarkerRoot;
+                }
+            }
+            // 3. ルートが生成済みの観測孔マーカー
+            for (int i = 0; i < ObservationHoleImageNames.Length; i++)
+            {
+                if (trackers.TryGetValue(ObservationHoleImageNames[i], out var t) && t.MarkerRoot != null)
+                {
+                    return t.MarkerRoot;
+                }
+            }
+            return null;
+        }
+    }
 
     public void Init(ARContentsManager arContentsManager)
     {
@@ -158,7 +232,7 @@ public class TrackingImagesManager : MonoBehaviour
 
         foreach (var kvp in eventArgs.removed)
         {
-            // Removed
+            foreach (var tracker in trackers.Values) tracker.OnImageRemoved(kvp.Key);
         }
     }
 
@@ -167,10 +241,6 @@ public class TrackingImagesManager : MonoBehaviour
         if (!trackers.TryGetValue(imageName, out var tracker))
         {
             tracker = new MarkerTracker(imageName, parameters, OnMarkerEventInternal);
-            if (movingImageNames.Contains(imageName))
-            {
-                tracker.IsMovingImage = true;
-            }
             trackers[imageName] = tracker;
         }
         return tracker;

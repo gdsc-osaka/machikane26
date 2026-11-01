@@ -30,13 +30,16 @@ flowchart TD
 
 | 項目 | AR の担当 | Server の担当 |
 |---|---|---|
-| filter 認識・角度計測 | ○ | |
+| filter 適用（UIボタン長押し・混色）・角度計測 | ○（物理カードスキャンは廃止） | |
 | 大謎の途中 Step 判定・進行・妨害線演出 | ○（メモリ内で管理） | |
 | 大謎の完了受理・座標公開 | | ○ |
 | session 進行・phase | 従う | ○（正本） |
-| 中謎（wavelength・sync）の判定 | | ○ |
+| 中謎（wavelength・sensitivity）の判定 | | ○（590nm / High） |
 
+- フィルター適用は物理カードのスキャンではなく、**画面上のUIボタン長押し（色を混ぜる場合は2つのボタンを同時長押し）** で行います（デザイン詳細待ちのため実装は保留、カードスキャン機能は削除）。
+- 大謎の正解は Step 1: 青（Yaw 90°）、Step 2: 赤（Yaw 135°）、Step 3: 紫（Yaw 210°、赤＋青同時長押し）、仰角は全Step 45°固定（許容範囲: Yaw ±15° / Elevation ±12°）。
 - 大謎の途中 Step は **メモリ内だけ** で持つ。通信が再接続されても保持し、アプリ再起動では Step 0 に戻る。
+- 演出仕様は先行の PR31 採用版プレビューおよび [`adopted-presentation-design.md`](../design/adopted-presentation-design.md) に準拠します。
 - Staff は `FINAL_PUZZLE_STEP_SET` で進捗を強制的に変えられる（`overrideRequestId` で重複判定）。
 - 古い通知で表示を巻き戻さない。過去の一度きりの演出は、再接続しただけでは再生しない。
 

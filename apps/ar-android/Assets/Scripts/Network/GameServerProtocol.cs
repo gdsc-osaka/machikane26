@@ -19,11 +19,11 @@ namespace Network
         [JsonProperty("requestId")]
         public string requestId;
 
-        // HELLO 本体の sessionId, teamId は両方 null
-        [JsonProperty("sessionId")]
+        // HELLO 本体の sessionId, teamId は両方 null (NullValueHandling.Include で確実に JSON null を出力)
+        [JsonProperty("sessionId", NullValueHandling = NullValueHandling.Include)]
         public string sessionId = null;
 
-        [JsonProperty("teamId")]
+        [JsonProperty("teamId", NullValueHandling = NullValueHandling.Include)]
         public string teamId = null;
 
         [JsonProperty("timestamp")]
@@ -106,6 +106,8 @@ namespace Network
 
         [JsonProperty("stateVersion")]
         public int? stateVersion;
+
+        public bool ShouldSerializestateVersion() => false;
     }
 
     [Serializable]
@@ -173,6 +175,29 @@ namespace Network
 
         [JsonProperty("gameClearedAt")]
         public string gameClearedAt;
+
+        [JsonProperty("participantJoinQR")]
+        public ParticipantJoinQrPayload participantJoinQR;
+    }
+
+    [Serializable]
+    public class ParticipantJoinQrPayload
+    {
+        [JsonProperty("joinUrl")]
+        public string joinUrl;
+
+        [JsonProperty("expiresAt")]
+        public string expiresAt;
+
+        [JsonProperty("issueRequestId")]
+        public string issueRequestId;
+    }
+
+    [Serializable]
+    public class ParticipantJoinQrSetMessage : BaseMessage
+    {
+        [JsonProperty("payload")]
+        public ParticipantJoinQrPayload payload;
     }
 
     [Serializable]
@@ -205,8 +230,18 @@ namespace Network
     [Serializable]
     public class InterferenceRemovalPresentedResultPayload
     {
+        [JsonProperty("ok")]
+        public bool ok;
+
         [JsonProperty("accepted")]
         public bool accepted;
+
+        /// <summary>
+        /// サーバー側が ok または accepted のどちらを返してきても安全に受理できるようにする
+        /// （Schema では ok: true が必須定義）
+        /// </summary>
+        [JsonIgnore]
+        public bool IsSuccess => ok || accepted;
 
         [JsonProperty("finalPuzzleUnlocked")]
         public bool finalPuzzleUnlocked;
@@ -261,5 +296,145 @@ namespace Network
 
         [JsonProperty("endsAt")]
         public string endsAt;
+    }
+
+    [Serializable]
+    public class GameClearedMessage : BaseMessage
+    {
+        [JsonProperty("payload")]
+        public GameClearedPayload payload;
+    }
+
+    [Serializable]
+    public class GameClearedPayload
+    {
+        [JsonProperty("clearedAt")]
+        public string clearedAt;
+    }
+
+    // ==========================================
+    // 管理用接続 (/ws/device-control) メッセージ (PR #34, #36)
+    // ==========================================
+
+    [Serializable]
+    public class DeviceControlHelloEnvelope
+    {
+        [JsonProperty("protocolVersion")]
+        public string protocolVersion = "0.1";
+
+        [JsonProperty("type")]
+        public string type = "HELLO";
+
+        [JsonProperty("deviceToken")]
+        public string deviceToken;
+
+        [JsonProperty("clientId")]
+        public string clientId;
+
+        [JsonProperty("slot")]
+        public string slot; // "A"〜"D"
+
+        [JsonProperty("requestId")]
+        public string requestId;
+
+        [JsonProperty("timestamp")]
+        public string timestamp;
+    }
+
+    [Serializable]
+    public class ArSessionAssignmentSetMessage : BaseMessage
+    {
+        [JsonProperty("payload")]
+        public ArSessionAssignmentSetPayload payload;
+    }
+
+    [Serializable]
+    public class ArSessionAssignmentSetPayload
+    {
+        [JsonProperty("switchId")]
+        public string switchId;
+
+        [JsonProperty("assignmentVersion")]
+        public int assignmentVersion;
+
+        [JsonProperty("sessionId")]
+        public string sessionId;
+
+        [JsonProperty("teamId")]
+        public string teamId;
+
+        [JsonProperty("generation")]
+        public int generation;
+
+        [JsonProperty("assignedAt")]
+        public string assignedAt;
+    }
+
+    [Serializable]
+    public class ArSessionSwitchStatusEnvelope
+    {
+        [JsonProperty("protocolVersion")]
+        public string protocolVersion = "0.1";
+
+        [JsonProperty("type")]
+        public string type = "AR_SESSION_SWITCH_STATUS";
+
+        [JsonProperty("requestId")]
+        public string requestId;
+
+        // Envelope の sessionId, teamId は null 必須
+        [JsonProperty("sessionId", NullValueHandling = NullValueHandling.Include)]
+        public string sessionId = null;
+
+        [JsonProperty("teamId", NullValueHandling = NullValueHandling.Include)]
+        public string teamId = null;
+
+        [JsonProperty("timestamp")]
+        public string timestamp;
+
+        [JsonProperty("payload")]
+        public ArSessionSwitchStatusPayload payload;
+    }
+
+    [Serializable]
+    public class ArSessionSwitchStatusPayload
+    {
+        [JsonProperty("switchId")]
+        public string switchId;
+
+        [JsonProperty("assignmentVersion")]
+        public int assignmentVersion;
+
+        [JsonProperty("status")]
+        public string status; // "CONNECTED" | "READY" | "FAILED"
+
+        [JsonProperty("issueRequestId", NullValueHandling = NullValueHandling.Include)]
+        public string issueRequestId;
+
+        [JsonProperty("errorCode", NullValueHandling = NullValueHandling.Ignore)]
+        public string errorCode;
+
+        [JsonProperty("retryable", NullValueHandling = NullValueHandling.Ignore)]
+        public bool? retryable;
+    }
+
+    [Serializable]
+    public class ArSessionSwitchStatusResultMessage : BaseMessage
+    {
+        [JsonProperty("payload")]
+        public ArSessionSwitchStatusResultPayload payload;
+    }
+
+    [Serializable]
+    public class ArSessionSwitchStatusResultPayload
+    {
+        [JsonProperty("ok")]
+        public bool ok;
+
+        [JsonProperty("switchId")]
+        public string switchId;
+
+        [JsonProperty("assignmentVersion")]
+        public int assignmentVersion;
     }
 }

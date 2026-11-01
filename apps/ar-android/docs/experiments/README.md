@@ -46,3 +46,8 @@
 | 2026-10-23 | [未知物質アセット（Draft07）のインポート・マテリアル・プレビュー修復](2026-10-23-unknown-substance-model-and-materials-setup.md) | PBR マテリアル・発光星座模様・Smoothness パック・不要ガイド非表示・DepthMask 統合によりプレビューを完全修復 |
 | 2026-10-23 | [フィルター（赤・青・紫）登録・参加者UI整理・フェーズ遷移動作確認](2026-10-23-filter-recognition-and-phase-ui-setup.md) | Red/Blue/Purple 登録、DiagnosticsHUD 削除・本番UI整理、画面ボタンおよび実マーカー認識によるフェーズ/フィルター遷移を検証完了 |
 | 2026-10-23 | [TextMesh Pro 日本語フォント文字化け（□ / グリフ欠損）の修正](2026-10-23-japanese-font-asset-fix.md) | 静的 TrueType フォント（Zen Kaku Gothic New）の導入と Dynamic SDF Font Asset 生成、Fallback 設定により日本語表示を完全修復 |
+| 2026-10-26 | [PR31採用版演出のUnity移植およびサーバー不在時ライフサイクル進行検証](2026-10-26-adopted-presentation-and-offline-lifecycle.md) | Black Bismuthシェーダー、3層投影、SF計器HUD、大謎判定、停止波照射演出を統合し、サーバー不在での通し進行テストPASSを確認 |
+| 2026-10-27 | [本番演出・通信統合版の実機ビルド手順・現場検証・パフォーマンス基準](2026-10-27-production-ready-field-verification-and-performance.md) | PR34/35/36/37新演出（4ノードレールUI、同心円着色、小謎赤発光、スリップゲージ、干渉ノイズ、管理接続、参加QR、度数統一）の実機ビルド手順・検証チェックリスト・性能基準を確立 |
+| 2026-10-29 | [端末移行に伴うパッケージ依存関係復元・コンパイルエラー解消および .gitignore 修正](2026-10-29-environment-migration-package-recovery.md) | ルート .gitignore の除外設定を見直し Packages/ を管理対象化。Newtonsoft.Json、URP、ARCore を復元し全テストPASS |
+| 2026-10-29 | [SampleScene への最新UI・管理クライアント統合とライフサイクル検証](2026-10-29-scene-ui-and-management-integration.md) | AdoptedUISetup で SampleScene.unity に4ノードレールUI・QRモーダル・管理クライアントを生成配置し通しテストPASS確認 |
+| 2026-10-30 | [実サーバー（Cloudflare Workers）結合疎通テストと GamePhaseManager 動作検証](2026-10-30-real-server-connection-and-phase-manager-verification.md) | 本番サーバー（machi26.gdgoc-osaka.jp）へのWebSocket接続、HELLO/RESULT、初回・再同期STATE_SYNCおよびGameManager反映の完全合格を実証 |

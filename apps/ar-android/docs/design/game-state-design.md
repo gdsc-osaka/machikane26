@@ -15,6 +15,7 @@ Status: Draft
 
 ```csharp
 public enum GamePhase { None, Observation, Analysis, Interference, FinalTransmission, Finished }
+public enum FilterType { None, Red, Blue, Purple }
 
 public sealed class ArGameState
 {
@@ -22,6 +23,8 @@ public sealed class ArGameState
     public string SessionId;
     public string TeamId;                 // "A"〜"D"
     public GamePhase Phase;
+
+    public FilterType CurrentFilter;      // 装着中フィルター（UI長押しボタン・同時長押し混色により適用）
 
     public bool InterferenceCleared;      // ノイズ除去済み
     public bool InterferenceRemovalPresented; // 除去演出を見せ終わった（ローカル）
@@ -53,6 +56,7 @@ public sealed class ArGameState
 | `void SetPhase(GamePhase phase)` | |
 | `void StartInterference()` | `Phase = Interference` |
 | `void ClearInterference()` | `InterferenceCleared = true`（除去演出を開始） |
+| `void SetFilter(FilterType filter)` | UIボタン長押し（または2ボタン同時長押し混色）によるフィルター状態の更新 |
 | `void SetFinalPuzzleStep(int step, string overrideRequestId = null)` | §6。Step 3 の場合は保持座標の表示を解禁 |
 | `void RevealCoordinates()` | `FINAL_PUZZLE_COMPLETED_RESULT` を受けたとき、保持座標の表示を解禁 |
 | `void PrepareFinalTransmission()` | `Phase = FinalTransmission`（演出リソースをプリロード・待機。演出は開始しない） |
@@ -76,7 +80,10 @@ uiManager.ApplyState(current)
 
 // 一度きりの演出は「新しく true になったとき」だけ再生する
 if !prev.InterferenceCleared and current.InterferenceCleared and !isFromReconnectSync:
-    ノイズ除去演出を再生
+    ノイズ除去演出（清掃波）を再生
+
+// 大謎進捗スリップ演出: 内部の確定進捗 (FinalPuzzleStep) は巻き戻さず、UI表示値のみ一時的に最大4%低下させる（35%→31%, 65%→61%）
+// 停止波演出: startedAt に到達するまで待機し、一斉開始する（遅延や再接続では経過時間へ直接シーク）
 ```
 
 - 表示は **今の状態だけから決める**（何度呼んでも同じ結果になる）。これで強制的な巻き戻しや飛ばしも同じ処理で済む。

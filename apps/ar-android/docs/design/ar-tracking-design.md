@@ -15,6 +15,8 @@ Status: Fixed（実機検証を経て、ARTrackedImage 子要素方式を正式�
 | 表示制御 | `ARTrackedImage.trackingState == TrackingState.Tracking` の間だけ表示。画面外に出た際は非表示 |
 | 大謎の角度計測 | マーカーのローカル座標系におけるカメラ位置を `img.transform.InverseTransformPoint(camPos)` で直接計測可能 |
 
+`trackablesChanged` は変化通知であり、静止中のマーカーに毎フレーム通知される保証はない。無通知の経過時間だけで表示を消さず、保持中の `ARTrackedImage.trackingState` と削除通知で追跡喪失を判定する。`Holding` は非表示・角度計測不可とし、再び `Tracking` になれば現在の状態で表示を復元する。
+
 ### 階層と座標
 
 ```text
@@ -22,6 +24,14 @@ ARTrackedImage (AR Foundation が毎フレーム画像に合わせて追従)
 └─ MarkerRoot (localPosition = Vector3.zero, localRotation = identity)
    └─ Content (ARContentsManager が指定した Prefab のインスタンス)
 ```
+
+### Unity Editor でマーカーが反応しない場合
+
+- XR Simulation は仮想空間の `Simulated Tracked Image` を検出する。実際の紙マーカーをパソコンのカメラに映して認識する方式ではない。
+- 再生中にスクリプトが再コンパイルされると、XR Simulation のサブシステムが停止する場合がある。Console に `XR Simulation does not support script recompilation while playing` や `No active ... XRImageTrackingSubsystem` が出た場合は、再生を停止し、コンパイル完了後に再生し直す。
+- 再生し直しても仮想カメラの入力が未接続のままの場合は、再生を停止して Unity Editor を再起動するか、停止中に `EditorUtility.RequestScriptReload()` を実行してスクリプトを再読み込みしてから再生する。
+- 再生後、Game ビューで右クリックを押しながらマウスと WASD、Q、E キーを使い、仮想床のマーカーにカメラを向ける。
+- 再生中の再コンパイルを避けるには、Unity の `Preferences > General > Script Changes While Playing` を `Recompile After Finished Playing` に設定する。
 
 ---
 
@@ -280,15 +290,14 @@ markerRoot.localRotation  = AngleAxis(stepYaw, up) * markerRoot.localRotation
 
 - 画像の `Limited` は頻繁に起きる（画面外に出るとすぐ）。表示の判断には使わない。
 - ARCore のワールド座標は ARKit よりドリフトや再ローカライズによる跳びが大きい。補正・置き直しはこれを前提にしている。
-- **動く画像（物理フィルターカード）と固定マーカーの区別**:
-  - 大謎で参加者が手持ちで動かす「物理フィルターカード」は、動く画像として追従させる（アンカーで固定しない）。
-  - 床や壁に置くコンテンツ用マーカーは静止画像としてアンカー固定する。
-  - `ARTrackedImageManager.requestedMaxNumberOfMovingImages` はフィルターカード（動く）+ 固定マーカーを考慮して **2〜3** に設定する（Q11）。
+- **手持ちフィルターカードスキャンの廃止と固定マーカー単一化**:
+  - フィルター適用方式が物理カードのスキャンから「UI上のボタン長押し（2ボタン同時長押し混色）」に変更されたため、手持ちで動く物理フィルターカードの画像認識機能は**削除**された。
+  - トラッキング対象は床に固定設置された観測孔マーカー（本番確定: `image` / `Assets/ARImages/image.png`, 互換: `augmented-images-earth`）のみとなり、`ARTrackedImageManager.requestedMaxNumberOfMovingImages` は **0 または 1** で十分となる（Q11）。物理寸法は実測値 20cm × 20cm（0.20m）。
 - オートフォーカス: 画像認識には `ARCameraManager.autoFocusRequested = true` が有利（既定値を確認する）。
 - カメラ設定: CPU 画像の解像度が高い設定のほうが、遠くの画像を見つけやすい（負荷とのトレードオフ）。
 ## 11. 大謎の角度計測設計（マーカー原点の球座標系）
 
-大謎（3 Step）では、フィルターの画像認識に加えて「マーカーに対する端末（カメラ）の角度」を計測して正誤判定を行います（Q2 確定仕様）。
+大謎（3 Step）では、UI上のフィルター適用状態に加えて「観測孔マーカーに対する端末（カメラ）の相対角度」を計測して正誤判定を行います（Q2 確定仕様）。
 
 ### 11.1 座標系の定義
 
@@ -336,8 +345,16 @@ float polarDeg = Vector3.Angle(Vector3.up, localCamPos);
 
 ### 11.3 判定時の許容誤差と判定条件
 
-- 正解条件例: `|azimuthDeg - targetAzimuth| <= azimuthTolerance` かつ `|elevationDeg - targetElevation| <= elevationTolerance`。
-- 参加者がタブレット端末を手持ちするため、数度〜十数度の許容マージン（Tolerance）を設ける。
+- **正解角度（確定値）**:
+  - Step 1 (青): `targetAzimuth = 90°`, `targetElevation = 45°`
+  - Step 2 (赤): `targetAzimuth = 135°`, `targetElevation = 45°`
+  - Step 3 (紫): `targetAzimuth = 210°`, `targetElevation = 45°`
+- **許容誤差（確定値）**:
+  - 方位角許容誤差: `azimuthTolerance = 15°` (`Yaw ±15°`)
+  - 仰角許容誤差: `elevationTolerance = 12°` (`Elevation ±12°`)
+  - 境界値を含み、`|azimuthDeg - targetAzimuth| <= 15°` かつ `|elevationDeg - 45°| <= 12°` で正解と判定する。
+- **描画パイプラインとの分離**:
+  - 先行演出プレビュー（PR31）で設定されている投影角度（Layer A: 60°, Layer B: 120°, Layer C: 0° / 仰角45°）は現状再現用の仮版であるため、描画側の投影パラメータと上記のSCAN成功判定ロジックを分離して設計する（詳細は [`adopted-presentation-design.md`](adopted-presentation-design.md)）。
 - 手ブレによる誤判定を防ぐため、条件を満たした状態が一定時間（例: 0.5 秒）継続したときに正解とみなす（デバウンス処理）。
 
 ## 12. 実装の順番

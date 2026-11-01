@@ -6,13 +6,26 @@
 # This template is maintained from the github/gitignore repository
 # and distributed under Creative Commons Zero v1.0 Universal license.
 
-# This .gitignore file should be placed at the root of your Unity project directory
-#
-# Get latest from https://github.com/github/gitignore/blob/main/Unity.gitignore
-#
-# Recommended: add any editor/OS/tool-specific ignore rules from the Global/ templates as needed.
-# See: https://github.com/github/gitignore/tree/main/Global
-#
+# ==============================================================================
+# Monorepo Root .gitignore Overrides
+# リポジトリルートの .gitignore にあるルール（*.meta, **/[Pp]ackages/*, *.obj 等）が
+# Unityプロジェクトの重要ファイルを除外してしまうため、ここで打ち消し（ホワイトリスト化）を行います。
+# ==============================================================================
+# 1. UnityのAsset/設定メタデータ（.meta）を追跡対象に戻す（ルートの *.meta を無効化）
+!*.meta
+
+# 2. Unityのパッケージ定義（Packages/manifest.json 等）および設定を追跡対象に戻す（ルートの **/[Pp]ackages/* を無効化）
+!/[Pp]ackages/
+!/[Pp]ackages/**
+!/[Pp]roject[Ss]ettings/[Pp]ackages/
+!/[Pp]roject[Ss]ettings/[Pp]ackages/**
+
+# 3. 3Dモデルファイル（.obj）を追跡対象に戻す（ルートの *.obj を無効化）
+!*.obj
+
+# ==============================================================================
+# Unity Project Ignore Rules
+# ==============================================================================
 .utmp/
 /[Ll]ibrary/
 /[Tt]emp/
@@ -67,7 +80,7 @@ ExportedObj/
 *.opendb
 *.VC.db
 
-# Unity3D generated meta files
+# Unity3D generated meta files (不要・自動生成されるメタファイルは除外)
 *.pidb.meta
 *.pdb.meta
 *.mdb.meta
@@ -113,5 +126,15 @@ InitTestScene*.unity*
 # Auto-generated cache in Assets folder
 /[Aa]ssets/[Ss]ceneDependencyCache*
 
+# Unity AI / Muse temporary generated assets
+GeneratedAssets/
 
 .antigravitycli/
+
+# Local secret configs (Never commit secrets to GitHub)
+secrets.json
+secrets.json.meta
+**/secrets.json
+**/secrets.json.meta
+!secrets.example.json
+!**/secrets.example.json
