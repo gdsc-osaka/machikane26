@@ -49,6 +49,10 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
     private var offlineInterference:OfflineInterferencePostProcess?
     private var startRetryCount = 0
     private var lifecycleObservers: [NSObjectProtocol] = []
+    private var cameraWatchdog = ARCameraWatchdog(now: ProcessInfo.processInfo.systemUptime)
+    private var cameraWatchdogTimer: Timer?
+    /// False only while paused by a session error, which waits for the operator instead of auto-restarting.
+    private var pauseIsResumable = true
 
     init(gameState: GameState) {
         self.gameState = gameState
@@ -64,6 +68,7 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
         arView.session.delegateQueue = DispatchQueue.main
         arView.session.delegate = self
         installLifecycleObservers()
+        installCameraWatchdog()
         do { offlineInterference=try OfflineInterferencePostProcess() } catch { gameState.setError("干渉の描画処理を初期化できません: \(error.localizedDescription)") }
         requestCameraAndStartIfNeeded()
     }
@@ -71,6 +76,8 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
     func detach() {
         if let view=arView { offlineInterference?.detach(view:view) };offlineInterference=nil
         startGate.detach()
+        cameraWatchdogTimer?.invalidate()
+        cameraWatchdogTimer = nil
         lifecycleObservers.forEach(NotificationCenter.default.removeObserver)
         lifecycleObservers.removeAll()
         clearFloorPortal()
@@ -109,6 +116,29 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
         ) { [weak self] _ in
             self?.pauseSession("TRACKING PAUSED")
         })
+    }
+
+    private func installCameraWatchdog() {
+        guard cameraWatchdogTimer == nil else { return }
+        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.restartCameraIfStalled() }
+        RunLoop.main.add(timer, forMode: .common)
+        cameraWatchdogTimer = timer
+    }
+
+    /// Recovers a feed left frozen after screen sleep/wake: the session stopped delivering frames, or a
+    /// resumable pause (background, camera interruption) never received its restart notification.
+    private func restartCameraIfStalled() {
+        guard let arView else { return }
+        let visible = UIApplication.shared.applicationState == .active && arView.window != nil
+        guard cameraWatchdog.needsRestart(
+            phase: startGate.phase,
+            resumable: pauseIsResumable,
+            visible: visible,
+            frame: arView.session.currentFrame?.timestamp,
+            at: ProcessInfo.processInfo.systemUptime
+        ) else { return }
+        if startGate.phase == .running { pauseSession("CAMERA STALLED") }
+        requestCameraAndStartIfNeeded()
     }
 
     private func requestCameraAndStartIfNeeded() {
@@ -186,6 +216,7 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
                 minimumFrameTimestamp = arView.session.currentFrame?.timestamp ?? 0
                 arView.session.run(configuration, options: [.resetTracking, .removeExistingAnchors])
                 startGate.started(token)
+                cameraWatchdog.restarted(at: ProcessInfo.processInfo.systemUptime)
                 updateState { $0.setDebugStatus("床マーカーの印刷実寸と地点を設定してください") }
                 return
             }
@@ -204,6 +235,7 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
             minimumFrameTimestamp = arView.session.currentFrame?.timestamp ?? 0
             arView.session.run(configuration, options: [.resetTracking, .removeExistingAnchors])
             startGate.started(token)
+            cameraWatchdog.restarted(at: ProcessInfo.processInfo.systemUptime)
             updateState { state in
                 state.setDebugStatus("TRACKING STARTING")
                 state.setTrackingNormal(false)
@@ -216,11 +248,14 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
         }
     }
 
-    private func pauseSession(_ status: String) {
+    /// `stopsCamera: false` keeps the ARSession itself running so ARKit can resume it and deliver
+    /// `sessionInterruptionEnded`; pausing it there leaves the last frame frozen on screen.
+    private func pauseSession(_ status: String, stopsCamera: Bool = true, resumable: Bool = true) {
         guard startGate.phase != .detached else { return }
         startGate.pause()
+        pauseIsResumable = resumable
         trackingStatus = status
-        arView?.session.pause()
+        if stopsCamera { arView?.session.pause() }
         clearFloorPortal()
         trackedImageIDs.removeAll()
         updateState { state in
@@ -696,7 +731,7 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
 
     func session(_ session: ARSession, didFailWithError error: Error) {
         guard startGate.phase != .detached else { return }
-        pauseSession("TRACKING ERROR")
+        pauseSession("TRACKING ERROR", resumable: false)
         updateState { state in
             state.setTrackingNormal(false)
             state.invalidateObservationPose()
@@ -705,11 +740,12 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
     }
 
     func sessionWasInterrupted(_ session: ARSession) {
-        pauseSession("TRACKING INTERRUPTED")
+        // Invalidate tracking but leave the session running; ARKit resumes it when the camera returns.
+        pauseSession("TRACKING INTERRUPTED", stopsCamera: false)
     }
 
     func sessionInterruptionEnded(_ session: ARSession) {
-        DispatchQueue.main.async { [weak self] in self?.startSessionWhenReady() }
+        DispatchQueue.main.async { [weak self] in self?.requestCameraAndStartIfNeeded() }
     }
 
     private func updateState(_ update: @escaping (GameState) -> Void) {

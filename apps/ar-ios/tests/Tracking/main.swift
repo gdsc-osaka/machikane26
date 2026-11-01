@@ -33,6 +33,27 @@ let retry = gate.request()!
 gate.failed(retry)
 check(gate.phase == .idle && gate.request() != nil, "failed start is retryable")
 
+// Screen sleep/wake: a camera that should be live but delivers no frames is restarted after the grace period.
+let grace = ARCameraWatchdog.graceSeconds
+var dog = ARCameraWatchdog(now: 0)
+check(!dog.needsRestart(phase: .running, resumable: true, visible: true, frame: 1, at: 1), "first frame is progress")
+check(!dog.needsRestart(phase: .running, resumable: true, visible: true, frame: 2, at: 1+grace*4), "advancing frames never restart")
+check(!dog.needsRestart(phase: .running, resumable: true, visible: true, frame: 2, at: 1+grace*5-0.01), "frozen feed waits out grace")
+check(dog.needsRestart(phase: .running, resumable: true, visible: true, frame: 2, at: 1+grace*5), "frozen running feed restarts")
+check(!dog.needsRestart(phase: .running, resumable: true, visible: true, frame: 2, at: 1+grace*5+1), "restart attempts are rate limited")
+dog = ARCameraWatchdog(now: 0)
+check(!dog.needsRestart(phase: .paused, resumable: true, visible: false, frame: 2, at: 100), "asleep/inactive never restarts")
+check(!dog.needsRestart(phase: .paused, resumable: true, visible: true, frame: 2, at: 101), "wake gets grace for didBecomeActive")
+check(dog.needsRestart(phase: .paused, resumable: true, visible: true, frame: 2, at: 100+grace), "missed foreground restart recovered")
+dog = ARCameraWatchdog(now: 0)
+check(!dog.needsRestart(phase: .paused, resumable: false, visible: true, frame: nil, at: 100), "session error waits for operator")
+for phase in [ARStartGate.Phase.detached, .idle, .waiting] {
+    check(!dog.needsRestart(phase: phase, resumable: true, visible: true, frame: nil, at: 200), "\(phase) is not watched")
+}
+dog.restarted(at: 300)
+check(!dog.needsRestart(phase: .running, resumable: true, visible: true, frame: nil, at: 300+grace-0.01), "new run gets grace before first frame")
+check(dog.needsRestart(phase: .running, resumable: true, visible: true, frame: nil, at: 300+grace), "run that never delivers restarts")
+
 let image = UUID(), world = UUID(), unrelated = UUID(), reacquired = UUID()
 var floor = FloorTrackingState()
 check(!floor.canCorrect, "no correction before placement")

@@ -85,7 +85,7 @@
 | 補正 | カメラ速度のEMA。0.04m/s未満は補正凍結、移動中のみ小刻みに補正。0.35m超のジャンプは無視 | 同等の安定化。静止時に滑らせないこと |
 | 床下の見え方 | `OcclusionMaterial`の床マスク（開口半径0.40m、外側4.0m）、細い境界線、内壁・底面 | 床の遮蔽と開口。物理的な穴のヘリは作らない |
 | 未知物質描画 | `UnlitMaterial`で全模様に単一Filter色。Step 3またはPURPLEで星を2.5倍（**実Bloomではない**） | 模様の色制御、剥離、発光 |
-| 背景復帰・中断 | `willResignActive`で一時停止＆pose無効、`didBecomeActive`で再開、中断終了で再開 | ライフサイクルに合わせた停止・再開とpose無効化 |
+| 背景復帰・中断 | `willResignActive`で一時停止＆pose無効、`didBecomeActive`で再開。カメラ中断はpose無効のみでARSessionは止めず、中断終了で再開。前景で3秒フレームが進まなければ再起動（スリープ復帰で映像が止まる対策、`ARCameraWatchdog`） | ライフサイクルに合わせた停止・再開とpose無効化。復帰通知が来なくても映像停止から自動回復 |
 | UI | `GameState`のpublished値（Step、進捗、Filter、角度、`debugStatus`など）をHUDが表示 | 同じ値を表示する画面 |
 
 ## 4. 座標軸（実ソース根拠）

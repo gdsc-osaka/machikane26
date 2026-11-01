@@ -20,6 +20,35 @@ public struct ARStartGate {
     public mutating func detach() { phase = .detached; reservation = nil }
 }
 
+/// Safety net for a camera that should be live but is not. Screen sleep/wake can leave the feed frozen
+/// when ARKit stops delivering frames without an interruption callback, or a resumable pause never gets
+/// its restart notification. Sampled once per tick with the session's latest frame timestamp.
+public struct ARCameraWatchdog {
+    public static let graceSeconds: Double = 3
+    private var lastFrame: Double?
+    private var quietSince: Double
+    public init(now: Double = 0) { quietSince = now }
+    /// A run was just issued: give it a full grace period to deliver its first frame.
+    public mutating func restarted(at now: Double) { quietSince = now }
+    /// `resumable` is false for pauses that wait for the operator (session errors).
+    /// `visible` means the app is active and the AR view is in a window.
+    public mutating func needsRestart(phase: ARStartGate.Phase, resumable: Bool, visible: Bool,
+                                      frame: Double?, at now: Double) -> Bool {
+        let advanced = frame != lastFrame
+        lastFrame = frame
+        let watched: Bool
+        switch phase {
+        case .running: watched = !advanced
+        case .paused: watched = resumable
+        case .detached, .idle, .waiting: watched = false
+        }
+        guard watched, visible else { quietSince = now; return false }
+        guard now - quietSince >= Self.graceSeconds else { return false }
+        quietSince = now // At most one restart per grace period while the camera stays unavailable.
+        return true
+    }
+}
+
 /// Losing the image stops correction; it does not remove an independently placed world anchor.
 public struct FloorTrackingState {
     public enum Removal: Equatable { case unrelated, imageLost, worldLost }
