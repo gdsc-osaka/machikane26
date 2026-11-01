@@ -1,6 +1,28 @@
 import Foundation
 
 func runDeviceControlPolicyTests() {
+    let claimRequest = try! DeviceControlPolicy.claimData(team: "B", takeover: true, occupant: "anon_other", version: 0,
+        requestId: "claim-test", timestamp: "2026-10-27T00:00:00.000Z")
+    let claimObject = try! JSONSerialization.jsonObject(with: claimRequest) as! [String: Any]
+    let claimPayload = claimObject["payload"] as! [String: Any]
+    assertEqual(claimObject["type"] as? String, "AR_TEAM_CLAIM_REQUESTED", "Anonymous claim uses management protocol")
+    assertTest(claimObject["sessionId"] is NSNull && claimObject["teamId"] is NSNull, "Claim envelope is session independent")
+    assertTest(claimPayload["takeover"] as? Bool == true && claimPayload["teamId"] as? String == "B", "Explicit takeover targets requested team")
+    assertTest(claimPayload["expectedOccupantId"] as? String == "anon_other" && claimPayload["expectedAssignmentVersion"] as? Int == 0,
+        "Takeover retains the exact occupant and generation, including legacy generation zero")
+    let initialClaim = try! DeviceControlPolicy.claimData(team: "A", takeover: false, occupant: nil, version: nil,
+        requestId: "claim-test-2", timestamp: "2026-10-27T00:00:00.000Z")
+    let initialPayload = (try! JSONSerialization.jsonObject(with: initialClaim) as! [String: Any])["payload"] as! [String: Any]
+    assertTest(initialPayload["expectedOccupantId"] is NSNull && initialPayload["expectedAssignmentVersion"] is NSNull,
+        "Initial claim has explicit null comparison fields")
+    assertEqual(DeviceControlPolicy.anonymousManagementURL("https://example.test")?.absoluteString,
+        "wss://example.test/ws/device-control", "HTTPS link converts to management socket")
+    assertEqual(DeviceControlPolicy.anonymousManagementURL("wss://example.test/ws")?.absoluteString,
+        "wss://example.test/ws/device-control", "Game socket URL converts to management socket")
+    assertTest(DeviceControlPolicy.anonymousManagementURL("https://example.test/?token=secret") == nil,
+        "Reject query parameters instead of accepting a secret in a URL")
+    assertTest(DeviceControlPolicy.anonymousManagementURL("http://example.test") == nil,
+        "Refuse an insecure HTTP link")
     let a = DeviceAssignment(switchId: "switch-1", version: 1, sessionId: "game-1", teamId: "A")
     let newer = DeviceAssignment(switchId: "switch-2", version: 2, sessionId: "game-2", teamId: "A")
     let stale = DeviceAssignment(switchId: "old", version: 1, sessionId: "game-0", teamId: "B")

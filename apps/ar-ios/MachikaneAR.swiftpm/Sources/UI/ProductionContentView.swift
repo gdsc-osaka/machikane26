@@ -200,7 +200,7 @@ private struct ProductionSetupView: View {
                 }
                 ProductionTrackingControls(tracking: session.tracking, rescan: session.rescanFloor)
                 DeviceControlSetupSection(control: control)
-                Section("実Serverへ接続") {
+                DisclosureGroup("高度な設定（旧方式の直接接続）") {
                     TextField("wss://…/ws?sessionId=…&teamId=A", text: $url).textInputAutocapitalization(.never).autocorrectionDisabled()
                     TextField("端末のclientId", text: $clientId).textInputAutocapitalization(.never)
                     SecureField("AR_DEVICE_TOKEN（保存しません）", text: $token)

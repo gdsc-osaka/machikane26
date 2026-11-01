@@ -56,7 +56,8 @@ public final class ServerConnectionService: NSObject, ObservableObject, URLSessi
         urlString: String,
         clientId: String,
         clientVersion: String,
-        deviceToken: String
+        deviceToken: String,
+        allowAnonymousDevice: Bool = false
     ) {
         cancelReconnectTask()
         retrySuppressed = false
@@ -71,7 +72,8 @@ public final class ServerConnectionService: NSObject, ObservableObject, URLSessi
         self.additionalSyncCount = 0
 
         // トークン空チェック
-        guard !deviceToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+        guard !deviceToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+                (allowAnonymousDevice && clientId.hasPrefix("anon_")) else {
             SafeLogger.shared.log(event: "VALIDATION_FAILED", details: "reason=EMPTY_TOKEN")
             self.status = .error(code: "EMPTY_TOKEN", retryable: false)
             return

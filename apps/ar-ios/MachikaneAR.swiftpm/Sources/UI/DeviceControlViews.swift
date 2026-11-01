@@ -1,28 +1,53 @@
 import SwiftUI
 import CoreImage.CIFilterBuiltins
 
-/// Operator-facing configuration for a registered physical iPad. The credential is stored in Keychain.
+/// Simple anonymous device setup, with the legacy credential flow available for existing installations.
 struct DeviceControlSetupSection: View {
     @ObservedObject var control: DeviceControlService
+    @State private var anonymousURL = ""
+    @State private var anonymousSlot = "A"
+    @State private var showTakeover = false
     @State private var url = ""
     @State private var clientId = ""
     @State private var slot = "A"
     @State private var credential = ""
     var body: some View {
-        Section("端末の管理接続") {
+        Section("AR端末の接続") {
             Text(control.status)
-            TextField("wss://…/ws/device-control", text: $url).textInputAutocapitalization(.never).autocorrectionDisabled()
-            TextField("登録済み端末clientId", text: $clientId).textInputAutocapitalization(.never).autocorrectionDisabled()
-            Picker("固定チーム", selection: $slot) { ForEach(["A", "B", "C", "D"], id: \.self) { Text($0) } }
-            SecureField(control.hasCredential ? "credential（変更時のみ入力）" : "登録時に発行されたcredential", text: $credential)
-            Text("認証情報はこの端末のKeychainに保存します。sessionとQRはサーバーの割当を使用します。")
+            TextField("Serverのリンク（https://…）", text: $anonymousURL).textInputAutocapitalization(.never).autocorrectionDisabled()
+            Picker("チーム", selection: $anonymousSlot) { ForEach(["A", "B", "C", "D"], id: \.self) { Text($0) } }
+            Button(control.usesAnonymousDevice && control.isEnabled ? "チームを変更" : "リンクを使って接続") {
+                control.configureAnonymous(urlString: anonymousURL, slot: anonymousSlot)
+            }.disabled(control.isClaimPending)
+            Text("チームが使用中の場合は上書きの確認が表示されます。")
                 .font(.caption).foregroundStyle(.secondary)
-            Button("管理接続を開始") {
-                control.configure(urlString: url, clientId: clientId, slot: slot, token: credential)
-                credential = ""
+            DisclosureGroup("高度な設定（登録済み端末）") {
+                TextField("wss://…/ws/device-control", text: $url).textInputAutocapitalization(.never).autocorrectionDisabled()
+                TextField("登録済み端末clientId", text: $clientId).textInputAutocapitalization(.never).autocorrectionDisabled()
+                Picker("固定チーム", selection: $slot) { ForEach(["A", "B", "C", "D"], id: \.self) { Text($0) } }
+                SecureField(control.hasCredential ? "credential（変更時のみ入力）" : "登録時に発行されたcredential", text: $credential)
+                Text("登録済み端末の認証情報はKeychainに保存します。")
+                    .font(.caption).foregroundStyle(.secondary)
+                Button("登録済み端末として接続") {
+                    control.configure(urlString: url, clientId: clientId, slot: slot, token: credential)
+                    credential = ""
+                }
             }
             Button("管理接続とゲーム接続を停止") { control.stop(clearGame: true) }
-        }.onAppear { url = control.savedURL; clientId = control.savedClientId; slot = control.savedSlot }
+        }
+        .onAppear {
+            anonymousURL = control.anonymousSavedURL; anonymousSlot = control.anonymousSavedSlot
+            url = control.savedURL; clientId = control.savedClientId; slot = control.savedSlot
+        }
+        .onChange(of: control.teamConflict) { conflict in showTakeover = conflict != nil }
+        .alert("このチームはすでに使用されています", isPresented: $showTakeover) {
+            Button("キャンセル", role: .cancel) {
+                control.cancelTeamTakeover(); anonymousSlot = control.anonymousSavedSlot
+            }
+            Button("上書きする", role: .destructive) { control.confirmTeamTakeover() }
+        } message: {
+            Text("チーム\(control.teamConflict?.team ?? anonymousSlot)をこのiPadに切り替えますか？ ほかの端末は切断されます。")
+        }
     }
 }
 

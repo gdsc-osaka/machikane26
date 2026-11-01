@@ -11,6 +11,28 @@ enum DeviceAssignmentDecision: Equatable { case apply, duplicate, stale, conflic
 
 /// Pure rules shared by the live controller and its transport tests.
 enum DeviceControlPolicy {
+    /// A conflict confirmation is tied to the exact occupant and assignment generation.
+    static func claimData(team: String, takeover: Bool, occupant: String?, version: Int?,
+                          requestId: String, timestamp: String) throws -> Data {
+        let payload: [String: Any] = ["teamId": team, "takeover": takeover,
+            "expectedOccupantId": occupant as Any? ?? NSNull(),
+            "expectedAssignmentVersion": version as Any? ?? NSNull()]
+        let envelope: [String: Any] = ["protocolVersion": "0.1", "type": "AR_TEAM_CLAIM_REQUESTED",
+            "requestId": requestId, "sessionId": NSNull(), "teamId": NSNull(),
+            "timestamp": timestamp, "payload": payload]
+        return try JSONSerialization.data(withJSONObject: envelope, options: [.sortedKeys])
+    }
+
+    /// Accept an HTTPS origin or a secure websocket URL without credentials/query parameters.
+    static func anonymousManagementURL(_ value: String) -> URL? {
+        guard var c = URLComponents(string: value.trimmingCharacters(in: .whitespacesAndNewlines)),
+              let scheme = c.scheme?.lowercased(), scheme == "https" || scheme == "wss",
+              let host = c.host, !host.isEmpty, c.user == nil, c.password == nil,
+              c.query == nil, c.fragment == nil,
+              ["", "/", "/ws", "/ws/device-control"].contains(c.path) else { return nil }
+        c.scheme = "wss"; c.path = "/ws/device-control"
+        return c.url
+    }
     static func assignment(current: DeviceAssignment?, incoming: DeviceAssignment, slot: String) -> DeviceAssignmentDecision {
         if let current {
             if incoming.version < current.version { return .stale }

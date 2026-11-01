@@ -29,6 +29,12 @@ private enum DeviceCredentialStore {
 }
 
 /// Independent management transport. A game socket is opened only for a server-provided assignment.
+struct AnonymousTeamConflict: Equatable {
+    let team: String
+    let occupantId: String
+    let assignmentVersion: Int
+}
+
 @MainActor
 final class DeviceControlService: NSObject, ObservableObject {
     @Published private(set) var status = "管理接続: 未接続"
@@ -38,6 +44,9 @@ final class DeviceControlService: NSObject, ObservableObject {
     @Published private(set) var qrIssueId: String?
     @Published private(set) var qrUrl: String?
     @Published private(set) var qrTeam: String?
+    @Published private(set) var usesAnonymousDevice = false
+    @Published private(set) var teamConflict: AnonymousTeamConflict?
+    @Published private(set) var isClaimPending = false
     private let game: ServerConnectionService
     private var subscriptions = Set<AnyCancellable>()
     private var socket: URLSessionWebSocketTask?
@@ -48,6 +57,8 @@ final class DeviceControlService: NSObject, ObservableObject {
     private var credential = ""
     private var managementURL: URL?
     private var helloId: String?
+    private var pendingClaim: (requestId: String, team: String)?
+    private var requestedTeamOnHello: String?
     private var authenticated = false
     private var foreground = true
     private var wantsConnection = false
@@ -82,6 +93,67 @@ final class DeviceControlService: NSObject, ObservableObject {
     var savedSlot: String { defaults.string(forKey: "deviceControl.slot") ?? "A" }
     var savedURL: String { defaults.string(forKey: "deviceControl.url") ?? "" }
     var hasCredential: Bool { DeviceCredentialStore.load(clientId: savedClientId) != nil }
+    var anonymousSavedURL: String { defaults.string(forKey: "deviceControl.anonymousURL") ?? savedURL }
+    var anonymousSavedSlot: String { defaults.string(forKey: "deviceControl.anonymousSlot") ?? "A" }
+
+    /// Anonymous device IDs are stable for this installation, and are not authentication secrets.
+    private func anonymousClientId() -> String {
+        if let id = defaults.string(forKey: "deviceControl.anonymousClientId"),
+           id.hasPrefix("anon_"), ConnectionStateMachine.isValidClientId(id) { return id }
+        let id = "anon_" + UUID().uuidString.lowercased()
+        defaults.set(id, forKey: "deviceControl.anonymousClientId")
+        return id
+    }
+
+    func configureAnonymous(urlString: String, slot: String, restoring: Bool = false) {
+        guard ["A", "B", "C", "D"].contains(slot),
+              let url = DeviceControlPolicy.anonymousManagementURL(urlString) else {
+            status = "Serverのリンクを確認してください（https:// または wss://）"; return
+        }
+        if usesAnonymousDevice && wantsConnection && managementURL == url {
+            requestTeam(slot)
+            return
+        }
+        let id = anonymousClientId()
+        stop(clearGame: true)
+        usesAnonymousDevice = true
+        self.clientId = id; self.slot = slot; credential = ""; managementURL = url
+        requestedTeamOnHello = restoring ? nil : slot
+        defaults.set("anonymous", forKey: "deviceControl.mode")
+        defaults.set(url.absoluteString, forKey: "deviceControl.anonymousURL")
+        if !defaults.bool(forKey: "deviceControl.anonymousEverClaimed") {
+            defaults.set(slot, forKey: "deviceControl.anonymousSlot")
+        }
+        // Persist a selected team only once the server accepts it.
+        wantsConnection = true; isEnabled = true
+        start()
+    }
+
+    func requestTeam(_ team: String) {
+        guard usesAnonymousDevice, authenticated, ["A", "B", "C", "D"].contains(team), !isClaimPending else {
+            status = "管理接続が完了してからチームを選んでください"; return
+        }
+        teamConflict = nil
+        sendClaim(team: team, takeover: false, occupant: nil, version: nil)
+    }
+
+    func confirmTeamTakeover() {
+        guard let conflict = teamConflict, usesAnonymousDevice, authenticated, !isClaimPending else { return }
+        teamConflict = nil
+        sendClaim(team: conflict.team, takeover: true, occupant: conflict.occupantId, version: conflict.assignmentVersion)
+    }
+
+    func cancelTeamTakeover() { teamConflict = nil; status = "チーム変更をキャンセルしました" }
+
+    private func sendClaim(team: String, takeover: Bool, occupant: String?, version: Int?) {
+        let request = UUID().uuidString
+        guard let data = try? DeviceControlPolicy.claimData(team: team, takeover: takeover, occupant: occupant,
+                    version: version, requestId: request, timestamp: ProtocolDateFormatter.string(from: Date())),
+              let text = String(data: data, encoding: .utf8) else { status = "チーム選択を送信できません"; return }
+        pendingClaim = (request, team); isClaimPending = true
+        status = "チーム\(team)の割当を確認中"
+        send(text, generation: epoch)
+    }
 
     func configure(urlString: String, clientId: String, slot: String, token: String) {
         let id = clientId.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -100,7 +172,9 @@ final class DeviceControlService: NSObject, ObservableObject {
             status = "登録済み端末credentialを入力してください"; return
         }
         stop(clearGame: true)
+        usesAnonymousDevice = false
         self.clientId = id; self.slot = slot; credential = stored; managementURL = url
+        defaults.set("credential", forKey: "deviceControl.mode")
         defaults.set(id, forKey: "deviceControl.clientId")
         defaults.set(slot, forKey: "deviceControl.slot")
         defaults.set(url.absoluteString, forKey: "deviceControl.url")
@@ -109,6 +183,11 @@ final class DeviceControlService: NSObject, ObservableObject {
     }
     func restore() {
         guard !wantsConnection else { return }
+        if defaults.string(forKey: "deviceControl.mode") == "anonymous" {
+            guard !anonymousSavedURL.isEmpty else { return }
+            configureAnonymous(urlString: anonymousSavedURL, slot: anonymousSavedSlot, restoring: true)
+            return
+        }
         guard !savedURL.isEmpty, !savedClientId.isEmpty, hasCredential else { return }
         configure(urlString: savedURL, clientId: savedClientId, slot: savedSlot, token: "")
     }
@@ -124,6 +203,7 @@ final class DeviceControlService: NSObject, ObservableObject {
     func stop(clearGame: Bool = false) {
         wantsConnection = false; isEnabled = false; reconnectWork?.cancel(); reconnectWork = nil
         closeTransport(); currentAssignment = nil; pendingReports.removeAll()
+        teamConflict = nil; pendingClaim = nil; requestedTeamOnHello = nil; isClaimPending = false
         clearQR(); rejectedIssueId = nil; reportedConnected = false; gameWasSynced = false; observedGameGeneration = nil
         if clearGame { game.prepareForDeviceAssignment() }
         status = "管理接続: 未接続"
@@ -133,6 +213,7 @@ final class DeviceControlService: NSObject, ObservableObject {
         socket?.cancel(with: .normalClosure, reason: nil); socket = nil
         transport?.invalidateAndCancel(); transport = nil
         authenticated = false; managementOnline = false; helloId = nil
+        pendingClaim = nil; isClaimPending = false
         if wantsConnection { game.automaticReconnectEnabled = false; clearQR() }
     }
     private func start() {
@@ -170,6 +251,14 @@ final class DeviceControlService: NSObject, ObservableObject {
                 switch result {
                 case .failure:
                     let code = task.closeCode.rawValue
+                    if self.usesAnonymousDevice && code == 4000 {
+                        self.wantsConnection = false; self.isEnabled = false
+                        self.currentAssignment = nil; self.pendingReports.removeAll(); self.clearQR()
+                        self.game.prepareForDeviceAssignment()
+                        self.failTransport(permanent: true)
+                        self.status = "別のiPadへチームが切り替わりました。再接続時はチームを確認してください"
+                        return
+                    }
                     self.failTransport(permanent: code == 1008 || code == 1009 || code == 4000)
                     return
                 case .success(let message):
@@ -194,6 +283,10 @@ final class DeviceControlService: NSObject, ObservableObject {
         }
     }
     private func failTransport(permanent: Bool = false) {
+        if permanent && usesAnonymousDevice {
+            wantsConnection = false; isEnabled = false; currentAssignment = nil
+            pendingReports.removeAll(); clearQR(); game.prepareForDeviceAssignment()
+        }
         closeTransport()
         status = permanent ? "管理接続: 停止。端末設定や重複接続を確認してください" : "管理接続: 切断・再接続待ち"
         guard !permanent, wantsConnection, foreground else { return }
@@ -215,10 +308,59 @@ final class DeviceControlService: NSObject, ObservableObject {
                   p["role"] as? String == "AR", p["clientId"] as? String == clientId else { failTransport(permanent: true); return }
             authenticated = true; managementOnline = true; reconnectAttempt = 0; helloTimeout?.cancel()
             status = "管理接続: 割当待ち"
+            if usesAnonymousDevice {
+                let requested = requestedTeamOnHello
+                requestedTeamOnHello = nil
+                let assigned = (p["assignedTeamId"] as? String).flatMap {
+                    ["A", "B", "C", "D"].contains($0) ? $0 : nil
+                }
+                if let assigned {
+                    slot = assigned; defaults.set(assigned, forKey: "deviceControl.anonymousSlot")
+                    defaults.set(true, forKey: "deviceControl.anonymousEverClaimed")
+                }
+                if let requested {
+                    requestTeam(requested)
+                } else if let assigned {
+                    requestTeam(assigned)
+                } else if defaults.bool(forKey: "deviceControl.anonymousEverClaimed") {
+                    // A different iPad may have taken over while this device was offline.
+                    // Never reclaim the old team without an operator choosing it again.
+                    currentAssignment = nil; pendingReports.removeAll(); clearQR()
+                    game.prepareForDeviceAssignment()
+                    status = "以前のチームは解除されています。接続設定でチームを選んでください"
+                } else {
+                    requestTeam(slot)
+                }
+            }
             // Wait for the authoritative assignment after every management reconnect.
             return
         }
         guard authenticated else { return }
+        if type == "AR_TEAM_CLAIM_RESULT", usesAnonymousDevice {
+            guard let request = d["requestId"] as? String, let pending = pendingClaim,
+                  request == pending.requestId, let team = p["teamId"] as? String, team == pending.team,
+                  let result = p["status"] as? String else { return }
+            pendingClaim = nil; isClaimPending = false
+            if result == "CLAIMED" {
+                if currentAssignment?.teamId != team {
+                    currentAssignment = nil; pendingReports.removeAll(); clearQR()
+                    reportedConnected = false; gameWasSynced = false; observedGameGeneration = nil
+                    game.prepareForDeviceAssignment()
+                }
+                slot = team; defaults.set(team, forKey: "deviceControl.anonymousSlot")
+                defaults.set(true, forKey: "deviceControl.anonymousEverClaimed")
+                status = p["sessionId"] is NSNull ? "チーム\(team)を確保。セッション待ち" : "チーム\(team)を確保。同期待ち"
+            } else if result == "TEAM_IN_USE", let occupant = p["occupantId"] as? String,
+                      ConnectionStateMachine.isValidClientId(occupant), let n = p["assignmentVersion"] as? NSNumber,
+                      CFGetTypeID(n) != CFBooleanGetTypeID(), n.doubleValue.rounded() == n.doubleValue,
+                      n.doubleValue >= 0, n.doubleValue <= 9_007_199_254_740_991 {
+                teamConflict = AnonymousTeamConflict(team: team, occupantId: occupant, assignmentVersion: n.intValue)
+                status = "チーム\(team)は別のiPadが使用中です"
+            } else {
+                status = "割当が変更されました。チームをもう一度選択してください"
+            }
+            return
+        }
         if type == "AR_SESSION_ASSIGNMENT_SET" {
             guard Set(d.keys) == Set(["protocolVersion", "type", "sessionId", "teamId", "timestamp", "payload"]),
                   Set(p.keys) == Set(["switchId", "assignmentVersion", "sessionId", "teamId"]),
@@ -227,6 +369,8 @@ final class DeviceControlService: NSObject, ObservableObject {
                   n.doubleValue.rounded() == n.doubleValue, n.doubleValue >= 1, n.doubleValue <= 9_007_199_254_740_991,
                   let sessionId = p["sessionId"] as? String, ConnectionStateMachine.isValidClientId(sessionId),
                   let team = p["teamId"] as? String, ["A", "B", "C", "D"].contains(team) else { return }
+            // An outdated assignment can be in flight while a new team is being claimed.
+            if usesAnonymousDevice && team != slot { return }
             apply(DeviceAssignment(switchId: switchId, version: n.intValue, sessionId: sessionId, teamId: team)); return
         }
         if type == "AR_SESSION_SWITCH_STATUS_RESULT", let req = d["requestId"] as? String,
@@ -236,6 +380,11 @@ final class DeviceControlService: NSObject, ObservableObject {
             pendingReports.removeValue(forKey: req); return
         }
         if type == "ERROR" {
+            if let request = d["requestId"] as? String, request == pendingClaim?.requestId {
+                pendingClaim = nil; isClaimPending = false
+                status = "チーム選択が拒否されました (\(p["code"] as? String ?? "UNKNOWN"))"
+                return
+            }
             if let request = d["requestId"] as? String, let pending = pendingReports[request] {
                 if p["retryable"] as? Bool == true, pending.assignment == currentAssignment, pending.retries < 3 {
                     pendingReports[request] = (pending.data, pending.assignment, pending.status, pending.retries + 1)
@@ -303,7 +452,8 @@ final class DeviceControlService: NSObject, ObservableObject {
         c.queryItems = [URLQueryItem(name: "sessionId", value: assignment.sessionId), URLQueryItem(name: "teamId", value: assignment.teamId)]
         guard let url = c.url else { return }
         status = "ゲーム接続: 認証・同期中"
-        game.connect(urlString: url.absoluteString, clientId: clientId, clientVersion: "production-20261027", deviceToken: credential)
+        game.connect(urlString: url.absoluteString, clientId: clientId, clientVersion: "production-20261027", deviceToken: credential,
+                     allowAnonymousDevice: usesAnonymousDevice)
     }
     private func gameStatusChanged(_ value: ConnectionStatus) {
         guard !applying, value == game.status, let assignment = currentAssignment else { return }
