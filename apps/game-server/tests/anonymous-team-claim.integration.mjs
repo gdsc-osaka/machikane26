@@ -258,6 +258,39 @@ try {
   assert.equal(switchedManagement.status, 200);
   assert.equal(switchedManagement.body.deviceSwitch.targetSessionId, targetSessionId);
   assert.equal(switchedManagement.body.assignmentConflict, false);
+  // Legacy Staff operations and anonymous claims share the DeviceManager lock. Exercise
+  // registration, credential rotation and revocation concurrently with real team moves.
+  stage = "concurrent legacy Staff operations and anonymous claims";
+  async function within(promise, label) {
+    return Promise.race([promise, delay(8000).then(() => { throw Error(`${label} timed out`); })]);
+  }
+  const legacyNewId = `legacy_${crypto.randomUUID()}`;
+  const [registered, movedC] = await within(Promise.all([
+    http("/api/admin/devices", "POST", { clientId: legacyNewId, teamSlot: "D" }, cookie),
+    claim(controls[loserIndex], "C"),
+  ]), "legacy registration and claim");
+  assert.equal(registered.status, 200); assert.equal(movedC.payload.status, "CLAIMED");
+  const [rotated, movedA] = await within(Promise.all([
+    http("/api/admin/devices", "POST", { clientId: legacyNewId, teamSlot: "D" }, cookie),
+    claim(controls[loserIndex], "A"),
+  ]), "legacy credential rotation and claim");
+  assert.equal(rotated.status, 200); assert.equal(movedA.payload.status, "CLAIMED");
+  assert.notEqual(rotated.body.credential, registered.body.credential);
+  const rotatedControl = await connect("", {}, "/ws/device-control");
+  await hello(rotatedControl, legacyNewId, rotated.body.credential);
+  const [revoked, movedCAgain] = await within(Promise.all([
+    http(`/api/admin/devices/${legacyNewId}/revoke`, "POST", undefined, cookie),
+    claim(controls[loserIndex], "C"),
+  ]), "legacy revocation and claim");
+  assert.equal(revoked.status, 200); assert.equal(movedCAgain.payload.status, "CLAIMED");
+  assert.equal(await rotatedControl.closed, 1008);
+  const finalManagement = await within(http("/api/admin/session-management", "GET", undefined, cookie), "management after legacy race");
+  assert.equal(finalManagement.status, 200);
+  assert.equal(finalManagement.body.assignmentConflict, false);
+  assert.equal(finalManagement.body.deviceSwitch.devices.find(device => device.teamId === "C").clientId, ids[loserIndex]);
+  const deviceList = await http("/api/admin/devices", "GET", undefined, cookie);
+  assert.equal(deviceList.body.devices.some(device => device.clientId === legacyNewId), false);
+  console.log("PASS: concurrent legacy Staff registration, credential rotation and revocation alongside anonymous team moves");
   console.log("PASS: real local workerd/D1; simultaneous claim, reconnect/same assignment/STATE_SYNC, QR reissue, cancellation, explicit takeover, old QR revocation, existing participant, CONNECTED→QR→READY, legacy credential, failed team move, sequential claim ordering, concurrent game start/session switch");
 } catch (error) {
   console.error(`FAILED at ${stage}`);
