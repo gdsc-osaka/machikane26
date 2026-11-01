@@ -12,7 +12,7 @@ namespace Machikane26Sound
         private static readonly TimeSpan StopWaveEndTolerance = TimeSpan.FromSeconds(1);
 
         private readonly SoundManager sound;
-        private readonly BgmPlayer bgm;
+        private readonly BgmPlayer? bgm;
         private readonly SoundTrack warning;
         private readonly SoundTrack success;
         private readonly SoundTrack allSuccess;
@@ -25,7 +25,7 @@ namespace Machikane26Sound
         /// <param name="stopWave">Plays from startedAt and is cut at endsAt.</param>
         /// <param name="stopWaveSuccess">Plays from endsAt, when the game is cleared, to its end; the BGM is
         /// silent meanwhile.</param>
-        public EffectPlayer(SoundManager sound, BgmPlayer bgm, SoundTrack warning, SoundTrack success, SoundTrack allSuccess,
+        public EffectPlayer(SoundManager sound, BgmPlayer? bgm, SoundTrack warning, SoundTrack success, SoundTrack allSuccess,
             SoundTrack stopWave, SoundTrack stopWaveSuccess)
         {
             this.sound = sound;
@@ -43,11 +43,14 @@ namespace Machikane26Sound
         /// </summary>
         public void PlayWarning(DateTimeOffset effectAt)
         {
-            BgmSchedule bgmSchedule = bgm.Schedule;
-            // A relay retry carries the same effectAt and must not restart the warning BGM.
-            if (bgmSchedule.WarningSilenceFrom != effectAt)
+            if (bgm is not null)
             {
-                bgm.Schedule = bgmSchedule with { WarningSilenceFrom = effectAt, WarningFrom = effectAt + warning.Duration, WarningUntil = null };
+                BgmSchedule bgmSchedule = bgm.Schedule;
+                // A relay retry carries the same effectAt and must not restart the warning BGM.
+                if (bgmSchedule.WarningSilenceFrom != effectAt)
+                {
+                    bgm.Schedule = bgmSchedule with { WarningSilenceFrom = effectAt, WarningFrom = effectAt + warning.Duration, WarningUntil = null };
+                }
             }
 
             // A relay retry can arrive after the whole warning would have played; stay silent then.
@@ -64,10 +67,13 @@ namespace Machikane26Sound
         /// </summary>
         public void PlayAllSuccess(DateTimeOffset effectAt)
         {
-            BgmSchedule bgmSchedule = bgm.Schedule;
-            if (bgmSchedule.WarningSilenceFrom is not null && bgmSchedule.WarningUntil is null)
+            if (bgm is not null)
             {
-                bgm.Schedule = bgmSchedule with { WarningUntil = effectAt };
+                BgmSchedule bgmSchedule = bgm.Schedule;
+                if (bgmSchedule.WarningSilenceFrom is not null && bgmSchedule.WarningUntil is null)
+                {
+                    bgm.Schedule = bgmSchedule with { WarningUntil = effectAt };
+                }
             }
 
             // A relay retry can arrive after the whole sound would have played; stay silent then.
@@ -82,6 +88,7 @@ namespace Machikane26Sound
         /// </summary>
         public void SyncWarningLight(bool on, DateTimeOffset now)
         {
+            if (bgm is null) return;
             BgmSchedule bgmSchedule = bgm.Schedule;
             if (on && !bgmSchedule.InWarningAt(now))
             {
@@ -109,7 +116,10 @@ namespace Machikane26Sound
             // success.wav outlasts the wave, so endsAt does not cut it. No BGM while it plays.
             DateTimeOffset successEnd = endsAt + stopWaveSuccess.Duration;
             stopWaveSuccessPlayback = now < successEnd ? sound.Play(stopWaveSuccess, endsAt, null, "stop wave success") : null;
-            bgm.Schedule = bgm.Schedule with { MuteFrom = endsAt, MuteUntil = successEnd };
+            if (bgm is not null)
+            {
+                bgm.Schedule = bgm.Schedule with { MuteFrom = endsAt, MuteUntil = successEnd };
+            }
         }
 
         /// <summary>
@@ -126,7 +136,10 @@ namespace Machikane26Sound
 
             stopWaveSuccessPlayback?.Stop();
             stopWaveSuccessPlayback = null;
-            bgm.Schedule = bgm.Schedule with { MuteFrom = null, MuteUntil = null };
+            if (bgm is not null)
+            {
+                bgm.Schedule = bgm.Schedule with { MuteFrom = null, MuteUntil = null };
+            }
         }
     }
 }

@@ -150,7 +150,7 @@ export function SessionManagementPanel() {
           })}
         </div>
         <p className="mt-4 text-xs text-signal-dim">{progress.deviceCount === 0
-          ? "AR端末は登録されていません。セッションの切替処理後、ARの準備待ちなしでゲームを開始できます。"
+          ? "AR端末は登録されていません。ゲーム開始には同じチームの参加者WebとARの接続が必要です。"
           : "登録済みのAR端末だけが切替対象です。ゲーム接続を確認したチームからQRを自動発行します。READYはAR画面への表示完了です。対象端末の準備が完了してもゲームは自動開始しません。"}</p>
         <p className="mt-2 text-xs text-signal-dim">QRの発行・再発行は、ゲーム開始前の準備中だけ行えます。</p>
         <button className={`${button} mt-4`} disabled={blocked} onClick={() => void perform(() => staffHttp(`/api/admin/device-switches/${encodeURIComponent(progress.switchId)}/retry`, {}))}>同じ切替を再試行</button>

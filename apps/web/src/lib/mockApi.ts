@@ -51,6 +51,12 @@ function uid() {
 /** モックの小謎の正解。本番の値（210）はここに置かない */
 const MOCK_CORRECT_OBSERVATION_YAW = 90;
 
+function isCorrectObservationYaw(yaw: number): boolean {
+  if (!Number.isFinite(yaw) || yaw < 0 || yaw > 360) return false;
+  const difference = Math.abs(yaw - MOCK_CORRECT_OBSERVATION_YAW);
+  return Math.min(difference, 360 - difference) <= 10;
+}
+
 let globalState: GlobalState = {
   sessionStatus: "WAITING",
   phase: "OBSERVATION",
@@ -102,7 +108,7 @@ function mkInitialObservations(): Observation[] {
     observationId: uid(),
     teamId: pointId as TeamId,
     pointId: pointId as Observation["pointId"],
-    correct: yaw === MOCK_CORRECT_OBSERVATION_YAW,
+    correct: isCorrectObservationYaw(yaw),
     wavelength,
     sensitivity,
     filter,
@@ -496,7 +502,7 @@ export async function submitObservation(input: {
     teamId,
     pointId: input.pointId,
     // 本物と同じで、正誤はサーバー側が決める。モックはここで判定する
-    correct: input.yaw === MOCK_CORRECT_OBSERVATION_YAW,
+    correct: isCorrectObservationYaw(input.yaw),
     // 小謎の時点では波長・感度はまだ登場しない
     wavelength: null,
     sensitivity: null,

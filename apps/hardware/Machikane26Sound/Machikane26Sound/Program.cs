@@ -40,9 +40,7 @@ namespace Machikane26Sound
                 ?? throw new InvalidOperationException("GAME_SERVER_URL is not set"));
 
             using var sound = new SoundManager(userSelectDevice, TimeSpan.FromMilliseconds(OutputOffsetMilliseconds()), Clock);
-            BgmPlayer bgm = sound.StartBgm(
-                normal: SoundTrack.Render(sound.Format, (normalBgmPath, NormalBgmVolume)),
-                warning: SoundTrack.Render(sound.Format, (warningBgmPath, WarningBgmVolume)));
+            BgmPlayer? bgm = TryStartBgm(sound);
             var effects = new EffectPlayer(
                 sound,
                 bgm,
@@ -79,6 +77,41 @@ namespace Machikane26Sound
         private static double OutputOffsetMilliseconds() =>
             double.TryParse(Environment.GetEnvironmentVariable("SOUND_OUTPUT_OFFSET_MS"), NumberStyles.Float,
                 CultureInfo.InvariantCulture, out double value) ? value : 0;
+
+        private static BgmPlayer? TryStartBgm(SoundManager sound)
+        {
+            SoundTrack normal;
+            try
+            {
+                normal = SoundTrack.Render(sound.Format, (normalBgmPath, NormalBgmVolume));
+            }
+            catch (Exception exception)
+            {
+                Console.WriteLine($"{FormatTime(Clock.UtcNow)} [bgm] Failed to load {normalBgmPath}: {exception.Message}");
+                return null;
+            }
+
+            SoundTrack warning;
+            try
+            {
+                warning = SoundTrack.Render(sound.Format, (warningBgmPath, WarningBgmVolume));
+            }
+            catch (Exception exception)
+            {
+                Console.WriteLine($"{FormatTime(Clock.UtcNow)} [bgm] Failed to load {warningBgmPath}: {exception.Message}");
+                return null;
+            }
+
+            try
+            {
+                return sound.StartBgm(normal, warning);
+            }
+            catch (Exception exception)
+            {
+                Console.WriteLine($"{FormatTime(Clock.UtcNow)} [bgm] Failed to start BGM: {exception.Message}");
+                return null;
+            }
+        }
 
         private static async Task RunConnection(Uri uri, EffectPlayer effects)
         {

@@ -174,6 +174,14 @@ export function isCueConsumedInRun(run: NovaRun, cueId: NovaCueId, manifest?: No
   );
 }
 
+/** Only the Server's committed timeout transition may bypass the puzzle-completion gates. */
+export function isFinalTransmissionTimeout(snapshot: NovaSnapshot | null): boolean {
+  return snapshot?.sessionStatus === "ACTIVE" &&
+    snapshot.phase === "FINAL_TRANSMISSION" &&
+    snapshot.finalTransmissionReason === "TIMEOUT" &&
+    !snapshot.stopWaveEffectStarted && snapshot.gameClearedAt === null;
+}
+
 function isPhaseExpiredForCue(cueId: NovaCueId, currentPhase: Phase): boolean {
   const pOrder = PHASE_ORDER[currentPhase];
   switch (cueId) {
@@ -307,7 +315,8 @@ export function evaluateAllCues(params: {
     const cueDef = manifest.cues.find((c) => c.cueId === cueId);
     const consumed = isCueConsumedInRun(run, cueId, manifest);
     const prereqId = cueDef?.prerequisiteCueId ?? null;
-    const prereqMet = !prereqId || isCueConsumedInRun(run, prereqId, manifest);
+    const timeoutQ05 = cueId === "Q05_SOURCE" && isFinalTransmissionTimeout(snapshot);
+    const prereqMet = timeoutQ05 || !prereqId || isCueConsumedInRun(run, prereqId, manifest);
     const reqGate: NovaLocalGateKey | null = cueDef?.requiresStaffConfirmation ?? null;
     const gateSatisfied = reqGate ? Boolean(localGates[reqGate]) : true;
 
@@ -411,7 +420,11 @@ export function evaluateAllCues(params: {
         }
       }
     } else if (cueId === "Q05_SOURCE") {
-      if (!snapshot) {
+      if (timeoutQ05) {
+        condition = "TRUE";
+        reason = "Serverの制限時間切れにより最終送信へ移行しました";
+        waitingDetail = "大謎・Q04の完了を待たずQ05の説明へ進みます";
+      } else if (!snapshot) {
         condition = "UNKNOWN";
         reason = "Server未接続（手動再生は可能）";
         waitingDetail = "全4チームの coordinatesRevealed=true 待ち";
@@ -438,7 +451,7 @@ export function evaluateAllCues(params: {
           waitingDetail = prereqMet ? "条件成立（再生可能）" : "Q04_TRACE 完了待ち";
         } else {
           condition = "FALSE";
-          reason = `大謎完了(coordinatesRevealed) ${revealedTeams.length}/${total}（READY ${readyTeams.length}/${total} と区別。21分経過だけでは自動発話しません）`;
+          reason = `大謎完了(coordinatesRevealed) ${revealedTeams.length}/${total}（READY ${readyTeams.length}/${total} と区別。Serverの時間切れ通知でもQ05へ進みます）`;
           waitingDetail = localGates.q05TimeLimitRescueConfirmed
             ? `時間救済確認済み（大謎完了 ${revealedTeams.length}/${total}・スタッフ手動判断で再生可能）`
             : `${scope}の coordinatesRevealed 待ち（現在 ${revealedTeams.length}/${total}）`;
