@@ -34,3 +34,9 @@
 - WindowsではSwift/iOSビルド・Playgrounds importを実行できないため、既存個人repoのmacOS Actions、iPad実機、PR #34の実Server/Workerdでの結合試験が別途必要。
 - 特に管理WSの切断・再接続、途中での複数切替、ゲーム初回sync timeout、QR再発行／期限切れ、非同期描画や旧socketのcallback、背景復帰、4台のteam別QRと参加者スマホの実読み取り、Staff画面の4/4を実機で確認する。これは未確認であり完了とは扱わない。
 - Staff Webの操作・Server本番D1 migration・端末登録・旧ACTIVE sessionの終了仕様は本iPad実装の範囲外。RA/DECはユーザー確認で「度・整数・RA 217／DEC -62」を採用。Server・参加者Webの度単位契約は main に入り、実通信・4台での確認は [Issue #49](https://github.com/gdsc-osaka/machikane26/issues/49) で追跡する。
+
+## 復帰処理の追加確認（2026-11-02）
+
+個人リポジトリの実機確認済み `04c2485` から、連続する inactive / background で復帰予定を消さない修正と未完了通知の多重送信防止を統合した。`scripts/test-reconnect-service.sh` は通信サービス本体と実状態機械を使い、URLSession境界をfixtureに置き換えて匿名・従来接続の復帰を検証する。
+
+Swift SDKがないため、このブランチでのSwiftコンパイル・fixture実行・iPad実機での再確認は未実施。実機確認済みなのは元コミットの従来接続であり、今回の匿名接続を含む統合版ではない。時間同期は運用コードを維持し、fixture時のみネットワーク測定を止める。

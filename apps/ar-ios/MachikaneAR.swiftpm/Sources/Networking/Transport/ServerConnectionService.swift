@@ -33,6 +33,15 @@ public final class ServerConnectionService: NSObject, ObservableObject, URLSessi
     private var retrySuppressed = false
     private var isBackground = false
     private var noticeDeadlines: [String: (token: UUID, work: DispatchWorkItem)] = [:]
+    private var noticesInFlight: Set<String> = []
+
+    #if RECONNECT_FIXTURE
+    // Fixture traffic still passes through the real connection and gameplay state machines.
+    internal var fixtureSend: ((Data) -> Void)?
+    internal func fixtureReceive(_ data: Data) {
+        processIncomingData(data, generation: activeGeneration, receivedAt: ServerClock.continuousSeconds())
+    }
+    #endif
     private var timeSyncTask: Task<Void, Never>? = nil
     /// 返事を待っている TIME_SYNC の送信時刻（ServerClock.continuousSeconds）
     private var timeSyncSentAt: [String: TimeInterval] = [:]
@@ -150,11 +159,18 @@ public final class ServerConnectionService: NSObject, ObservableObject, URLSessi
         task.maximumMessageSize = 65536
         self.webSocketTask = task
 
+        #if RECONNECT_FIXTURE
+        if fixtureSend == nil {
+            listenForMessages(task: task, generation: gen)
+            task.resume()
+        }
+        #else
         // 重要: HELLO送信前に receive loop を起動する
         listenForMessages(task: task, generation: gen)
 
         // タスク開始
         task.resume()
+        #endif
 
         // アクション実行
         executeActions(actions, generation: gen)
@@ -207,6 +223,8 @@ public final class ServerConnectionService: NSObject, ObservableObject, URLSessi
 
     /// バックグラウンド移行時の切断
     public func handleBackgroundTransition() {
+        // inactive → background must preserve the first transition's reconnect intent.
+        guard !isBackground else { return }
         isBackground = true
         wasConnectedOrConnectingBeforeBackground = status.isConnectedOrConnecting || (reconnectWorkItem != nil)
         cancelReconnectTask()
@@ -420,6 +438,9 @@ public final class ServerConnectionService: NSObject, ObservableObject, URLSessi
                         return
                     }
                     SafeLogger.shared.log(event: "GAMEPLAY_ERROR_RECEIVED", details: "code=\(safeCode)")
+                    if envelope.payload.retryable, let id = envelope.requestId {
+                        noticesInFlight.remove(id)
+                    }
                     let effects = self.progress.handleError(requestId: envelope.requestId, code: safeCode, retryable: envelope.payload.retryable)
                     self.executeEffects(effects)
                 } else {
@@ -498,8 +519,10 @@ public final class ServerConnectionService: NSObject, ObservableObject, URLSessi
         pruneNoticeDeadlines()
         guard status == .synced, let socket = webSocketTask,
               let text = String(data: data, encoding: .utf8) else { return }
+        guard !noticesInFlight.contains(requestId) else { return }
         let generation = activeGeneration
         noticeDeadlines[requestId]?.work.cancel()
+        noticesInFlight.insert(requestId)
         let token = UUID()
         let deadline = DispatchWorkItem { [weak self] in
             Task { @MainActor [weak self] in
@@ -512,6 +535,12 @@ public final class ServerConnectionService: NSObject, ObservableObject, URLSessi
         }
         noticeDeadlines[requestId] = (token, deadline)
         DispatchQueue.main.asyncAfter(deadline: .now() + 10, execute: deadline)
+        #if RECONNECT_FIXTURE
+        if let fixtureSend {
+            fixtureSend(data)
+            return
+        }
+        #endif
         socket.send(.string(text)) { [weak self, weak socket] error in
             Task { @MainActor [weak self] in
                 guard let self = self, self.activeGeneration == generation,
@@ -530,6 +559,7 @@ public final class ServerConnectionService: NSObject, ObservableObject, URLSessi
         let pending = Set(progress.pendingNotices.map { $0.requestId })
         for id in Array(noticeDeadlines.keys) where !pending.contains(id) {
             noticeDeadlines.removeValue(forKey: id)?.work.cancel()
+            noticesInFlight.remove(id)
         }
     }
 
@@ -544,6 +574,12 @@ public final class ServerConnectionService: NSObject, ObservableObject, URLSessi
                 break
 
             case .sendHello(_, let envelopeData):
+                #if RECONNECT_FIXTURE
+                if let fixtureSend {
+                    fixtureSend(envelopeData)
+                    break
+                }
+                #endif
                 if let jsonString = String(data: envelopeData, encoding: .utf8) {
                     webSocketTask?.send(.string(jsonString)) { [weak self] error in
                         if error != nil {
@@ -609,6 +645,10 @@ public final class ServerConnectionService: NSObject, ObservableObject, URLSessi
     /// つながった直後に 100ms おきに8回、その後は 30 秒ごとに3回 TIME_SYNC を送る
     private func startTimeSync(generation: UUID) {
         stopTimeSync()
+        #if RECONNECT_FIXTURE
+        // The fixture has no socket peer; production TIME_SYNC is exercised separately.
+        if fixtureSend != nil { return }
+        #endif
         timeSyncTask = Task { @MainActor [weak self] in
             var count = 8
             while true {
@@ -677,6 +717,7 @@ public final class ServerConnectionService: NSObject, ObservableObject, URLSessi
         }
         for deadline in noticeDeadlines.values { deadline.work.cancel() }
         noticeDeadlines.removeAll()
+        noticesInFlight.removeAll()
         timerWorkItems.removeAll()
         timerTokens.removeAll()
     }
