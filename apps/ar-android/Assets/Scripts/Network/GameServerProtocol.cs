@@ -214,6 +214,24 @@ namespace Network
     }
 
     [Serializable]
+    public class TimeSyncResultMessage : BaseMessage
+    {
+        [JsonProperty("payload")]
+        public TimeSyncResultPayload payload;
+    }
+
+    /// <summary>Server が request を受け取った時刻と返した時刻（message-catalog 2.7）</summary>
+    [Serializable]
+    public class TimeSyncResultPayload
+    {
+        [JsonProperty("receivedAt")]
+        public string receivedAt;
+
+        [JsonProperty("sentAt")]
+        public string sentAt;
+    }
+
+    [Serializable]
     public class InterferenceRemovalPresentedResultMessage : BaseMessage
     {
         [JsonProperty("payload")]

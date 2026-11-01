@@ -60,7 +60,8 @@
           "type": {
             "enum": [
               "CLIENT_HELLO",
-              "STATE_SYNC_REQUESTED"
+              "STATE_SYNC_REQUESTED",
+              "TIME_SYNC_REQUEST"
             ]
           }
         },
@@ -206,6 +207,59 @@
           }
         }
       }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "TIME_SYNC_REQUEST"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "sessionId": {
+            "type": "null"
+          },
+          "teamId": {
+            "type": "null"
+          },
+          "payload": {
+            "$ref": "./common.schema.json#/$defs/emptyPayload"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "TIME_SYNC_RESULT"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "required": [
+          "requestId"
+        ],
+        "properties": {
+          "sessionId": {
+            "type": "null"
+          },
+          "teamId": {
+            "type": "null"
+          },
+          "payload": {
+            "$ref": "#/$defs/timeSyncResultPayload"
+          }
+        }
+      }
     }
   ],
   "additionalProperties": false,
@@ -217,7 +271,9 @@
         "CLIENT_HELLO_RESULT",
         "ERROR",
         "STATE_SYNC_REQUESTED",
-        "STATE_SYNC"
+        "STATE_SYNC",
+        "TIME_SYNC_REQUEST",
+        "TIME_SYNC_RESULT"
       ]
     },
     "clientHelloPayload": {
@@ -333,6 +389,23 @@
             }
           },
           "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "timeSyncResultPayload": {
+      "description": "Serverの時計で測った、requestを受け取った時刻と返した時刻。端末は送った時刻と受け取った時刻を自分で記録し、NTPと同じ式でServerとの時計差と往復時間を求める。",
+      "type": "object",
+      "required": [
+        "receivedAt",
+        "sentAt"
+      ],
+      "properties": {
+        "receivedAt": {
+          "$ref": "./common.schema.json#/$defs/timestamp"
+        },
+        "sentAt": {
+          "$ref": "./common.schema.json#/$defs/timestamp"
         }
       },
       "additionalProperties": false

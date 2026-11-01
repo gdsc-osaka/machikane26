@@ -26,7 +26,7 @@ namespace Machikane26Sound
         public void PlayWarning(DateTimeOffset effectAt)
         {
             // A relay retry can arrive after the whole warning would have played; stay silent then.
-            if (DateTimeOffset.UtcNow >= effectAt + warning.Duration) return;
+            if (sound.Clock.UtcNow >= effectAt + warning.Duration) return;
             sound.Play(warning, effectAt, null, "warning");
         }
 
@@ -42,7 +42,7 @@ namespace Machikane26Sound
             if (stopWaveSchedule == (startedAt, endsAt)) return;
             stopWavePlayback?.Stop();
             stopWaveSchedule = (startedAt, endsAt);
-            stopWavePlayback = DateTimeOffset.UtcNow < endsAt ? sound.Play(stopWave, startedAt, endsAt, "stop wave") : null;
+            stopWavePlayback = sound.Clock.UtcNow < endsAt ? sound.Play(stopWave, startedAt, endsAt, "stop wave") : null;
         }
 
         /// <summary>A snapshot without STOP_WAVE cancels the reservation, including one not yet started.</summary>

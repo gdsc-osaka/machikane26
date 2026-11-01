@@ -20,6 +20,8 @@ namespace Machikane26Sound
 
         private const int MaxMessageBytes = 1 << 20;
         private static readonly TimeSpan ReconnectDelay = TimeSpan.FromSeconds(2);
+        // Outlives connections: the Server is the same after a reconnect.
+        private static readonly ServerClock Clock = new();
 
         static async Task Main()
         {
@@ -29,7 +31,7 @@ namespace Machikane26Sound
             var uri = new Uri(Environment.GetEnvironmentVariable("GAME_SERVER_URL")
                 ?? throw new InvalidOperationException("GAME_SERVER_URL is not set"));
 
-            using var sound = new SoundManager(userSelectDevice, TimeSpan.FromMilliseconds(OutputOffsetMilliseconds()));
+            using var sound = new SoundManager(userSelectDevice, TimeSpan.FromMilliseconds(OutputOffsetMilliseconds()), Clock);
             var effects = new EffectPlayer(
                 sound,
                 warning: SoundTrack.Render(sound.Format, [
@@ -54,7 +56,7 @@ namespace Machikane26Sound
                 // Whatever ends a connection, the venue PC must keep trying rather than exit.
                 catch (Exception exception)
                 {
-                    Console.WriteLine($"{FormatTime(DateTimeOffset.UtcNow)} Connection lost: {exception.Message}");
+                    Console.WriteLine($"{FormatTime(Clock.UtcNow)} Connection lost: {exception.Message}");
                 }
                 await Task.Delay(ReconnectDelay);
             }
@@ -71,24 +73,33 @@ namespace Machikane26Sound
         {
             using var ws = new ClientWebSocket();
             await ws.ConnectAsync(uri, CancellationToken.None);
-            Console.WriteLine($"{FormatTime(DateTimeOffset.UtcNow)} Connected!");
+            Console.WriteLine($"{FormatTime(Clock.UtcNow)} Connected!");
 
             // WebSocket接続・再接続直後の最初の処理
             await CommunicateHello(ws);
 
-            long lastStateVersion = -1;
-            while (true)
+            using var connection = new CancellationTokenSource();
+            var timeSync = new TimeSync(Clock, ws);
+            try
             {
-                string? message = await ReceiveMessage(ws);
-                if (message is null) return;
-                try
+                long lastStateVersion = -1;
+                while (true)
                 {
-                    lastStateVersion = HandleMessage(message, effects, lastStateVersion);
+                    (string Text, double ReceivedAt)? message = await ReceiveMessage(ws);
+                    if (message is not { } received) return;
+                    try
+                    {
+                        lastStateVersion = HandleMessage(received.Text, received.ReceivedAt, effects, timeSync, connection.Token, lastStateVersion);
+                    }
+                    catch (Exception exception) when (exception is JsonException or InvalidOperationException or FormatException)
+                    {
+                        Console.WriteLine($"{FormatTime(Clock.UtcNow)} Ignored a malformed message: {exception.Message}");
+                    }
                 }
-                catch (Exception exception) when (exception is JsonException or InvalidOperationException or FormatException)
-                {
-                    Console.WriteLine($"{FormatTime(DateTimeOffset.UtcNow)} Ignored a malformed message: {exception.Message}");
-                }
+            }
+            finally
+            {
+                connection.Cancel();
             }
         }
 
@@ -115,8 +126,11 @@ namespace Machikane26Sound
             await ws.SendAsync(Encoding.UTF8.GetBytes(firstSendMessageJson), WebSocketMessageType.Text, true, CancellationToken.None);
         }
 
-        /// <summary>Joins the frames of one message. Returns null when the Server closes.</summary>
-        private static async Task<string?> ReceiveMessage(WebSocket ws)
+        /// <summary>
+        /// Joins the frames of one message and notes when it was complete, for the clock samples.
+        /// Returns null when the Server closes.
+        /// </summary>
+        private static async Task<(string Text, double ReceivedAt)?> ReceiveMessage(WebSocket ws)
         {
             var buffer = new byte[8192];
             using var message = new MemoryStream();
@@ -125,19 +139,20 @@ namespace Machikane26Sound
                 WebSocketReceiveResult result = await ws.ReceiveAsync(new ArraySegment<byte>(buffer), CancellationToken.None);
                 if (result.MessageType == WebSocketMessageType.Close)
                 {
-                    Console.WriteLine($"{FormatTime(DateTimeOffset.UtcNow)} Closed by the Server: {result.CloseStatus} {result.CloseStatusDescription}");
+                    Console.WriteLine($"{FormatTime(Clock.UtcNow)} Closed by the Server: {result.CloseStatus} {result.CloseStatusDescription}");
                     return null;
                 }
                 message.Write(buffer, 0, result.Count);
                 if (message.Length > MaxMessageBytes) throw new InvalidDataException("A message exceeded the size limit");
-                if (result.EndOfMessage) return Encoding.UTF8.GetString(message.GetBuffer(), 0, (int)message.Length);
+                if (result.EndOfMessage) return (Encoding.UTF8.GetString(message.GetBuffer(), 0, (int)message.Length), ServerClock.Monotonic());
             }
         }
 
         /// <returns>The highest Hub stateVersion seen on this connection.</returns>
-        private static long HandleMessage(string raw, EffectPlayer effects, long lastStateVersion)
+        private static long HandleMessage(string raw, double receivedMonotonic, EffectPlayer effects, TimeSync timeSync,
+            CancellationToken connection, long lastStateVersion)
         {
-            DateTimeOffset receivedAt = DateTimeOffset.UtcNow;
+            DateTimeOffset receivedAt = Clock.UtcNow;
             using JsonDocument document = JsonDocument.Parse(raw);
             JsonElement root = document.RootElement;
             string? type = root.TryGetProperty("type", out JsonElement typeElement) && typeElement.ValueKind == JsonValueKind.String
@@ -147,12 +162,16 @@ namespace Machikane26Sound
             JsonElement payload = root.TryGetProperty("payload", out JsonElement payloadElement)
                 && payloadElement.ValueKind == JsonValueKind.Object ? payloadElement : default;
 
+            if (timeSync.Handle(root, type, receivedMonotonic)) return lastStateVersion;
+
             switch (type)
             {
                 case "CLIENT_HELLO_RESULT":
                     bool accepted = payload.ValueKind == JsonValueKind.Object && payload.TryGetProperty("accepted", out JsonElement value)
                         && value.ValueKind == JsonValueKind.True;
                     Console.WriteLine($"{FormatTime(receivedAt)} HELLO {(accepted ? "accepted" : "rejected")}");
+                    // The Hub answers TIME_SYNC only after HELLO.
+                    if (accepted) timeSync.Start(connection);
                     break;
 
                 case "STATE_SYNC":
@@ -224,7 +243,7 @@ namespace Machikane26Sound
             effects.ClearStopWave();
         }
 
-        private static DateTimeOffset? ReadTime(JsonElement element, string name)
+        internal static DateTimeOffset? ReadTime(JsonElement element, string name)
         {
             if (element.ValueKind != JsonValueKind.Object || !element.TryGetProperty(name, out JsonElement value)
                 || value.ValueKind != JsonValueKind.String) return null;

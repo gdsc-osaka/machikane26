@@ -140,11 +140,11 @@ Staffは運営上よいタイミングで `STOP_WAVE_EFFECT_REQUESTED` を送り
 
 `STOP_WAVE_EFFECT_STARTED` は即時再生指示ではなく、少し未来の共通開始時刻 `startedAt` を予約・確定して一斉開始するためのeventです。今回はServer指定の絶対時刻方式を採用します。Serverは配信時点より少し未来の共通絶対開始時刻 `startedAt` と終了時刻 `endsAt` を確定・保存し、StaffへのRESULTと全体配信EVENTで同一の `startedAt` / `endsAt` を返します。request受信瞬間や端末のイベント受信時刻を開始時刻にしません。開始までの準備猶予時間（ms）や許容誤差の具体値は未固定であり、通信遅延、端末時計差、演出の事前読み込み時間を含め、実際の開始差が演出上許容範囲に収まるかをスマートフォン（Web）、iPad（AR）、Hardwareを用いた実機試験で確認して決定します。
 
-各端末ではOS等の自動時刻同期が有効であり、Serverとの時計差が十分に小さいことを運用上の前提とします。この前提が許容できるかは実機試験で確認します。現行protocolにServerとの時計差の測定・補正は定義されておらず、本PRでもclock offset推定や新たな時刻同期messageを追加しません。時計差が許容できない場合は、受信から一定時間後に開始する方式やServerとの時刻補正を別途比較検討し、今回は代替方式を実装・確定しません。
+各端末は `TIME_SYNC_REQUEST` / `TIME_SYNC_RESULT`（[message-catalog 2.7](../packages/protocol/docs/message-catalog.md)）でServerとの時計差を測り、Serverの時計に合わせた時刻で `startedAt` / `endsAt` を判断します。OSの自動時刻同期は、最初の測定が返るまでの代わりとして有効にしておきます。測定に残る誤差（往復時間の半分以内）が演出上許容できるかは実機試験で確認します。
 
 Serverは `STOP_WAVE_EFFECT_STARTED` を対象sessionの全Participant Web、対象sessionのStaff Web、対象sessionに割り当て済みの全AR、および共有Hardwareへ送ります。演出はteamごとではなく対象session全体で1回行い、他sessionのWebやARへは配信しません。共有Hardwareはsession/team割り当てを持たない単一共有端末として参加します。
 
-`endsAt` は `startedAt` と同じ共通タイムライン上の終了時刻です。遅延受信や再接続を理由に開始・終了時刻をずらしません。Web / AR / Hardware は各自の端末時計でServer指定の `startedAt` / `endsAt` を判断して共通タイムラインを扱います。要件はWeb / AR / Hardwareが同じタイミングで再生・出力を開始することであり、厳密なフレーム同期は要求しません。
+`endsAt` は `startedAt` と同じ共通タイムライン上の終了時刻です。遅延受信や再接続を理由に開始・終了時刻をずらしません。Web / AR / Hardware はServerの時計に合わせた時刻でServer指定の `startedAt` / `endsAt` を判断して共通タイムラインを扱います。要件はWeb / AR / Hardwareが同じタイミングで再生・出力を開始することであり、厳密なフレーム同期は要求しません。
 
 通常接続時、Web / AR / Hardwareは次のように動作します。
 

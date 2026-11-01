@@ -5,6 +5,7 @@ import {
   type Message,
   type MessageType,
 } from "@machikane26/ts-contracts";
+import { ClockSync, serverClock, type ServerClock } from "./server-clock.ts";
 
 /**
  * Game Server との WebSocket 接続。参加者 Web とスタッフ Web で共用する。
@@ -15,6 +16,7 @@ import {
  * - 切断したら指数バックオフで再接続する
  * - 返事を受け取る前に切れた request は、再接続後に同じ requestId のまま送り直す
  *   （Server は processed_requests で二重処理しない）
+ * - つながっている間、TIME_SYNC で Server との時計差を測る（server-clock.ts）
  *
  * Web は Cookie で認証するので CLIENT_HELLO は送らない。接続すると Server が STATE_SYNC を返す。
  */
@@ -66,6 +68,8 @@ export type ConnectionOptions = {
   onInvalidMessage?: (reason: string, raw: unknown) => void;
   /** テストで差し替えるため */
   createSocket?: (url: string) => WebSocket;
+  /** 測定した Server との時計差を入れる先。既定はページで共有する serverClock */
+  clock?: ServerClock;
 };
 
 // ping 間隔・切断判定・backoff 上限は protocol でも未決（open-decisions 5）。実機試験までの仮の値。
@@ -96,11 +100,14 @@ export class GameServerConnection {
   private readonly pending = new Map<string, Pending>();
   private latestStateVersion = -1;
   private latestSessionId: string | null = null;
+  private clockSync: ClockSync | null = null;
 
   private readonly options: ConnectionOptions;
+  private readonly clock: ServerClock;
 
   constructor(options: ConnectionOptions) {
     this.options = options;
+    this.clock = options.clock ?? serverClock;
   }
 
   getStatus(): ConnectionStatus {
@@ -123,6 +130,7 @@ export class GameServerConnection {
       document.removeEventListener("visibilitychange", this.handleVisibility);
     }
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+    this.stopClockSync();
     this.socket?.close();
     this.socket = null;
     for (const pending of this.pending.values()) {
@@ -186,14 +194,18 @@ export class GameServerConnection {
       this.setStatus("open");
       // 返事を受け取る前に切れた request を、同じ requestId で送り直す
       for (const pending of this.pending.values()) this.sendRaw(pending.envelope);
+      this.clockSync = new ClockSync(this.clock, (envelope) => this.sendRaw(envelope));
+      this.clockSync.start();
     });
     socket.addEventListener("message", (event) => {
       if (this.socket !== socket) return;
-      this.receive(event.data);
+      // 時計差の測定に使うので、検証より前に受信時刻を取る
+      this.receive(event.data, this.clock.monotonic());
     });
     socket.addEventListener("close", (event) => {
       if (this.socket !== socket) return;
       this.socket = null;
+      this.stopClockSync();
       // どちらも自動の再接続はしない（理由と戻り方は画面で案内する）
       if (event.code === REPLACED_BY_NEWER_CONNECTION) {
         this.setStatus("replaced");
@@ -211,7 +223,7 @@ export class GameServerConnection {
     // error の後には必ず close が来るので、再接続は close 側だけで行う
   }
 
-  private receive(raw: unknown) {
+  private receive(raw: unknown, receivedAt: number) {
     if (typeof raw !== "string") {
       this.options.onInvalidMessage?.("文字列以外を受信", raw);
       return;
@@ -222,6 +234,8 @@ export class GameServerConnection {
       return;
     }
     const message = parsed.message;
+    // 時計差の測定の返事は画面の状態に関係しない。接続を張り直した後に届いた古い返事も捨てる
+    if (this.clockSync?.handle(message, receivedAt) || message.type === "TIME_SYNC_RESULT") return;
 
     // session が切り替わったら stateVersion は数え直しになる
     if (message.type === "STATE_SYNC" && message.sessionId !== this.latestSessionId) {
@@ -304,8 +318,16 @@ export class GameServerConnection {
   };
 
   private handleVisibility = () => {
-    if (document.visibilityState === "visible") this.reconnectNow();
+    if (document.visibilityState !== "visible") return;
+    // 裏にあった間は単調な時計が止まっていることがある（スリープ）ので測り直す
+    this.clockSync?.resync();
+    this.reconnectNow();
   };
+
+  private stopClockSync() {
+    this.clockSync?.stop();
+    this.clockSync = null;
+  }
 
   private setStatus(status: ConnectionStatus) {
     if (this.status === status) return;

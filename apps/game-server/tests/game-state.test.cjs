@@ -331,6 +331,41 @@ test("an already connected Staff socket closes before handling messages after re
   assert.deepEqual(socket.sent, []);
 });
 
+test("a clock sample answers every authenticated role, and receivedAt is taken before revalidation", async () => {
+  const timeSync = (changes = {}) => message("TIME_SYNC_REQUEST", { payload: {}, ...changes });
+  for (const identity of [participant, staff, arIdentity, { ...arIdentity, assignment: null }]) {
+    const { state, socket, values } = setup(identity);
+    const request = timeSync();
+    await state.webSocketMessage(socket, JSON.stringify(request));
+    assert.equal(socket.sent.length, 1, identity.role);
+    const [result] = socket.sent;
+    assert.equal(result.type, "TIME_SYNC_RESULT");
+    assert.equal(result.requestId, request.requestId);
+    assert.equal(result.sessionId, null);
+    assert.equal(result.teamId, null);
+    assert.ok(Date.parse(result.payload.receivedAt) <= Date.parse(result.payload.sentAt));
+    assert.equal(values.size, 0, "a clock sample creates no game state");
+  }
+
+  // A slow Staff revalidation is Server processing time, not network delay, so it must sit between the two.
+  const { state, socket } = setup(staff);
+  state.env.game_server_db.prepare = () => ({ bind: () => ({ first: async () => {
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    return { expires_at: "2099-01-01T00:00:00Z", revoked_at: null };
+  } }) });
+  await state.webSocketMessage(socket, JSON.stringify(timeSync()));
+  const { receivedAt, sentAt } = socket.sent[0].payload;
+  assert.ok(Date.parse(sentAt) - Date.parse(receivedAt) >= 30, `${receivedAt} → ${sentAt}`);
+
+  const unauthenticated = setup();
+  await unauthenticated.state.webSocketMessage(unauthenticated.socket, JSON.stringify(timeSync()));
+  assert.equal(unauthenticated.socket.sent[0].payload.code, "UNAUTHENTICATED");
+
+  const scoped = setup(participant);
+  await scoped.state.webSocketMessage(scoped.socket, JSON.stringify(timeSync({ sessionId: "session-01", teamId: "A" })));
+  assert.equal(scoped.socket.sent[0].payload.code, "INVALID_MESSAGE", "a clock sample is not scoped to a session or team");
+});
+
 function arActionMessage(type) {
   return message(type, { sessionId: "session-01", teamId: "A", timestamp: "2026-10-24T00:00:00.000Z", payload: {} });
 }

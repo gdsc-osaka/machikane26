@@ -173,6 +173,21 @@ test("Hardware event relay rejects reused delivery IDs with a different payload"
   assert.equal(socket.sent.filter((message) => message.type === "INTERFERENCE_STARTED").length, 1);
 });
 
+test("Hardware clock samples need CLIENT_HELLO first and come back with the Server times", async () => {
+  const { hub, socket } = setup();
+  const request = createEnvelope("TIME_SYNC_REQUEST", { sessionId: null, teamId: null, requestId: randomUUID(), payload: {} });
+  await hub.webSocketMessage(socket, JSON.stringify(request));
+  const [result] = socket.sent;
+  assert.equal(result.type, "TIME_SYNC_RESULT");
+  assert.equal(result.requestId, request.requestId);
+  assert.ok(Date.parse(result.payload.receivedAt) <= Date.parse(result.payload.sentAt));
+
+  socket.sent.length = 0;
+  socket.attachment = { identity: null, helloDeadline: Date.now() + 10_000 };
+  await hub.webSocketMessage(socket, JSON.stringify(request));
+  assert.equal(socket.sent[0].payload.code, "UNAUTHENTICATED");
+});
+
 test("Hardware STATE_SYNC restores only persistent light state across Hub restart", async () => {
   const { hub, ctx, env, values, socket } = setup();
   await hub.setActiveSourceSession({ operationId: randomUUID(), expectedSessionId: null, targetSessionId: "session-A" });

@@ -5,6 +5,7 @@ import { HARDWARE_WEBSOCKET_PATH } from "../config/connection";
 import { TRANSPORT_POLICY } from "../config/transport";
 import type { RuntimeEnv } from "../env";
 import { createEnvelope } from "../protocol/envelope";
+import { sendTimeSyncResult } from "../protocol/time-sync";
 import { isHardwareDeviceConfiguration, readHardwareDeviceConfiguration, saveHardwareDeviceConfiguration } from "../storage/hardware-devices";
 import { parseMessage, safeClose, sendJson, type ErrorCode, type WebSocketMessage } from "../protocol/transport";
 import {
@@ -123,6 +124,7 @@ export class HardwareHub extends DurableObject<RuntimeEnv> {
 	}
 
 	async webSocketMessage(socket: WebSocket, raw: string | ArrayBuffer): Promise<void> {
+		const receivedAt = Date.now();
 		if (socket.readyState !== 1) return;
 		const attachment = readAttachment(socket);
 		if (attachment === null) { safeClose(socket, 1008, "Invalid connection"); return; }
@@ -158,11 +160,15 @@ export class HardwareHub extends DurableObject<RuntimeEnv> {
 			await this.sendStateSync(socket);
 			return;
 		}
+		if (message.type === "TIME_SYNC_REQUEST") {
+			sendTimeSyncResult(socket, message.requestId, receivedAt);
+			return;
+		}
 		if (message.type === "CLIENT_HELLO") {
 			this.sendError(socket, message.requestId, "INVALID_STATE", "This connection is already authenticated.", false);
 			return;
 		}
-		this.sendError(socket, "requestId" in message ? message.requestId : undefined, "FORBIDDEN", "Hardware connections may only request state synchronization.", false);
+		this.sendError(socket, "requestId" in message ? message.requestId : undefined, "FORBIDDEN", "Hardware connections may only request state or time synchronization.", false);
 	}
 
 	webSocketClose(socket: WebSocket, code: number): void { safeClose(socket, code, ""); }

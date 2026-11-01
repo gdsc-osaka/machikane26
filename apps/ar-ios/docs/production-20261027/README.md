@@ -28,7 +28,7 @@ t=MachikaneAR.swiftpm/Sources/Networking/Transport
 swiftc -swift-version 5 \
   "$t/Models.swift" "$t/ProtocolMessages.swift" "$t/GameplayProtocol.swift" \
   "$t/GameplayState.swift" "$t/ConnectionWireValidation.swift" "$t/DeviceControlPolicy.swift" \
-  "$t/ConnectionStateMachine.swift" "$t/ReconnectPolicy.swift" "$t/SafeLogger.swift" "$t/URLValidator.swift" \
+  "$t/ConnectionStateMachine.swift" "$t/ReconnectPolicy.swift" "$t/SafeLogger.swift" "$t/URLValidator.swift" "$t/ServerClock.swift" \
   tests/ServerARConnection/*.swift -o .build/manual/transport-tests
 .build/manual/transport-tests
 ```

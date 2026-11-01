@@ -187,7 +187,7 @@ public class GameManagerScript : MonoBehaviour
     public void ScheduleInterferenceStart(string effectAt)
     {
         CancelInterferenceStart();
-        if (DateTimeOffset.TryParse(effectAt, out var startAt) && DateTimeOffset.UtcNow < startAt)
+        if (DateTimeOffset.TryParse(effectAt, out var startAt) && Network.ServerClock.Shared.UtcNow < startAt)
         {
             interferenceStartCoroutine = StartCoroutine(WaitAndStartInterference(startAt));
             return;
@@ -198,7 +198,7 @@ public class GameManagerScript : MonoBehaviour
     private System.Collections.IEnumerator WaitAndStartInterference(DateTimeOffset startAt)
     {
         // 待つのは準備猶予の 500ms 程度なので、フレームごとに確かめる
-        while (DateTimeOffset.UtcNow < startAt)
+        while (Network.ServerClock.Shared.UtcNow < startAt)
         {
             yield return null;
         }
@@ -303,7 +303,7 @@ public class GameManagerScript : MonoBehaviour
 
     private void HandleStopWaveState(ArGameState state)
     {
-        var now = DateTimeOffset.UtcNow;
+        var now = Network.ServerClock.Shared.UtcNow;
         var status = state.GetStopWaveStatus(now, out double seekSeconds);
 
         if (status == StopWaveStatus.Pending)
@@ -340,9 +340,9 @@ public class GameManagerScript : MonoBehaviour
 
     private System.Collections.IEnumerator WaitAndPlayStopWave(DateTimeOffset startedAt, string endsAtStr)
     {
-        while (DateTimeOffset.UtcNow < startedAt)
+        while (Network.ServerClock.Shared.UtcNow < startedAt)
         {
-            double remainingSeconds = (startedAt - DateTimeOffset.UtcNow).TotalSeconds;
+            double remainingSeconds = (startedAt - Network.ServerClock.Shared.UtcNow).TotalSeconds;
             if (remainingSeconds > 0.05)
             {
                 yield return new WaitForSecondsRealtime((float)Mathf.Clamp((float)remainingSeconds, 0.01f, 0.5f));
@@ -358,7 +358,7 @@ public class GameManagerScript : MonoBehaviour
 
         if (DateTimeOffset.TryParse(endsAtStr, out var endsAt))
         {
-            while (DateTimeOffset.UtcNow < endsAt)
+            while (Network.ServerClock.Shared.UtcNow < endsAt)
             {
                 yield return new WaitForSecondsRealtime(0.1f);
             }

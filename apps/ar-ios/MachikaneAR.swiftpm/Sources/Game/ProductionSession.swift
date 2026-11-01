@@ -51,12 +51,14 @@ public final class ProductionSession: ObservableObject {
         configuredCoordinates = value
     }
     public var finalVerifying: Bool { communication.completedSteps == 3 && !communication.coordinatesRevealed }
+    /// Server の時計に合わせた今の時刻。Server が決めた時刻（QR の期限・effectAt・startedAt）と比べるときに使う
+    public var serverNow: Date { connection.serverClock.now() }
     public var joinQR: ParticipantJoinQR? {
-        guard let qr = communication.participantJoinQR, qr.isVisible(at: now) else { return nil }
+        guard let qr = communication.participantJoinQR, qr.isVisible(at: serverNow) else { return nil }
         return qr
     }
     public var stopWaveClock: ProductionStopWaveClock.State {
-        ProductionStopWaveClock.state(start: communication.stopWaveStartedAt, end: communication.stopWaveEndsAt, now: now)
+        ProductionStopWaveClock.state(start: communication.stopWaveStartedAt, end: communication.stopWaveEndsAt, now: serverNow)
     }
     public var presentationNotice: String {
         switch stopWaveClock {
@@ -270,7 +272,7 @@ extension ProductionSession {
         default:
             if communication.coordinatesRevealed || communication.completedSteps >= 3 { desired = .identified }
             // Wait for the Server's effectAt so the noise starts with the LED warning and the warning sound.
-            else if communication.isNoiseShown(at: date) { desired = .interference }
+            else if communication.isNoiseShown(at: serverNow) { desired = .interference }
             else if communication.interferenceCleared && !communication.finalPuzzleUnlocked { desired = .removal }
             else if communication.finalPuzzleUnlocked {
                 if visualCue == .removal || (visualCue == .resonance && date.timeIntervalSince(visualCueStartedAt) < 6.5) { desired = .resonance }

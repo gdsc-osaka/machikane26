@@ -76,7 +76,7 @@ AR 向け `STATE_SYNC` の項目と、ローカル状態への反映方法です
 
 `FINAL_TRANSMISSION_STARTED` を受信した AR は、フェーズを `FINAL_TRANSMISSION` に進め、停止波演出の待機・リソース準備（プリロード）を行います。この時点では演出を開始しません。
 
-`STOP_WAVE_EFFECT_STARTED` は即時再生指示ではなく、少し未来の共通開始時刻 `startedAt` を予約・確定して一斉開始するためのイベントです。AR は各自の端末時計と Server 指定の `startedAt` / `endsAt`（ISO 8601 文字列）を比較して共通タイムラインを扱います。
+`STOP_WAVE_EFFECT_STARTED` は即時再生指示ではなく、少し未来の共通開始時刻 `startedAt` を予約・確定して一斉開始するためのイベントです。AR は Server の時計に合わせた時刻（`ServerClock`）と Server 指定の `startedAt` / `endsAt`（ISO 8601 文字列）を比較して共通タイムラインを扱います。
 
 通常接続時および再接続時（`STATE_SYNC` による復元時）の動作ルール:
 
@@ -88,7 +88,7 @@ AR 向け `STATE_SYNC` の項目と、ローカル状態への反映方法です
 - **終了後（端末現在時刻 >= endsAt）**:
   - 演出完了状態へ直接復元し、演出を再生しない。
 
-各端末では OS 等の自動時刻同期が有効であり、Server との時計差が十分に小さいことを前提とします（現行プロトコルでは clock offset 推定等は行いません）。
+AR は `CLIENT_HELLO_RESULT` の後に `TIME_SYNC_REQUEST` で Server との時計差を測ります（message-catalog 2.7）。最初の測定が返るまでは OS の時計を使うので、OS の自動時刻同期は有効にしておきます。
 
 ## 6. WebSocket 実通信の実装方針
 

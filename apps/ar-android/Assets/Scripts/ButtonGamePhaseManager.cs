@@ -134,7 +134,7 @@ public class ButtonGamePhaseManager : MonoBehaviour
                 if (!state.StopWaveEffectStarted)
                 {
                     // Staff が全体演出を開始: 1秒後を開始時刻とする共通タイムラインで予約
-                    var now = System.DateTimeOffset.UtcNow;
+                    var now = Network.ServerClock.Shared.UtcNow;
                     gameManager.ScheduleStopWave(
                         now.AddSeconds(1.0).ToString("o"),
                         now.AddSeconds(6.0).ToString("o")

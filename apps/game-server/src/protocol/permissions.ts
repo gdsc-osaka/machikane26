@@ -7,6 +7,7 @@ export const CLIENT_ROLES = {
 	CLIENT_HELLO: ["AR", "HARDWARE"],
 	AR_SESSION_SWITCH_STATUS: ["AR"],
 	STATE_SYNC_REQUESTED: ["PARTICIPANT_WEB", "STAFF_WEB", "AR", "HARDWARE"],
+	TIME_SYNC_REQUEST: ["PARTICIPANT_WEB", "STAFF_WEB", "AR", "HARDWARE"],
 	OBSERVATION_SUBMITTED: ["PARTICIPANT_WEB"],
 	INTERFERENCE_START_REQUESTED: ["STAFF_WEB"],
 	GAME_START_REQUESTED: ["STAFF_WEB"],
@@ -37,6 +38,8 @@ export function authorizeMessage(message: WebSocketMessage, attachment: Connecti
 	const roles: readonly ClientRole[] | undefined = Object.hasOwn(CLIENT_ROLES, message.type)
 		? CLIENT_ROLES[message.type as ClientMessage["type"]] : undefined;
 	if (!roles?.includes(identity.role)) return "FORBIDDEN";
+	// A clock sample belongs to the connection, not to a session or team; the schema requires null for both.
+	if (message.type === "TIME_SYNC_REQUEST") return null;
 	if (identity.role === "HARDWARE" || (identity.role === "AR" && identity.assignment === null)) {
 		return message.type === "STATE_SYNC_REQUESTED" && message.sessionId === null && message.teamId === null ? null : "FORBIDDEN";
 	}

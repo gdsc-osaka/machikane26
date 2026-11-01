@@ -424,6 +424,43 @@ READYの受理・FAILEDの受理・4端末の準備完了・ゲーム開始を�
 
 JSON形式は[device-control.schema.json](../schemas/device-control.schema.json)、認証・再接続・再送は[protocol-design.md](./protocol-design.md)を参照。通信例は他の信号と同じく本カタログへ置き、テストも本カタログのJSONを検証する。
 
+### 2.7 TIME_SYNC_REQUEST / TIME_SYNC_RESULT
+
+`effectAt`・`startedAt`・`endsAt` など演出の時刻は、すべてServerの時計で決まります。各端末はこのmessageでServerの時計との差を測り、演出の開始・終了をServerの時計に合わせた時刻で判断します。端末のOSの時刻同期には頼りません。会場の回線でNTP（UDP 123）が通るとは限らず、iOS・ブラウザでは同期先も同期できているかも分からず、Windowsの既定の同期は数日おきのためです。
+
+Client → Server:
+
+```json
+{
+  "type": "TIME_SYNC_REQUEST",
+  "payload": {}
+}
+```
+
+Server → 送ったconnectionだけ:
+
+```json
+{
+  "type": "TIME_SYNC_RESULT",
+  "payload": {
+    "receivedAt": "2026-10-05T10:00:00.012Z",
+    "sentAt": "2026-10-05T10:00:00.015Z"
+  }
+}
+```
+
+- 認証済みの全role（Participant Web、Staff Web、AR、Hardware）が、ゲーム用の接続とHardwareHubの接続のどちらでも送れます。ARとHardwareは `CLIENT_HELLO_RESULT` の後に送ります。未認証なら `UNAUTHENTICATED` です。
+- connection単位のmessageなので、requestもRESULTも `sessionId`・`teamId` は `null` です。ゲーム状態・stateVersionを変えず、processed_requestsにも保存しません。同じrequestIdで送り直しても、その時点の時刻で答えます。
+- `receivedAt` はServerがrequestを受け取った時刻、`sentAt` は返した時刻です（ms精度）。接続の再確認などServer内の処理時間は2つの差に入るので、往復時間には数えません。
+
+端末はNTPと同じ式で計算します。
+
+- requestを送った時刻をt0、RESULTを受け取った時刻をt3とし、端末の単調増加する時計で測ります（OSの時計が途中で直されても影響を受けないように）。t1 = `receivedAt`、t2 = `sentAt` です。
+- 時計の差 `offset = ((t1 − t0) + (t2 − t3)) / 2`、往復時間 `delay = (t3 − t0) − (t2 − t1)`。Serverの時刻は「単調な時計 + offset」で、誤差は最大で `delay / 2` です。
+- 接続（認証）直後に100ms間隔で8回送り、その後は接続中30秒ごとに3回送ります。直近2分の測定のうち `delay` が最も小さいものを使います。無線の待機からの復帰やServerの起動で遅れた測定は、これで外れます。
+- `delay` が負、または3秒を超える測定は捨てます。新しい測定が今の値と誤差の範囲を超えて食い違ったら、端末の時計が止まったか飛んだとみなし、それまでの測定を捨てます。
+- 最初の測定が返るまでは、OSの時計をそのまま使います。古いServerが `ERROR` を返したら、その接続では測定をやめてOSの時計を使います。
+
 ## 3. 観測
 
 ### 3.1 OBSERVATION_SUBMITTED / OBSERVATION_SUBMITTED_RESULT
@@ -541,7 +578,7 @@ Server → 同じsessionのParticipant Web / Staff Web / 割り当て済みAR、
 
 Participant Webは警告画面へ遷移し、ARはノイズ表示を開始し、Hardwareは警告音などの固定演出を開始します。現在はHardware専用effect messageへ変換せず、全roleが同じeventを受け取ってroleごとの動作を行います。
 
-`effectAt` は、ARのノイズ表示・LEDの警告点灯・音PCの警告音をそろえて始めるための共通開始時刻です。Serverが干渉開始を確定した時刻に準備猶予（初期値500ms）を足して1回だけ決め、Hardwareへの再送でも変えません。ARとHardwareは受信した瞬間ではなく `effectAt` に開始し、`effectAt` を過ぎてから受け取ったときはすぐに開始します。音PCは警告音を `effectAt` からの経過位置から鳴らします。Participant Webの画面遷移と状態の確定は受信時に行い、`effectAt` を待ちません。時刻の判断は停止波と同じく各端末の時計で行います。
+`effectAt` は、ARのノイズ表示・LEDの警告点灯・音PCの警告音をそろえて始めるための共通開始時刻です。Serverが干渉開始を確定した時刻に準備猶予（初期値500ms）を足して1回だけ決め、Hardwareへの再送でも変えません。ARとHardwareは受信した瞬間ではなく `effectAt` に開始し、`effectAt` を過ぎてから受け取ったときはすぐに開始します。音PCは警告音を `effectAt` からの経過位置から鳴らします。Participant Webの画面遷移と状態の確定は受信時に行い、`effectAt` を待ちません。時刻の判断は停止波と同じく、Serverの時計に合わせた時刻（2.7）で行います。
 
 ### 4.2 INTERFERENCE_SETTINGS_SUBMITTED / RESULT
 
@@ -983,7 +1020,7 @@ Staffが運営上よいタイミングで全体演出を開始するときに送
 
 `STOP_WAVE_EFFECT_STARTED` は、受信した瞬間に演出を即時再生する通知ではなく、少し未来の共通開始時刻 `startedAt` を予約・確定して一斉開始するためのeventです。今回はServer指定の絶対時刻方式を採用します。Serverは配信時点より少し未来の共通絶対開始時刻 `startedAt` と終了時刻 `endsAt` を確定・保存し、`STOP_WAVE_EFFECT_REQUESTED_RESULT` と `STOP_WAVE_EFFECT_STARTED` で同一の `startedAt` / `endsAt` を返します。requestの受信瞬間や各クライアントのイベント受信時刻を開始時刻としません。配信から `startedAt` までの準備猶予時間（ms）や許容誤差の具体値は固定せず、通信遅延、時計差、演出の準備時間を含め、実際の開始時刻差が許容範囲に収まるかをスマートフォン（Web）、iPad（AR）、Hardwareを用いた実機試験で確認して決定します。
 
-各端末ではOS等の自動時刻同期が有効であり、Serverとの時計差が十分に小さいことを運用上の前提とします。この前提が許容できるかは実機試験で確認します。現行protocolにServerとの時計差の測定・補正は定義されておらず、本PRでもclock offset推定や新たな時刻同期messageを追加しません。時計差が許容できない場合は、受信から一定時間後に開始する方式やServerとの時刻補正を別途比較検討し、今回は代替方式を実装・確定しません。
+各端末は2.7の `TIME_SYNC_REQUEST` でServerとの時計差を測り、Serverの時計に合わせた時刻で `startedAt` / `endsAt` を判断します。OSの自動時刻同期は、最初の測定が返るまでの代わりとして有効にしておきます。測定に残る誤差（往復時間の半分以内）が演出上許容できるかは実機試験で確認します。
 
 Staff Web → Server:
 
@@ -1021,7 +1058,7 @@ Server → 対象sessionの全Participant Web / 対象sessionのStaff Web / 対�
 }
 ```
 
-`endsAt` は `startedAt` と同じ共通タイムライン上の終了時刻です。遅延受信や再接続を理由に開始・終了時刻をずらしません。Web / AR / Hardwareは各自の端末時計でServer指定の `startedAt` / `endsAt` を判断して共通タイムラインを扱います。要件はWeb / AR / Hardwareが同じタイミングで再生・出力を開始することであり、厳密なフレーム同期は要求しません。
+`endsAt` は `startedAt` と同じ共通タイムライン上の終了時刻です。遅延受信や再接続を理由に開始・終了時刻をずらしません。Web / AR / HardwareはServerの時計に合わせた時刻（2.7）でServer指定の `startedAt` / `endsAt` を判断して共通タイムラインを扱います。要件はWeb / AR / Hardwareが同じタイミングで再生・出力を開始することであり、厳密なフレーム同期は要求しません。
 
 配信範囲とEnvelope: WebとARは対象sessionに限定して配信し、他sessionのWebやARへは配信しません。共有Hardwareはsession・teamへ割り当てない共通演出端末です。Envelopeの `sessionId` は対象session、`teamId` は `null` とします。
 
