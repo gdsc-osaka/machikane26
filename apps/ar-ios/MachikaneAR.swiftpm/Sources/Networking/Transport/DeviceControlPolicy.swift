@@ -11,6 +11,18 @@ enum DeviceAssignmentDecision: Equatable { case apply, duplicate, stale, conflic
 
 /// Pure rules shared by the live controller and its transport tests.
 enum DeviceControlPolicy {
+    /// Expose only a known error domain and integer code; descriptions may contain URLs or credentials.
+    static func transportErrorDiagnostic(_ error: Error) -> String {
+        let nsError = error as NSError
+        let category: String
+        switch nsError.domain {
+        case NSURLErrorDomain: category = "URLSession"
+        case NSPOSIXErrorDomain: category = "POSIX"
+        case "kCFErrorDomainCFNetwork": category = "CFNetwork"
+        default: return "その他の通信エラー"
+        }
+        return "\(category) \(nsError.code)"
+    }
     static func shouldReconcileClaim(timeoutRequestId: String, pendingRequestId: String?,
                                      timeoutEpoch: UUID, currentEpoch: UUID) -> Bool {
         timeoutEpoch == currentEpoch && timeoutRequestId == pendingRequestId

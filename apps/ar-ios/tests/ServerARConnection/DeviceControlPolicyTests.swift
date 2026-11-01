@@ -1,6 +1,13 @@
 import Foundation
 
 func runDeviceControlPolicyTests() {
+    let sensitive = [NSLocalizedDescriptionKey: "https://example.test/?token=secret"]
+    assertEqual(DeviceControlPolicy.transportErrorDiagnostic(NSError(domain: NSURLErrorDomain, code: -1202, userInfo: sensitive)),
+        "URLSession -1202", "URL error diagnostics expose only a known domain and numeric code")
+    assertEqual(DeviceControlPolicy.transportErrorDiagnostic(NSError(domain: NSPOSIXErrorDomain, code: 61, userInfo: sensitive)),
+        "POSIX 61", "POSIX failure diagnostics expose only the numeric code")
+    assertEqual(DeviceControlPolicy.transportErrorDiagnostic(NSError(domain: "secret-domain", code: 99, userInfo: sensitive)),
+        "その他の通信エラー", "Unknown domains and userInfo are never exposed")
     let epoch = UUID(), staleEpoch = UUID()
     assertTest(DeviceControlPolicy.shouldReconcileClaim(timeoutRequestId: "r1", pendingRequestId: "r1", timeoutEpoch: epoch, currentEpoch: epoch),
         "Only the current pending claim timeout starts reconciliation")

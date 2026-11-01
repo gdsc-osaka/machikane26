@@ -14,6 +14,10 @@ struct DeviceControlSetupSection: View {
     var body: some View {
         Section("AR端末の接続") {
             Text(control.status)
+            if let diagnostic = control.lastTransportFailure {
+                Text("通信診断: \(diagnostic)")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             TextField("Serverのリンク（https://…）", text: $anonymousURL).textInputAutocapitalization(.never).autocorrectionDisabled()
             Picker("チーム", selection: $anonymousSlot) { ForEach(["A", "B", "C", "D"], id: \.self) { Text($0) } }
             Button(control.usesAnonymousDevice && control.isEnabled ? "チームを変更" : "リンクを使って接続") {

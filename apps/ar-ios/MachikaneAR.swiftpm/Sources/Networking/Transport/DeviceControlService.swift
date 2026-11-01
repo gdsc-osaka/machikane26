@@ -38,6 +38,7 @@ struct AnonymousTeamConflict: Equatable {
 @MainActor
 final class DeviceControlService: NSObject, ObservableObject {
     @Published private(set) var status = "管理接続: 未接続"
+    @Published private(set) var lastTransportFailure: String?
     @Published private(set) var currentAssignment: DeviceAssignment?
     @Published private(set) var managementOnline = false
     @Published private(set) var isEnabled = false
@@ -224,6 +225,7 @@ final class DeviceControlService: NSObject, ObservableObject {
         teamConflict = nil; pendingClaim = nil; requestedTeamOnHello = nil; uncertainTeam = nil; isClaimPending = false
         clearQR(); rejectedIssueId = nil; reportedConnected = false; gameWasSynced = false; observedGameGeneration = nil
         if clearGame { game.prepareForDeviceAssignment() }
+        lastTransportFailure = nil
         status = "管理接続: 未接続"
     }
     private func closeTransport() {
@@ -268,7 +270,8 @@ final class DeviceControlService: NSObject, ObservableObject {
             Task { @MainActor [weak self] in
                 guard let self, let task, self.epoch == generation, task === self.socket else { return }
                 switch result {
-                case .failure:
+                case .failure(let error):
+                    self.lastTransportFailure = DeviceControlPolicy.transportErrorDiagnostic(error)
                     let code = task.closeCode.rawValue
                     if self.usesAnonymousDevice && code == 4000 {
                         self.wantsConnection = false; self.isEnabled = false
@@ -295,9 +298,11 @@ final class DeviceControlService: NSObject, ObservableObject {
     }
     private func send(_ text: String, generation: UUID) {
         socket?.send(.string(text)) { [weak self] error in
-            guard error != nil else { return }
+            guard let error else { return }
             Task { @MainActor [weak self] in
-                guard let self, self.epoch == generation else { return }; self.failTransport()
+                guard let self, self.epoch == generation else { return }
+                self.lastTransportFailure = DeviceControlPolicy.transportErrorDiagnostic(error)
+                self.failTransport()
             }
         }
     }
@@ -326,6 +331,7 @@ final class DeviceControlService: NSObject, ObservableObject {
                   d["requestId"] as? String == helloId, p["accepted"] as? Bool == true,
                   p["role"] as? String == "AR", p["clientId"] as? String == clientId else { failTransport(permanent: true); return }
             authenticated = true; managementOnline = true; reconnectAttempt = 0; helloTimeout?.cancel()
+            lastTransportFailure = nil
             status = "管理接続: 割当待ち"
             if usesAnonymousDevice {
                 let requested = requestedTeamOnHello
