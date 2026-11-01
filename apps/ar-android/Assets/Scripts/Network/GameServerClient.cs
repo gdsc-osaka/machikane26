@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.IO;
 using System.Net.WebSockets;
 using System.Text;
@@ -25,6 +26,10 @@ namespace Network
         private ClientWebSocket webSocket;
         private CancellationTokenSource cts;
         private readonly ConcurrentQueue<Action> mainThreadActions = new();
+        /// <summary>返事を待っている TIME_SYNC の送信時刻（ServerClock.Monotonic）</summary>
+        private readonly ConcurrentDictionary<string, double> timeSyncSentAt = new();
+        private CancellationTokenSource timeSyncCts;
+        private readonly SemaphoreSlim sendLock = new(1, 1);
 
         public WebSocketConnectionState State { get; private set; } = WebSocketConnectionState.Disconnected;
         public string AssignedSessionId { get; private set; }
@@ -136,6 +141,7 @@ namespace Network
 
         private void Cleanup()
         {
+            StopTimeSync();
             cts?.Dispose();
             cts = null;
             webSocket?.Dispose();
@@ -253,6 +259,98 @@ namespace Network
             await SendRawStringAsync(json);
         }
 
+        /// <summary>
+        /// 認証直後に 100ms おきに8回、その後は 30 秒ごとに3回 TIME_SYNC を送る（message-catalog 2.7）
+        /// </summary>
+        private void StartTimeSync()
+        {
+            StopTimeSync();
+            timeSyncCts = CancellationTokenSource.CreateLinkedTokenSource(cts?.Token ?? CancellationToken.None);
+            _ = TimeSyncLoopAsync(timeSyncCts.Token);
+        }
+
+        private void StopTimeSync()
+        {
+            timeSyncCts?.Cancel();
+            timeSyncCts?.Dispose();
+            timeSyncCts = null;
+            timeSyncSentAt.Clear();
+        }
+
+        private async Task TimeSyncLoopAsync(CancellationToken token)
+        {
+            try
+            {
+                for (int count = 8; !token.IsCancellationRequested; count = 3)
+                {
+                    for (int i = 0; i < count && !token.IsCancellationRequested; i++)
+                    {
+                        await SendTimeSyncRequestAsync();
+                        await Task.Delay(100, token);
+                    }
+                    await Task.Delay(30_000, token);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // 切断・測定の打ち切り
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[GameServerClient] TIME_SYNC stopped: {ex.Message}");
+            }
+        }
+
+        private async Task SendTimeSyncRequestAsync()
+        {
+            if (State != WebSocketConnectionState.Authenticated) return;
+            string reqId = Guid.NewGuid().ToString();
+            // 接続単位の message なので sessionId・teamId は null
+            var req = new StandardEnvelope<EmptyPayload>
+            {
+                protocolVersion = "0.1",
+                type = "TIME_SYNC_REQUEST",
+                requestId = reqId,
+                sessionId = null,
+                teamId = null,
+                timestamp = DateTime.UtcNow.ToString("o"),
+                payload = new EmptyPayload()
+            };
+            string json = JsonConvert.SerializeObject(req);
+            double now = ServerClock.Shared.Monotonic();
+            // 返事の来ない request を溜めない。往復の上限を過ぎた返事は使わない
+            foreach (var pending in timeSyncSentAt)
+            {
+                if (now - pending.Value > ServerClock.MaxDelaySeconds) timeSyncSentAt.TryRemove(pending.Key, out _);
+            }
+            timeSyncSentAt[reqId] = now;
+            await SendRawStringAsync(json);
+        }
+
+        private void HandleTimeSyncResult(string json, string reqId, double receivedAt)
+        {
+            // 型付きで読む。JObject 経由だと ISO 時刻が DateTime に変換され、ミリ秒と UTC が落ちる
+            var result = JsonConvert.DeserializeObject<TimeSyncResultMessage>(json);
+            if (reqId == null || !timeSyncSentAt.TryRemove(reqId, out double sentAt)
+                || !TryParseServerTime(result?.payload?.receivedAt, out var serverReceivedAt)
+                || !TryParseServerTime(result?.payload?.sentAt, out var serverSentAt))
+            {
+                return;
+            }
+            if (ServerClock.Shared.AddSample(sentAt, serverReceivedAt, serverSentAt, receivedAt)
+                && ServerClock.Shared.TryEstimate(out double deviceAhead, out double error))
+            {
+                Debug.Log($"[GameServerClient] TIME_SYNC deviceAheadMs={deviceAhead * 1000:F0} errorMs={error * 1000:F0}");
+            }
+        }
+
+        private static bool TryParseServerTime(string value, out DateTimeOffset time)
+        {
+            time = default;
+            return value != null && DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out time);
+        }
+
         private async Task SendRawStringAsync(string json)
         {
             if (webSocket == null || webSocket.State != WebSocketState.Open)
@@ -262,7 +360,16 @@ namespace Network
             }
 
             byte[] bytes = Encoding.UTF8.GetBytes(json);
-            await webSocket.SendAsync(new ArraySegment<byte>(bytes), WebSocketMessageType.Text, true, cts?.Token ?? CancellationToken.None);
+            // ClientWebSocket は送信の重なりを許さない。TIME_SYNC は別スレッドから定期的に送る
+            await sendLock.WaitAsync();
+            try
+            {
+                await webSocket.SendAsync(new ArraySegment<byte>(bytes), WebSocketMessageType.Text, true, cts?.Token ?? CancellationToken.None);
+            }
+            finally
+            {
+                sendLock.Release();
+            }
         }
 
         #endregion
@@ -293,8 +400,10 @@ namespace Network
                         ms.Write(buffer, 0, result.Count);
                     } while (!result.EndOfMessage);
 
+                    // 時計差の測定に使うので、解析より前に受信時刻を取る
+                    double receivedAt = ServerClock.Shared.Monotonic();
                     string json = Encoding.UTF8.GetString(ms.ToArray());
-                    ProcessIncomingMessage(json);
+                    ProcessIncomingMessage(json, receivedAt);
                 }
             }
             catch (OperationCanceledException)
@@ -315,7 +424,7 @@ namespace Network
             }
         }
 
-        private void ProcessIncomingMessage(string json)
+        private void ProcessIncomingMessage(string json, double receivedAt)
         {
             try
             {
@@ -341,6 +450,7 @@ namespace Network
                                 AssignedSessionId = helloResult.payload.assignedSessionId ?? sId;
                                 AssignedTeamId = helloResult.payload.assignedTeamId ?? tId;
                                 SetState(WebSocketConnectionState.Authenticated);
+                                StartTimeSync();
                             }
                             mainThreadActions.Enqueue(() => ClientHelloResultReceived?.Invoke(accepted, AssignedSessionId, AssignedTeamId));
                         }
@@ -407,7 +517,18 @@ namespace Network
                         }
                         break;
 
+                    case "TIME_SYNC_RESULT":
+                        HandleTimeSyncResult(json, reqId, receivedAt);
+                        break;
+
                     case "ERROR":
+                        if (reqId != null && timeSyncSentAt.TryRemove(reqId, out _))
+                        {
+                            // TIME_SYNC を知らない古い Server。測るのをやめ、それまでの測定か OS の時計を使う
+                            Debug.LogWarning("[GameServerClient] TIME_SYNC is not supported by the Server.");
+                            StopTimeSync();
+                            break;
+                        }
                         var err = JsonConvert.DeserializeObject<ErrorMessage>(json);
                         if (err?.payload != null)
                         {

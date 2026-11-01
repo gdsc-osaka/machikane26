@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useParticipantState } from "../provider";
 import { stopWaveTime } from "../stop-wave-clock";
+import { serverNow } from "../server-time";
 import { ActionButton } from "@/app/(participant)/_components/ui";
 
 type Renderer = {
@@ -22,7 +23,7 @@ export function StopWaveOverlay() {
   const host = useRef<HTMLDivElement>(null);
   const [renderer, setRenderer] = useState<Renderer | null>(null);
   const [failed, setFailed] = useState(false);
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(() => serverNow());
 
   useEffect(() => {
     if (!active) return;
@@ -38,7 +39,7 @@ export function StopWaveOverlay() {
 
   useEffect(() => {
     if (!active || !started) return;
-    const update = () => setNow(Date.now());
+    const update = () => setNow(serverNow());
     update();
     const timer = window.setInterval(update, 250);
     document.addEventListener("visibilitychange", update);
@@ -60,7 +61,7 @@ export function StopWaveOverlay() {
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const draw = () => {
       if (document.hidden) return;
-      const time = stopWaveTime(start, end, Date.now());
+      const time = stopWaveTime(start, end, serverNow());
       if (time.phase === "playing" || time.phase === "ended") {
         renderer.render(element, { timeMs: time.elapsed, fixture: "web-aim-launch", seed: 37, reducedMotion: reduced });
         if (time.phase === "playing" && time.elapsed < 15000 && !reduced) frame = requestAnimationFrame(draw);

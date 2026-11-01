@@ -13,6 +13,7 @@ import type { RuntimeEnv } from "../env";
 import { TRANSPORT_POLICY } from "../config/transport";
 import { createEnvelope } from "../protocol/envelope";
 import { authorizeMessage } from "../protocol/permissions";
+import { sendTimeSyncResult } from "../protocol/time-sync";
 import { parseMessage, PROTOCOL_VERSION, requestIdOf, safeClose, sendJson, type ErrorCode, type WebSocketMessage } from "../protocol/transport";
 import type { StaffStateSyncPayload } from "../protocol/generated/messages";
 import { issueJoinCode } from "../storage/participant-access";
@@ -491,6 +492,8 @@ export class GameState extends DurableObject<RuntimeEnv> {
 	}
 
 	async webSocketMessage(socket: WebSocket, raw: string | ArrayBuffer): Promise<void> {
+		// Before the revalidation below: its D1 round trip must not count as network delay in a clock sample.
+		const receivedAt = Date.now();
 		if (socket.readyState !== 1) return;
 		const attachment = getAttachment(socket);
 		if (attachment === null) { safeClose(socket, 1008, "Invalid connection"); return; }
@@ -516,6 +519,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 		try {
 			if (message.type === "CLIENT_HELLO") return await this.handleClientHello(socket, attachment, message);
 			if (message.type === "STATE_SYNC_REQUESTED") return await this.sendStateSync(socket, attachment);
+			if (message.type === "TIME_SYNC_REQUEST") return sendTimeSyncResult(socket, message.requestId, receivedAt);
 			if (message.type === "OBSERVATION_SUBMITTED" || message.type === "INTERFERENCE_SETTINGS_SUBMITTED"
 				|| message.type === "COORDINATES_SUBMITTED") {
 				await this.recoverGameDeadlines();

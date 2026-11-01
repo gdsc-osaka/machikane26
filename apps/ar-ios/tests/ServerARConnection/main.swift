@@ -728,6 +728,7 @@ runTransportPolicyTests()
 runReviewRegressionTests()
 runProductionTransportTests()
 runDeviceControlPolicyTests()
+runTimeSyncTests()
 
 print("\n==========================================")
 print("TEST SUMMARY: \(passedTests) / \(totalTests) passed, \(failedTests) failed.")

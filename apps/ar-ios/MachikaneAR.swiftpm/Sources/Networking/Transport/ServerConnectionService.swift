@@ -16,6 +16,8 @@ public final class ServerConnectionService: NSObject, ObservableObject, URLSessi
         didSet { if !automaticReconnectEnabled { cancelReconnectTask() } }
     }
     @Published public private(set) var reconnectAttempt: Int = 0
+    /// Server の時計に合わせた時刻。演出の時刻（effectAt・startedAt・endsAt）はこれで判断する
+    public let serverClock = ServerClock()
 
     private let stateMachine = ConnectionStateMachine()
     private let reconnectPolicy = ReconnectPolicy()
@@ -31,6 +33,9 @@ public final class ServerConnectionService: NSObject, ObservableObject, URLSessi
     private var retrySuppressed = false
     private var isBackground = false
     private var noticeDeadlines: [String: (token: UUID, work: DispatchWorkItem)] = [:]
+    private var timeSyncTask: Task<Void, Never>? = nil
+    /// 返事を待っている TIME_SYNC の送信時刻（ServerClock.continuousSeconds）
+    private var timeSyncSentAt: [String: TimeInterval] = [:]
 
     private struct MemoryConnectionConfig {
         var urlString: String
@@ -168,6 +173,7 @@ public final class ServerConnectionService: NSObject, ObservableObject, URLSessi
     public func disconnect(reason: DisconnectReason) {
         cancelAllTimers()
         cancelReconnectTask()
+        stopTimeSync()
         isSyncing = false
         progress.setConnectionReady(false)
 
@@ -294,6 +300,8 @@ public final class ServerConnectionService: NSObject, ObservableObject, URLSessi
 
     private func listenForMessages(task: URLSessionWebSocketTask, generation: UUID) {
         task.receive { [weak self, weak task] result in
+            // 時計差の測定に使う受信時刻。AR の描画で main が混んでいても遅れないよう、移る前に取る
+            let receivedAt = ServerClock.continuousSeconds()
             Task { @MainActor [weak self] in
                 guard let self = self, let currentTask = task, self.activeGeneration == generation else {
                     return
@@ -313,12 +321,12 @@ public final class ServerConnectionService: NSObject, ObservableObject, URLSessi
                     switch message {
                     case .string(let text):
                         if let data = text.data(using: .utf8) {
-                            self.processIncomingData(data, generation: generation)
+                            self.processIncomingData(data, generation: generation, receivedAt: receivedAt)
                         } else {
                             SafeLogger.shared.log(event: "INVALID_UTF8_MESSAGE")
                         }
                     case .data(let data):
-                        self.processIncomingData(data, generation: generation)
+                        self.processIncomingData(data, generation: generation, receivedAt: receivedAt)
                     @unknown default:
                         break
                     }
@@ -332,7 +340,7 @@ public final class ServerConnectionService: NSObject, ObservableObject, URLSessi
         }
     }
 
-    private func processIncomingData(_ data: Data, generation: UUID) {
+    private func processIncomingData(_ data: Data, generation: UUID, receivedAt: TimeInterval) {
         // 1. EnvelopeHeader で type を判定
         guard let header = try? JSONDecoder().decode(EnvelopeHeader.self, from: data) else {
             SafeLogger.shared.log(event: "INVALID_JSON_RECEIVED")
@@ -398,6 +406,12 @@ public final class ServerConnectionService: NSObject, ObservableObject, URLSessi
                     disconnect(reason: .protocolViolation(reasonCode: "INVALID_ERROR_ENVELOPE"))
                     return
                 }
+                if let requestId = envelope.requestId, timeSyncSentAt.removeValue(forKey: requestId) != nil {
+                    // TIME_SYNC を知らない古い Server。接続は保ち、測るのをやめてそれまでの測定か OS の時計を使う
+                    SafeLogger.shared.log(event: "TIME_SYNC_UNSUPPORTED", details: "code=\(safeCode)")
+                    stopTimeSync()
+                    return
+                }
                 if self.status == .synced && !ReconnectPolicy.isPermanentErrorCode(safeCode) {
                     guard envelope.sessionId == progress.assignedSessionId, envelope.teamId == progress.assignedTeamId else {
                         SafeLogger.shared.log(event: "ERROR_SCOPE_IGNORED")
@@ -414,6 +428,20 @@ public final class ServerConnectionService: NSObject, ObservableObject, URLSessi
             } catch {
                 let actions = stateMachine.disconnect(reason: .protocolViolation(reasonCode: "ERROR_DECODE_ERROR"), generation: generation)
                 executeActions(actions, generation: generation)
+            }
+
+        case "TIME_SYNC_RESULT":
+            // 測定に使えないだけなので、形が違っても接続は切らない
+            guard let result = TimeSyncResult.parse(data),
+                  let sentAt = timeSyncSentAt.removeValue(forKey: result.requestId) else {
+                SafeLogger.shared.log(event: "TIME_SYNC_RESULT_IGNORED")
+                return
+            }
+            if serverClock.addSample(sentAt: sentAt, serverReceivedAt: result.serverReceivedAt,
+                                     serverSentAt: result.serverSentAt, receivedAt: receivedAt),
+               let estimate = serverClock.estimate {
+                SafeLogger.shared.log(event: "TIME_SYNC", details: String(format: "deviceAheadMs=%.0f errorMs=%.0f",
+                                                                         estimate.deviceAhead * 1000, estimate.error * 1000))
             }
 
         default:
@@ -555,6 +583,7 @@ public final class ServerConnectionService: NSObject, ObservableObject, URLSessi
                 session = nil
                 self.activeGeneration = UUID()
                 self.cancelAllTimers()
+                self.stopTimeSync()
                 self.isSyncing = false
                 self.progress.setConnectionReady(false)
                 self.status = .disconnected(reason: reason)
@@ -563,12 +592,52 @@ public final class ServerConnectionService: NSObject, ObservableObject, URLSessi
                 }
 
             case .notifyStatusChange(let newStatus):
+                let wasSynced = self.status == .synced
                 self.status = newStatus
+                if newStatus == .synced && !wasSynced { startTimeSync(generation: generation) }
 
             case .log(let event, let details):
                 SafeLogger.shared.log(event: event, details: details)
             }
         }
+    }
+
+    // MARK: - 時計差の測定（message-catalog 2.7）
+
+    /// つながった直後に 100ms おきに8回、その後は 30 秒ごとに3回 TIME_SYNC を送る
+    private func startTimeSync(generation: UUID) {
+        stopTimeSync()
+        timeSyncTask = Task { @MainActor [weak self] in
+            var count = 8
+            while true {
+                for _ in 0..<count {
+                    guard let self = self, !Task.isCancelled, self.activeGeneration == generation,
+                          self.status == .synced else { return }
+                    self.sendTimeSyncRequest()
+                    do { try await Task.sleep(nanoseconds: 100_000_000) } catch { return }
+                }
+                count = 3
+                do { try await Task.sleep(nanoseconds: 30_000_000_000) } catch { return }
+            }
+        }
+    }
+
+    private func stopTimeSync() {
+        timeSyncTask?.cancel()
+        timeSyncTask = nil
+        timeSyncSentAt.removeAll()
+    }
+
+    private func sendTimeSyncRequest() {
+        guard let socket = webSocketTask else { return }
+        let envelope = TimeSyncRequestEnvelope()
+        guard let data = try? JSONEncoder().encode(envelope), let text = String(data: data, encoding: .utf8) else { return }
+        let now = ServerClock.continuousSeconds()
+        // 返事の来ない request を溜めない。往復の上限を過ぎた返事は使わない
+        timeSyncSentAt = timeSyncSentAt.filter { now - $0.value <= ServerClock.maxDelay }
+        timeSyncSentAt[envelope.requestId] = now
+        // 送れなければ受信 loop が切断を見つけて再接続する
+        socket.send(.string(text)) { _ in }
     }
 
     // MARK: - タイマー管理

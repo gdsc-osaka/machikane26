@@ -18,8 +18,9 @@ namespace Machikane26Sound
 
         /// <param name="outputOffset">Extra delay to the speaker beyond the stream latency (Bluetooth,
         /// an external mixer). Measure it on site and set SOUND_OUTPUT_OFFSET_MS.</param>
-        public SoundManager(MMDevice device, TimeSpan outputOffset)
+        public SoundManager(MMDevice device, TimeSpan outputOffset, ServerClock clock)
         {
+            Clock = clock;
             player = new WasapiPlayerBuilder()
                 .WithDevice(device)
                 .WithSharedMode()
@@ -37,12 +38,15 @@ namespace Machikane26Sound
 
         public WaveFormat Format { get; }
 
+        /// <summary>Start and end times are read on this clock, the Server's.</summary>
+        public ServerClock Clock { get; }
+
         /// <summary>Time from handing samples to the stream until they are heard.</summary>
         public TimeSpan OutputLatency { get; }
 
         public TimedTrack Play(SoundTrack track, DateTimeOffset? startAt, DateTimeOffset? endsAt, string label)
         {
-            var playback = new TimedTrack(track, startAt, endsAt, OutputLatency, label);
+            var playback = new TimedTrack(track, startAt, endsAt, OutputLatency, Clock, label);
             mixer.AddMixerInput(playback);
             return playback;
         }

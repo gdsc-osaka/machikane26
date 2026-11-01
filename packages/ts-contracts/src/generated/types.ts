@@ -73,6 +73,12 @@ export type ErrorPayload = {
   };
 };
 
+/** Serverの時計で測った、requestを受け取った時刻と返した時刻。端末は送った時刻と受け取った時刻を自分で記録し、NTPと同じ式でServerとの時計差と往復時間を求める。 */
+export type TimeSyncResultPayload = {
+  receivedAt: Timestamp;
+  sentAt: Timestamp;
+};
+
 export type StateSyncPayload = ParticipantStateSyncPayload | StaffStateSyncPayload | AssignedArStateSyncPayload | UnassignedArStateSyncPayload | HardwareStateSyncPayload;
 
 export type ParticipantStateSyncPayload = {
@@ -510,6 +516,8 @@ export const MESSAGE_TYPES = [
   "ERROR",
   "STATE_SYNC_REQUESTED",
   "STATE_SYNC",
+  "TIME_SYNC_REQUEST",
+  "TIME_SYNC_RESULT",
   "OBSERVATION_SUBMITTED",
   "OBSERVATION_SUBMITTED_RESULT",
   "OBSERVATION_OVERRIDE_REQUESTED",
@@ -572,6 +580,8 @@ export interface PayloadByType {
   ERROR: ErrorPayload;
   STATE_SYNC_REQUESTED: EmptyPayload;
   STATE_SYNC: StateSyncPayload;
+  TIME_SYNC_REQUEST: EmptyPayload;
+  TIME_SYNC_RESULT: TimeSyncResultPayload;
   OBSERVATION_SUBMITTED: ObservationSubmittedPayload;
   OBSERVATION_SUBMITTED_RESULT: ObservationSubmittedResultPayload;
   OBSERVATION_OVERRIDE_REQUESTED: ObservationOverridePayload;

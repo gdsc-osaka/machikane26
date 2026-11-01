@@ -11,3 +11,4 @@ export {
   type ConnectionStatus,
 } from "./connection";
 export { uuidV7 } from "./uuid-v7";
+export { serverClock, ServerClock } from "./server-clock";

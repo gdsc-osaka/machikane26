@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useParticipantState } from "@/features/participant";
+import { serverNow, useParticipantState } from "@/features/participant";
 import { ClockIcon } from "./icons";
 
 /**
@@ -18,7 +18,7 @@ const STOPPED_KEY = "machikane26:mission-stopped-remaining";
 function remainingFromDeadline() {
   const deadline = Number(sessionStorage.getItem(DEADLINE_KEY));
   if (!deadline || Number.isNaN(deadline)) return null;
-  return Math.max((deadline - Date.now()) / 1000, 0);
+  return Math.max((deadline - serverNow()) / 1000, 0);
 }
 
 /** 停止波を送信したときに呼ぶ。以降 `stopped` のタイマーはこの時点の残り時間で止まる。 */
@@ -102,7 +102,7 @@ export function MissionTimer({
     }
 
     let deadline = serverEndsAt ? Date.parse(serverEndsAt) : Number(sessionStorage.getItem(DEADLINE_KEY));
-    if (!deadline || Number.isNaN(deadline)) deadline = Date.now() + total * 1000;
+    if (!deadline || Number.isNaN(deadline)) deadline = serverNow() + total * 1000;
     if (String(deadline) !== sessionStorage.getItem(DEADLINE_KEY)) {
       // 新しい締切（新しい回、または Server から届いた締切）。前回止めた値は捨てる
       sessionStorage.setItem(DEADLINE_KEY, String(deadline));
@@ -110,7 +110,7 @@ export function MissionTimer({
     }
 
     const update = () => {
-      setSeconds(Math.max((deadline - Date.now()) / 1000, 0));
+      setSeconds(Math.max((deadline - serverNow()) / 1000, 0));
     };
 
     update();

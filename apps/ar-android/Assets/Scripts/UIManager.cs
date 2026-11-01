@@ -109,7 +109,7 @@ public class UIManager : MonoBehaviour
                 break;
 
             case GamePhase.FinalTransmission:
-                var status = state.GetStopWaveStatus(DateTimeOffset.UtcNow, out double seekSec);
+                var status = state.GetStopWaveStatus(Network.ServerClock.Shared.UtcNow, out double seekSec);
                 sb.AppendLine("<size=120%><b>[FINAL TRANSMISSION] 停止波発信</b></size>");
                 switch (status)
                 {

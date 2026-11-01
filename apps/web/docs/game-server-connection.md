@@ -11,6 +11,7 @@ packages/ts-contracts/          protocol の JSON Schema から生成した型�
 apps/web/src/
   lib/game-server/              参加者・スタッフで共用する通信の土台
     connection.ts               WebSocket 接続・再接続・Schema 検証・stateVersion・request の送り直し
+    server-clock.ts             TIME_SYNC で測った Server の時計（停止波・締切の判断に使う）
     envelope.ts                 request の Envelope（protocolVersion / requestId / timestamp）
     uuid-v7.ts                  requestId
   features/participant/         参加者 Web 固有
@@ -93,6 +94,8 @@ Content-Type: application/json
 | clear | `gameClearedAt` / `FINISHED` | complete |
 
 制限時間（未知信号の警告から18分）は、Server が干渉開始時に締切（STATE_SYNC の `interferenceEndsAt`）を確定し、Web はそこから残り時間を数える。締切に達すると Server が `phase` を `FINAL_TRANSMISSION` に進めて `FINAL_TRANSMISSION_STARTED` を送るので、大謎が解けていないチームも transmission へ移る。Web のタイマーは表示だけで、0 秒になっても自分では画面を進めない（Server の event か、再接続時の STATE_SYNC で移る）。
+
+締切や停止波の `startedAt` / `endsAt` は Server の時計で決まるので、`Date.now()` ではなく `serverNow()`（`@/features/participant`）と比べる。接続中は `connection.ts` が TIME_SYNC（message-catalog 2.7）で Server との時計差を測り続ける。つながった直後に 100ms おきに8回、その後は 30 秒ごと、画面が前面に戻ったときにも測る。測定が返るまでとモックでは端末の時計と同じ。
 
 `StageGuard`（`[team]/layout.tsx`）が、段階が変わったら先頭の画面へ移し、段階に合わない画面を開いていたら戻す。STATE_SYNC を受け取るまでは動かさない。接続中・再接続中は URL を変えずに `ConnectionOverlay` を重ねる。
 

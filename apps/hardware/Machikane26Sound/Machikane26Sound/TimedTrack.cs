@@ -47,7 +47,7 @@ namespace Machikane26Sound
     }
 
     /// <summary>
-    /// Plays a SoundTrack against the wall clock. The audio thread places the first sample where
+    /// Plays a SoundTrack against the Server's clock. The audio thread places the first sample where
     /// startAt falls in the output, so neither a timer nor the receive loop decides when sound starts,
     /// and a track that is already underway joins at its elapsed position instead of from the top.
     /// </summary>
@@ -59,6 +59,7 @@ namespace Machikane26Sound
         private readonly DateTimeOffset? startAt;
         private readonly long endFrame;
         private readonly TimeSpan outputLatency;
+        private readonly ServerClock clock;
         private readonly string label;
         // Next frame of the track to output; -1 until the first read places the start.
         private long position = -1;
@@ -66,9 +67,10 @@ namespace Machikane26Sound
 
         /// <param name="startAt">Shared start time from the Server; null starts at the next buffer.</param>
         /// <param name="endsAt">Cuts the track here, measured on the same timeline as startAt.</param>
-        public TimedTrack(SoundTrack track, DateTimeOffset? startAt, DateTimeOffset? endsAt, TimeSpan outputLatency, string label)
+        public TimedTrack(SoundTrack track, DateTimeOffset? startAt, DateTimeOffset? endsAt, TimeSpan outputLatency, ServerClock clock, string label)
         {
             this.track = track;
+            this.clock = clock;
             this.startAt = startAt;
             this.outputLatency = outputLatency;
             this.label = label;
@@ -93,7 +95,7 @@ namespace Machikane26Sound
             if (position < 0)
             {
                 // What is written now leaves the speaker after the output latency.
-                DateTimeOffset playsAt = DateTimeOffset.UtcNow + outputLatency;
+                DateTimeOffset playsAt = clock.UtcNow + outputLatency;
                 long offset = startAt is { } start ? (long)Math.Round((playsAt - start).TotalSeconds * track.Format.SampleRate) : 0;
                 if (offset < -frames)
                 {
@@ -138,7 +140,7 @@ namespace Machikane26Sound
                 ? $"starts in {-offset / rate * 1000:0} ms"
                 : offset == 0 ? "starts now" : $"joined {offset / rate:0.000} s in";
             string scheduled = startAt is { } start ? $" (scheduled {Program.FormatTime(start)})" : "";
-            string message = $"{Program.FormatTime(DateTimeOffset.UtcNow)} [{label}] {detail}{scheduled}";
+            string message = $"{Program.FormatTime(clock.UtcNow)} [{label}] {detail}{scheduled}";
             ThreadPool.QueueUserWorkItem(_ => Console.WriteLine(message));
         }
     }

@@ -17,6 +17,7 @@ export { AfterStoryAccessGate } from "./components/after-story-access-gate";
 export { useAfterStoryDeadline } from "./use-after-story-deadline";
 export { clearMockProgress } from "./mock/mock-client";
 export { isServerMode } from "./server-url";
+export { serverNow } from "./server-time";
 export {
   readJoinedTeam,
   redeemJoinCodeOnce,
