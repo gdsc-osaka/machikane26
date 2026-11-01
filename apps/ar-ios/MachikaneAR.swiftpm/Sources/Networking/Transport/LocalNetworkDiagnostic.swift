@@ -126,6 +126,13 @@ final class LocalNetworkDiagnostic: ObservableObject {
     }
 
     func cancel() {
+        if isRunning {
+            if tcpReached { httpsResult = "HTTPS: 確認を中断しました" }
+            else {
+                tcpResult = "TCP: 確認を中断しました"
+                httpsResult = "HTTPS: 未確認"
+            }
+        }
         generation = UUID()
         finish()
     }
