@@ -27,12 +27,28 @@ export type LiveStudioSceneData = {
   chunks: LiveStudioChunk[];
 };
 
+/**
+ * 未知信号を受けた Q03_WARNING は、音響PCの警告音を先に鳴らしてから Nova に喋らせる。
+ *
+ * 警告音は Server が決めた effectAt（未知信号の発火から 0.5 秒後。game-server の
+ * SYNCED_EFFECT_START_DELAY_MS）に始まり、最初の2回が大きく、そのあと小さくなって続く
+ * （apps/hardware/Machikane26Sound の Program.cs）。Nova は phase=INTERFERENCE を受けた
+ * 時点で自動再生されるので、そのままだと警告音より先に喋り出す。大きい2回が鳴り終わる頃に
+ * 喋り出すよう、会場の実機で聞いて調整する。
+ */
+export const Q03_WARNING_START_DELAY_MS = 3_000;
+
 export type LiveCuePlayPlan = {
   sceneData: LiveStudioSceneData;
   audioUrl: string | null;
   audioStartSec: number;
   audioEndSec: number;
   durationSec: number;
+  /**
+   * 頭から再生するとき、Nova が喋り出すまで待つ時間（ミリ秒）。待つ間は最初のフレームのまま止めておく。
+   * 途中から再生し直すときは待たない。
+   */
+  startDelayMs?: number;
   /** Optional second audio segment for Q01_FILTER (which concatenates Q01_2a + Q01_2b) */
   secondSegment?: {
     audioUrl: string;
@@ -200,6 +216,7 @@ export function buildLiveCuePlayPlan(
         audioStartSec: 0,
         audioEndSec: splitSec,
         durationSec: sliced.duration,
+        startDelayMs: Q03_WARNING_START_DELAY_MS,
       };
     }
 
