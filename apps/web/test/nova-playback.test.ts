@@ -34,6 +34,7 @@ import {
   evaluateIncomingStateSync,
   parseIncomingStaffFrame,
   shouldPollForQ04Unlock,
+  toNovaSnapshot,
 } from "../src/features/nova/server-adapter.ts";
 import { validateNovaChannelMessage } from "../src/features/nova/window-channel.ts";
 import { staffSocketUrl, staffWebSocketEndpoint } from "../src/lib/staff-connection.ts";
@@ -79,6 +80,123 @@ function createReadyState(nowMs = 1_000_000) {
     nowMs,
   }).state;
 }
+
+function timeoutSnapshot() {
+  return {
+    ...buildFixtureSnapshot({
+      presetId: "INTERFERENCE_STARTED", sessionId: "s-test-01",
+      connectionEpoch: "ep-1", receivedSeq: 2, stateVersion: 10,
+    }),
+    phase: "FINAL_TRANSMISSION" as const,
+    finalTransmissionReason: "TIMEOUT" as const,
+  };
+}
+
+function armAuto(state: ReturnType<typeof createReadyState>) {
+  return handleCommandEnvelope(state, {
+    commandId: "arm-timeout-test", expectedRevision: state.run.revision,
+    intent: { kind: "SET_MASTER_AUTO", armed: true },
+  }, 1000).state;
+}
+
+test("時間切れなら大謎もQ04も未完了でQ05_SOURCEへ進み、重複同期では再演しない", () => {
+  const snapshot = timeoutSnapshot();
+  assert(snapshot.teams.every((team) => !team.coordinatesRevealed));
+  const applied = applyServerSnapshot(armAuto(createReadyState()), snapshot, { nowMs: 2000 });
+  assert.equal(applied.state.activeCueId, "Q05_SOURCE");
+  assert.equal(applied.state.run.entries[0].cause, "AUTO");
+  assert.equal(applied.effects.filter((effect) => effect.kind === "LOAD_AND_PLAY_CUE").length, 1);
+
+  const repeated = applyServerSnapshot(applied.state, { ...snapshot, receivedSeq: 3 }, { nowMs: 2100 });
+  assert.equal(repeated.state.activePlaybackId, applied.state.activePlaybackId);
+  assert.equal(repeated.effects.length, 0);
+
+  const playing = handleMediaLifecycleEvent(repeated.state, {
+    kind: "MEDIA_PLAYING", playerEpoch: repeated.state.playerEpoch,
+    playbackId: repeated.state.activePlaybackId!, durationSec: 30, nowMs: 2200,
+  }).state;
+  const ended = handleMediaLifecycleEvent(playing, {
+    kind: "MEDIA_ENDED", playerEpoch: playing.playerEpoch,
+    playbackId: playing.activePlaybackId!, nowMs: 32_200,
+  }).state;
+  const after = applyServerSnapshot(ended, { ...snapshot, receivedSeq: 4, stateVersion: 11 }, { nowMs: 33_000 });
+  assert.equal(after.state.mediaState, "IDLE");
+  assert.equal(after.effects.length, 0);
+  assert.equal(after.state.nextCandidateCueId, "Q05_SEND_GUIDE");
+  assert.equal(after.state.evaluations.Q05_SEND_GUIDE.canAutoPlay, false, "会場準備の確認は引き続き必要");
+});
+
+test("時間切れはQ03/Q04の準備中・再生中にも割り込み、旧再生の終了通知を無視する", () => {
+  for (const cueId of ["Q03_WARNING", "Q04_TRACE"] as const) {
+    for (const playing of [false, true]) {
+      let state = armAuto(createReadyState());
+      state = handleCommandEnvelope(state, {
+        commandId: "confirm-warning", expectedRevision: state.run.revision,
+        intent: { kind: "SET_LOCAL_GATE", gate: "q03WarningOutputConfirmed", confirmed: true },
+      }, 1050).state;
+      state = requestCue(state, { cueId, cause: "MANUAL", nowMs: 1100 }).state;
+      const oldPlaybackId = state.activePlaybackId!;
+      if (playing) state = handleMediaLifecycleEvent(state, {
+        kind: "MEDIA_PLAYING", playerEpoch: state.playerEpoch,
+        playbackId: oldPlaybackId, durationSec: 30, nowMs: 1200,
+      }).state;
+      const applied = applyServerSnapshot(state, timeoutSnapshot(), { nowMs: 2000 });
+      assert.equal(applied.state.activeCueId, "Q05_SOURCE", `${cueId} / playing=${playing}`);
+      assert.equal(applied.state.run.entries.find((entry) => entry.playbackId === oldPlaybackId)?.status, "INTERRUPTED");
+      const stale = handleMediaLifecycleEvent(applied.state, {
+        kind: "MEDIA_ENDED", playerEpoch: state.playerEpoch, playbackId: oldPlaybackId, nowMs: 2100,
+      });
+      assert.equal(stale.accepted, false);
+      assert.equal(stale.state.activeCueId, "Q05_SOURCE");
+    }
+  }
+});
+
+test("手動での最終送信・理由未送信は大謎完了条件を飛ばさない", () => {
+  for (const finalTransmissionReason of ["STAFF", null, undefined] as const) {
+    const applied = applyServerSnapshot(armAuto(createReadyState()), {
+      ...timeoutSnapshot(), finalTransmissionReason,
+    }, { nowMs: 2000 });
+    assert.equal(applied.state.evaluations.Q05_SOURCE.condition, "FALSE");
+    assert.equal(applied.effects.length, 0);
+  }
+});
+
+test("時間切れでもAUTO解除・個別OFF・一時停止・再接続保留を越えて再生しない", () => {
+  const ready = createReadyState();
+  const armed = armAuto(ready);
+  const individualOff = handleCommandEnvelope(armed, {
+    commandId: "off-source", expectedRevision: armed.run.revision,
+    intent: { kind: "SET_CUE_AUTO", cueId: "Q05_SOURCE", enabled: false },
+  }, 1100).state;
+  const preparing = requestCue(armed, { cueId: "Q04_TRACE", cause: "MANUAL", nowMs: 1100 }).state;
+  const paused = { ...preparing, mediaState: "PAUSED" as const };
+  for (const state of [ready, individualOff, paused, updateHoldReason(armed, "DISCONNECTED", true, 1200)]) {
+    const applied = applyServerSnapshot(state, timeoutSnapshot(), { nowMs: 2000 });
+    assert.equal(applied.effects.length, 0);
+    assert.notEqual(applied.state.activeCueId, "Q05_SOURCE");
+  }
+  const reconnected = applyServerSnapshot(armed, timeoutSnapshot(), {
+    nowMs: 2000, isInitialOrReconnectedSync: true,
+  });
+  assert.equal(reconnected.effects.length, 0);
+  assert.equal(reconnected.state.masterAutoArmed, false);
+});
+
+test("Staff同期から時間切れの理由をNOVAへ渡し、未送信はnullにする", () => {
+  const payload = {
+    role: "STAFF_WEB" as const, sessionStatus: "ACTIVE" as const,
+    phase: "FINAL_TRANSMISSION" as const, teams: [], participatingTeamIds: [],
+    stopWaveEffectStarted: false, stopWaveEffectStartedAt: null, stopWaveEffectEndsAt: null, gameClearedAt: null,
+  };
+  for (const reason of ["STAFF", "TIMEOUT", null, undefined] as const) {
+    const snapshot = toNovaSnapshot({
+      payload: { ...payload, finalTransmissionReason: reason }, sessionId: "s-test-01",
+      connectionEpoch: "ep-1", receivedSeq: 1, stateVersion: 10,
+    });
+    assert.equal(snapshot.finalTransmissionReason, reason ?? null);
+  }
+});
 
 test("T01: 通信なし（Server未接続）でも Q01_INTRO〜Q06_ENDING をスタッフの手動クリックで全編進行できる", () => {
   let state = createReadyState(10_000);

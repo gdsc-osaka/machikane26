@@ -103,6 +103,10 @@ export function toNovaSnapshot(params: {
     // 構造チェックだけで受け取る経路があるので、ここで正規のIDへ絞る。
     // 壊れた値をそのまま通すと、判定対象が空になって「全員正解」と誤解される。
     participatingTeamIds: toParticipatingTeamIds(payload.participatingTeamIds),
+    finalTransmissionReason:
+      payload.finalTransmissionReason === "STAFF" || payload.finalTransmissionReason === "TIMEOUT"
+        ? payload.finalTransmissionReason
+        : null,
     stopWaveEffectStarted: Boolean(payload.stopWaveEffectStarted),
     stopWaveEffectStartedAt: payload.stopWaveEffectStartedAt ?? null,
     stopWaveEffectEndsAt: payload.stopWaveEffectEndsAt ?? null,

@@ -10,6 +10,7 @@ export function planFinalTransmissionStart(
 	session: GameSessionState,
 	teams: readonly TeamState[],
 	timestamp: string,
+	reason: "STAFF" | "TIMEOUT" = "STAFF",
 ): GameActionPlan {
 	const unchanged = { session, teams, events: [], changed: false } as const;
 	if (session.status !== "ACTIVE" || session.gameClearedAt !== undefined) {
@@ -20,7 +21,8 @@ export function planFinalTransmissionStart(
 		return { ...unchanged, response: { ok: false, stateVersion: session.stateVersion, code: "INVALID_STATE" } };
 	}
 	const next: GameSessionState = {
-		...session, phase: "FINAL_TRANSMISSION", stateVersion: session.stateVersion + 1, updatedAt: timestamp,
+		...session, phase: "FINAL_TRANSMISSION", finalTransmissionReason: reason,
+		stateVersion: session.stateVersion + 1, updatedAt: timestamp,
 	};
 	return {
 		session: next, teams, changed: true, response: { ok: true, stateVersion: next.stateVersion },
@@ -40,7 +42,7 @@ export function planInterferenceTimeout(
 ): { session: GameSessionState; events: readonly GameActionEvent[] } | null {
 	const deadline = interferenceDeadline(session);
 	if (deadline === null || Date.parse(timestamp) < deadline) return null;
-	const plan = planFinalTransmissionStart(session, [], timestamp);
+	const plan = planFinalTransmissionStart(session, [], timestamp, "TIMEOUT");
 	return plan.changed ? { session: plan.session, events: plan.events } : null;
 }
 

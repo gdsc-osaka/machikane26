@@ -1494,6 +1494,7 @@ test("at the time limit the Alarm moves all teams to FINAL_TRANSMISSION after th
   const session = values.get("game_session_state");
   assert.equal(session.phase, "FINAL_TRANSMISSION");
   assert.equal(session.stateVersion, versionBefore + 1);
+  assert.equal(session.finalTransmissionReason, "TIMEOUT");
   assert.equal(session.stopWaveEffectStartedAt, undefined);
   assert.equal(session.gameClearedAt, undefined);
   assert.deepEqual(["A", "B", "C", "D"].map((teamId) => values.get(`team_state:${teamId}`)), teamsBefore);
@@ -1506,6 +1507,14 @@ test("at the time limit the Alarm moves all teams to FINAL_TRANSMISSION after th
     assert.equal(recipient.sent.some(({ type }) => type === "STOP_WAVE_EFFECT_STARTED" || type === "GAME_CLEARED"), false);
   }
   assert.equal(alarm(), null);
+
+  const restored = new GameState(ctx, state.env);
+  await restored.webSocketMessage(socket, JSON.stringify(message("STATE_SYNC_REQUESTED", {
+    sessionId: "session-01", teamId: null, payload: {},
+  })));
+  const staffSync = socket.sent.findLast(({ type }) => type === "STATE_SYNC");
+  assert.equal(staffSync.payload.finalTransmissionReason, "TIMEOUT", "NOVA can restore the committed reason after a DO restart");
+  assert.equal(isMessage(staffSync), true);
 
   await state.alarm();
   await state.webSocketMessage(socket, JSON.stringify(message("FINAL_TRANSMISSION_REQUESTED", {
