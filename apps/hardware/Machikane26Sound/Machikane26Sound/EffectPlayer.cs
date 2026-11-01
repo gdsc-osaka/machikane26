@@ -7,20 +7,26 @@ namespace Machikane26Sound
     /// </summary>
     internal sealed class EffectPlayer
     {
+        // The Hub drops STOP_WAVE once its clock passes endsAt, and this PC's reading of that clock can lag
+        // a little, so a snapshot without it this close to endsAt is the wave's end, not a cancellation.
+        private static readonly TimeSpan StopWaveEndTolerance = TimeSpan.FromSeconds(1);
+
         private readonly SoundManager sound;
         private readonly BgmPlayer? bgm;
         private readonly SoundTrack warning;
         private readonly SoundTrack success;
         private readonly SoundTrack allSuccess;
         private readonly SoundTrack stopWave;
-        private readonly TimeSpan stopWaveSuccessOffset;
+        private readonly SoundTrack stopWaveSuccess;
         private (DateTimeOffset startedAt, DateTimeOffset endsAt)? stopWaveSchedule;
         private TimedTrack? stopWavePlayback;
+        private TimedTrack? stopWaveSuccessPlayback;
 
-        /// <param name="stopWaveSuccessOffset">Where success.wav starts in the stop-wave track; the BGM is
-        /// silent from there to the end of the wave.</param>
+        /// <param name="stopWave">Plays from startedAt and is cut at endsAt.</param>
+        /// <param name="stopWaveSuccess">Plays from endsAt, when the game is cleared, to its end; the BGM is
+        /// silent meanwhile.</param>
         public EffectPlayer(SoundManager sound, BgmPlayer? bgm, SoundTrack warning, SoundTrack success, SoundTrack allSuccess,
-            SoundTrack stopWave, TimeSpan stopWaveSuccessOffset)
+            SoundTrack stopWave, SoundTrack stopWaveSuccess)
         {
             this.sound = sound;
             this.bgm = bgm;
@@ -28,7 +34,7 @@ namespace Machikane26Sound
             this.success = success;
             this.allSuccess = allSuccess;
             this.stopWave = stopWave;
-            this.stopWaveSuccessOffset = stopWaveSuccessOffset;
+            this.stopWaveSuccess = stopWaveSuccess;
         }
 
         /// <summary>
@@ -102,23 +108,34 @@ namespace Machikane26Sound
         {
             if (stopWaveSchedule == (startedAt, endsAt)) return;
             stopWavePlayback?.Stop();
+            stopWaveSuccessPlayback?.Stop();
             stopWaveSchedule = (startedAt, endsAt);
-            stopWavePlayback = sound.Clock.UtcNow < endsAt ? sound.Play(stopWave, startedAt, endsAt, "stop wave") : null;
+            DateTimeOffset now = sound.Clock.UtcNow;
+            stopWavePlayback = now < endsAt ? sound.Play(stopWave, startedAt, endsAt, "stop wave") : null;
 
+            // success.wav outlasts the wave, so endsAt does not cut it. No BGM while it plays.
+            DateTimeOffset successEnd = endsAt + stopWaveSuccess.Duration;
+            stopWaveSuccessPlayback = now < successEnd ? sound.Play(stopWaveSuccess, endsAt, null, "stop wave success") : null;
             if (bgm is not null)
             {
-                // No BGM while success.wav plays: from its start in the track until the wave is cut or the track ends.
-                DateTimeOffset trackEnd = startedAt + stopWave.Duration;
-                bgm.Schedule = bgm.Schedule with { MuteFrom = startedAt + stopWaveSuccessOffset, MuteUntil = endsAt < trackEnd ? endsAt : trackEnd };
+                bgm.Schedule = bgm.Schedule with { MuteFrom = endsAt, MuteUntil = successEnd };
             }
         }
 
-        /// <summary>A snapshot without STOP_WAVE cancels the reservation, including one not yet started.</summary>
+        /// <summary>
+        /// A snapshot without STOP_WAVE. Before endsAt it cancels the reservation, including one not yet
+        /// started. At endsAt it is the wave's end, and success.wav, which starts then, keeps playing.
+        /// </summary>
         public void ClearStopWave()
         {
+            if (stopWaveSchedule is not { } schedule) return;
             stopWavePlayback?.Stop();
             stopWavePlayback = null;
             stopWaveSchedule = null;
+            if (sound.Clock.UtcNow >= schedule.endsAt - StopWaveEndTolerance) return;
+
+            stopWaveSuccessPlayback?.Stop();
+            stopWaveSuccessPlayback = null;
             if (bgm is not null)
             {
                 bgm.Schedule = bgm.Schedule with { MuteFrom = null, MuteUntil = null };
