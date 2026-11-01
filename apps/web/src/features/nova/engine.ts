@@ -1,4 +1,4 @@
-import { evaluateAllCues, evaluateStopWaveSync } from "./conditions.ts";
+import { evaluateAllCues, evaluateStopWaveSync, isFinalTransmissionTimeout } from "./conditions.ts";
 import { DEFAULT_NOVA_MANIFEST, findCueManifestItem } from "./cue-manifest.ts";
 import {
   createDefaultCueAutoEnabled,
@@ -251,6 +251,14 @@ function getIdleFilename(manifest: NovaManifest, idleId: NovaIdleId): string {
   );
 }
 
+/** A paused, interrupted, or later Q05 cue must never be replaced by a timeout notification. */
+function canInterruptForTimeout(state: NovaEngineState): boolean {
+  return isFinalTransmissionTimeout(state.snapshot) &&
+    (state.mediaState === "PLAYING" || state.mediaState === "PREPARING") &&
+    state.activeCueId !== null &&
+    NOVA_CUE_IDS.indexOf(state.activeCueId) < NOVA_CUE_IDS.indexOf("Q05_SOURCE");
+}
+
 /**
  * 単一の再生要求入口 requestCue(state, cueId, cause, options)。
  * 手動クリックとAUTO発火の競合（T05）を直列化し、PREPARINGまたはPLAYING中は重複要求を拒否する。
@@ -275,6 +283,7 @@ export function requestCue(
   effects: NovaMediaEffect[];
 } {
   const { cueId, cause, nowMs, interruptCurrent, startPositionSec, manualWithoutServerConfirm } = params;
+  const timeoutJump = cueId === "Q05_SOURCE" && interruptCurrent && canInterruptForTimeout(state);
 
   if (!state.assetsReady) {
     return {
@@ -296,7 +305,7 @@ export function requestCue(
     };
   }
 
-  // Serialize: If already PREPARING or PLAYING, reject unless explicitly interrupting via manual action
+  // Serialize playback; explicit interruptions also cover the Server's time-limit jump to Q05.
   if (
     (state.mediaState === "PREPARING" || state.mediaState === "PLAYING" || state.mediaState === "PAUSED") &&
     !interruptCurrent
@@ -366,7 +375,7 @@ export function requestCue(
         effects: [],
       };
     }
-    if (state.mediaState !== "IDLE") {
+    if (state.mediaState !== "IDLE" && !timeoutJump) {
       return {
         state,
         accepted: false,
@@ -495,20 +504,28 @@ export function requestCue(
 }
 
 /**
- * 次の台詞がAUTO対象で条件成立していれば開始する。待機中の台詞を飛び越えない。
+ * 次の台詞がAUTO対象で条件成立していれば開始する。Serverの時間切れ時だけQ05へ割り込む。
  */
 export function maybeTriggerAutoCue(
   state: NovaEngineState,
   nowMs: number
 ): { state: NovaEngineState; effects: NovaMediaEffect[] } {
   if (
-    state.mediaState !== "IDLE" ||
     !state.assetsReady ||
     !state.masterAutoArmed ||
     state.autoHoldReasons.length > 0
   ) {
     return { state, effects: [] };
   }
+
+  if (canInterruptForTimeout(state) && state.evaluations.Q05_SOURCE.canAutoPlay) {
+    const res = requestCue(state, {
+      cueId: "Q05_SOURCE", cause: "AUTO", nowMs, interruptCurrent: true,
+    });
+    return { state: res.state, effects: res.effects };
+  }
+
+  if (state.mediaState !== "IDLE") return { state, effects: [] };
 
   for (const cueId of NOVA_CUE_IDS) {
     if (cueId !== state.nextCandidateCueId) continue;

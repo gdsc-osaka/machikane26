@@ -159,6 +159,53 @@ test("the team's last observation and coordinates are kept for the Participant S
 	} finally { db.close(); }
 });
 
+test("observation yaw accepts ±10 degrees tolerance inclusive and handles 0/360 wrap-around", async () => {
+	const db = seededDb();
+	try {
+		const storage = () => memoryStorage({ game_session_state: session() });
+
+		// Default seededDb has correct_observation_yaw = 210
+		for (const [yaw, expected] of [
+			[200, true],
+			[210, true],
+			[220, true],
+			[199, false],
+			[221, false],
+		]) {
+			const outcome = await run(storage(), db, request("OBSERVATION_SUBMITTED", { pointId: "A-1", yaw }));
+			assert.equal(outcome.message.payload.correct, expected, `yaw ${yaw} expected ${expected} for answer 210`);
+		}
+
+		// When configured correct_observation_yaw is 0
+		db.prepare("UPDATE game_puzzle_configs SET correct_observation_yaw = 0 WHERE id = 1").run();
+		for (const [yaw, expected] of [
+			[0, true],
+			[360, true],
+			[10, true],
+			[350, true],
+			[11, false],
+			[349, false],
+		]) {
+			const outcome = await run(storage(), db, request("OBSERVATION_SUBMITTED", { pointId: "A-1", yaw }));
+			assert.equal(outcome.message.payload.correct, expected, `yaw ${yaw} expected ${expected} for answer 0`);
+		}
+
+		// When configured correct_observation_yaw is 360
+		db.prepare("UPDATE game_puzzle_configs SET correct_observation_yaw = 360 WHERE id = 1").run();
+		for (const [yaw, expected] of [
+			[0, true],
+			[360, true],
+			[10, true],
+			[350, true],
+			[11, false],
+			[349, false],
+		]) {
+			const outcome = await run(storage(), db, request("OBSERVATION_SUBMITTED", { pointId: "A-1", yaw }));
+			assert.equal(outcome.message.payload.correct, expected, `yaw ${yaw} expected ${expected} for answer 360`);
+		}
+	} finally { db.close(); }
+});
+
 test("the answers are shared: any session and team is judged by game_puzzle_configs, and a missing row is a setup error", async () => {
 	const db = seededDb();
 	try {

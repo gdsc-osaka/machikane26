@@ -78,6 +78,7 @@ npm run test:websocket
 - `tests/participant-integration.mjs`: ローカルD1を使うParticipant Webの通信。QR参加登録（Origin・未知・使用済み）、観測の保存と全チームへの共有、中謎の不正解・正解・正解後の拒否とARへの `INTERFERENCE_CLEARED`、座標の未公開時の拒否・片側だけ正解・正解で `TEAM_READY`、同じrequestIdの再送・`CONFLICT`、同じCookieの重複接続（4000）、QRの再登録で旧Accessの接続が閉じて再接続が401になること、Staffの `PARTICIPANT_JOIN_QR_REQUESTED` でteamのARだけに参加URLが届き、そのcodeで参加登録できること（新しいQRで古いQRが失効、AR未接続のteamは `INVALID_STATE`）、別sessionでも共通正解が使われること。
 - `tests/staff-login-integration.mjs`: Staffログイン（誤入力401）、`GET /api/auth/staff/session` の未ログイン401・有効時の `expiresAt`・`no-store`、そのCookieでのStaff WebSocket接続、ログアウト後のsession 401、開いていたWebSocketの1008切断と再接続の401。
 - `tests/device-switch-integration.mjs`: セッション準備・AR切替（[session-switch.md](./session-switch.md)）。Staffログイン、session準備の冪等・CONFLICT、AR 4台の登録と管理接続、切替指示、登録端末のゲーム接続（別teamは拒否）、CONNECTED前のQR拒否、CONNECTED → #34のQR → READY で 4/4、QRの出し直しで古いREADYが戻らないこと、切断で数から外れること、次の切替で旧ゲーム接続が4001で閉じ旧報告を拒否すること、管理接続の再接続で最新割当が届くこと。Staffのパスワードは `local-staff-password`（`tests/wrangler.jsonc`）。
+- `tests/start-connected-team-integration.mjs`: 実workerdと独立したローカルD1を使い、ARのみ・異なるチームのWebとARでは開始を拒否し、同じチームのWebとARが接続したとき4台中1台のREADYで開始し、参加WebがACTIVEのSTATE_SYNCを受けることを検証する。下記の専用ポートと新しい保存先で実行する。
 - `tests/step-override-integration.mjs`: Staff WSと実CLIによるStep指定、保存済み拒否・成功の再送、payload変更CONFLICT、完了後の巻き戻し拒否、対象限定配信・再接続。
 - `tests/staff-rescue-integration.mjs`: AR未接続の中謎強制突破、Web解放、接続ARの同期、実CLI、遅いAR表示完了の重複排除、最後のteamのHardware減光。
 - `tests/staff-login-integration.mjs`: D1のStaff Cookieでログインし、接続済みWebSocketの失効と再接続拒否を確認。
@@ -94,6 +95,17 @@ Next.js/OpenNext成果物のビルド後、リポジトリルートのターミ�
 ローカル起動ごとに新しい `AR_INTEGRATION_SESSION_ID` を作成し、IDを `.wrangler/unified-tests/ar-integration-session-id` に保存します。試験データは `.wrangler/unified-tests` にだけ残ります。自動結合試験を実行した後に同じWorkerで手動CLI操作を続ける場合は、Workerを停止して再起動し、新しいsession IDを発行してください。実機・公開Workerの試験ではありません。
 
 HELLO期限は10秒ですが、ローカルworkerdではCloseフレーム後のTCP終了に時間がかかる場合があります。試験はERRORを15秒、closeイベントを追加35秒まで待ちます。通信期限を延長したわけではありません。
+
+### 接続済みチームでの開始を実通信で確認
+
+`apps/game-server` で毎回新しいローカル保存先を選び、先にmigrationを適用する。**`--local`を省略しない。** 既存の integration-tests や本番DBは使用しない。次の2コマンドでは同じ保存先を指定する。
+
+```powershell
+npx wrangler d1 migrations apply game-server-db --local --config tests/wrangler.jsonc --persist-to .wrangler/start-team-test-new
+npx wrangler dev --local --config tests/wrangler.jsonc --port 8795 --local-upstream localhost:8795 --upstream-protocol http --persist-to .wrangler/start-team-test-new
+```
+
+別のターミナルで同じディレクトリから `node tests/start-connected-team-integration.mjs` を実行する。完了または失敗後は起動したローカル Worker を停止する。試験用DBは自動削除せず保存先に残るため、次の実行では新しい保存先を指定する。
 
 ## 公開版・実ARの確認
 

@@ -51,6 +51,14 @@ namespace Machikane26Sound
             return playback;
         }
 
+        /// <summary>Adds the BGM, which stays in the mixer for the whole run.</summary>
+        public BgmPlayer StartBgm(SoundTrack normal, SoundTrack warning)
+        {
+            var bgm = new BgmPlayer(normal, warning, OutputLatency, Clock);
+            mixer.AddMixerInput(bgm);
+            return bgm;
+        }
+
         public void Dispose() => player.Dispose();
 
         public static MMDevice GetUserSelectDevice()

@@ -6,6 +6,17 @@ import { isId, isTeamId, type TeamId } from "../domain/ids";
 
 export type JoinFailure = "UNAUTHENTICATED" | "REVOKED" | "EXPIRED" | "ALREADY_REDEEMED";
 
+/** Revalidate a live socket without exposing its cookie or token. */
+export async function isParticipantAccessCurrent(
+	db: D1Database, participantAccessId: string, sessionId: string, teamId: TeamId, now = Date.now(),
+): Promise<boolean> {
+	const row = await db.prepare(
+		"SELECT session_id, team_id, expires_at, revoked_at FROM participant_accesses WHERE participant_access_id = ?",
+	).bind(participantAccessId).first<Pick<AccessRow, "session_id" | "team_id" | "expires_at" | "revoked_at">>();
+	return row !== null && row.revoked_at === null && row.session_id === sessionId && row.team_id === teamId
+		&& Date.parse(row.expires_at) > now;
+}
+
 export type JoinResult =
 	| {
 		readonly ok: true;

@@ -80,7 +80,7 @@ GET /api/admin/device-switches/{switchId}
 - クリア前のsessionも切替時に終了する。`status`を`FINISHED`にするが、`gameClearedAt`は設定しないため、参加者Webは成功クリアと区別できる。
 - 同じrequestIdの再送は同じ切替を続行する。旧session終了後に失敗しても再度終了処理を安全に実行し、D1更新・指示を再開する（sessionのstateVersionや端末assignmentVersionを重複して増やさない）。
 - 切替受付時に登録済みのARだけ（0〜4台）を対象にする。未登録のチーム枠は待たず、同一チーム枠の重複登録だけを拒否する。対象は切替操作ごとに固定し、後から登録した端末を自動追加しない。
-- 対象が0台なら、旧sessionの終了・接続整理が成功した後に切替完了となり、ARの準備待ちなしでゲームを開始できる。旧session終了に失敗した場合は未完了のまま保存し、同じ要求で再開する。
+- 対象が0台なら、旧sessionの終了・接続整理が成功した後に切替完了となる。ただしゲーム開始には、同じteamのParticipant WebとARのゲーム接続が少なくとも1組必要。旧session終了に失敗した場合は未完了のまま保存し、同じ要求で再開する。
 - 対象が1台以上なら、対象端末すべての接続・QR表示READYを確認して完了とする。対象端末の準備がまだ完了していない切替があるときは `SWITCH_IN_PROGRESS`。置き換えるときだけ `replaceIncomplete: true`。
 
 `devices[]` の項目:
@@ -94,7 +94,7 @@ GET /api/admin/device-switches/{switchId}
 | `latestIssue` | 最新の発行ID・期限・期限切れか（URL・code は含めない） |
 | `readyIssueRequestId` / `failure` | READY を受けた発行ID / FAILED の内容 |
 
-`deviceCount`は切替受付時の対象台数（0〜4）。`readyCount` は「いま READY の対象端末数」で、切断・期限切れ・QR の出し直しで減る。`completedAt` は初めて対象端末すべてがREADYになった時刻（履歴）。0台の場合は旧session終了などの切替処理が成功した時刻となる。ゲーム開始は`completedAt`を確認し、4台分の登録・準備完了を必須にしない。
+`deviceCount`は切替受付時の対象台数（0〜4）。`readyCount` は「いま READY の対象端末数」で、切断・期限切れ・QR の出し直しで減る。`completedAt` は初めて対象端末すべてがREADYになった時刻（履歴）。0台の場合は旧session終了などの切替処理が成功した時刻となる。ゲーム開始では現在の切替と対象sessionの一致、対象端末の割当完了、同じteamの参加者WebとARの現在のゲーム接続を確認する。全対象のREADYや `completedAt` は待たない。
 
 ## 3. 照合の決まり
 

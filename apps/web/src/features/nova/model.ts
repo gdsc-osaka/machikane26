@@ -81,6 +81,8 @@ export type NovaSnapshot = {
    * 空配列（誰も入場していない）と null（分からない）を区別する。
    */
   participatingTeamIds: TeamId[] | null;
+  /** Serverが確定した最終送信への遷移理由。旧Serverは未送信。 */
+  finalTransmissionReason?: "STAFF" | "TIMEOUT" | null;
   stopWaveEffectStarted: boolean;
   stopWaveEffectStartedAt: string | null;
   stopWaveEffectEndsAt: string | null;

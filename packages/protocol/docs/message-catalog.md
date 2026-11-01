@@ -178,6 +178,8 @@ Staff Web向け:
 
 `participatingTeamIds` はQRから入場したチーム。完了判定や演出の自動進行を、参加していないチームに引きずられないようにするために使う。
 
+`finalTransmissionReason` は最終送信へ移行した理由。`STAFF` はスタッフ・運営操作、`TIMEOUT` はServerの制限時間切れで、未遷移・旧保存データは `null`。旧Serverとの互換性のため省略可能。Staff/NOVA向けにのみ送り、AR・Hardwareのpayloadは変更しない。時間切れの移行後にスタッフが同じ操作を再送しても、理由は `TIMEOUT` のまま維持する。NOVAはこれを使い、大謎やQ04の完了を待たずQ05へ進める。
+
 割り当て済みAR向け:
 
 ```json
@@ -496,7 +498,7 @@ Server → 送信元Participant Web:
 ```
 
 - `correct: false` でも観測結果は保存し、`ok: true` を返します。Participant Webは角度を探し直すよう案内し、何度でも送り直せます。
-- 一致は完全一致で判定します（許容幅なし）。
+- 一致判定は、設定された正解Yawを中心に角度の最短距離（0°と360°を同一視）で±10°（境界含む: 例として正解210°に対して200°・210°・220°は正解、199°・221°は不正解）を許容します。
 - 観測結果は送信元にだけ返し、他teamへは共有しません。
 
 ### 3.2 OBSERVATION_OVERRIDE_REQUESTED / RESULT
@@ -1215,7 +1217,7 @@ Server → 対象teamのParticipant Web / 割り当て済みAR / Staff Web:
 
 Staff Webが準備中のsessionを開始するときに送ります。sessionは`WAITING / OBSERVATION`である必要があります。開始を受け付ける前にServerが共有HardwareHubの配信元sessionを切り替えます。Hubへの更新に失敗した場合はゲーム状態を開始済みにせず、再試行可能なERRORを返します。
 
-チーム数、AR接続数、参加QRの表示数、READY数は開始条件にしません。開始できるのは現在準備中のsessionだけです。同じrequestIdの再送は保存済みRESULTを返し、Hub切替やstateVersion更新を繰り返しません。
+開始には、現在の切替先が対象sessionであること、切替対象の端末の割当が済んでいることに加え、同じteamのParticipant WebとARのゲーム接続が少なくとも1組、現在有効であることが必要です。QRの発行や過去の接続履歴だけでは参加中と扱いません。全teamの参加、全ARのQR表示やREADY数は開始条件にしません。条件を満たさなければ `INVALID_STATE` を返し、接続などを整えて新しいrequestIdで再試行します。同じrequestIdの成功済み再送には保存済みRESULTを返し、Hub切替やstateVersion更新を繰り返しません。
 
 Staff Web → Server:
 

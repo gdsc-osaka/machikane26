@@ -154,6 +154,8 @@ export default function NovaOutputPage() {
     secondSegment?: { audioUrl: string; switchAtSec: number };
     elapsedSec: number;
     scheduledStartAtMs?: number;
+    /** Scene held during the warning sound, before the first spoken subtitle. */
+    holdSceneData?: LiveStudioSceneData;
   } | null>(null);
   const lastCompletedCueIdRef = useRef<NovaCueId | null>(null);
 
@@ -554,26 +556,44 @@ export default function NovaOutputPage() {
                 continue;
               }
 
-              if (plan.audioUrl) {
-                const activePlan = liveActivePlanRef.current;
-                if (!activePlan) continue;
-                if (plan.secondSegment && startOffset >= plan.secondSegment.switchAtSec) {
-                  activePlan.secondSegmentTriggered = true;
-                  startLiveAudio(activePlan, plan.secondSegment.audioUrl, startOffset - plan.secondSegment.switchAtSec);
+              const activePlan = liveActivePlanRef.current;
+              if (!activePlan) continue;
+              const startPlayback = () => {
+                if (liveActivePlanRef.current !== activePlan) return;
+                activePlan.holdSceneData = undefined;
+                if (plan.audioUrl) {
+                  if (plan.secondSegment && startOffset >= plan.secondSegment.switchAtSec) {
+                    activePlan.secondSegmentTriggered = true;
+                    startLiveAudio(activePlan, plan.secondSegment.audioUrl, startOffset - plan.secondSegment.switchAtSec);
+                  } else {
+                    startLiveAudio(activePlan, plan.audioUrl, plan.audioStartSec + startOffset);
+                  }
                 } else {
-                  startLiveAudio(activePlan, plan.audioUrl, plan.audioStartSec + startOffset);
+                  // Silent cue (e.g. Q05_EFFECT 15.0s)
+                  setTimeout(() => {
+                    dispatchMediaEvent({
+                      kind: "MEDIA_PLAYING",
+                      playerEpoch: eff.playerEpoch,
+                      playbackId: eff.playbackId,
+                      durationSec: plan.durationSec,
+                      nowMs: Date.now(),
+                    });
+                  }, 20);
                 }
+              };
+              // Preserve main's warning sound lead-in without allowing a stopped
+              // or replaced preparation to start speaking later.
+              const startDelayMs = startOffset === 0 ? plan.startDelayMs ?? 0 : 0;
+              if (startDelayMs > 0) {
+                activePlan.holdSceneData = {
+                  ...plan.sceneData,
+                  chunks: plan.sceneData.chunks.map((chunk, index) =>
+                    index === 0 ? { ...chunk, caption: "" } : chunk
+                  ),
+                };
+                setTimeout(startPlayback, startDelayMs);
               } else {
-                // Silent cue (e.g. Q05_EFFECT 15.0s)
-                setTimeout(() => {
-                  dispatchMediaEvent({
-                    kind: "MEDIA_PLAYING",
-                    playerEpoch: eff.playerEpoch,
-                    playbackId: eff.playbackId,
-                    durationSec: plan.durationSec,
-                    nowMs: Date.now(),
-                  });
-                }, 20);
+                startPlayback();
               }
               continue;
             }
@@ -964,7 +984,7 @@ export default function NovaOutputPage() {
         const currentPlan = liveActivePlanRef.current;
         if (currentPlan) {
           window.renderSceneFrame(
-            currentPlan.sceneData,
+            currentPlan.holdSceneData ?? currentPlan.sceneData,
             currentPlan.elapsedSec,
             animT,
             dt

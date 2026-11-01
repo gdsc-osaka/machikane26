@@ -14,6 +14,8 @@ export interface GameSessionState {
 	updatedAt: string;
 	/** Fixed when INTERFERENCE starts (config/game.ts). Absent before that. */
 	interferenceEndsAt?: string;
+	/** Why FINAL_TRANSMISSION started. Kept across retries so NOVA can distinguish the time limit. */
+	finalTransmissionReason?: "STAFF" | "TIMEOUT";
 	/** Stop-wave effect and clear times (database-design 3.1). Absent until they happen. */
 	stopWaveEffectStartedAt?: string;
 	stopWaveEffectEndsAt?: string;

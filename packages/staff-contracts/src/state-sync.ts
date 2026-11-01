@@ -48,6 +48,8 @@ export interface StaffStateSyncPayload {
   gameClearedAt: Timestamp | null;
   /** QRから入場したチーム。完了判定や演出の自動進行を参加チームだけで見るために使う。 */
   participatingTeamIds: TeamId[];
+  /** 最終送信への遷移理由。未遷移・旧保存データは null。旧Serverは省略する。 */
+  finalTransmissionReason?: "STAFF" | "TIMEOUT" | null;
 }
 
 /** connection.schema.json#/$defs/participantStateSyncPayload */

@@ -2,6 +2,12 @@ import { test, expect } from "@playwright/test";
 import { connectClient } from "../../game-server/tests/support/websocket-client.mjs";
 
 const server = process.env.NOVA_TEST_SERVER_URL ?? "http://127.0.0.1:8792";
+const scenarioConnections = new WeakMap();
+test.afterEach(async ({ context }) => {
+  const clients = scenarioConnections.get(context) ?? [];
+  for (const client of clients) client.socket.terminate();
+  await Promise.all(clients.map((client) => client.closed));
+});
 const priorCues = ["Q01_INTRO", "Q01_FILTER", "Q01_POSITION", "Q01_REPORT", "Q02_ANALYSIS",
   "Q03_WARNING", "Q03_REPAIR", "Q04_TRACE", "Q05_SOURCE", "Q05_SEND_GUIDE"];
 
@@ -12,24 +18,54 @@ async function openScenario(context, control, baseURL) {
     expect(response.ok(), `${path}: ${response.status()} ${await response.text()}`).toBeTruthy();
     return response.json();
   }
+  const clients = [];
+  scenarioConnections.set(context, clients);
+  async function client(query = "", headers = {}, path = "/ws") {
+    const connection = await connectClient(server, query, headers, path);
+    clients.push(connection);
+    return connection;
+  }
+  async function request(connection, type, payload = {}, sessionId = null) {
+    const requestId = crypto.randomUUID();
+    connection.socket.send(JSON.stringify({ protocolVersion: "0.1", type, requestId,
+      sessionId, teamId: null, timestamp: new Date().toISOString(), payload }));
+    const reply = await connection.wait((message) => message.requestId === requestId);
+    expect(reply.type, `${type}: ${JSON.stringify(reply.payload)}`).not.toBe("ERROR");
+    return reply;
+  }
   await post("/api/auth/staff/login", { password: "local-staff-password" });
+  // Satisfy main's real connected-team start gate with one local AR client and
+  // an authenticated participant. No state-injection or admin API mocking.
+  const clientId = `nova-browser-${crypto.randomUUID()}`;
+  const { credential } = await post("/api/admin/devices", { clientId, teamSlot: "A" });
+  const device = await client("", {}, "/ws/device-control");
+  const hello = { role: "AR", clientId, clientVersion: "nova-browser-test", deviceToken: credential };
+  await request(device, "CLIENT_HELLO", hello);
   const { preparation } = await post("/api/admin/sessions/next", { requestId: crypto.randomUUID() });
   const sessionId = preparation.sessionId;
-  await post("/api/admin/device-switches", { requestId: crypto.randomUUID(), targetSessionId: sessionId });
-  // Advance via real Staff commands; never replace the management API or mutate
-  // the GameState through a test endpoint. This catches a broken local runtime.
-  const cookie = (await context.cookies(baseURL)).map(({ name, value }) => `${name}=${value}`).join("; ");
-  const staff = await connectClient(server, `role=STAFF_WEB&sessionId=${sessionId}`, { Origin: baseURL, Cookie: cookie });
-  try {
-    await staff.wait("STATE_SYNC");
-    for (const type of ["GAME_START_REQUESTED", "ANALYSIS_START_REQUESTED", "INTERFERENCE_START_REQUESTED", "FINAL_TRANSMISSION_REQUESTED"]) {
-      const requestId = crypto.randomUUID();
-      staff.socket.send(JSON.stringify({ protocolVersion: "0.1", type, requestId, sessionId, teamId: null,
-        timestamp: new Date().toISOString(), payload: {} }));
-      const reply = await staff.wait((message) => message.requestId === requestId);
-      expect(reply.payload.ok, `${type}: ${JSON.stringify(reply.payload)}`).toBe(true);
-    }
-  } finally { staff.socket.close(); }
+  const { deviceSwitch } = await post("/api/admin/device-switches", { requestId: crypto.randomUUID(), targetSessionId: sessionId });
+  const assignment = await device.wait("AR_SESSION_ASSIGNMENT_SET");
+  expect(assignment.payload.sessionId).toBe(sessionId);
+  const ar = await client(`sessionId=${sessionId}&teamId=A`);
+  await request(ar, "CLIENT_HELLO", hello);
+  await ar.wait("STATE_SYNC");
+  const cookie = async () => (await context.cookies(baseURL)).map(({ name, value }) => `${name}=${value}`).join("; ");
+  const staff = await client(`role=STAFF_WEB&sessionId=${sessionId}`, { Origin: baseURL, Cookie: await cookie() });
+  await staff.wait("STATE_SYNC");
+  const switchStatus = (status, issueRequestId = null) => request(device, "AR_SESSION_SWITCH_STATUS", {
+    switchId: deviceSwitch.switchId, assignmentVersion: assignment.payload.assignmentVersion, status, issueRequestId,
+  });
+  await switchStatus("CONNECTED");
+  await request(staff, "PARTICIPANT_JOIN_QR_REQUESTED", { teamId: "A" }, sessionId);
+  const qr = await ar.wait("PARTICIPANT_JOIN_QR_SET");
+  await switchStatus("READY", qr.payload.issueRequestId);
+  await post("/api/auth/participant/join", { joinCode: new URL(qr.payload.joinUrl).searchParams.get("code") });
+  const participant = await client("role=PARTICIPANT_WEB", { Origin: baseURL, Cookie: await cookie() });
+  await participant.wait("STATE_SYNC");
+  for (const type of ["GAME_START_REQUESTED", "ANALYSIS_START_REQUESTED", "INTERFERENCE_START_REQUESTED", "FINAL_TRANSMISSION_REQUESTED"]) {
+    const reply = await request(staff, type, {}, sessionId);
+    expect(reply.payload.ok, `${type}: ${JSON.stringify(reply.payload)}`).toBe(true);
+  }
 
   await context.addInitScript(({ sessionId, priorCues }) => {
     localStorage.setItem("machikane26:nova:active-session:v1", sessionId);
@@ -258,4 +294,27 @@ test("silent effect finishes without rendering and ordinary voice still plays", 
   await expect(page.getByTestId("control-media-state")).toHaveText("IDLE", { timeout: 20_000 });
   await page.getByTestId("play-row-btn-Q01_INTRO").click();
   await expect.poll(() => output.evaluate(() => window.novaMediaElements.at(-1)?.currentTime)).toBeGreaterThan(0.1);
+});
+
+test("warning lead-in is preserved and cancelled preparation cannot replace a new cue", async ({ context, page, baseURL }) => {
+  const { output } = await openScenario(context, page, baseURL);
+  const requestedAt = Date.now();
+  await page.getByTestId("play-row-btn-Q03_WARNING").click();
+  await expect(page.getByTestId("control-media-state")).toHaveText("PREPARING");
+  expect(await output.evaluate(() => window.novaMediaElements.every((audio) => audio.paused))).toBe(true);
+  await expect(page.getByTestId("control-media-state")).toHaveText("PLAYING");
+  expect(Date.now() - requestedAt).toBeGreaterThanOrEqual(2800);
+  await page.getByTestId("stop-to-idle-btn").click();
+  await expect(page.getByTestId("control-media-state")).toHaveText("IDLE");
+  await page.getByTestId("play-row-btn-Q03_WARNING").click();
+  await expect(page.getByTestId("control-media-state")).toHaveText("PREPARING");
+  await page.getByTestId("stop-to-idle-btn").click();
+  await expect(page.getByTestId("control-media-state")).toHaveText("IDLE");
+  await page.getByTestId("play-row-btn-Q01_INTRO").click();
+  await expect(page.getByTestId("control-media-state")).toHaveText("PLAYING");
+  await output.waitForTimeout(3300);
+  expect(await output.evaluate(() => {
+    const audio = window.novaMediaElements.at(-1);
+    return window.novaPlayerState.activeCueId === "Q01_INTRO" && audio.src.endsWith("Q01_1_intro.wav") && !audio.paused;
+  })).toBe(true);
 });

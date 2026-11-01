@@ -26,9 +26,20 @@ export function acceptsObservation(session: GameSessionState): boolean {
 	return playing(session) && session.phase === "OBSERVATION";
 }
 
-/** Exact match; there is no tolerance (open-decisions 2.1). */
+export const OBSERVATION_YAW_TOLERANCE_DEGREES = 10;
+
+/**
+ * Calculates the shortest angular distance in degrees between two yaw angles,
+ * treating 0° and 360° as identical.
+ */
+export function angleDifferenceDegrees(a: number, b: number): number {
+	const diff = Math.abs(a - b) % 360;
+	return diff > 180 ? 360 - diff : diff;
+}
+
+/** Within ±10° (inclusive) of the target yaw, measured along the shortest angular distance (0° == 360°). */
 export function judgeObservation(yaw: number, answer: ObservationAnswer): boolean {
-	return yaw === answer.yaw;
+	return angleDifferenceDegrees(yaw, answer.yaw) <= OBSERVATION_YAW_TOLERANCE_DEGREES;
 }
 
 /** Once both values are correct the inputs are locked (message-catalog 4.2). */

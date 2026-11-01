@@ -16,6 +16,7 @@ import { formatTime } from "@/features/staff/labels";
 import { useWakeLock } from "@/features/staff/hooks/useWakeLock";
 import { CueButton } from "./CueButton";
 import type { StaffSessionManagement } from "@machikane/ts-contracts";
+import { gameStartWaiting } from "@/features/staff/session-management/game-start-readiness";
 
 type Cue = {
   id: string;
@@ -30,28 +31,13 @@ type Cue = {
   fire: () => Promise<void>;
 };
 
-/**
- * ゲーム開始の可否。AR端末の切替が済んでいるかなど、進行状態だけでは決まらない
- * 条件がある。押せないときに何を待てばよいかを1行で返す。
- */
-function startGameWaiting(session: GameSession, management: StaffSessionManagement | null, fresh: boolean): string {
-  if (isMock) return "";
-  if (!fresh) return "最新の状態を確認しています";
-  if (management?.assignmentConflict) return "AR端末の割り当てが競合しています";
-  if (management?.deviceSwitch?.devices.some((device) => !device.assigned)) return "AR端末の切替が終わっていません";
-  if (management?.currentSession?.sessionId !== session.global.sessionId) return "別のセッションが選ばれています";
-  if (management?.currentSession?.status !== "WAITING") return "このセッションは開始待ちではありません";
-  if (management?.currentSession?.phase !== "OBSERVATION") return "観測フェーズではありません";
-  return "";
-}
-
 function cueList(session: GameSession, management: StaffSessionManagement | null, fresh: boolean): Cue[] {
   // null は件数が分からない。サーバーが観測を送ってこない間はこちら
   const correct = correctObservationProgress(session);
   const observed = observationProgress(session);
   const ready = readyTeamIds(session);
   const phase = session.global.phase;
-  const startWaiting = startGameWaiting(session, management, fresh);
+  const startWaiting = gameStartWaiting(session.global.sessionId, management, fresh, isMock);
   // core の can* はフェーズしか見ない。開始前は phase が OBSERVATION のままなので、
   // ここで止めないと「解析開始」が押せてしまう（Server は拒否するが、押せるのは紛らわしい）
   const started = session.global.sessionStatus !== "WAITING";

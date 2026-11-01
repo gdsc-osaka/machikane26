@@ -715,6 +715,7 @@ test("the interference time limit moves every team to FINAL_TRANSMISSION once, a
   const events = await reconcileGameDeadlines(storage, [], "2026-10-24T00:18:00.500Z");
   const session = storage.snapshot().get("game_session_state");
   assert.equal(session.phase, "FINAL_TRANSMISSION");
+  assert.equal(session.finalTransmissionReason, "TIMEOUT");
   assert.equal(session.status, "ACTIVE");
   assert.equal(session.stateVersion, 5);
   assert.equal(session.stopWaveEffectStartedAt, undefined);
@@ -737,6 +738,7 @@ test("the interference time limit moves every team to FINAL_TRANSMISSION once, a
   assert.deepEqual(staff.response, { ok: true, stateVersion: 5 });
   assert.deepEqual(staff.events, []);
   assert.equal(storage.snapshot().get("game_session_state").stateVersion, 5);
+  assert.equal(storage.snapshot().get("game_session_state").finalTransmissionReason, "TIMEOUT", "Staff retries must preserve the timeout reason");
 });
 
 test("the time limit does nothing after Staff started the final transmission or the session ended", async () => {
@@ -746,6 +748,7 @@ test("the time limit does nothing after Staff started the final transmission or 
   const storage = memoryStorage(early);
   const staff = await executeGameAction(storage, action("startFinalTransmission"), NOW);
   assert.equal(staff.events.length, 1);
+  assert.equal(storage.snapshot().get("game_session_state").finalTransmissionReason, "STAFF");
   assert.deepEqual(await reconcileGameDeadlines(storage, [], "2026-10-24T00:18:00.000Z"), []);
   assert.equal(storage.snapshot().get("game_session_state").stateVersion, 5);
   assert.equal(storage.alarm(), null);

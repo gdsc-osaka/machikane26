@@ -50,7 +50,9 @@ NOVAは原則として **Staff向け`STATE_SYNC`を正本として判定する**
 | Serverが停止波完了を確定（`GAME_CLEARED`） | Staff `STATE_SYNC.gameClearedAt !== null` | `Q05_SUCCESS` | 送信案内完了、`q05SuccessDeviceStableConfirmed === true`。ローカルタイマー終了や`endsAt`到達だけでは開始しない |
 | 完了台詞の再生終了 | 上映画面内部の`MEDIA_ENDED` | `Q06_ENDING` | 完了台詞終了。追加のServerイベント不要 |
 
-通常の自動発話は、上記に加えてマスターARMED、対象の個別AUTO:ON、素材準備、AUTO保留なし、次の候補、未消化/未中断が必要。直前の台詞は完了またはスタッフによるSKIPを確認する。再生中・一時停止中は割り込まない。
+通常の自動発話は、上記に加えてマスターARMED、対象の個別AUTO:ON、素材準備、AUTO保留なし、次の候補、未消化/未中断が必要。直前の台詞は完了またはスタッフによるSKIPを確認する。通常は再生中・一時停止中に割り込まない。
+
+例外として、Serverが18分の時間切れで `FINAL_TRANSMISSION` へ移り、Staff `STATE_SYNC.finalTransmissionReason` が `TIMEOUT` になったときは、大謎・Q04の完了を待たず `Q05_SOURCE` を開始する。Q01〜Q04を再生・準備中なら、その再生を中断してQ05へ進む。AUTOマスター・Q05_SOURCEの個別AUTOがOFFの場合、一時停止中、再接続直後などの保留中は勝手に開始しない。Q05を既に完了・SKIP・中断している場合も自動再演しない。以降の送信案内は引き続き会場準備確認を待つ。停止波演出やカウントダウンは時間切れだけでは開始しない。
 
 受信したbroadcast eventは再同期のきっかけにし、`STATE_SYNC_REQUESTED`で取り直した状態から判定する。Q2の回答更新はstateVersionが同じでも内容が変わるため、同一versionを破棄しない。
 

@@ -115,6 +115,8 @@ export type StaffStateSyncPayload = {
   gameClearedAt: NullableTimestamp;
   /** QRから入場したチーム。完了判定や演出の条件を、参加していないチームに引きずられないようにする */
   participatingTeamIds: Array<TeamId>;
+  /** 最終送信への遷移理由。STAFFはスタッフ・運営操作、TIMEOUTはServerの制限時間切れ。未遷移・旧保存データはnull。再送で変更しない。NOVAはTIMEOUTのとき大謎の完了を待たずQ05へ進む。旧Serverとの互換性のため省略可能。 */
+  finalTransmissionReason?: "STAFF" | "TIMEOUT" | null;
 };
 
 export type AssignedArStateSyncPayload = {
