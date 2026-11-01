@@ -70,7 +70,7 @@ final class DeviceControlService: NSObject, ObservableObject {
     private var reconnectWork: DispatchWorkItem?
     private var helloTimeout: DispatchWorkItem?
     private var expiryWork: DispatchWorkItem?
-    private var pendingReports: [String: (data: Data, assignment: DeviceAssignment, status: String, retries: Int)] = [:]
+    private var pendingReports: [String: (data: Data, assignment: DeviceAssignment, status: String, issue: String?, retries: Int)] = [:]
     private var reportedConnected = false
     private var displayedIssue: String?
     private var gameWasSynced = false
@@ -432,7 +432,7 @@ final class DeviceControlService: NSObject, ObservableObject {
             }
             if let request = d["requestId"] as? String, let pending = pendingReports[request] {
                 if p["retryable"] as? Bool == true, pending.assignment == currentAssignment, pending.retries < 3 {
-                    pendingReports[request] = (pending.data, pending.assignment, pending.status, pending.retries + 1)
+                    pendingReports[request] = (pending.data, pending.assignment, pending.status, pending.issue, pending.retries + 1)
                     let generation = epoch
                     DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
                         Task { @MainActor [weak self] in
@@ -628,6 +628,7 @@ final class DeviceControlService: NSObject, ObservableObject {
             managementOnline: authenticated, gameSynced: game.status == .synced, connectedReported: reportedConnected) else { return }
         guard succeeded else { report("FAILED", issue: issue, error: "QR_RENDER_FAILED", retryable: true); return }
         guard displayedIssue != issue else { return }
+        discardSupersededQRReports(issue: issue, visible: true)
         displayedIssue = issue; status = "参加QRを表示中"
         if let assignment = currentAssignment {
             defaults.set(assignment.switchId, forKey: "deviceControl.lastSwitch")
@@ -646,8 +647,16 @@ final class DeviceControlService: NSObject, ObservableObject {
     }
     func qrHidden(issue: String) {
         guard qrIssueId == issue, displayedIssue == issue else { return }
+        discardSupersededQRReports(issue: issue, visible: false)
         displayedIssue = nil
         report("FAILED", issue: issue, error: "QR_UNAVAILABLE", retryable: true)
+    }
+    private func discardSupersededQRReports(issue: String, visible: Bool) {
+        guard let assignment = currentAssignment else { return }
+        pendingReports = pendingReports.filter { _, pending in
+            !DeviceControlPolicy.supersedesQRReport(pendingStatus: pending.status, pendingIssue: pending.issue,
+                pendingAssignment: pending.assignment, currentAssignment: assignment, currentIssue: issue, visible: visible)
+        }
     }
     private func clearQR() {
         expiryWork?.cancel(); expiryWork = nil
@@ -660,14 +669,14 @@ final class DeviceControlService: NSObject, ObservableObject {
         guard let data = try? DeviceControlPolicy.reportData(assignment: a, status: statusValue, issue: issue, error: error,
             retryable: retryable, requestId: requestId, timestamp: ProtocolDateFormatter.string(from: Date())),
               let text = String(data: data, encoding: .utf8) else { return }
-        pendingReports[requestId] = (data, a, statusValue, 0); send(text, generation: epoch)
+        pendingReports[requestId] = (data, a, statusValue, issue, 0); send(text, generation: epoch)
         scheduleReportRetry(requestId, generation: epoch)
     }
     private func resendPendingReports(for assignment: DeviceAssignment) -> Bool {
         var connected = false
         for (requestId, pending) in Array(pendingReports) where pending.assignment == assignment {
             guard let text = String(data: pending.data, encoding: .utf8) else { continue }
-            pendingReports[requestId] = (pending.data, pending.assignment, pending.status, 0)
+            pendingReports[requestId] = (pending.data, pending.assignment, pending.status, pending.issue, 0)
             send(text, generation: epoch)
             scheduleReportRetry(requestId, generation: epoch)
             if pending.status == "CONNECTED" { connected = true }
@@ -684,7 +693,7 @@ final class DeviceControlService: NSObject, ObservableObject {
                     self.failTransport()
                     return
                 }
-                self.pendingReports[requestId] = (pending.data, pending.assignment, pending.status, pending.retries + 1)
+                self.pendingReports[requestId] = (pending.data, pending.assignment, pending.status, pending.issue, pending.retries + 1)
                 self.send(retry, generation: generation)
                 self.scheduleReportRetry(requestId, generation: generation)
             }

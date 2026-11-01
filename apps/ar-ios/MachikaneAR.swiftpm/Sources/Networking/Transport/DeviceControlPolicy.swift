@@ -88,6 +88,14 @@ enum DeviceControlPolicy {
               let expires, expires > now else { return false }
         return true
     }
+    /// A visibility change supersedes only the opposite pending report for this QR.
+    /// Never discard CONNECTED, another issue, or non-QR failures.
+    static func supersedesQRReport(pendingStatus: String, pendingIssue: String?,
+                                   pendingAssignment: DeviceAssignment, currentAssignment: DeviceAssignment,
+                                   currentIssue: String, visible: Bool) -> Bool {
+        guard pendingAssignment == currentAssignment, pendingIssue == currentIssue else { return false }
+        return visible ? pendingStatus == "FAILED" : pendingStatus == "READY"
+    }
     static func shouldInvalidateQR(visibleIssue: String?, incomingIssue: String?,
                                    currentGeneration: Int?, incomingGeneration: Int) -> Bool {
         guard visibleIssue != nil else { return false }

@@ -78,6 +78,20 @@ func runDeviceControlPolicyTests() {
     assertTest(!ready("new", "new", 1, false), "Disconnected management cannot report READY")
     assertTest(!ready("new", "new", 1, true, false), "Disconnected game cannot report READY")
     assertTest(!ready("new", "new", 1, true, true, false), "READY requires CONNECTED")
+    func supersedes(_ status: String, _ pendingIssue: String?, _ visible: Bool, _ issue: String = "qr-1") -> Bool {
+        DeviceControlPolicy.supersedesQRReport(pendingStatus: status, pendingIssue: pendingIssue,
+                                               pendingAssignment: a, currentAssignment: a, currentIssue: issue, visible: visible)
+    }
+    assertTest(supersedes("READY", "qr-1", false), "Opening settings cancels retries for the hidden QR's prior READY")
+    assertTest(!supersedes("FAILED", "qr-1", false), "Opening settings retains the hidden QR's FAILED report")
+    assertTest(supersedes("FAILED", "qr-1", true), "Showing the QR again cancels retries for its prior FAILED")
+    assertTest(!supersedes("READY", "qr-1", true), "Showing the QR retains pending READY")
+    assertTest(!supersedes("READY", "qr-2", false), "Visibility changes do not affect a different QR issue")
+    assertTest(!DeviceControlPolicy.supersedesQRReport(pendingStatus: "READY", pendingIssue: "qr-1",
+        pendingAssignment: foreign, currentAssignment: a, currentIssue: "qr-1", visible: false),
+        "Visibility changes do not affect another team's assignment even if its issue ID is repeated")
+    assertTest(!supersedes("FAILED", nil, true), "Visibility changes do not discard unrelated connection failures")
+    assertTest(!supersedes("CONNECTED", nil, false), "Visibility changes do not discard CONNECTED")
     let expiry = Date(timeIntervalSince1970: 1_030)
     // The device clock is ahead by a minute. Do not reject until the first
     // server sample arrives or the bounded fallback wait finishes.
