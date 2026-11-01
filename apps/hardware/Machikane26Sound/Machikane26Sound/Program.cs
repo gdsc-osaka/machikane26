@@ -18,10 +18,11 @@ namespace Machikane26Sound
         private const string warningBgmPath = "bgm_warning.wav";
 
         private const int WarningLoudVolume = 100;
-        private const int WarningQuietVolume = 60;
+        private const int WarningQuietVolume = 30;
         private const int SuccessVolume = 100;
         private const int AllSuccessVolume = 100;
-        private const int StopWaveVolume = 25;
+        private const int StopWaveIntroVolume = 100;
+        private const int StopWaveSuccessVolume = 25;
         private const int NormalBgmVolume = 30;
         private const int WarningBgmVolume = 30;
 
@@ -42,7 +43,6 @@ namespace Machikane26Sound
             BgmPlayer bgm = sound.StartBgm(
                 normal: SoundTrack.Render(sound.Format, (normalBgmPath, NormalBgmVolume)),
                 warning: SoundTrack.Render(sound.Format, (warningBgmPath, WarningBgmVolume)));
-            SoundTrack stopWaveIntro = SoundTrack.Render(sound.Format, (stopWave1SoundPath, StopWaveVolume));
             var effects = new EffectPlayer(
                 sound,
                 bgm,
@@ -52,10 +52,8 @@ namespace Machikane26Sound
                 ]),
                 success: SoundTrack.Render(sound.Format, (teamSuccessSoundPath, SuccessVolume)),
                 allSuccess: SoundTrack.Render(sound.Format, (allSuccessSoundPath, AllSuccessVolume)),
-                stopWave: SoundTrack.Concat(
-                    stopWaveIntro,
-                    SoundTrack.Render(sound.Format, [.. Enumerable.Repeat((successSoundPath, StopWaveVolume), 6)])),
-                stopWaveSuccessOffset: stopWaveIntro.Duration);
+                stopWave: SoundTrack.Render(sound.Format, (stopWave1SoundPath, StopWaveIntroVolume)),
+                stopWaveSuccess: SoundTrack.Render(sound.Format, (successSoundPath, StopWaveSuccessVolume)));
             Console.WriteLine($"Output latency: {sound.OutputLatency.TotalMilliseconds:0} ms");
 
             // The Hub replays the current state on every HELLO, so reconnecting is always safe. Playback
@@ -238,7 +236,8 @@ namespace Machikane26Sound
 
         /// <summary>
         /// A complete snapshot: a STOP_WAVE entry keeps or restores the reservation at its original times,
-        /// and its absence cancels it. The warning light picks the BGM; the dim is an LED state with no sound.
+        /// and its absence cancels it, or ends it from endsAt. The warning light picks the BGM; the dim is
+        /// an LED state with no sound.
         /// </summary>
         private static void ApplySnapshot(JsonElement payload, EffectPlayer effects, DateTimeOffset receivedAt)
         {
