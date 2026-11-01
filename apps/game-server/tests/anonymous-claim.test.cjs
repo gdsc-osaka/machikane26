@@ -9,7 +9,7 @@ Module._load = function(id, ...args) {
 };
 let DeviceManager;
 try { ({DeviceManager}=require('../src/durable-objects/device-manager.ts')); } finally { Module._load=originalLoad; }
-const one='anon_00000000-0000-4000-8000-000000000001', two='anon_00000000-0000-4000-8000-000000000002';
+const one='anon_00000000-0000-4000-8000-000000000001', two='anon_00000000-0000-4000-8000-000000000002', three='anon_00000000-0000-4000-8000-000000000003';
 const request=(teamId,takeover=false,expectedOccupantId=null,expectedAssignmentVersion=null,requestId=crypto.randomUUID())=>({
   requestId, type:'AR_TEAM_CLAIM_REQUESTED',payload:{teamId,takeover,expectedOccupantId,expectedAssignmentVersion}
 });
@@ -62,5 +62,83 @@ test('a device can reserve a team before a session and retry without incrementin
   assert.equal(again.payload.status,'CLAIMED');assert.equal(again.payload.assignmentVersion,1);
   const row=f.db.prepare('SELECT assigned_session_id,team_slot FROM managed_devices WHERE client_id=?').get(one);
   assert.equal(row.assigned_session_id,null);assert.equal(row.team_slot,'A');
+ }finally{f.db.close();}
+});
+test('a superseding Staff revocation during D1-to-DO recovery clears stale switch and old connection',async()=>{
+ const f=fixture();try {
+  await f.manager.claimTeamLocked(one,request('A'));
+  f.failSwitch();
+  await assert.rejects(f.manager.claimTeamLocked(two,request('A',true,one,1)),/injected storage failure/);
+  f.db.prepare("UPDATE managed_devices SET revoked_at='superseded' WHERE client_id=?").run(two);
+  await f.manager.recoverPendingClaim();
+  assert.equal(f.values.has('pending_anonymous_claim'),false);
+  assert.equal(f.values.get('switch:switch-1').devices.length,0);
+  assert.deepEqual(f.closed,[{clientId:one,assignmentVersion:1,switchId:'switch-1'}]);
+ }finally{f.db.close();}
+});
+test('GameState reads and QR reports never wait for the DeviceManager switch lock',async()=>{
+ const f=fixture();try {
+  f.manager.switchLock=new Promise(()=>{});
+  const deadline=()=>new Promise((_,reject)=>setTimeout(()=>reject(Error('cyclic lock wait')),1000));
+  const current=await Promise.race([f.manager.getSwitch('current'),deadline()]);assert.equal(current.switchId,'switch-1');
+  f.values.set('pending_anonymous_claim',{});
+  assert.equal(await Promise.race([f.manager.getSwitch('current'),deadline()]),null);
+  assert.equal(await Promise.race([f.manager.updateCurrentDevice({clientId:one,sessionId:'session-1',teamId:'A',switchId:'switch-1',assignmentVersion:1},x=>x),deadline()]),false);
+ }finally{f.db.close();}
+});
+test('an old management socket cannot claim after waiting behind a newer assignment',async()=>{
+ const f=fixture();try {
+  let unlock;f.manager.switchLock=new Promise(resolve=>{unlock=resolve;});
+  const attachment={clientId:one,anonymous:true,credentialHash:'a'.repeat(64),assignmentVersion:0};
+  const socket={readyState:1,deserializeAttachment:()=>attachment,serializeAttachment(){},send(){},close(){this.readyState=3;}};
+  const pending=f.manager.handleTeamClaim(socket,attachment,request('A'));
+  socket.readyState=3;unlock();await pending;
+  assert.equal(f.db.prepare('SELECT client_id FROM managed_devices WHERE client_id=?').get(one),undefined);
+ }finally{f.db.close();}
+});
+test('a queued claim with an older socket assignment generation is ignored',async()=>{
+ const f=fixture();try {
+  let unlock;f.manager.switchLock=new Promise(resolve=>{unlock=resolve;});
+  const captured={clientId:one,anonymous:true,credentialHash:'a'.repeat(64),assignmentVersion:0};
+  let current=captured;
+  const socket={readyState:1,deserializeAttachment:()=>current,serializeAttachment(v){current=v;},send(){},close(){this.readyState=3;}};
+  const pending=f.manager.handleTeamClaim(socket,captured,request('A'));
+  current={...current,assignmentVersion:1};unlock();await pending;
+  assert.equal(f.db.prepare('SELECT client_id FROM managed_devices WHERE client_id=?').get(one),undefined);
+ }finally{f.db.close();}
+});
+test('concurrent anonymous HELLOs for one ID leave only the newer management socket live',async()=>{
+ const f=fixture();try {
+  const sockets=[];f.manager.ctx.getWebSockets=()=>sockets;
+  function makeSocket(){const s={readyState:1,attachment:{clientId:null,helloDeadline:Date.now()+10000},deserializeAttachment(){return this.attachment;},serializeAttachment(v){this.attachment=v;},send(){},close(){this.readyState=3;}};sockets.push(s);return s;}
+  const a=makeSocket(),b=makeSocket();
+  const hello={requestId:crypto.randomUUID(),type:'CLIENT_HELLO',payload:{role:'AR',clientId:one,clientVersion:'test',deviceToken:''}};
+  await Promise.all([f.manager.handleHello(a,hello),f.manager.handleHello(b,hello)]);
+  assert.equal(sockets.filter(socket=>socket.readyState===1).length,1);
+ }finally{f.db.close();}
+});
+test('an unrelated team reconnecting during interrupted claim keeps its game connection after recovery',async()=>{
+ const f=fixture();try {
+  await f.manager.claimTeamLocked(one,request('A'));
+  await f.manager.claimTeamLocked(two,request('B'));
+  f.failSwitch();
+  await assert.rejects(f.manager.claimTeamLocked(three,request('A',true,one,1)),/injected storage failure/);
+  await f.manager.gameConnectionOpened({clientId:two,sessionId:'session-1',teamId:'B',switchId:'switch-1',assignmentVersion:1,connectionId:'b-reconnected'});
+  await f.manager.recoverPendingClaim();
+  const teamB=f.values.get('switch:switch-1').devices.find(device=>device.teamId==='B');
+  assert.equal(teamB.gameConnection.connectionId,'b-reconnected');
+ }finally{f.db.close();}
+});
+test('if a pending claim aborts, matching old-owner OPEN/CLOSE notices survive',async()=>{
+ const f=fixture();try {
+  await f.manager.claimTeamLocked(one,request('A'));
+  f.values.set('pending_anonymous_claim',{teamId:'A',clientId:two,prior:null,victim:null});
+  const notice={clientId:one,sessionId:'session-1',teamId:'A',switchId:'switch-1',assignmentVersion:1,connectionId:'a-reconnected'};
+  await f.manager.gameConnectionOpened(notice);
+  assert.equal(f.values.get('switch:switch-1').devices[0].gameConnection.connectionId,'a-reconnected');
+  assert.equal((await f.manager.authorizeQrIssue(notice)).ok,false,'QR must wait for stable claim');
+  await f.manager.gameConnectionClosed(notice);
+  assert.equal(f.values.get('switch:switch-1').devices[0].gameConnection,null);
+  f.values.delete('pending_anonymous_claim');
  }finally{f.db.close();}
 });

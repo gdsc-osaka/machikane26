@@ -19,10 +19,12 @@ try {
 } finally { Module._load = originalLoad; }
 
 function storage(values) {
-  return {
+  const store = {
     get: async (key) => structuredClone(values.get(key)),
     put: async (key, value) => values.set(key, structuredClone(value)),
   };
+  store.transaction = async (callback) => callback(store);
+  return store;
 }
 function socket(identity, device) {
   return {
@@ -111,6 +113,68 @@ test("an AR QR failure permits a replacement, and concurrent replacements still 
     assert.equal(f.count(), 2);
     assert.equal(f.ar.sent.length, 2);
     assert.equal(f.db.prepare("SELECT COUNT(*) n FROM participant_join_codes WHERE revoked_at IS NULL").get().n, 1);
+  } finally { f.db.close(); }
+});
+
+test("QR issuance interrupted by an aborted team claim can be retried by the original device", async () => {
+  const f = fixture();
+  try {
+    await f.state.webSocketMessage(f.first, f.request());
+    const record = f.managerValues.get("switch:switch-1");
+    record.devices[0].failure = { errorCode: "QR_RENDER_FAILED", retryable: true, issueRequestId: f.ar.sent[0].payload.issueRequestId, at: "now" };
+    const manager = f.env.DEVICE_MANAGER.getByName();
+    const original = manager.recordQrIssue.bind(manager);
+    let interrupt = true;
+    manager.recordQrIssue = async (...args) => {
+      if (!interrupt) return original(...args);
+      interrupt = false;
+      f.managerValues.set("pending_anonymous_claim", { teamId: "A", victim: null, prior: null });
+      const result = await original(...args);
+      f.managerValues.delete("pending_anonymous_claim"); // claim lost CAS, old device remains assigned
+      return result;
+    };
+    await f.state.webSocketMessage(f.second, f.request());
+    assert.equal(f.second.sent.at(-1).type, "ERROR");
+    assert.equal(f.second.sent.at(-1).payload.code, "INVALID_STATE");
+    assert.equal(f.ar.sent.length, 1, "the unrecorded QR is never delivered");
+    await f.state.webSocketMessage(f.second, f.request());
+    assert.equal(f.second.sent.at(-1).type, "PARTICIPANT_JOIN_QR_REQUESTED_RESULT");
+    assert.equal(f.ar.sent.length, 2);
+    assert.equal(f.db.prepare("SELECT COUNT(*) n FROM participant_join_codes WHERE revoked_at IS NULL AND redeemed_at IS NULL").get().n, 1);
+  } finally { f.db.close(); }
+});
+
+test("a QR delivery failure recorded during an aborted claim permits reissue", async () => {
+  const f = fixture();
+  try {
+    const manager = f.env.DEVICE_MANAGER.getByName();
+    const original = manager.recordQrIssue.bind(manager);
+    const send = f.ar.send;
+    manager.recordQrIssue = async (...args) => {
+      const result = await original(...args);
+      f.managerValues.set("pending_anonymous_claim", { teamId: "A", victim: null, prior: null });
+      return result;
+    };
+    f.ar.send = () => { throw Error("injected QR delivery failure"); };
+    await f.state.webSocketMessage(f.first, f.request());
+    const failed = f.managerValues.get("switch:switch-1").devices[0];
+    assert.equal(failed.failure.errorCode, "QR_UNAVAILABLE");
+    f.managerValues.delete("pending_anonymous_claim"); // the competing claim did not commit
+    manager.recordQrIssue = original;
+    f.ar.send = send;
+    await f.state.webSocketClose(f.ar, 1006);
+    f.ar.readyState = 1;
+    const attachment = f.ar.deserializeAttachment();
+    attachment.device.connectionId = "reconnected-after-failed-delivery";
+    await manager.gameConnectionOpened(f.state.deviceNotice(attachment));
+    const switched = f.managerValues.get("switch:switch-1");
+    switched.devices[0] = applyStatusReport(switched, switched.devices[0], {
+      status: "CONNECTED", switchId: "switch-1", assignmentVersion: 1, issueRequestId: null,
+    }, "reconnected", Date.now()).device;
+    await f.state.webSocketMessage(f.second, f.request());
+    assert.equal(f.second.sent.at(-1).type, "PARTICIPANT_JOIN_QR_REQUESTED_RESULT");
+    assert.equal(f.ar.sent.length, 1);
+    assert.equal(f.managerValues.get("switch:switch-1").devices[0].failure, null);
   } finally { f.db.close(); }
 });
 
