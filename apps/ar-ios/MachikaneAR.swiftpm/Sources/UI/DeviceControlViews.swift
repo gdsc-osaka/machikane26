@@ -7,6 +7,7 @@ struct DeviceControlSetupSection: View {
     @State private var anonymousURL = ""
     @State private var anonymousSlot = "A"
     @State private var showTakeover = false
+    @StateObject private var networkDiagnostic = LocalNetworkDiagnostic()
     @State private var url = ""
     @State private var clientId = ""
     @State private var slot = "A"
@@ -25,6 +26,14 @@ struct DeviceControlSetupSection: View {
             }.disabled(control.isClaimPending)
             Text("チームが使用中の場合は上書きの確認が表示されます。")
                 .font(.caption).foregroundStyle(.secondary)
+            DisclosureGroup("ローカル通信の確認") {
+                Text("入力したローカルIPv4にTCPとHTTPSで接続します。ゲームの指示や認証情報は送りません。")
+                    .font(.caption).foregroundStyle(.secondary)
+                Button("ローカル通信を確認") { networkDiagnostic.start(anonymousURL) }
+                    .disabled(networkDiagnostic.isRunning)
+                if !networkDiagnostic.tcpResult.isEmpty { Text(networkDiagnostic.tcpResult).font(.caption) }
+                if !networkDiagnostic.httpsResult.isEmpty { Text(networkDiagnostic.httpsResult).font(.caption) }
+            }
             DisclosureGroup("高度な設定（登録済み端末）") {
                 TextField("wss://…/ws/device-control", text: $url).textInputAutocapitalization(.never).autocorrectionDisabled()
                 TextField("登録済み端末clientId", text: $clientId).textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -45,6 +54,7 @@ struct DeviceControlSetupSection: View {
             url = control.savedURL; clientId = control.savedClientId; slot = control.savedSlot
             showTakeover = control.teamConflict != nil
         }
+        .onDisappear { networkDiagnostic.cancel() }
         .onChange(of: control.teamConflict) { conflict in showTakeover = conflict != nil }
         .onChange(of: control.selectedAnonymousTeam) { team in anonymousSlot = team }
         .onChange(of: control.isClaimPending) { pending in

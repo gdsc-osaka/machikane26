@@ -4,5 +4,7 @@
 <dict>
 	<key>NSCameraUsageDescription</key>
 	<string>床マーカーを認識してAR表示するためにカメラを使用します。</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>会場内のサーバーに接続してAR演出を同期するために使用します。</string>
 </dict>
 </plist>

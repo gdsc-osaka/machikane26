@@ -39,6 +39,21 @@ func runDeviceControlPolicyTests() {
         "Reject query parameters instead of accepting a secret in a URL")
     assertTest(DeviceControlPolicy.anonymousManagementURL("http://example.test") == nil,
         "Refuse an insecure HTTP link")
+    assertEqual(DeviceControlPolicy.localDiagnosticURL("https://192.168.0.58:18443")?.absoluteString,
+        "https://192.168.0.58:18443/", "The manual diagnostic uses the private HTTPS origin")
+    assertEqual(DeviceControlPolicy.localDiagnosticURL("wss://10.0.0.5/ws/device-control")?.absoluteString,
+        "https://10.0.0.5/", "The diagnostic does not send a management message")
+    assertTest(DeviceControlPolicy.localDiagnosticURL("https://8.8.8.8") == nil,
+        "The local diagnostic must not contact public addresses")
+    assertTest(DeviceControlPolicy.localDiagnosticURL("https://172.31.0.2") != nil &&
+        DeviceControlPolicy.localDiagnosticURL("https://172.32.0.2") == nil,
+        "The 172.16/12 private-address boundary is enforced")
+    assertTest(DeviceControlPolicy.localDiagnosticURL("https://example.test") == nil,
+        "The local diagnostic must not resolve arbitrary hostnames")
+    assertTest(DeviceControlPolicy.localDiagnosticURL("https://192.168.0.58/?token=secret") == nil,
+        "The local diagnostic refuses credential-bearing URLs")
+    assertTest(DeviceControlPolicy.localDiagnosticURL("https://192.168.00.58") == nil,
+        "Reject ambiguous address notation")
     let a = DeviceAssignment(switchId: "switch-1", version: 1, sessionId: "game-1", teamId: "A")
     let newer = DeviceAssignment(switchId: "switch-2", version: 2, sessionId: "game-2", teamId: "A")
     let stale = DeviceAssignment(switchId: "old", version: 1, sessionId: "game-0", teamId: "B")

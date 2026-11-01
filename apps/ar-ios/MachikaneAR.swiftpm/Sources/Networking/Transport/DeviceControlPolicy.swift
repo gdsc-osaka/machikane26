@@ -49,6 +49,25 @@ enum DeviceControlPolicy {
         c.scheme = "wss"; c.path = "/ws/device-control"
         return c.url
     }
+
+    /// The manual diagnostic only contacts an explicitly entered private IPv4 endpoint.
+    static func localDiagnosticURL(_ value: String) -> URL? {
+        guard let management = anonymousManagementURL(value),
+              var c = URLComponents(url: management, resolvingAgainstBaseURL: false),
+              let host = c.host else { return nil }
+        let parts = host.split(separator: ".", omittingEmptySubsequences: false)
+        guard parts.count == 4 else { return nil }
+        let bytes = parts.compactMap { part -> UInt8? in
+            guard let value = UInt8(part), String(value) == String(part) else { return nil }
+            return value
+        }
+        guard bytes.count == 4,
+              bytes[0] == 10 || (bytes[0] == 172 && (16...31).contains(Int(bytes[1]))) ||
+                  (bytes[0] == 192 && bytes[1] == 168) || (bytes[0] == 169 && bytes[1] == 254),
+              let port = UInt16(exactly: c.port ?? 443), port > 0 else { return nil }
+        c.scheme = "https"; c.path = "/"; c.query = nil; c.fragment = nil
+        return c.url
+    }
     static func assignment(current: DeviceAssignment?, incoming: DeviceAssignment, slot: String) -> DeviceAssignmentDecision {
         if let current {
             if incoming.version < current.version { return .stale }
