@@ -225,17 +225,37 @@ public struct ProductionPresentationToken: Equatable {
     }
 }
 
-/// No inferred physical width. Setup remains pending until an operator enters the printed size.
+/// The confirmed printed marker width is 20 cm. An operator must still confirm the floor point.
 public struct ProductionFloorConfiguration: Equatable, Codable {
+    public static let defaultWidthMeters: Double = 0.20
     public var widthMeters: Double?
     public var pointId: String?
     public var yawOffsetDegrees: Float
-    public init(widthMeters: Double? = nil, pointId: String? = nil, yawOffsetDegrees: Float = 0) {
+    public init(widthMeters: Double? = ProductionFloorConfiguration.defaultWidthMeters, pointId: String? = nil, yawOffsetDegrees: Float = 0) {
         self.widthMeters = widthMeters; self.pointId = pointId; self.yawOffsetDegrees = yawOffsetDegrees
     }
     public var isReady: Bool {
         guard let width = widthMeters, width.isFinite, width > 0, width <= 5,
               let point = pointId, ["A-1", "A-2", "A-3", "A-4"].contains(point), yawOffsetDegrees.isFinite else { return false }
+        return true
+    }
+}
+
+/// Only explicitly applied and valid physical setup is restored on subsequent launches.
+enum ProductionFloorStore {
+    static let key = "production.floorConfiguration.v1"
+
+    static func load(defaults: UserDefaults = .standard) -> ProductionFloorConfiguration? {
+        guard let data = defaults.data(forKey: key),
+              let configuration = try? JSONDecoder().decode(ProductionFloorConfiguration.self, from: data),
+              configuration.isReady else { return nil }
+        return configuration
+    }
+
+    @discardableResult
+    static func save(_ configuration: ProductionFloorConfiguration, defaults: UserDefaults = .standard) -> Bool {
+        guard configuration.isReady, let data = try? JSONEncoder().encode(configuration) else { return false }
+        defaults.set(data, forKey: key)
         return true
     }
 }

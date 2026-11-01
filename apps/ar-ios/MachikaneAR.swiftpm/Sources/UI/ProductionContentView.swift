@@ -211,7 +211,10 @@ private struct ProductionSetupView: View {
                     Button("現在状態を再同期") { session.connection.requestSync() }.disabled(!session.online)
                 }.disabled(control.isEnabled)
                 Section("新しい床マーカー") {
-                    Text("印刷した画像の実幅を入力してください。画像のピクセル寸法からは推測しません。")
+                    Text("マーカーの実幅は20cmを初期値にしています。異なる場合は変更してください。")
+                    if session.floorConfiguration.pointId == nil {
+                        Text("初回は床地点と設置方向を確認し、床設定を適用してください。")
+                    }
                     TextField("実幅（cm）", text: $width).keyboardType(.decimalPad)
                     Picker("床地点", selection: $point) { ForEach(["A-1", "A-2", "A-3", "A-4"], id: \.self) { Text($0) } }
                     Picker("設置方向の較正", selection: $yaw) { ForEach([0, 90, 180, 270], id: \.self) { Text("\($0)°") } }

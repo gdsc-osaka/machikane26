@@ -41,6 +41,11 @@ public final class ProductionSession: ObservableObject {
     public init() {
         configuredCoordinates = ProductionCoordinateStore.load() ?? CelestialCoordinates(ra: 217, dec: -62)
         tracking.enableProductionMode()
+        if let savedFloor = ProductionFloorStore.load() {
+            floorConfiguration = savedFloor
+            tracking.configureProductionFloor(savedFloor)
+            notice = "床マーカーをカメラに映し、接続を確認してください"
+        }
         connection.$progress.sink { [weak self] value in self?.apply(value) }.store(in: &cancellables)
         connection.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }.store(in: &cancellables)
     }
@@ -88,6 +93,7 @@ public final class ProductionSession: ObservableObject {
         guard config.isReady else { notice = "印刷した床マーカーの実寸・地点を入力してください"; return }
         cancelLocalPresentation(); floorConfiguration = config
         tracking.configureProductionFloor(config)
+        ProductionFloorStore.save(config)
         notice = "床マーカーをカメラに映してください"
     }
     public func holdChannels(_ channels: Set<OpticalChannel>) {
