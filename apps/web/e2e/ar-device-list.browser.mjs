@@ -17,6 +17,7 @@ try {
     // StrictMode sends two initial requests. Keep the first pending until a newer registration succeeds.
     if(calls===1) {await new Promise(resolve=>{oldResponse=resolve});return route.fulfill({json:{devices:[device('obsolete')]}});}
     if(mode==='error') return route.fulfill({status:503,json:{error:'UNAVAILABLE'}});
+    if(mode==='malformed') return route.fulfill({json:{}});
     if(mode==='unauthorized') return route.fulfill({status:401,json:{error:'UNAUTHENTICATED'}});
     return route.fulfill({json:{devices}});
   });
@@ -42,6 +43,8 @@ try {
   await panel.getByRole('button',{name:'実行する',exact:true}).click();
   await panel.getByText('チームAの端末 tablet-a を失効しました。').waitFor();
   await panel.getByRole('button',{name:'端末を登録',exact:true}).first().waitFor();
+  mode='malformed';await panel.getByRole('button',{name:'端末一覧を更新'}).click();
+  await panel.getByRole('alert').getByText('端末操作に失敗しました。通信状態を確認してください。').waitFor();
   mode='unauthorized';await panel.getByRole('button',{name:'端末一覧を更新'}).click();
   await page.waitForURL(/\/staff\/login/);
   assert.deepEqual(errors,[]);

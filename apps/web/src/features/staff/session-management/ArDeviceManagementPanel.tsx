@@ -60,15 +60,16 @@ export function ArDeviceManagementPanel() {
     const generation = ++requestGeneration.current;
     return staffHttp<DeviceListResponse>("/api/admin/devices").then((result) => {
       if (generation !== requestGeneration.current) return;
-      setDevices(result.devices);
-      setListLoaded(true);
+      if (!result || !Array.isArray(result.devices)) throw new Error("Invalid device list");
       const nextClientIds: Partial<Record<TeamId, string>> = {};
       for (const teamSlot of TEAM_SLOTS) {
         const device = result.devices.find((candidate) => candidate.teamSlot === teamSlot);
         if (device) nextClientIds[teamSlot] = device.clientId;
       }
+      setDevices(result.devices);
+      setListLoaded(true);
       setClientIds(nextClientIds);
-    }, (failure) => {
+    }).catch((failure) => {
       if (generation !== requestGeneration.current) return;
       if (failure instanceof StaffHttpError && failure.status === 401) requireLogin();
       setError(apiErrorMessage(failure));
