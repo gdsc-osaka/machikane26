@@ -460,46 +460,61 @@ export default function NovaOutputPage() {
                 elapsedSec: startOffset,
               };
 
-              if (plan.audioUrl) {
-                if (!liveAudioRef.current) {
-                  liveAudioRef.current = new Audio();
-                  liveAudioRef.current.preload = "auto";
+              const startPlayback = () => {
+                if (plan.audioUrl) {
+                  if (!liveAudioRef.current) {
+                    liveAudioRef.current = new Audio();
+                    liveAudioRef.current.preload = "auto";
+                  }
+                  const audio = liveAudioRef.current;
+                  audio.src = plan.audioUrl;
+                  audio.currentTime = plan.audioStartSec + startOffset;
+                  audio
+                    .play()
+                    .then(() => {
+                      dispatchMediaEvent({
+                        kind: "MEDIA_PLAYING",
+                        playerEpoch: eff.playerEpoch,
+                        playbackId: eff.playbackId,
+                        durationSec: plan.durationSec,
+                        nowMs: Date.now(),
+                      });
+                    })
+                    .catch(() => {
+                      // Even if browser autoplay blocked audio before user gesture, drive the 3D scene timeline smoothly
+                      dispatchMediaEvent({
+                        kind: "MEDIA_PLAYING",
+                        playerEpoch: eff.playerEpoch,
+                        playbackId: eff.playbackId,
+                        durationSec: plan.durationSec,
+                        nowMs: Date.now(),
+                      });
+                    });
+                } else {
+                  // Silent cue (e.g. Q05_EFFECT 15.0s)
+                  setTimeout(() => {
+                    dispatchMediaEvent({
+                      kind: "MEDIA_PLAYING",
+                      playerEpoch: eff.playerEpoch,
+                      playbackId: eff.playbackId,
+                      durationSec: plan.durationSec,
+                      nowMs: Date.now(),
+                    });
+                  }, 20);
                 }
-                const audio = liveAudioRef.current;
-                audio.src = plan.audioUrl;
-                audio.currentTime = plan.audioStartSec + startOffset;
-                audio
-                  .play()
-                  .then(() => {
-                    dispatchMediaEvent({
-                      kind: "MEDIA_PLAYING",
-                      playerEpoch: eff.playerEpoch,
-                      playbackId: eff.playbackId,
-                      durationSec: plan.durationSec,
-                      nowMs: Date.now(),
-                    });
-                  })
-                  .catch(() => {
-                    // Even if browser autoplay blocked audio before user gesture, drive the 3D scene timeline smoothly
-                    dispatchMediaEvent({
-                      kind: "MEDIA_PLAYING",
-                      playerEpoch: eff.playerEpoch,
-                      playbackId: eff.playbackId,
-                      durationSec: plan.durationSec,
-                      nowMs: Date.now(),
-                    });
-                  });
-              } else {
-                // Silent cue (e.g. Q05_EFFECT 15.0s)
+              };
+
+              // Q03_WARNING は警告音を先に鳴らすため、喋り出しを遅らせる。待つ間は PREPARING のまま
+              // 最初のフレームを映し、その間に止められたり別の台詞に替わったりしたら何もしない。
+              const startDelayMs = startOffset === 0 ? plan.startDelayMs ?? 0 : 0;
+              if (startDelayMs > 0) {
+                const playbackId = eff.playbackId;
                 setTimeout(() => {
-                  dispatchMediaEvent({
-                    kind: "MEDIA_PLAYING",
-                    playerEpoch: eff.playerEpoch,
-                    playbackId: eff.playbackId,
-                    durationSec: plan.durationSec,
-                    nowMs: Date.now(),
-                  });
-                }, 20);
+                  if (liveActivePlanRef.current?.playbackId !== playbackId) return;
+                  startPlayback();
+                }, startDelayMs);
+              } else {
+                startPlayback();
               }
               continue;
             }
