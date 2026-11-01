@@ -13,7 +13,8 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "node --test test/*.test.ts",
-    "test:coordinates": "playwright test --config playwright.coordinates.config.ts"
+    "test:coordinates": "playwright test --config playwright.coordinates.config.ts",
+    "test:nova": "playwright test --config playwright.nova.config.ts"
   },
   "dependencies": {
     "@machikane26/ts-contracts": "^0.1.0",

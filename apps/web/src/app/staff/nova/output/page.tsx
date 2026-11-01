@@ -429,8 +429,21 @@ export default function NovaOutputPage() {
       const audio = liveAudioRef.current;
       const activePlan = liveActivePlanRef.current;
 
-      // If a cue is actively playing right now, NEVER overwrite `audio.src` with a silent data WAV!
-      if (activePlan && engineStateRef.current.mediaState === "PLAYING") {
+      // A preparing or paused cue owns this element too. Replacing its source
+      // with the unlock WAV loses the pending seek/start callbacks.
+      if (activePlan && engineStateRef.current.mediaState === "PREPARING") {
+        if (activePlan.sceneData.audio) {
+          // Use this gesture to unlock the actual cue element. Its existing
+          // metadata/seek handlers still decide when the engine starts.
+          void audio.play().catch(() => {});
+        }
+        return;
+      }
+      if (activePlan && engineStateRef.current.mediaState === "PAUSED") {
+        if (withTestChime) await playAudioUnlockTestChime();
+        return;
+      }
+      if (activePlan) {
         if (
           activePlan.sceneData.audio &&
           (activePlan.audioMode === "FALLBACK_AUDIO" || audio.paused)
@@ -467,7 +480,16 @@ export default function NovaOutputPage() {
         return;
       }
 
-      // When idle (no cue currently playing), unlock `<audio>` using a silent WAV
+      // An idle unlock may finish after the controller starts the next cue.
+      // Share the playback token so that its continuation cannot pause that
+      // cue or restore the previously completed cue's source.
+      const token = ++audioPlayTokenRef.current;
+      audioReadyToSyncRef.current = false;
+      audio.onended = null;
+      audio.onloadedmetadata = null;
+      audio.oncanplay = null;
+      audio.onseeked = null;
+      audio.onerror = null;
       const prevSrc = audio.src;
       audio.muted = false;
       audio.volume = 1.0;
@@ -475,16 +497,19 @@ export default function NovaOutputPage() {
         "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
       try {
         await audio.play();
-        audio.pause();
       } catch {
-        // Ignore if still blocked
+        // Leave audio locked if play() failed or a new cue aborted the unlock.
+        return;
       }
+      if (token !== audioPlayTokenRef.current) return;
+      audio.pause();
       if (prevSrc && !prevSrc.startsWith("data:")) {
         audio.src = prevSrc;
       }
       if (withTestChime) {
         await playAudioUnlockTestChime();
       }
+      if (token !== audioPlayTokenRef.current) return;
       setStatusNote(null);
       const next = setAssetsAndAudioReady(engineStateRef.current, {
         assetsReady: engineStateRef.current.assetsReady,
