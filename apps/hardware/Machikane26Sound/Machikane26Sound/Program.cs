@@ -14,12 +14,16 @@ namespace Machikane26Sound
         private const string teamSuccessSoundPath = "success_team_noise_remove.wav";
         private const string allSuccessSoundPath = "success_all.wav";
         private const string stopWave1SoundPath = "stopwave1.wav";
+        private const string normalBgmPath = "bgm_normal.wav";
+        private const string warningBgmPath = "bgm_warning.wav";
 
         private const int WarningLoudVolume = 100;
         private const int WarningQuietVolume = 60;
         private const int SuccessVolume = 100;
         private const int AllSuccessVolume = 100;
         private const int StopWaveVolume = 25;
+        private const int NormalBgmVolume = 30;
+        private const int WarningBgmVolume = 30;
 
         private const int MaxMessageBytes = 1 << 20;
         private static readonly TimeSpan ReconnectDelay = TimeSpan.FromSeconds(2);
@@ -35,18 +39,23 @@ namespace Machikane26Sound
                 ?? throw new InvalidOperationException("GAME_SERVER_URL is not set"));
 
             using var sound = new SoundManager(userSelectDevice, TimeSpan.FromMilliseconds(OutputOffsetMilliseconds()), Clock);
+            BgmPlayer bgm = sound.StartBgm(
+                normal: SoundTrack.Render(sound.Format, (normalBgmPath, NormalBgmVolume)),
+                warning: SoundTrack.Render(sound.Format, (warningBgmPath, WarningBgmVolume)));
+            SoundTrack stopWaveIntro = SoundTrack.Render(sound.Format, (stopWave1SoundPath, StopWaveVolume));
             var effects = new EffectPlayer(
                 sound,
+                bgm,
                 warning: SoundTrack.Render(sound.Format, [
                     .. Enumerable.Repeat((warningSoundPath, WarningLoudVolume), 2),
                     .. Enumerable.Repeat((warningSoundPath, WarningQuietVolume), 6),
                 ]),
                 success: SoundTrack.Render(sound.Format, (teamSuccessSoundPath, SuccessVolume)),
                 allSuccess: SoundTrack.Render(sound.Format, (allSuccessSoundPath, AllSuccessVolume)),
-                stopWave: SoundTrack.Render(sound.Format, [
-                    (stopWave1SoundPath, StopWaveVolume),
-                    .. Enumerable.Repeat((successSoundPath, StopWaveVolume), 6),
-                ]));
+                stopWave: SoundTrack.Concat(
+                    stopWaveIntro,
+                    SoundTrack.Render(sound.Format, [.. Enumerable.Repeat((successSoundPath, StopWaveVolume), 6)])),
+                stopWaveSuccessOffset: stopWaveIntro.Duration);
             Console.WriteLine($"Output latency: {sound.OutputLatency.TotalMilliseconds:0} ms");
 
             // The Hub replays the current state on every HELLO, so reconnecting is always safe. Playback
@@ -229,7 +238,7 @@ namespace Machikane26Sound
 
         /// <summary>
         /// A complete snapshot: a STOP_WAVE entry keeps or restores the reservation at its original times,
-        /// and its absence cancels it. Warning light and dim are LED states with no sound.
+        /// and its absence cancels it. The warning light picks the BGM; the dim is an LED state with no sound.
         /// </summary>
         private static void ApplySnapshot(JsonElement payload, EffectPlayer effects, DateTimeOffset receivedAt)
         {
@@ -237,19 +246,35 @@ namespace Machikane26Sound
                 || !payload.TryGetProperty("activeEffects", out JsonElement activeEffects)
                 || activeEffects.ValueKind != JsonValueKind.Array) return;
 
+            bool warningLight = false;
+            (DateTimeOffset startedAt, DateTimeOffset endsAt)? stopWave = null;
             foreach (JsonElement effect in activeEffects.EnumerateArray())
             {
-                if (effect.ValueKind == JsonValueKind.Object && effect.TryGetProperty("effectType", out JsonElement effectType)
-                    && effectType.ValueKind == JsonValueKind.String && effectType.GetString() == "STOP_WAVE"
-                    && ReadTime(effect, "startedAt") is { } startedAt && ReadTime(effect, "endsAt") is { } endsAt && endsAt > startedAt)
+                if (effect.ValueKind != JsonValueKind.Object || !effect.TryGetProperty("effectType", out JsonElement effectType)
+                    || effectType.ValueKind != JsonValueKind.String) continue;
+                switch (effectType.GetString())
                 {
-                    Console.WriteLine($"{FormatTime(receivedAt)} STATE_SYNC: stop wave {FormatTime(startedAt)} - {FormatTime(endsAt)}");
-                    effects.SyncStopWave(startedAt, endsAt);
-                    return;
+                    case "INTERFERENCE_WARNING_LIGHT":
+                        warningLight = true;
+                        break;
+                    case "STOP_WAVE" when ReadTime(effect, "startedAt") is { } startedAt && ReadTime(effect, "endsAt") is { } endsAt && endsAt > startedAt:
+                        stopWave ??= (startedAt, endsAt);
+                        break;
                 }
             }
-            Console.WriteLine($"{FormatTime(receivedAt)} STATE_SYNC: no stop wave");
-            effects.ClearStopWave();
+
+            Console.WriteLine($"{FormatTime(receivedAt)} STATE_SYNC: warning light {(warningLight ? "on" : "off")}");
+            effects.SyncWarningLight(warningLight, receivedAt);
+            if (stopWave is { } wave)
+            {
+                Console.WriteLine($"{FormatTime(receivedAt)} STATE_SYNC: stop wave {FormatTime(wave.startedAt)} - {FormatTime(wave.endsAt)}");
+                effects.SyncStopWave(wave.startedAt, wave.endsAt);
+            }
+            else
+            {
+                Console.WriteLine($"{FormatTime(receivedAt)} STATE_SYNC: no stop wave");
+                effects.ClearStopWave();
+            }
         }
 
         internal static DateTimeOffset? ReadTime(JsonElement element, string name)
