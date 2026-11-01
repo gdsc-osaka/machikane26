@@ -1,12 +1,15 @@
 /**
- * 接続先の Game Server（WebSocket の URL）。未設定なら開発用のモックで動く。
+ * 接続先の Game Server（WebSocket の URL）。
  *
  * `.env.local` などに書く:
  *   NEXT_PUBLIC_GAME_SERVER_WS_URL=ws://localhost:8787/ws   … next dev から別ポートの Server へ
  *   NEXT_PUBLIC_GAME_SERVER_WS_URL=/ws                      … Web と Server が同じ Worker（本番）
+ * 未設定の場合、本番は同じ Worker の /ws に接続し、開発時はモックで動く。
+ * 明示的に空文字を指定すると、本番でもモックにできる。
  * `?role=PARTICIPANT_WEB` は接続時に付けるので、ここには書かない。
  */
-export const GAME_SERVER_WS_URL = process.env.NEXT_PUBLIC_GAME_SERVER_WS_URL || null;
+export const GAME_SERVER_WS_URL =
+  (process.env.NEXT_PUBLIC_GAME_SERVER_WS_URL ?? (process.env.NODE_ENV === "production" ? "/ws" : null)) || null;
 
 /** 本物の Game Server につなぐ設定か。false ならモック */
 export const isServerMode = GAME_SERVER_WS_URL !== null;

@@ -30,11 +30,11 @@ apps/web/src/
 
 - 画面は `@/features/participant` の hooks だけを使い、WebSocket やモックを直接触らない。
 - 参加者 Web は正解を持たない。正誤は Server（D1 の `game_puzzle_configs`。全回・全チーム共通の1行）だけが判定する。
-- 環境変数 `NEXT_PUBLIC_GAME_SERVER_WS_URL` があれば本物の Server、なければモックにつなぐ。値は `/ws` までを書く。
+- 環境変数 `NEXT_PUBLIC_GAME_SERVER_WS_URL` があれば本物の Server につなぐ。未設定の本番ビルドでは `/ws`、未設定の開発時はモックを使用する。明示的な空文字は本番でもモックになる。値は `/ws` までを書く。
   - `next dev` から別ポートの Server へ: `ws://localhost:8787/ws`
   - Web と Server が同じ Worker（本番の `machi26.gdgoc-osaka.jp`）: `/ws`（開いているページと同じホストの `ws:` / `wss:` になる）
 - 接続時に `?role=PARTICIPANT_WEB` を付ける（`server-url.ts`）。session・team は Server が Cookie から決めるので付けない。
-- 本番ビルドにはまだ設定していない（Staff 操作で段階を進める Server 側の処理ができるまでモックのまま）。切り替えるときは Cloudflare のビルド変数か `.env.production` に `NEXT_PUBLIC_GAME_SERVER_WS_URL=/ws` を書く。
+- 本番の参加者 Web は設定がなくても同一 Worker 内の実サーバーを使用する。接続先を明示する場合、この公開値は Next.js のビルド時にブラウザー向け JavaScript へ埋め込まれる。Cloudflare Worker の実行時変数を変更するだけでは、既存のビルドには反映されない。
 
 ## 2. 参加登録（QR → Cookie）
 
