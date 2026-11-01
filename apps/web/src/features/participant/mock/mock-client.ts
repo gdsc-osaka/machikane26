@@ -69,6 +69,12 @@ export function clearMockProgress(teamId: TeamId) {
   }
 }
 
+function isObservationYawCorrect(yaw: number, correctYaw: number): boolean {
+  const diff = Math.abs(yaw - correctYaw) % 360;
+  const shortest = diff > 180 ? 360 - diff : diff;
+  return shortest <= 10;
+}
+
 export class MockParticipantClient implements ParticipantGameClient {
   readonly mode = "mock" as const;
 
@@ -128,7 +134,7 @@ export class MockParticipantClient implements ParticipantGameClient {
     return this.respond(() => {
       const observationId = uuidV7();
       const submittedAt = new Date().toISOString();
-      const correct = observation.yaw === mockPuzzle.observationYaw;
+      const correct = isObservationYawCorrect(observation.yaw, mockPuzzle.observationYaw);
       this.state = withObservationResult(this.state, { yaw: observation.yaw, correct });
       this.save();
       this.notify();

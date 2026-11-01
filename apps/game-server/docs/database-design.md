@@ -221,7 +221,7 @@ Serverだけが参照する全session・全team共通の正解設定。`id = 1` 
 | column | type | constraint / meaning |
 |---|---|---|
 | `id` | INTEGER | PK / NOT NULL / 常に1。最大1行 |
-| `correct_observation_yaw` | INTEGER | NOT NULL / 0〜360°。小謎で物質が最も強く輝く正解水平角。完全一致で判定 |
+| `correct_observation_yaw` | INTEGER | NOT NULL / 0〜360°。小謎で物質が最も強く輝く正解水平角。正解Yawを中心に角度の最短距離（0°と360°を同一視）で±10°（境界含む）を許容して判定 |
 | `correct_wavelength` | INTEGER | NOT NULL。450 / 420 / 590 / 640 nm |
 | `correct_sensitivity` | TEXT | NOT NULL。Low / Mid / High / Max |
 | `correct_ra` | INTEGER | NOT NULL / 0〜359° |
@@ -457,7 +457,7 @@ GameEventは監査ログなので、D1へのログ書き込み失敗だけを理
 
 Observationそのものはゲーム入力データなので、D1へのINSERT成功をrequest成功の条件とする。同じrequestIdの再送はUNIQUE制約とServer側の重複排除により二重追加しない。
 
-小謎の正誤判定には `game_puzzle_configs.correct_observation_yaw` を使用する。中謎・座標入力も同じ共通行の波長・感度・RA・DECをそれぞれ読む。domainへはrepositoryで取得した正解設定を渡し、domainからD1を直接呼ばない。D1の読込中にphase・team状態が変わり得るため、読込後にも現在の受付条件を確認する。
+小謎の正誤判定には `game_puzzle_configs.correct_observation_yaw` を使用し、角度の最短距離（0°と360°を同一視）で±10°（境界含む）を許容して判定する。中謎・座標入力も同じ共通行の波長・感度・RA・DECをそれぞれ読む。domainへはrepositoryで取得した正解設定を渡し、domainからD1を直接呼ばない。D1の読込中にphase・team状態が変わり得るため、読込後にも現在の受付条件を確認する。
 
 ### 6.3 大謎完了とStaff強制遷移
 
