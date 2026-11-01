@@ -87,6 +87,8 @@ export type NovaSnapshot = {
   stopWaveEffectStartedAt: string | null;
   stopWaveEffectEndsAt: string | null;
   gameClearedAt: string | null;
+  /** Control's TIME_SYNC estimate, anchored to performance.timeOrigin + performance.now(). Local channel only. */
+  serverClock?: { serverTimeMs: number; browserTimeMs: number };
 };
 
 export type NovaConditionValue = "TRUE" | "FALSE" | "UNKNOWN";

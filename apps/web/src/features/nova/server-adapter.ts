@@ -12,6 +12,7 @@ import type {
   NovaTeamSnapshot,
 } from "./model.ts";
 import { staffSocketUrl } from "../../lib/staff-connection.ts";
+import { ClockSync, serverClock } from "../../lib/game-server/server-clock.ts";
 
 const CANONICAL_TEAM_IDS: readonly TeamId[] = ["A", "B", "C", "D"];
 
@@ -341,6 +342,22 @@ export function createNovaStaffSocketAdapter(params: {
   let resyncDebounceTimer: ReturnType<typeof setTimeout> | null = null;
   let inFlightSyncTimer: ReturnType<typeof setTimeout> | null = null;
   let inFlightSyncRequest = false;
+  let clockSync: ClockSync | null = null;
+  let lastSnapshot: NovaSnapshot | null = null;
+
+  function publishSnapshot(snapshot: NovaSnapshot, initial: boolean) {
+    lastSnapshot = snapshot;
+    params.callbacks.onSnapshot({
+      ...snapshot,
+      serverClock: serverClock.estimate() ? {
+        browserTimeMs: performance.timeOrigin + performance.now(),
+        serverTimeMs: serverClock.now(),
+      } : undefined,
+    }, initial);
+  }
+
+  const onVisible = () => { if (!document.hidden) clockSync?.resync(); };
+  if (typeof document !== "undefined") document.addEventListener("visibilitychange", onVisible);
 
   let tracker = createVersionTracker(
     currentSessionId,
@@ -384,6 +401,7 @@ export function createNovaStaffSocketAdapter(params: {
 
   function openSocket() {
     if (closedByUs) return;
+    lastSnapshot = null;
     const epoch = `conn-${currentSessionId}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     tracker = createVersionTracker(currentSessionId, epoch);
     params.callbacks.onStatusChange("connecting");
@@ -395,14 +413,27 @@ export function createNovaStaffSocketAdapter(params: {
     socket.onopen = () => {
       if (ws !== socket || closedByUs) return;
       retryMs = 1000;
+      clockSync?.stop();
+      clockSync = new ClockSync(serverClock, envelope => {
+        if (ws === socket && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(envelope));
+      });
+      clockSync.start();
       params.callbacks.onStatusChange("open");
     };
 
     socket.onmessage = (event) => {
       if (ws !== socket || closedByUs) return;
+      let raw: unknown = null;
+      try { raw = JSON.parse(String(event.data)); } catch { /* Existing parser below handles malformed frames. */ }
+      if (isMessage(raw) && clockSync?.handle(raw, serverClock.monotonic())) {
+        // Publish improved estimates even if no game state changed after the initial sync.
+        if (raw.type === "TIME_SYNC_RESULT" && lastSnapshot) publishSnapshot(lastSnapshot, false);
+        return;
+      }
       const parsed = parseIncomingStaffFrame(String(event.data));
 
       if (parsed.kind === "AUTH_ERROR") {
+        clockSync?.stop();
         clearInFlightTimer();
         params.callbacks.onStatusChange("auth_expired", `${parsed.code}: ${parsed.message}`);
         return;
@@ -421,7 +452,7 @@ export function createNovaStaffSocketAdapter(params: {
           return;
         }
         tracker = evalRes.tracker;
-        params.callbacks.onSnapshot(evalRes.snapshot, evalRes.isInitialInEpoch);
+        publishSnapshot(evalRes.snapshot, evalRes.isInitialInEpoch);
         return;
       }
 
@@ -432,6 +463,8 @@ export function createNovaStaffSocketAdapter(params: {
 
     socket.onclose = (ev) => {
       if (ws !== socket) return;
+      clockSync?.stop();
+      clockSync = null;
       clearInFlightTimer();
       if (closedByUs) {
         params.callbacks.onStatusChange("disconnected");
@@ -459,6 +492,9 @@ export function createNovaStaffSocketAdapter(params: {
   return {
     requestStateSync: requestStateSyncNow,
     switchSession(newSessionId: string) {
+      clockSync?.stop();
+      clockSync = null;
+      lastSnapshot = null;
       currentSessionId = newSessionId;
       if (reconnectTimer) {
         clearTimeout(reconnectTimer);
@@ -478,6 +514,9 @@ export function createNovaStaffSocketAdapter(params: {
       openSocket();
     },
     close() {
+      if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onVisible);
+      clockSync?.stop();
+      clockSync = null;
       closedByUs = true;
       if (reconnectTimer) clearTimeout(reconnectTimer);
       if (resyncDebounceTimer) clearTimeout(resyncDebounceTimer);

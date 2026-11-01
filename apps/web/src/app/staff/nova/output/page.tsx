@@ -48,6 +48,9 @@ import {
   createNovaBroadcastEndpoint,
 } from "@/features/nova/window-channel";
 import { useStaffSession } from "@/features/staff/session-management/StaffSessionProvider";
+import { NovaStopWaveProjection } from "@/features/nova/stop-wave-projection";
+import { novaServerNow } from "@/features/nova/stop-wave";
+import { evaluateStopWaveSync } from "@/features/nova/conditions";
 
 declare global {
   interface Window {
@@ -89,6 +92,9 @@ export default function NovaOutputPage() {
     useState<NovaAssetInspectionReport | null>(null);
   const [peerConnected, setPeerConnected] = useState(false);
   const [statusNote, setStatusNote] = useState<string | null>(null);
+  const [stopWaveDismissSignal, setStopWaveDismissSignal] = useState(0);
+  const stopWaveVisibleRef = useRef(false);
+  const onStopWaveVisibility = useCallback((visible: boolean) => { stopWaveVisibleRef.current = visible; }, []);
 
   const [shutdownTimer, setShutdownTimer] = useState<NovaShutdownTimerState>({
     active: false,
@@ -212,6 +218,9 @@ export default function NovaOutputPage() {
 
   const broadcastState = useCallback((nextState: NovaEngineState) => {
     const summary = toPlayerRuntimeSummary(nextState);
+    summary.stopWaveSync = evaluateStopWaveSync(nextState.snapshot, nextState.manifest, novaServerNow(
+      nextState.snapshot?.serverClock, performance.timeOrigin + performance.now(), Date.now(),
+    ));
     const t = shutdownTimerRef.current;
     summary.shutdownTimer = {
       active: t.active,
@@ -902,7 +911,7 @@ export default function NovaOutputPage() {
 
       // 3. Render 60fps 3D VRM NOVA + Sci-Fi Monitor + Subtitles onto `#out` canvas!
       if (
-        typeof window.renderSceneFrame === "function" &&
+        !stopWaveVisibleRef.current && typeof window.renderSceneFrame === "function" &&
         rawScenesManifestRef.current
       ) {
         const currentPlan = liveActivePlanRef.current;
@@ -957,6 +966,8 @@ export default function NovaOutputPage() {
       const res = handleCommandEnvelope(current, env, Date.now(), {
         bypassExpectedRevision: true,
       });
+      if (res.result.accepted && (intent.kind === "STOP_TO_IDLE" || intent.kind === "EMERGENCY_ESC"))
+        setStopWaveDismissSignal(value => value + 1);
       engineStateRef.current = res.state;
       setEngineState(res.state);
       executeEffects(res.effects, res.state);
@@ -1194,6 +1205,8 @@ export default function NovaOutputPage() {
               msg.envelope,
               Date.now()
             );
+            if (cmdRes.result.accepted && (msg.envelope.intent.kind === "STOP_TO_IDLE" || msg.envelope.intent.kind === "EMERGENCY_ESC"))
+              setStopWaveDismissSignal(value => value + 1);
             engineStateRef.current = cmdRes.state;
             setEngineState(cmdRes.state);
             executeEffectsRef.current(cmdRes.effects, cmdRes.state);
@@ -1453,7 +1466,7 @@ export default function NovaOutputPage() {
       {/* When running in synthetic Test-Fixture Mode, show clear non-production badge & script caption for test verification */}
       {usingTestFixtures && (
         <div
-          className="pointer-events-none absolute top-4 left-1/2 z-20 -translate-x-1/2 text-center"
+          className="pointer-events-none absolute top-4 left-1/2 z-30 -translate-x-1/2 text-center"
           data-testid="output-test-fixture-overlay"
         >
           <div className="inline-block rounded border border-amber-400/60 bg-amber-950/80 px-3 py-1 font-mono text-xs text-amber-200">
@@ -1497,7 +1510,15 @@ export default function NovaOutputPage() {
         }`}
       />
 
-      {/* Corner discrete staff trigger hotspot (invisible to audience unless hovered, or opened before show via Shift+S) */}
+      {/* The shared landscape film sits above both VRM and local MP4, below staff controls. */}
+      <div className="pointer-events-none absolute left-1/2 top-1/2 z-20"
+        style={{ width: 1920, height: 1080, transform: `translate(-50%, -50%) scale(${stageScale})` }}>
+        <NovaStopWaveProjection key={selectedSessionId ?? "none"} snapshot={engineState.snapshot}
+          sessionId={engineState.run.sessionId === selectedSessionId ? selectedSessionId : null} dismissSignal={stopWaveDismissSignal}
+          onVisibilityChange={onStopWaveVisibility} />
+      </div>
+
+      {/* Discrete staff controls stay accessible during the film. */}
       <div className="group absolute top-2 right-2 z-30 flex gap-2 opacity-0 transition-opacity hover:opacity-100 focus-within:opacity-100">
         <button
           type="button"
