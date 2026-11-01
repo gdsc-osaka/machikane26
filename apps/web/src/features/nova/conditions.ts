@@ -214,7 +214,7 @@ export function evaluateStopWaveSync(
       seekOffsetSec: 0,
       countdownSuppressedReason: manifest.countdownSyncEnabled
         ? null
-        : "カウントダウン同期は方針確定前のため無効（§10）",
+        : "カウントダウン同期はマニフェストで無効です",
     };
   }
 
@@ -233,12 +233,12 @@ export function evaluateStopWaveSync(
 
   const reservationKey = `${snapshot.sessionId}:${snapshot.stopWaveEffectStartedAt}:${snapshot.stopWaveEffectEndsAt}`;
   const countdownItem = manifest.cues.find((c) => c.cueId === "Q05_COUNTDOWN");
-  const sendMarkerMs = countdownItem?.sendMarkerMs ?? 6500;
+  const sendMarkerMs = countdownItem?.sendMarkerMs ?? 2909;
   const prepMarginMs = 400;
 
   let countdownSuppressedReason: string | null = null;
   if (!manifest.countdownSyncEnabled) {
-    countdownSuppressedReason = "カウントダウン同期は方針確定前のため無効（§10）";
+    countdownSuppressedReason = "カウントダウン同期はマニフェストで無効です";
   } else if (nowMs > startedAtMs - sendMarkerMs - prepMarginMs) {
     countdownSuppressedReason = `開始猶予不足のためカウントダウン自動発話を抑止（残り猶予 ${Math.round(
       startedAtMs - nowMs
@@ -463,9 +463,11 @@ export function evaluateAllCues(params: {
         waitingDetail = "進行での「停止波ボタン表示 (FINAL_TRANSMISSION)」実行待ち";
       }
     } else if (cueId === "Q05_COUNTDOWN") {
-      condition = manifest.countdownSyncEnabled ? "FALSE" : "UNKNOWN";
-      reason = "停止波カウントダウンは準備猶予2秒の同期課題合意前のため無効（§10）";
-      waitingDetail = "同期方針確定前は無効（スタッフが会場で合図するか説明のみ使用）";
+      condition = manifest.countdownSyncEnabled && snapshot?.stopWaveEffectStarted ? "TRUE" : "FALSE";
+      reason = manifest.countdownSyncEnabled
+        ? "停止波演出の予約時刻に同期して再生（通常のAUTO連鎖とは別）"
+        : "カウントダウン同期は無効です";
+      waitingDetail = "進行画面で「停止波演出」を操作すると共通開始時刻に合わせて再生";
     } else if (cueId === "Q05_EFFECT") {
       if (snapshot?.stopWaveEffectStarted && snapshot.stopWaveEffectStartedAt && snapshot.stopWaveEffectEndsAt) {
         condition = "TRUE";
@@ -555,10 +557,10 @@ export function evaluateAllCues(params: {
     };
   }
 
-  // Determine the next primary sequential cue candidate (excluding Q05_COUNTDOWN when disabled and Q05_EFFECT which is on the sync lane)
+  // Countdown and effect belong to the server's timing lane, not sequential AUTO.
   let nextCandidateCueId: NovaCueId | null = null;
   for (const cueId of NOVA_CUE_IDS) {
-    if (cueId === "Q05_COUNTDOWN" && !manifest.countdownSyncEnabled) continue;
+    if (cueId === "Q05_COUNTDOWN") continue;
     if (cueId === "Q05_EFFECT") continue;
     if (manifest.combinedQ03WarningAndRepair && cueId === "Q03_REPAIR") continue;
 

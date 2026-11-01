@@ -138,7 +138,7 @@ export type NovaEntryStatus =
   | "INTERRUPTED"
   | "FAILED";
 
-export type NovaPlayCause = "MANUAL" | "AUTO" | "REPLAY";
+export type NovaPlayCause = "MANUAL" | "AUTO" | "REPLAY" | "SYNC";
 
 export type NovaRunEntry = {
   cueId: NovaCueId;

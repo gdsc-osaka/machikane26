@@ -103,7 +103,7 @@ function cueList(session: GameSession, management: StaffSessionManagement | null
     {
       id: "stopwave",
       label: "停止波演出",
-      detail: "音とLED。終わるとゲームクリア",
+      detail: "NOVAの「3、2、1……送信！」に合わせて音とLEDを開始。演出が終わるとゲームクリア",
       ready: canStartStopWaveEffect(session),
       waiting: "停止波ボタンの表示待ち",
       done: phase === "FINISHED",

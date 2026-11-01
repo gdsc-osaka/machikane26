@@ -30,6 +30,7 @@ export type NovaMediaEffect =
       playbackId: string;
       filename: string;
       startPositionSec?: number;
+      scheduledStartAtMs?: number;
       afterIdleId: NovaIdleId;
     }
   | {
@@ -104,6 +105,11 @@ function recomputeDerivedState(state: NovaEngineState, nowMs: number): NovaEngin
   });
 
   const stopWaveSync = evaluateStopWaveSync(state.snapshot, state.manifest, nowMs);
+  if (state.run.entries.some((entry) => entry.cueId === "Q05_COUNTDOWN" && entry.cause === "SYNC" &&
+    (entry.status === "RESERVED" || entry.status === "STARTED" || entry.status === "COMPLETED"))) {
+    // The preparation margin was checked when reserving, not on every progress event.
+    stopWaveSync.countdownSuppressedReason = null;
+  }
 
   let selectedCueId = state.run.selectedCueId;
   if (
@@ -258,6 +264,7 @@ export function requestCue(
     playbackId?: string;
     interruptCurrent?: boolean;
     startPositionSec?: number;
+    scheduledStartAtMs?: number;
     manualWithoutServerConfirm?: boolean;
   }
 ): {
@@ -318,10 +325,14 @@ export function requestCue(
     return {
       state,
       accepted: false,
-      reason: "停止波カウントダウン（Q05_COUNTDOWN）は同期方針確定前のため無効化されています（§10）。",
+      reason: "停止波カウントダウン（Q05_COUNTDOWN）はマニフェストで無効化されています。",
       playbackId: null,
       effects: [],
     };
+  }
+
+  if (cause === "SYNC" && cueId !== "Q05_COUNTDOWN") {
+    return { state, accepted: false, reason: "同期再生は停止波カウントダウン専用です。", playbackId: null, effects: [] };
   }
 
   const evalItem = state.evaluations[cueId];
@@ -470,6 +481,7 @@ export function requestCue(
       playbackId,
       filename: cueItem.filename,
       startPositionSec,
+      ...(params.scheduledStartAtMs !== undefined ? { scheduledStartAtMs: params.scheduledStartAtMs } : {}),
       afterIdleId: cueItem.afterIdleId,
     },
   ];
@@ -610,7 +622,12 @@ export function handleCommandEnvelope(
     }
 
     case "PAUSE": {
-      if (state.mediaState !== "PLAYING" || !state.activePlaybackId) {
+      if (state.activeCueId === "Q05_COUNTDOWN" && state.run.entries.some(
+        (entry) => entry.playbackId === state.activePlaybackId && entry.cause === "SYNC"
+      )) {
+        accepted = false;
+        reason = "共通時刻に同期中のカウントダウンは一時停止できません。中止する場合は待機へ戻してください。";
+      } else if (state.mediaState !== "PLAYING" || !state.activePlaybackId) {
         accepted = false;
         reason = "再生中の動画がありません。";
       } else {
@@ -1409,6 +1426,28 @@ export function applyServerSnapshot(
     },
     nowMs
   );
+
+  // A staff stop-wave request authorizes one timed cue, even in manual mode.
+  // Reconnects never replay the countdown, and any prior attempt consumes it.
+  const sync = nextState.stopWaveSync;
+  if (
+    !isInitialOrReconnectedSync && nextState.manifest.countdownSyncEnabled &&
+    nextState.autoHoldReasons.every((reason) => reason === "INITIAL_OR_RECONNECTED") &&
+    snapshot.sessionStatus === "ACTIVE" && snapshot.phase === "FINAL_TRANSMISSION" &&
+    sync.phase === "WAITING" && sync.startedAtMs !== null && sync.reservationKey !== null &&
+    sync.countdownSuppressedReason === null &&
+    !nextState.run.entries.some((entry) => entry.cueId === "Q05_COUNTDOWN")
+  ) {
+    const markerMs = findCueManifestItem(nextState.manifest, "Q05_COUNTDOWN")?.sendMarkerMs ?? 2909;
+    const countdown = requestCue(nextState, {
+      cueId: "Q05_COUNTDOWN", cause: "SYNC", nowMs, interruptCurrent: true,
+      playbackId: `sync-countdown:${sync.reservationKey}`,
+      scheduledStartAtMs: sync.startedAtMs - markerMs,
+    });
+    if (countdown.accepted) {
+      return { state: countdown.state, sessionMismatchDetected: false, effects: countdown.effects };
+    }
+  }
 
   const autoCheck = maybeTriggerAutoCue(nextState, nowMs);
   nextState = autoCheck.state;

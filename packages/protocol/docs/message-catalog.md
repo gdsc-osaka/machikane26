@@ -1014,7 +1014,7 @@ Server → 対象sessionの全Participant Web / 対象sessionのStaff Web / 対�
 
 Staffが運営上よいタイミングで全体演出を開始するときに送ります。参加者ボタンの押下状態は開始条件にしません。
 
-認証済みStaffからの`ACTIVE / FINAL_TRANSMISSION`に対する最初の要求で予約します。Serverの初期設定は準備猶予2秒・演出15秒で、実機測定後に変更可能です。同じrequestIdは保存済みRESULTを返し、別requestIdでも予約済みなら元のstartedAt／endsAtを返すだけで再配信・再予約しません。演出終了後も予約済み時刻を返せますが、正式終了済みのsessionに対する新規要求は拒否します。
+認証済みStaffからの`ACTIVE / FINAL_TRANSMISSION`に対する最初の要求で予約します。Serverの初期設定は準備猶予4秒・演出15秒です。NOVAは「送信！」の2.909秒前からカウントダウン音声を再生します。既存の予約時刻は設定変更後も維持します。同じrequestIdは保存済みRESULTを返し、別requestIdでも予約済みなら元のstartedAt／endsAtを返すだけで再配信・再予約しません。演出終了後も予約済み時刻を返せますが、正式終了済みのsessionに対する新規要求は拒否します。
 
 演出終了時はreadyに関係なく全teamをCLEAREDとします。演出・クリア画面・後日談は全team共通です。readyは各teamの座標正解の進捗として保持します。
 

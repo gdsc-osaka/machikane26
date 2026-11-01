@@ -802,6 +802,7 @@ test("T13: セッション切替時、旧sessionの再生中台詞を INTERRUPTE
 
 test("T14 & T15: 停止波カウントダウン無効化と startedAt〜endsAt 共通時刻追従、および Q05_SUCCESS の gameClearedAt + 機器安定確認ゲート", () => {
   let state = createReadyState(10_000);
+  state = { ...state, manifest: { ...state.manifest, countdownSyncEnabled: false } };
 
   // Q05_COUNTDOWN is rejected while countdownSyncEnabled is false
   const cdAttempt = requestCue(state, {

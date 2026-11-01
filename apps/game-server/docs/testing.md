@@ -6,6 +6,25 @@ Server担当向け。AR担当の実装・実機確認は [AR接続ガイド](./r
 
 ## 通常Server
 
+### ブラウザからNOVAをローカル確認する
+
+手動確認には、故障注入用の継承クラスを使う `tests/wrangler.jsonc` ではなく、通常entryの `wrangler.local.jsonc` を使います。D1とDurable Objectsはローカル専用です。
+
+```powershell
+# apps/game-server
+npm run db:local
+npm run dev:local
+```
+
+別ターミナルでリポジトリのルートから次を実行します。
+
+```powershell
+$env:NEXT_PUBLIC_GAME_SERVER_WS_URL='ws://localhost:8792/ws'
+npm run dev --workspace @machikane26/web -- --port 3010
+```
+
+`http://localhost:3010/staff` へパスワード `local-staff-password` でログインし、「次のセッションを準備」→「このセッションへ切り替える」を行います。AR端末が未登録でも切り替え可能です。同じブラウザでNOVA操作・上映画面を開き、上映画面の音声を有効にして再生します。
+
 初回のみ `.dev.vars.example` を `.dev.vars` へコピーし、`npm run dev` で起動します。URLは起動ログで確認してください（標準8787）。`.dev.vars` はGit対象外でローカル専用です。
 
 通常entryはHELLO・再同期に加え、設定済みの場合だけ `/api/ops/ar-integration/` の限定運営APIを受け付けます。standaloneの `.dev.vars.example` にoperator credentialは含めていません。統合Workerの運営APIとOpenNext経路はリポジトリルートのCloudflare手順を使って検証します。Participant Webの参加登録・Cookie照合・観測・中謎・座標入力も扱います。Staffの本番認証は未接続です。

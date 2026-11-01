@@ -6,6 +6,8 @@
     "deploy": "npm --prefix ../.. run deploy:cloudflare",
     "tail": "wrangler tail --config ../../wrangler.jsonc",
     "dev": "wrangler dev",
+    "db:local": "wrangler d1 migrations apply game-server-db --local --config wrangler.local.jsonc --persist-to .wrangler/local",
+    "dev:local": "wrangler dev --local --config wrangler.local.jsonc --port 8792 --local-upstream localhost:8792 --upstream-protocol http --persist-to .wrangler/local",
     "dev:join-codes": "node scripts/dev-issue-join-codes.mjs",
     "start": "wrangler dev",
     "ops:ar-integration": "node scripts/ar-integration.mjs",

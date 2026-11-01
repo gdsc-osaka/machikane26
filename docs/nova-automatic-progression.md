@@ -17,7 +17,7 @@
 | Q05_SUCCESS | 送信案内完了、ServerのgameClearedAt、正常復帰の確認 | 確認後に自動 |
 | Q06_ENDING | 完了台詞の再生完了 | 自動で連続再生 |
 
-Q05_COUNTDOWNは同期方針が確定するまで無効。今回、自動発話の対象には加えない。
+Q05_COUNTDOWNは通常のAUTO連鎖とは別の共通時刻レーンで再生する。進行画面の停止波演出操作でServerが4秒後の開始時刻を予約し、その2.909秒前から音声を再生する。AUTOマスターOFFでも停止波の明示操作には追従する。送信案内の終了だけでは開始しない。初回接続・再接続、開始猶予不足、同じRunでの再通知では自動再演しない。
 
 ## 操作
 
@@ -71,7 +71,7 @@ Q4待機中は、Staff接続OPEN・phase=INTERFERENCE・Q4未消化・再生IDLE
 | ゲーム進行 | NOVAは`STATE_SYNC_REQUESTED`のみ送信 | 干渉開始・最終送信・停止波は既存の進行操作を使う。統合する場合も再生処理とServerへの進行要求を分離 |
 | ヘルプ | 「操作方法」から`/staff/nova/guide`を開く。AUTO条件と待機理由を操作画面に表示 | [操作ガイド](nova-operation-guide.md)も参照 |
 
-Q1の手動待ち、Q5の確認ゲート、カウントダウン無効、停止/再接続時AUTO解除、二重再生抑止を維持する。
+Q1の手動待ち、Q5の確認ゲート、停止/再接続時AUTO解除、二重再生抑止を維持する。カウントダウンの同期予約は待機戻しで中止できるが、一時停止はできない。中止はNOVAの音声のみを止め、Serverの停止波予約は取り消さない。
 
 参照実装: [条件判定](../apps/web/src/features/nova/conditions.ts)、[再生エンジン](../apps/web/src/features/nova/engine.ts)、[Staff通信アダプタ](../apps/web/src/features/nova/server-adapter.ts)、[操作画面](../apps/web/src/app/staff/nova/control/page.tsx)、[上映画面](../apps/web/src/app/staff/nova/output/page.tsx)。
 
