@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { TeamId } from "@machikane/core";
 import { isMock } from "@/lib/api";
 import { useStaffAuth } from "../components/StaffAuthGate";
@@ -52,13 +52,14 @@ export function ArDeviceManagementPanel() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
-  const refreshDevices = useCallback(async () => {
-    if (isMock) return;
-    setLoading(true);
-    setListLoaded(false);
-    setError("");
-    try {
-      const result = await staffHttp<DeviceListResponse>("/api/admin/devices");
+  const requestGeneration = useRef(0);
+  // Every list request shares one generation, including the initial StrictMode request.
+  // Older replies must never replace a newer registration or a refreshed list.
+  const loadDevices = useCallback(() => {
+    if (isMock) return Promise.resolve();
+    const generation = ++requestGeneration.current;
+    return staffHttp<DeviceListResponse>("/api/admin/devices").then((result) => {
+      if (generation !== requestGeneration.current) return;
       setDevices(result.devices);
       setListLoaded(true);
       const nextClientIds: Partial<Record<TeamId, string>> = {};
@@ -67,17 +68,27 @@ export function ArDeviceManagementPanel() {
         if (device) nextClientIds[teamSlot] = device.clientId;
       }
       setClientIds(nextClientIds);
-    } catch (failure) {
+    }, (failure) => {
+      if (generation !== requestGeneration.current) return;
       if (failure instanceof StaffHttpError && failure.status === 401) requireLogin();
       setError(apiErrorMessage(failure));
-    } finally {
-      setLoading(false);
-    }
+    }).finally(() => {
+      if (generation === requestGeneration.current) setLoading(false);
+    });
   }, [requireLogin]);
 
+  const refreshDevices = useCallback(async () => {
+    if (isMock) return;
+    setLoading(true);
+    setListLoaded(false);
+    setError("");
+    await loadDevices();
+  }, [loadDevices]);
+
   useEffect(() => {
-    void refreshDevices();
-  }, [refreshDevices]);
+    void loadDevices();
+    return () => { requestGeneration.current += 1; };
+  }, [loadDevices]);
 
   const deviceForSlot = (teamSlot: TeamId) => devices.find((device) => device.teamSlot === teamSlot) ?? null;
 
