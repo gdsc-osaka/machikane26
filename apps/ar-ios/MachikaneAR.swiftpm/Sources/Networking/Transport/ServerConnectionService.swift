@@ -43,6 +43,9 @@ public final class ServerConnectionService: NSObject, ObservableObject, URLSessi
     internal func fixtureReceive(_ data: Data) {
         processIncomingData(data, generation: activeGeneration, receivedAt: ServerClock.continuousSeconds())
     }
+    #if QR_VISIBILITY_FIXTURE
+    internal func fixtureSetTimeSyncPending(_ pending: Bool) { timeSyncPending = pending }
+    #endif
     #endif
     private var timeSyncTask: Task<Void, Never>? = nil
     private var timeSyncTimeoutTask: Task<Void, Never>? = nil

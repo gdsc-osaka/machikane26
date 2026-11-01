@@ -53,6 +53,9 @@ struct QRVisibilityFixture {
         func count(_ status: String) -> Int {
             reports.filter { ($0["payload"] as? [String: Any])?["status"] as? String == status }.count
         }
+        func countError(_ error: String) -> Int {
+            reports.filter { ($0["payload"] as? [String: Any])?["errorCode"] as? String == error }.count
+        }
         control.qrRendered(issue: issue, succeeded: true)
         guard count("READY") == 0 else { fatalError("READY precedes CONNECTED") }
         control.fixtureReleaseGameStatus()
@@ -91,6 +94,77 @@ struct QRVisibilityFixture {
         control.qrRendered(issue: replacement, succeeded: false)
         guard count("FAILED") == 2 && !control.fixturePendingStatuses(issue: replacement).contains("READY") else {
             fatalError("A rendering failure must supersede the replacement's pending READY")
+        }
+        // A QR reappearing supersedes a prior issue-unknown QR failure, but not a game failure.
+        control.fixtureReportFailure(issue: nil, error: "QR_UNAVAILABLE")
+        control.fixtureReportFailure(issue: nil, error: "STATE_SYNC_TIMEOUT")
+        control.qrRendered(issue: replacement, succeeded: true)
+        guard !control.fixtureHasPending(status: "FAILED", issue: nil, error: "QR_UNAVAILABLE"),
+              control.fixtureHasPending(status: "FAILED", issue: nil, error: "STATE_SYNC_TIMEOUT"),
+              control.fixtureHasPending(status: "CONNECTED", issue: nil, error: nil) else {
+            fatalError("A visible QR must supersede only its prior QR-unavailable report")
+        }
+
+        // The image can fail before CONNECTED reaches the controller. Preserve that result,
+        // then report it once the deferred real status callback is delivered.
+        control.fixtureDeferGameStatus()
+        let beforeConnectedFailure = countError("QR_RENDER_FAILED")
+        control.qrRendered(issue: replacement, succeeded: false)
+        guard countError("QR_RENDER_FAILED") == beforeConnectedFailure else {
+            fatalError("A render failure cannot be reported before CONNECTED")
+        }
+        control.fixtureReleaseGameStatus()
+        guard countError("QR_RENDER_FAILED") == beforeConnectedFailure + 1 else {
+            fatalError("A render failure must be reported after CONNECTED")
+        }
+        control.fixtureReleaseGameStatus()
+        guard countError("QR_RENDER_FAILED") == beforeConnectedFailure + 1 else {
+            fatalError("A deferred render failure must be reported only once")
+        }
+
+        // The same outcome is deferred while the server clock sample is pending.
+        control.qrRendered(issue: replacement, succeeded: true)
+        game.fixtureSetTimeSyncPending(true)
+        let beforeClockFailure = countError("QR_RENDER_FAILED")
+        control.qrRendered(issue: replacement, succeeded: false)
+        guard countError("QR_RENDER_FAILED") == beforeClockFailure else {
+            fatalError("A render failure must wait for the pending server clock")
+        }
+        game.fixtureSetTimeSyncPending(false)
+        for _ in 0..<100 {
+            if countError("QR_RENDER_FAILED") == beforeClockFailure + 1 { break }
+            try? await Task.sleep(nanoseconds: 20_000_000)
+        }
+        guard countError("QR_RENDER_FAILED") == beforeClockFailure + 1 else {
+            fatalError("A render failure must be reported after the clock becomes available")
+        }
+        game.fixtureSetTimeSyncPending(true)
+        control.qrRendered(issue: replacement, succeeded: false)
+        control.qrHidden(issue: replacement)
+        game.fixtureSetTimeSyncPending(false)
+        try? await Task.sleep(nanoseconds: 100_000_000)
+        guard countError("QR_RENDER_FAILED") == beforeClockFailure + 1 else {
+            fatalError("A hidden image must not report a deferred render failure")
+        }
+        game.fixtureSetTimeSyncPending(true)
+        control.qrRendered(issue: replacement, succeeded: false)
+        let thirdIssue = UUID().uuidString
+        receive(["protocolVersion": "0.1", "type": "PARTICIPANT_JOIN_QR_SET", "sessionId": "fixture-session",
+                 "teamId": "A", "timestamp": stamp, "stateVersion": 4,
+                 "payload": ["issueRequestId": thirdIssue, "joinUrl": "https://example.test/join-third",
+                             "expiresAt": ProtocolDateFormatter.string(from: Date().addingTimeInterval(60))]])
+        for _ in 0..<100 {
+            if control.qrIssueId == nil { break }
+            try? await Task.sleep(nanoseconds: 20_000_000)
+        }
+        guard control.qrIssueId == nil else { fatalError("Old QR was not cleared while awaiting the clock") }
+        game.fixtureSetTimeSyncPending(false)
+        for _ in 0..<100 {
+            if control.qrIssueId == thirdIssue { break }
+            try? await Task.sleep(nanoseconds: 20_000_000)
+        }
+        guard control.qrIssueId == thirdIssue, countError("QR_RENDER_FAILED") == beforeClockFailure + 1 else {
+            fatalError("Reissue must discard a deferred render failure for the previous QR")
         }
         control.stop(clearGame: true); game.fixtureSend = nil; control.fixtureControlSend = nil
         print("PASS: delayed CONNECTED, QR visibility and same-issue redisplay")

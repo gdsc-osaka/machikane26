@@ -79,7 +79,7 @@ func runDeviceControlPolicyTests() {
     assertTest(!ready("new", "new", 1, true, false), "Disconnected game cannot report READY")
     assertTest(!ready("new", "new", 1, true, true, false), "READY requires CONNECTED")
     func supersedes(_ status: String, _ pendingIssue: String?, _ visible: Bool, _ issue: String = "qr-1") -> Bool {
-        DeviceControlPolicy.supersedesQRReport(pendingStatus: status, pendingIssue: pendingIssue,
+        DeviceControlPolicy.supersedesQRReport(pendingStatus: status, pendingIssue: pendingIssue, pendingError: nil,
                                                pendingAssignment: a, currentAssignment: a, currentIssue: issue, visible: visible)
     }
     assertTest(supersedes("READY", "qr-1", false), "Opening settings cancels retries for the hidden QR's prior READY")
@@ -87,10 +87,19 @@ func runDeviceControlPolicyTests() {
     assertTest(supersedes("FAILED", "qr-1", true), "Showing the QR again cancels retries for its prior FAILED")
     assertTest(!supersedes("READY", "qr-1", true), "Showing the QR retains pending READY")
     assertTest(!supersedes("READY", "qr-2", false), "Visibility changes do not affect a different QR issue")
-    assertTest(!DeviceControlPolicy.supersedesQRReport(pendingStatus: "READY", pendingIssue: "qr-1",
+    assertTest(!DeviceControlPolicy.supersedesQRReport(pendingStatus: "READY", pendingIssue: "qr-1", pendingError: nil,
         pendingAssignment: foreign, currentAssignment: a, currentIssue: "qr-1", visible: false),
         "Visibility changes do not affect another team's assignment even if its issue ID is repeated")
     assertTest(!supersedes("FAILED", nil, true), "Visibility changes do not discard unrelated connection failures")
+    assertTest(DeviceControlPolicy.supersedesQRReport(pendingStatus: "FAILED", pendingIssue: nil,
+        pendingError: "QR_UNAVAILABLE", pendingAssignment: a, currentAssignment: a, currentIssue: "qr-1", visible: true),
+        "A visible QR supersedes an earlier issue-unknown QR_UNAVAILABLE")
+    assertTest(!DeviceControlPolicy.supersedesQRReport(pendingStatus: "FAILED", pendingIssue: nil,
+        pendingError: "STATE_SYNC_TIMEOUT", pendingAssignment: a, currentAssignment: a, currentIssue: "qr-1", visible: true),
+        "A visible QR does not discard an unrelated synchronization failure")
+    assertTest(!DeviceControlPolicy.supersedesQRReport(pendingStatus: "FAILED", pendingIssue: nil,
+        pendingError: "QR_UNAVAILABLE", pendingAssignment: foreign, currentAssignment: a, currentIssue: "qr-1", visible: true),
+        "An issue-unknown failure on another assignment is never discarded")
     assertTest(!supersedes("CONNECTED", nil, false), "Visibility changes do not discard CONNECTED")
     let expiry = Date(timeIntervalSince1970: 1_030)
     // The device clock is ahead by a minute. Do not reject until the first
