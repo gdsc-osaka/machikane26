@@ -62,6 +62,7 @@ function setup(identity = null, deadline = Date.now() + 10_000, extraEnv = {}) {
           deleteAlarm: async () => { nextAlarm = null; },
           get: async (key) => working.has(key) ? structuredClone(working.get(key)) : undefined,
           put: async (key, value) => working.set(key, structuredClone(value)),
+          delete: async (key) => working.delete(key),
         };
         const result = await callback(transaction);
         values.clear();
@@ -497,6 +498,81 @@ test("authenticated Staff starts interference through the common action path exa
   assert.equal(socket.sent.at(-1).stateVersion, 2);
   assert.equal(values.get("game_session_state").stateVersion, 2);
   assert.equal(hardwareRelays.length, 1, "replaying an action does not emit its Hardware effect again");
+});
+
+test("interference commit survives publication failure and alarm syncs the latest state without hardware duplicates", async () => {
+  const { state, socket, values, hardwareRelays, alarm } = setup(staff);
+  await state.prepareIntegrationSession("session-01", randomUUID());
+  const dispatch = state.dispatchGameActionEvents.bind(state);
+  let fail = true;
+  state.dispatchGameActionEvents = async (...args) => {
+    if (fail) { fail = false; throw new Error("failure after commit"); }
+    return dispatch(...args);
+  };
+  const action = { kind: "startInterference", requestId: randomUUID(), sessionId: "session-01",
+    actor: { kind: "operator", principalId: "test-operator", sessionId: "session-01", teamId: null } };
+  await assert.rejects(state.applyGameAction(action), /failure after commit/);
+  const pending = values.get("pending_interference_sync");
+  assert.ok(pending);
+  assert.equal(values.get("game_session_state").phase, "INTERFERENCE");
+  assert.ok(values.get("game_session_state").interferenceEndsAt);
+  assert.ok(alarm() <= pending.nextAttemptAt);
+  // The recovery must reflect a clear that happened after the failed publication.
+  values.set("team_state:A", { ...values.get("team_state:A"), interferenceCleared: true });
+  values.set("pending_interference_sync", { ...pending, nextAttemptAt: Date.now() - 1 });
+  await state.alarm();
+  const snapshot = socket.sent.find((item) => item.type === "STATE_SYNC");
+  assert.equal(snapshot.payload.phase, "INTERFERENCE");
+  assert.equal(snapshot.payload.teams.find((team) => team.teamId === "A").interferenceCleared, true);
+  assert.equal(socket.sent.some((item) => item.type === "INTERFERENCE_STARTED"), false);
+  assert.equal(values.has("pending_interference_sync"), false);
+  assert.equal(hardwareRelays.length, 1);
+  await state.applyGameAction(action);
+  assert.equal(hardwareRelays.length, 1);
+});
+
+test("interference commit rolls back if its recovery record cannot be saved", async () => {
+  const { state, ctx, values } = setup(staff);
+  await state.prepareIntegrationSession("session-01", randomUUID());
+  const transaction = ctx.storage.transaction;
+  ctx.storage.transaction = (callback) => transaction((tx) => callback({
+    ...tx, put: async (key, value) => {
+      if (key === "pending_interference_sync") throw new Error("recovery storage unavailable");
+      return tx.put(key, value);
+    },
+  }));
+  await assert.rejects(state.applyGameAction({ kind: "startInterference", requestId: randomUUID(), sessionId: "session-01",
+    actor: { kind: "operator", principalId: "test-operator", sessionId: "session-01", teamId: null } }), /recovery storage unavailable/);
+  assert.equal(values.get("game_session_state").phase, "ANALYSIS");
+  assert.equal(values.get("game_session_state").interferenceEndsAt, undefined);
+  assert.equal(values.has("pending_interference_sync"), false);
+});
+
+test("an exception in alarm recovery postpones the next retry", async () => {
+  const { state, values, alarm } = setup(staff);
+  await state.prepareIntegrationSession("session-01", randomUUID());
+  values.set("pending_interference_sync", { sessionId: "session-01", stateVersion: 2, nextAttemptAt: Date.now() - 1 });
+  const getState = state.getState.bind(state);
+  let fail = true;
+  state.getState = async () => { if (fail) { fail = false; throw new Error("temporary storage read failure"); } return getState(); };
+  await state.alarm();
+  assert.ok(values.get("pending_interference_sync").nextAttemptAt > Date.now());
+  assert.ok(alarm() > Date.now());
+});
+
+test("a failed recovery send leaves the work queued and does not undo another session", async () => {
+  const { state, socket, values } = setup(staff);
+  await state.prepareIntegrationSession("session-01", randomUUID());
+  values.set("pending_interference_sync", { sessionId: "session-01", stateVersion: 2, nextAttemptAt: Date.now() - 1 });
+  socket.send = () => { throw new Error("send failure"); };
+  await state.alarm();
+  assert.ok(values.get("pending_interference_sync").nextAttemptAt > Date.now());
+  assert.equal(socket.readyState, 3);
+  values.set("game_session_state", { ...values.get("game_session_state"), sessionId: "session-02", phase: "FINAL_TRANSMISSION" });
+  values.set("pending_interference_sync", { ...values.get("pending_interference_sync"), nextAttemptAt: Date.now() - 1 });
+  await state.alarm();
+  assert.equal(values.has("pending_interference_sync"), false);
+  assert.equal(values.get("game_session_state").phase, "FINAL_TRANSMISSION");
 });
 
 test("a temporary HardwareHub RPC failure leaves the committed Hardware event for alarm retry", async () => {

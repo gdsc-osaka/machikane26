@@ -7,9 +7,13 @@ import {
 	isHardwareGameEvent, type HardwareOutboxRecord,
 } from "./hardware-outbox";
 import { STOP_WAVE_EFFECT_DURATION_MS, STOP_WAVE_EFFECT_START_DELAY_MS } from "../config/game-timing";
+import { INTERFERENCE_DURATION_MS } from "../config/game";
 import type { StopWaveTiming } from "../domain/stop-wave";
 
 const SESSION_STATE_KEY = "game_session_state";
+export const INTERFERENCE_SYNC_KEY = "pending_interference_sync";
+export interface PendingInterferenceSync { sessionId: string; stateVersion: number; nextAttemptAt: number }
+
 
 /**
  * Shape and key shared by every processed request: the game actions below and the Participant
@@ -141,6 +145,19 @@ export async function executeGameAction(
 		}
 
 		if (plan.changed) {
+			const started = plan.events.find((event) => event.kind === "interferenceStarted");
+			if (started !== undefined) {
+				// State, deadline and recovery work must survive or roll back together.
+				const deadline = plan.session.interferenceEndsAt ?? new Date(Date.parse(started.occurredAt) + INTERFERENCE_DURATION_MS).toISOString();
+				plan.session.interferenceEndsAt = deadline;
+				const nextAttemptAt = Date.parse(timestamp) + HARDWARE_RELAY_RETRY_INTERVAL_MS;
+				await transaction.put<PendingInterferenceSync>(INTERFERENCE_SYNC_KEY, {
+					sessionId: started.sessionId, stateVersion: started.stateVersion, nextAttemptAt,
+				});
+				const alarm = await transaction.getAlarm();
+				const earliest = Math.min(Date.parse(deadline), nextAttemptAt);
+				if (alarm === null || earliest < alarm) await transaction.setAlarm(earliest);
+			}
 			await transaction.put(SESSION_STATE_KEY, plan.session);
 			if (action.kind === "startStopWaveEffect") {
 				const deadline = Date.parse(plan.session.stopWaveEffectEndsAt!);
