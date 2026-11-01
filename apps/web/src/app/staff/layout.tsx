@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import type { ReactNode } from "react";
 import { Inter, JetBrains_Mono } from "next/font/google";
 import { StaffSessionProvider } from "@/features/staff/session-management/StaffSessionProvider";
 import { StaffAuthGate } from "@/features/staff/components/StaffAuthGate";
@@ -27,7 +28,7 @@ export const metadata: Metadata = {
  * font-sans / font-mono が指す変数をこの階層だけ差し替えることで、
  * 既存のクラス名を変えずにフォントを切り替えている。
  */
-export default function StaffLayout({ children }: LayoutProps<"/staff">) {
+export default function StaffLayout({ children }: { children: ReactNode }) {
   return (
     <div
       className={`${inter.variable} ${jetbrainsMono.variable} min-h-screen bg-base-bg text-[#dfe6e9]`}

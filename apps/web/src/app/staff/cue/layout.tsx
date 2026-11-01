@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import type { ReactNode } from "react";
 
 /**
  * 進行担当の端末が開く画面。ゲーム開始から停止波までの合図をここだけで出す。
@@ -10,6 +11,6 @@ export const metadata: Metadata = {
   description: "宇宙観測ゲーム 手動演出用",
 };
 
-export default function StaffCueLayout({ children }: LayoutProps<"/staff/cue">) {
+export default function StaffCueLayout({ children }: { children: ReactNode }) {
   return children;
 }
