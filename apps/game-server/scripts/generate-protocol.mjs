@@ -75,7 +75,7 @@ await mkdir(output, { recursive: true });
 for (const [file, content] of Object.entries(artifacts)) {
   const target = new URL(file, output);
   if (process.argv.includes("--check")) {
-    if (await readFile(target, "utf8").catch(() => "") !== content) throw new Error(`Stale generated protocol: ${file}. Run npm run protocol:generate.`);
+    if ((await readFile(target, "utf8").catch(() => "")).replace(/\r\n/g, "\n") !== content) throw new Error(`Stale generated protocol: ${file}. Run npm run protocol:generate.`);
   } else await writeFile(target, content);
 }
 console.log(`Protocol ${process.argv.includes("--check") ? "checked" : "generated"}: ${types.length} message types.`);
