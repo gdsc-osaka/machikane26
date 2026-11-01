@@ -8,7 +8,7 @@ namespace Machikane26Sound
     internal sealed class EffectPlayer
     {
         private readonly SoundManager sound;
-        private readonly BgmPlayer bgm;
+        private readonly BgmPlayer? bgm;
         private readonly SoundTrack warning;
         private readonly SoundTrack success;
         private readonly SoundTrack allSuccess;
@@ -19,7 +19,7 @@ namespace Machikane26Sound
 
         /// <param name="stopWaveSuccessOffset">Where success.wav starts in the stop-wave track; the BGM is
         /// silent from there to the end of the wave.</param>
-        public EffectPlayer(SoundManager sound, BgmPlayer bgm, SoundTrack warning, SoundTrack success, SoundTrack allSuccess,
+        public EffectPlayer(SoundManager sound, BgmPlayer? bgm, SoundTrack warning, SoundTrack success, SoundTrack allSuccess,
             SoundTrack stopWave, TimeSpan stopWaveSuccessOffset)
         {
             this.sound = sound;
@@ -37,11 +37,14 @@ namespace Machikane26Sound
         /// </summary>
         public void PlayWarning(DateTimeOffset effectAt)
         {
-            BgmSchedule bgmSchedule = bgm.Schedule;
-            // A relay retry carries the same effectAt and must not restart the warning BGM.
-            if (bgmSchedule.WarningSilenceFrom != effectAt)
+            if (bgm is not null)
             {
-                bgm.Schedule = bgmSchedule with { WarningSilenceFrom = effectAt, WarningFrom = effectAt + warning.Duration, WarningUntil = null };
+                BgmSchedule bgmSchedule = bgm.Schedule;
+                // A relay retry carries the same effectAt and must not restart the warning BGM.
+                if (bgmSchedule.WarningSilenceFrom != effectAt)
+                {
+                    bgm.Schedule = bgmSchedule with { WarningSilenceFrom = effectAt, WarningFrom = effectAt + warning.Duration, WarningUntil = null };
+                }
             }
 
             // A relay retry can arrive after the whole warning would have played; stay silent then.
@@ -58,10 +61,13 @@ namespace Machikane26Sound
         /// </summary>
         public void PlayAllSuccess(DateTimeOffset effectAt)
         {
-            BgmSchedule bgmSchedule = bgm.Schedule;
-            if (bgmSchedule.WarningSilenceFrom is not null && bgmSchedule.WarningUntil is null)
+            if (bgm is not null)
             {
-                bgm.Schedule = bgmSchedule with { WarningUntil = effectAt };
+                BgmSchedule bgmSchedule = bgm.Schedule;
+                if (bgmSchedule.WarningSilenceFrom is not null && bgmSchedule.WarningUntil is null)
+                {
+                    bgm.Schedule = bgmSchedule with { WarningUntil = effectAt };
+                }
             }
 
             // A relay retry can arrive after the whole sound would have played; stay silent then.
@@ -76,6 +82,7 @@ namespace Machikane26Sound
         /// </summary>
         public void SyncWarningLight(bool on, DateTimeOffset now)
         {
+            if (bgm is null) return;
             BgmSchedule bgmSchedule = bgm.Schedule;
             if (on && !bgmSchedule.InWarningAt(now))
             {
@@ -98,9 +105,12 @@ namespace Machikane26Sound
             stopWaveSchedule = (startedAt, endsAt);
             stopWavePlayback = sound.Clock.UtcNow < endsAt ? sound.Play(stopWave, startedAt, endsAt, "stop wave") : null;
 
-            // No BGM while success.wav plays: from its start in the track until the wave is cut or the track ends.
-            DateTimeOffset trackEnd = startedAt + stopWave.Duration;
-            bgm.Schedule = bgm.Schedule with { MuteFrom = startedAt + stopWaveSuccessOffset, MuteUntil = endsAt < trackEnd ? endsAt : trackEnd };
+            if (bgm is not null)
+            {
+                // No BGM while success.wav plays: from its start in the track until the wave is cut or the track ends.
+                DateTimeOffset trackEnd = startedAt + stopWave.Duration;
+                bgm.Schedule = bgm.Schedule with { MuteFrom = startedAt + stopWaveSuccessOffset, MuteUntil = endsAt < trackEnd ? endsAt : trackEnd };
+            }
         }
 
         /// <summary>A snapshot without STOP_WAVE cancels the reservation, including one not yet started.</summary>
@@ -109,7 +119,10 @@ namespace Machikane26Sound
             stopWavePlayback?.Stop();
             stopWavePlayback = null;
             stopWaveSchedule = null;
-            bgm.Schedule = bgm.Schedule with { MuteFrom = null, MuteUntil = null };
+            if (bgm is not null)
+            {
+                bgm.Schedule = bgm.Schedule with { MuteFrom = null, MuteUntil = null };
+            }
         }
     }
 }
