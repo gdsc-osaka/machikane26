@@ -18,6 +18,8 @@ public final class ServerConnectionService: NSObject, ObservableObject, URLSessi
     @Published public private(set) var reconnectAttempt: Int = 0
     /// Server の時計に合わせた時刻。演出の時刻（effectAt・startedAt・endsAt）はこれで判断する
     public let serverClock = ServerClock()
+    @Published public private(set) var timeSyncPending = false
+    @Published public private(set) var serverClockRevision = 0
 
     private let stateMachine = ConnectionStateMachine()
     private let reconnectPolicy = ReconnectPolicy()
@@ -43,6 +45,7 @@ public final class ServerConnectionService: NSObject, ObservableObject, URLSessi
     }
     #endif
     private var timeSyncTask: Task<Void, Never>? = nil
+    private var timeSyncTimeoutTask: Task<Void, Never>? = nil
     /// 返事を待っている TIME_SYNC の送信時刻（ServerClock.continuousSeconds）
     private var timeSyncSentAt: [String: TimeInterval] = [:]
 
@@ -463,6 +466,8 @@ public final class ServerConnectionService: NSObject, ObservableObject, URLSessi
             if serverClock.addSample(sentAt: sentAt, serverReceivedAt: result.serverReceivedAt,
                                      serverSentAt: result.serverSentAt, receivedAt: receivedAt),
                let estimate = serverClock.estimate {
+                timeSyncPending = false
+                serverClockRevision += 1
                 SafeLogger.shared.log(event: "TIME_SYNC", details: String(format: "deviceAheadMs=%.0f errorMs=%.0f",
                                                                          estimate.deviceAhead * 1000, estimate.error * 1000))
             }
@@ -649,6 +654,12 @@ public final class ServerConnectionService: NSObject, ObservableObject, URLSessi
         // The fixture has no socket peer; production TIME_SYNC is exercised separately.
         if fixtureSend != nil { return }
         #endif
+        timeSyncPending = true
+        timeSyncTimeoutTask = Task { @MainActor [weak self] in
+            do { try await Task.sleep(nanoseconds: 2_000_000_000) } catch { return }
+            guard let self = self, self.activeGeneration == generation else { return }
+            self.timeSyncPending = false
+        }
         timeSyncTask = Task { @MainActor [weak self] in
             var count = 8
             while true {
@@ -665,9 +676,14 @@ public final class ServerConnectionService: NSObject, ObservableObject, URLSessi
     }
 
     private func stopTimeSync() {
+        timeSyncPending = false
+        timeSyncTimeoutTask?.cancel()
+        timeSyncTimeoutTask = nil
         timeSyncTask?.cancel()
         timeSyncTask = nil
         timeSyncSentAt.removeAll()
+        serverClock.reset()
+        serverClockRevision += 1
     }
 
     private func sendTimeSyncRequest() {

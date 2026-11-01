@@ -77,6 +77,7 @@ final class DeviceControlService: NSObject, ObservableObject {
     private var applying = false
     private var qrExpiry: Date?
     private var rejectedIssueId: String?
+    private var clockExpiredIssueId: String?
     private var resumePlaying = false
     private var missingQRFromRestart = false
     private var observedGameGeneration: Int?
@@ -90,6 +91,13 @@ final class DeviceControlService: NSObject, ObservableObject {
         }.store(in: &subscriptions)
         game.$progress.receive(on: DispatchQueue.main).sink { [weak self] value in
             Task { @MainActor [weak self] in self?.gameProgressChanged(value) }
+        }.store(in: &subscriptions)
+        // Re-evaluate a QR after the initial clock wait and on later samples.
+        game.$timeSyncPending.receive(on: DispatchQueue.main).sink { [weak self] _ in
+            Task { @MainActor [weak self] in self?.gameClockChanged() }
+        }.store(in: &subscriptions)
+        game.$serverClockRevision.receive(on: DispatchQueue.main).sink { [weak self] _ in
+            Task { @MainActor [weak self] in self?.gameClockChanged() }
         }.store(in: &subscriptions)
     }
 
@@ -223,7 +231,7 @@ final class DeviceControlService: NSObject, ObservableObject {
         wantsConnection = false; isEnabled = false; reconnectWork?.cancel(); reconnectWork = nil
         closeTransport(); currentAssignment = nil; pendingReports.removeAll()
         teamConflict = nil; pendingClaim = nil; requestedTeamOnHello = nil; uncertainTeam = nil; isClaimPending = false
-        clearQR(); rejectedIssueId = nil; reportedConnected = false; gameWasSynced = false; observedGameGeneration = nil
+        clearQR(); rejectedIssueId = nil; clockExpiredIssueId = nil; reportedConnected = false; gameWasSynced = false; observedGameGeneration = nil
         if clearGame { game.prepareForDeviceAssignment() }
         lastTransportFailure = nil
         status = "管理接続: 未接続"
@@ -472,7 +480,7 @@ final class DeviceControlService: NSObject, ObservableObject {
         case .apply: break
         }
         applying = true
-        currentAssignment = assignment; pendingReports.removeAll(); clearQR(); rejectedIssueId = nil
+        currentAssignment = assignment; pendingReports.removeAll(); clearQR(); rejectedIssueId = nil; clockExpiredIssueId = nil
         reportedConnected = false; gameWasSynced = false; observedGameGeneration = nil
         let samePersistedAssignment = defaults.string(forKey: "deviceControl.lastSwitch") == assignment.switchId
             && defaults.integer(forKey: "deviceControl.lastVersion") == assignment.version
@@ -546,7 +554,7 @@ final class DeviceControlService: NSObject, ObservableObject {
         observedGameGeneration = state.presentationGeneration
         if changedGeneration {
             // TEAM_RESET invalidates the old gameplay/QR and permits the newly issued QR to appear.
-            resumePlaying = false; missingQRFromRestart = false; rejectedIssueId = nil
+            resumePlaying = false; missingQRFromRestart = false; rejectedIssueId = nil; clockExpiredIssueId = nil
             defaults.set(false, forKey: "deviceControl.enteredExperience")
             defaults.set(false, forKey: "deviceControl.qrShown")
         }
@@ -565,28 +573,58 @@ final class DeviceControlService: NSObject, ObservableObject {
             clearQR(); return
         }
         guard !resumePlaying, let qr = state.participantJoinQR else { return }
+        guard !game.timeSyncPending else { return }
         guard qr.issueRequestId != rejectedIssueId else { return }
         rejectedIssueId = nil
         if qr.issueRequestId == qrIssueId { return }
-        guard let expiry = ProtocolDateFormatter.date(from: qr.expiresAt), expiry > Date() else {
-            rejectedIssueId = qr.issueRequestId; clearQR()
+        guard let expiry = ProtocolDateFormatter.date(from: qr.expiresAt),
+              case .valid = DeviceControlPolicy.qrExpiry(expires: expiry, now: game.serverClock.now(), timeSyncPending: false) else {
+            rejectedIssueId = qr.issueRequestId; clockExpiredIssueId = qr.issueRequestId; clearQR()
             report("FAILED", issue: qr.issueRequestId, error: "QR_EXPIRED", retryable: true); return
         }
+        clockExpiredIssueId = nil
         clearQR()
         qrIssueId = qr.issueRequestId; qrUrl = qr.joinUrl; qrTeam = assignment.teamId; qrExpiry = expiry
-        let issue = qr.issueRequestId
+        scheduleQRExpiry(issue: qr.issueRequestId, expiry: expiry)
+    }
+    private func gameClockChanged() {
+        guard authenticated, game.status == .synced else { return }
+        // A delayed first sample can correct a fallback-clock expiry decision.
+        // Only retry a QR rejected for its clock expiry, never other failures.
+        if !game.timeSyncPending, let qr = game.progress.participantJoinQR,
+           qr.issueRequestId == clockExpiredIssueId,
+           let expiry = ProtocolDateFormatter.date(from: qr.expiresAt),
+           case .valid = DeviceControlPolicy.qrExpiry(expires: expiry, now: game.serverClock.now(), timeSyncPending: false) {
+            rejectedIssueId = nil; clockExpiredIssueId = nil
+        }
+        if let issue = qrIssueId, let expiry = qrExpiry { scheduleQRExpiry(issue: issue, expiry: expiry) }
+        if !game.timeSyncPending { gameProgressChanged(game.progress) }
+    }
+    private func scheduleQRExpiry(issue: String, expiry: Date) {
+        expiryWork?.cancel(); expiryWork = nil
+        guard qrIssueId == issue, qrExpiry == expiry else { return }
+        let remaining: TimeInterval
+        switch DeviceControlPolicy.qrExpiry(expires: expiry, now: game.serverClock.now(), timeSyncPending: game.timeSyncPending) {
+        case .waitingForClock: return
+        case .expired:
+            rejectedIssueId = issue; clockExpiredIssueId = issue; clearQR()
+            report("FAILED", issue: issue, error: "QR_EXPIRED", retryable: true)
+            return
+        case .valid(let value): remaining = value
+        }
         let work = DispatchWorkItem { [weak self] in
             Task { @MainActor [weak self] in
-                guard let self, self.qrIssueId == issue else { return }
-                self.rejectedIssueId = issue; self.clearQR()
-                self.report("FAILED", issue: issue, error: "QR_EXPIRED", retryable: true)
+                guard let self, self.qrIssueId == issue, self.qrExpiry == expiry else { return }
+                // The offset can change or expire while the timer is waiting.
+                self.scheduleQRExpiry(issue: issue, expiry: expiry)
             }
         }
         expiryWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + max(0, expiry.timeIntervalSinceNow), execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + min(remaining, 30), execute: work)
     }
     func qrRendered(issue: String, succeeded: Bool) {
-        guard DeviceControlPolicy.canReportReady(issue: issue, currentIssue: qrIssueId, expires: qrExpiry, now: Date(),
+        guard !game.timeSyncPending,
+              DeviceControlPolicy.canReportReady(issue: issue, currentIssue: qrIssueId, expires: qrExpiry, now: game.serverClock.now(),
             managementOnline: authenticated, gameSynced: game.status == .synced, connectedReported: reportedConnected) else { return }
         guard succeeded else { report("FAILED", issue: issue, error: "QR_RENDER_FAILED", retryable: true); return }
         guard displayedIssue != issue else { return }

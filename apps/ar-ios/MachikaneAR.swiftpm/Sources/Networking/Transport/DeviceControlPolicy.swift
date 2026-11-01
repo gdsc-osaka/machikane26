@@ -8,9 +8,16 @@ struct DeviceAssignment: Equatable {
 }
 
 enum DeviceAssignmentDecision: Equatable { case apply, duplicate, stale, conflict, wrongSlot }
+enum DeviceQRExpiry: Equatable { case waitingForClock, valid(TimeInterval), expired }
 
 /// Pure rules shared by the live controller and its transport tests.
 enum DeviceControlPolicy {
+    /// A bounded clock wait avoids rejecting a valid QR on a fast device clock.
+    static func qrExpiry(expires: Date, now: Date, timeSyncPending: Bool) -> DeviceQRExpiry {
+        guard !timeSyncPending else { return .waitingForClock }
+        let remaining = expires.timeIntervalSince(now)
+        return remaining > 0 ? .valid(remaining) : .expired
+    }
     /// Expose only a known error domain and integer code; descriptions may contain URLs or credentials.
     static func transportErrorDiagnostic(_ error: Error) -> String {
         let nsError = error as NSError

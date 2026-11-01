@@ -78,6 +78,19 @@ func runDeviceControlPolicyTests() {
     assertTest(!ready("new", "new", 1, false), "Disconnected management cannot report READY")
     assertTest(!ready("new", "new", 1, true, false), "Disconnected game cannot report READY")
     assertTest(!ready("new", "new", 1, true, true, false), "READY requires CONNECTED")
+    let expiry = Date(timeIntervalSince1970: 1_030)
+    // The device clock is ahead by a minute. Do not reject until the first
+    // server sample arrives or the bounded fallback wait finishes.
+    assertEqual(DeviceControlPolicy.qrExpiry(expires: expiry, now: Date(timeIntervalSince1970: 1_060), timeSyncPending: true),
+        .waitingForClock, "Pending clock measurement defers a fast-device QR expiry")
+    assertEqual(DeviceControlPolicy.qrExpiry(expires: expiry, now: Date(timeIntervalSince1970: 1_000), timeSyncPending: false),
+        .valid(30), "A server-corrected clock preserves a valid QR")
+    assertEqual(DeviceControlPolicy.qrExpiry(expires: expiry, now: Date(timeIntervalSince1970: 1_031), timeSyncPending: false),
+        .expired, "A server-corrected clock expires a QR even when the device is slow")
+    assertEqual(DeviceControlPolicy.qrExpiry(expires: expiry, now: Date(timeIntervalSince1970: 1_020), timeSyncPending: false),
+        .valid(10), "A later offset sample changes the remaining timer interval")
+    assertEqual(DeviceControlPolicy.qrExpiry(expires: expiry, now: Date(timeIntervalSince1970: 1_060), timeSyncPending: false),
+        .expired, "An unsupported server or timed-out sample falls back to the device clock")
     assertTest(DeviceControlPolicy.shouldInvalidateQR(visibleIssue: "old", incomingIssue: nil,
         currentGeneration: 3, incomingGeneration: 4), "TEAM_RESET hides old QR")
     assertTest(DeviceControlPolicy.shouldInvalidateQR(visibleIssue: "old", incomingIssue: nil,
