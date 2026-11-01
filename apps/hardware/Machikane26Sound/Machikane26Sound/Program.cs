@@ -18,13 +18,13 @@ namespace Machikane26Sound
         private const string warningBgmPath = "bgm_warning.wav";
 
         private const int WarningLoudVolume = 100;
-        private const int WarningQuietVolume = 30;
+        private const int WarningQuietVolume = 25;
         private const int SuccessVolume = 100;
         private const int AllSuccessVolume = 100;
         private const int StopWaveIntroVolume = 100;
         private const int StopWaveSuccessVolume = 25;
-        private const int NormalBgmVolume = 30;
-        private const int WarningBgmVolume = 30;
+        private const int NormalBgmVolume = 50;
+        private const int WarningBgmVolume = 50;
 
         private const int MaxMessageBytes = 1 << 20;
         private static readonly TimeSpan ReconnectDelay = TimeSpan.FromSeconds(2);
