@@ -11,11 +11,14 @@ namespace Machikane26Sound
     {
         private const string warningSoundPath = "warning.wav";
         private const string successSoundPath = "success.wav";
+        private const string teamSuccessSoundPath = "success_team_noise_remove.wav";
+        private const string allSuccessSoundPath = "success_all.wav";
         private const string stopWave1SoundPath = "stopwave1.wav";
 
         private const int WarningLoudVolume = 100;
         private const int WarningQuietVolume = 60;
         private const int SuccessVolume = 100;
+        private const int AllSuccessVolume = 100;
         private const int StopWaveVolume = 25;
 
         private const int MaxMessageBytes = 1 << 20;
@@ -38,7 +41,8 @@ namespace Machikane26Sound
                     .. Enumerable.Repeat((warningSoundPath, WarningLoudVolume), 2),
                     .. Enumerable.Repeat((warningSoundPath, WarningQuietVolume), 6),
                 ]),
-                success: SoundTrack.Render(sound.Format, (successSoundPath, SuccessVolume)),
+                success: SoundTrack.Render(sound.Format, (teamSuccessSoundPath, SuccessVolume)),
+                allSuccess: SoundTrack.Render(sound.Format, (allSuccessSoundPath, AllSuccessVolume)),
                 stopWave: SoundTrack.Render(sound.Format, [
                     (stopWave1SoundPath, StopWaveVolume),
                     .. Enumerable.Repeat((successSoundPath, StopWaveVolume), 6),
@@ -210,7 +214,12 @@ namespace Machikane26Sound
                     Console.WriteLine($"{FormatTime(receivedAt)} Server error: {code}");
                     break;
 
-                // INTERFERENCE_ALL_TEAMS_COMPLETED dims the LED; there is nothing to play.
+                case "INTERFERENCE_ALL_TEAMS_COMPLETED":
+                    DateTimeOffset dimAt = ReadTime(payload, "effectAt") ?? receivedAt;
+                    Console.WriteLine($"{FormatTime(receivedAt)} Received {type}: effectAt {FormatTime(dimAt)}");
+                    effects.PlayAllSuccess(dimAt);
+                    break;
+
                 default:
                     Console.WriteLine($"{FormatTime(receivedAt)} Received {type}");
                     break;

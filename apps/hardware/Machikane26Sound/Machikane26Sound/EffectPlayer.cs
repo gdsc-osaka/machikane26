@@ -10,15 +10,17 @@ namespace Machikane26Sound
         private readonly SoundManager sound;
         private readonly SoundTrack warning;
         private readonly SoundTrack success;
+        private readonly SoundTrack allSuccess;
         private readonly SoundTrack stopWave;
         private (DateTimeOffset startedAt, DateTimeOffset endsAt)? stopWaveSchedule;
         private TimedTrack? stopWavePlayback;
 
-        public EffectPlayer(SoundManager sound, SoundTrack warning, SoundTrack success, SoundTrack stopWave)
+        public EffectPlayer(SoundManager sound, SoundTrack warning, SoundTrack success, SoundTrack allSuccess, SoundTrack stopWave)
         {
             this.sound = sound;
             this.warning = warning;
             this.success = success;
+            this.allSuccess = allSuccess;
             this.stopWave = stopWave;
         }
 
@@ -32,6 +34,14 @@ namespace Machikane26Sound
 
         /// <summary>A team's success sound has no shared time; it plays on arrival.</summary>
         public void PlaySuccess() => sound.Play(success, null, null, "success");
+
+        /// <summary>Starts at effectAt, the time the LED dims after every team has finished.</summary>
+        public void PlayAllSuccess(DateTimeOffset effectAt)
+        {
+            // A relay retry can arrive after the whole sound would have played; stay silent then.
+            if (sound.Clock.UtcNow >= effectAt + allSuccess.Duration) return;
+            sound.Play(allSuccess, effectAt, null, "all success");
+        }
 
         /// <summary>
         /// Follows the stop-wave reservation from an event or a snapshot. Both carry the same times, so
