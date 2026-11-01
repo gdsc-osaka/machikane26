@@ -36,7 +36,7 @@ npm.cmd run dev --workspace @machikane26/web
 - QR要求の通信エラーは対象teamのカードに表示する。後続のServer状態で今回または別Staffによる発行が確認できたらエラーを解消し、ARの現在状態を表示する。再発行の失敗は、前のQRが残っているだけでは成功扱いにしない。
 - QR表示の失敗・期限切れ・Serverが検出した配信失敗はteamカードの操作から再発行する。再発行は新requestIdで行い、正常表示中のQRは自動で置き換えない。送信に失敗したQRは再接続のCONNECTEDだけでは復旧済みとしない。
 - 発行・再試行・再発行のボタンと送信処理は同じ準備中判定を使い、現在の切替先がWAITINGの場合だけ操作できる。ACTIVE・FINISHEDや置換済みの切替ではボタンを表示しない。
-- 4/4のREADYは切替・QR表示の準備完了を示すだけで、ゲーム開始は別のスタッフ操作とする。
+- READYは切替・QR表示の準備状況を示す。ゲーム開始は別のスタッフ操作で、全端末のREADYは待たない。少なくとも1組、同じteamの参加者WebとARが現在ゲーム接続していることはServerが開始要求時に確認する。条件を満たさない場合は理由を表示し、接続後に再試行する。
 
 APIとDOの保存キーは[Server手順](../../game-server/docs/session-switch.md)を参照。DB migration・WebSocket protocolの追加はない。
 

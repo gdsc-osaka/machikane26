@@ -1217,7 +1217,7 @@ Server → 対象teamのParticipant Web / 割り当て済みAR / Staff Web:
 
 Staff Webが準備中のsessionを開始するときに送ります。sessionは`WAITING / OBSERVATION`である必要があります。開始を受け付ける前にServerが共有HardwareHubの配信元sessionを切り替えます。Hubへの更新に失敗した場合はゲーム状態を開始済みにせず、再試行可能なERRORを返します。
 
-チーム数、AR接続数、参加QRの表示数、READY数は開始条件にしません。開始できるのは現在準備中のsessionだけです。同じrequestIdの再送は保存済みRESULTを返し、Hub切替やstateVersion更新を繰り返しません。
+開始には、現在の切替先が対象sessionであること、切替対象の端末の割当が済んでいることに加え、同じteamのParticipant WebとARのゲーム接続が少なくとも1組、現在有効であることが必要です。QRの発行や過去の接続履歴だけでは参加中と扱いません。全teamの参加、全ARのQR表示やREADY数は開始条件にしません。条件を満たさなければ `INVALID_STATE` を返し、接続などを整えて新しいrequestIdで再試行します。同じrequestIdの成功済み再送には保存済みRESULTを返し、Hub切替やstateVersion更新を繰り返しません。
 
 Staff Web → Server:
 
