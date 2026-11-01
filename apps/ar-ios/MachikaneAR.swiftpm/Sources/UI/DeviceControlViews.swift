@@ -78,8 +78,10 @@ struct DeviceJoinQRView: View {
     let issue: String
     let team: String
     let image: UIImage?
-    init(control: DeviceControlService, issue: String, team: String, url: String) {
+    let openSettings: () -> Void
+    init(control: DeviceControlService, issue: String, team: String, url: String, openSettings: @escaping () -> Void) {
         self.control = control; self.issue = issue; self.team = team
+        self.openSettings = openSettings
         let filter = CIFilter.qrCodeGenerator(); filter.message = Data(url.utf8); filter.correctionLevel = "M"
         if let output = filter.outputImage, let cg = CIContext().createCGImage(output, from: output.extent) {
             image = UIImage(cgImage: cg)
@@ -110,6 +112,10 @@ struct DeviceJoinQRView: View {
                 .multilineTextAlignment(.center)
             Button("観測モードに移行") { control.enterExperience() }
                 .buttonStyle(.borderedProminent)
+            if !control.managementOnline {
+                Button("運営・端末設定", action: openSettings)
+                    .buttonStyle(.bordered)
+            }
         }.padding(24).background(.black.opacity(0.88), in: RoundedRectangle(cornerRadius: 12))
             .onDisappear { isVisible = false; control.qrHidden(issue: issue) }
     }

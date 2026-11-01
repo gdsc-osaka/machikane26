@@ -19,6 +19,10 @@ test('purple scan and both projectors agree on marker-local 135° / 45°', () =>
   assert.equal(yaw, 135);
   assert.equal(elevation, 45);
   assert.deepEqual(chart.projectionReference.targets.C, { filter: 'PURPLE', yawDeg: yaw, elevationDeg: elevation });
+  const overlay = read('Sources/OfflineOverlay/overlay.js').toString();
+  const embedded = overlay.match(/^const ChartData=(\{.*\});$/m);
+  assert.ok(embedded, 'offline overlay contains the embedded chart');
+  assert.deepEqual(JSON.parse(embedded[1]), chart, 'offline overlay and native projection use the same chart metadata and data');
 
   const vec = (source, pattern) => {
     const m = source.match(pattern);

@@ -52,8 +52,13 @@ struct ProductionContentView: View {
             VStack(spacing: 0) {
                 HStack {
                     Spacer()
-                    Button { setup = true } label: { Image(systemName: "slider.horizontal.3").padding(10) }
-                        .background(.ultraThinMaterial, in: Circle()).accessibilityLabel("運営・端末設定")
+                    if !control.managementOnline {
+                        Button { setup = true } label: {
+                            Label("運営設定", systemImage: "slider.horizontal.3")
+                                .font(.caption.weight(.semibold)).padding(.horizontal, 12).padding(.vertical, 10)
+                        }
+                        .background(.ultraThinMaterial, in: Capsule()).accessibilityLabel("運営・端末設定")
+                    }
                 }.padding(.horizontal, 18).padding(.top, 8)
                 if !control.isEnabled, let qr = session.joinQR { ParticipantQRView(value: qr.joinUrl).padding(.top, 14) }
                 if let error = session.tracking.errorMessage { Text(error).font(.caption).foregroundStyle(.orange).padding(12).background(.black.opacity(0.75)) }
@@ -84,7 +89,7 @@ struct ProductionContentView: View {
                 }.padding(18).background(.ultraThinMaterial)
             }
             if !setup, scenePhase == .active, let issue = control.qrIssueId, let url = control.qrUrl, let team = control.qrTeam {
-                DeviceJoinQRView(control: control, issue: issue, team: team, url: url).id(issue)
+                DeviceJoinQRView(control: control, issue: issue, team: team, url: url, openSettings: { setup = true }).id(issue)
             }
             if session.filterPanelOpen || !session.injector.held.isEmpty, !isStopWavePlaying {
                 Color.clear.contentShape(Rectangle())
@@ -96,6 +101,18 @@ struct ProductionContentView: View {
                 }.opacity(session.filterPanelOpen ? session.filterTrayOpacity : 0)
                     .offset(y: (1-session.filterTrayOpacity)*16)
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
+            }
+        }.overlay(alignment: .topTrailing) {
+            if control.managementOnline {
+                Color.clear.frame(width: 96, height: 68)
+                    .contentShape(Rectangle())
+                    .onLongPressGesture(minimumDuration: 2) { setup = true }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("運営・端末設定")
+                    .accessibilityHint("2秒間長押しすると設定を開きます")
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityAction { setup = true }
+                    .padding(.trailing, 18).padding(.top, 8)
             }
         }.overlayPreferenceValue(InjectorBarAnchor.self) { anchor in
             GeometryReader { geometry in
