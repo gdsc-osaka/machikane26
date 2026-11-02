@@ -56,6 +56,17 @@ export function createGameActionResultMessage(
 				requestId: action.requestId, sessionId: action.sessionId, teamId: null,
 				stateVersion: response.stateVersion, payload: { ok: true, teamId: action.teamId },
 			}, timestamp);
+		case "adjustInterferenceDeadline":
+			if (response.interference === undefined) return null;
+			return createEnvelope("INTERFERENCE_DEADLINE_ADJUST_REQUESTED_RESULT", {
+				requestId: action.requestId, sessionId: action.sessionId, teamId: null,
+				stateVersion: response.stateVersion,
+				payload: {
+					ok: true,
+					interferenceStartedAt: response.interference.startedAt,
+					interferenceEndsAt: response.interference.endsAt,
+				},
+			}, timestamp);
 		case "confirmInterferenceCleared":
 			return null;
 		case "interferenceRemovalPresented":

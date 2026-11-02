@@ -764,6 +764,89 @@ test("the time limit does nothing after Staff started the final transmission or 
   }
 });
 
+function adjust(deltaSec, changes = {}) {
+  const { teamId: _, ...base } = action("adjustInterferenceDeadline", { actor: staffActor, deltaSec, ...changes });
+  return base;
+}
+
+test("Staff extends and shortens the interference time limit, and the Alarm follows it", async () => {
+  const startedAt = "2026-10-24T00:00:00.000Z";
+  const endsAt = "2026-10-24T00:18:00.000Z";
+  const initial = seed({ phase: "INTERFERENCE" });
+  Object.assign(initial.get("game_session_state"), { interferenceStartedAt: startedAt, interferenceEndsAt: endsAt });
+  const storage = memoryStorage(initial, { initialAlarm: Date.parse(endsAt) });
+
+  const request = adjust(60);
+  const extended = await executeGameAction(storage, request, "2026-10-24T00:10:00.000Z");
+  assert.deepEqual(extended.response, {
+    ok: true, stateVersion: 5, interference: { startedAt, endsAt: "2026-10-24T00:19:00.000Z" },
+  });
+  assert.equal(extended.changed, true);
+  assert.deepEqual(extended.events, [], "the new limit reaches clients as a STATE_SYNC, not an event");
+  let session = storage.snapshot().get("game_session_state");
+  assert.equal(session.interferenceEndsAt, "2026-10-24T00:19:00.000Z");
+  assert.equal(session.interferenceStartedAt, startedAt, "the count start never moves");
+  assert.equal(session.stateVersion, 5);
+
+  const result = createGameActionResultMessage(request, extended.response);
+  assert.equal(isMessage(result), true);
+  assert.equal(result.type, "INTERFERENCE_DEADLINE_ADJUST_REQUESTED_RESULT");
+  assert.deepEqual(result.payload, { ok: true, interferenceStartedAt: startedAt, interferenceEndsAt: "2026-10-24T00:19:00.000Z" });
+  const audit = createGameActionAuditEntries(request, extended);
+  assert.equal(audit[0].type, "INTERFERENCE_DEADLINE_ADJUST_REQUESTED");
+  assert.equal(audit[0].outcome, "APPLIED");
+
+  // A resend of the same request does not add another minute; a different payload is a conflict.
+  const replay = await executeGameAction(storage, request, "2026-10-24T00:10:01.000Z");
+  assert.equal(replay.replayed, true);
+  assert.deepEqual(replay.response, extended.response);
+  assert.equal(storage.snapshot().get("game_session_state").interferenceEndsAt, "2026-10-24T00:19:00.000Z");
+  const conflict = await executeGameAction(storage, { ...request, deltaSec: 10 }, "2026-10-24T00:10:01.000Z");
+  assert.equal(conflict.response.code, "CONFLICT");
+
+  // The old Alarm fires early: nothing times out and it is re-armed for the extended limit.
+  assert.deepEqual(await reconcileGameDeadlines(storage, [], "2026-10-24T00:18:00.000Z"), []);
+  assert.equal(storage.alarm(), Date.parse("2026-10-24T00:19:00.000Z"));
+
+  const shortened = await executeGameAction(storage, adjust(-120), "2026-10-24T00:18:00.000Z");
+  assert.equal(shortened.response.ok, true);
+  session = storage.snapshot().get("game_session_state");
+  assert.equal(session.interferenceEndsAt, "2026-10-24T00:18:00.000Z", "a shortening into the past ends the limit now");
+  assert.equal(storage.alarm(), Date.parse("2026-10-24T00:18:00.000Z"), "a shortened limit arms an earlier Alarm");
+  const events = await reconcileGameDeadlines(storage, [], "2026-10-24T00:18:00.000Z");
+  assert.deepEqual(events.map(({ kind }) => kind), ["finalTransmissionStarted"]);
+  assert.equal(storage.snapshot().get("game_session_state").finalTransmissionReason, "TIMEOUT");
+
+  const late = await executeGameAction(storage, adjust(60), "2026-10-24T00:18:01.000Z");
+  assert.equal(late.response.code, "INVALID_STATE", "the limit cannot move after the final transmission started");
+});
+
+test("the time limit adjustment is Staff-only and needs a running, unexpired limit", async () => {
+  const endsAt = "2026-10-24T00:18:00.000Z";
+  const before = seed({ phase: "ANALYSIS" });
+  const notStarted = await executeGameAction(memoryStorage(before), adjust(60), NOW);
+  assert.equal(notStarted.response.code, "INVALID_STATE");
+
+  const running = seed({ phase: "INTERFERENCE" });
+  running.get("game_session_state").interferenceEndsAt = endsAt;
+  for (const actor of [operatorActor, arActor("A")]) {
+    const forbidden = await executeGameAction(memoryStorage(running), adjust(60, { actor }), NOW);
+    assert.equal(forbidden.response.code, "FORBIDDEN");
+  }
+  for (const deltaSec of [0, 601, -601, 1.5]) {
+    const invalid = await executeGameAction(memoryStorage(running), adjust(deltaSec), NOW);
+    assert.equal(invalid.response.code, "INVALID_STATE", `deltaSec ${deltaSec}`);
+  }
+  const expired = await executeGameAction(memoryStorage(running), adjust(60), endsAt);
+  assert.equal(expired.response.code, "INVALID_STATE", "a passed deadline is about to time out, not to be extended");
+
+  // Sessions saved before interferenceStartedAt existed derive it from the fixed 18 minutes.
+  const storage = memoryStorage(running);
+  const legacy = await executeGameAction(storage, adjust(-30), NOW);
+  assert.deepEqual(legacy.response.interference, { startedAt: NOW, endsAt: "2026-10-24T00:17:30.000Z" });
+  assert.equal(storage.snapshot().get("game_session_state").interferenceStartedAt, NOW);
+});
+
 /** 参加チームを facts で渡す。渡さない場合は従来どおり A〜D の全チームを見る。 */
 function participating(teamIds) {
   return () => ({ targetArConnected: false, currentDeviceSwitchReady: false, participatingTeamIds: teamIds });

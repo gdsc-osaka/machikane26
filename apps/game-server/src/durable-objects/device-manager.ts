@@ -4,7 +4,7 @@ import { sha256Hex } from "../auth/tokens";
 import { TRANSPORT_POLICY } from "../config/transport";
 import {
 	applyStatusReport, connectionVerified, deriveDeviceStatus, planDeviceAssignments, qrIssueAllowed, qrIssueNeeded, readyCount,
-	recordGameConnection, recordGameDisconnection, recordQrDeliveryFailure, recordQrIssue,
+	recordGameConnection, recordGameDisconnection, recordParticipantJoined, recordQrDeliveryFailure, recordQrIssue,
 	type DeviceSwitch, type DeviceSwitchRecord, type StatusReport,
 } from "../domain/device-switch";
 import { isId, type TeamId } from "../domain/ids";
@@ -344,6 +344,23 @@ export class DeviceManager extends DurableObject<RuntimeEnv> {
 	/** #34 issued a code: remember the newest issue before the QR reaches the AR, so READY can be matched. */
 	async recordQrIssue(notice: GameConnectionNotice, issue: { readonly issueRequestId: string; readonly expiresAt: string }): Promise<boolean> {
 		return this.updateCurrentDevice(notice, (device) => recordQrIssue(device, { ...issue, issuedAt: now() }));
+	}
+
+	/**
+	 * A Participant joined the team with its QR (GameState saw the new Access's first connection).
+	 * The team's device of the current switch for that session shows JOINED until a new QR is issued.
+	 */
+	async participantJoined(sessionId: string, teamId: TeamId): Promise<boolean> {
+		return this.ctx.storage.transaction(async tx => {
+			const currentId = await tx.get<string>(CURRENT_SWITCH_KEY);
+			if (currentId === undefined) return false;
+			const current = await tx.get<DeviceSwitch>(switchKey(currentId));
+			if (current === undefined || current.replacedAt !== null || current.targetSessionId !== sessionId) return false;
+			const device = current.devices.find(entry => entry.teamId === teamId);
+			if (device === undefined) return false;
+			await tx.put(switchKey(current.switchId), this.withCompletion(this.replaceDevice(current, recordParticipantJoined(device, Date.now()))));
+			return true;
+		});
 	}
 
 	/** The GameState could not send this issue to the AR. Only the matching issue can change. */

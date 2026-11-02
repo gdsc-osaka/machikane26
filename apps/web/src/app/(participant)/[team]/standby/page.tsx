@@ -82,7 +82,7 @@ export default async function StandbyPage({
   params: Promise<{ team: string }>;
 }) {
   const { team } = await params;
-  const { meta, infoCardLabel, infoRows, waitingLabel } =
+  const { meta, infoCardLabel, infoRows, waitingLabel, keepOpenNotice } =
     buildJoinWaitingScreen(parseTeamSegment(team) ?? "A");
 
   return (
@@ -119,6 +119,8 @@ export default async function StandbyPage({
       </Card>
 
       <WaitingNotice title={waitingLabel} detail="説明が始まると、画面は自動で切り替わります。" />
+
+      <p className="text-center text-caption font-medium text-text-muted">{keepOpenNotice}</p>
 
     </div>
   );

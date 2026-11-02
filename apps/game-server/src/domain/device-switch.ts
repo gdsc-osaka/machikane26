@@ -3,7 +3,8 @@ import { TEAM_IDS, type TeamId } from "./ids";
 // Pure rules for switching the registered AR devices to a new session (docs/qr-session-ar-spec.md 4 / 6).
 // Transport (WebSocket envelopes, HTTP) and storage (D1, DO Storage) stay outside this module.
 
-export type DeviceSwitchStatus = "PENDING" | "CONNECTED" | "READY" | "FAILED";
+/** JOINED: a Participant joined with the latest QR, so the AR no longer shows it. */
+export type DeviceSwitchStatus = "PENDING" | "CONNECTED" | "READY" | "JOINED" | "FAILED";
 
 export type SwitchErrorCode =
 	| "GAME_CONNECTION_FAILED" | "GAME_AUTHENTICATION_FAILED" | "ASSIGNMENT_MISMATCH" | "STATE_SYNC_TIMEOUT"
@@ -37,6 +38,8 @@ export interface DeviceSwitchRecord {
 	/** The newest successful #34 issue for this assignment. */
 	readonly latestIssue: QrIssueRecord | null;
 	readonly ready: { readonly issueRequestId: string; readonly at: string } | null;
+	/** A Participant joined with the latest QR, which is now used up. Absent in records saved before this field. */
+	readonly participantJoinedAt?: string | null;
 	readonly failure: {
 		readonly errorCode: SwitchErrorCode;
 		readonly retryable: boolean;
@@ -102,9 +105,15 @@ function issueValid(device: DeviceSwitchRecord, now: number): device is DeviceSw
 	return device.latestIssue !== null && Date.parse(device.latestIssue.expiresAt) > now;
 }
 
+function participantJoined(device: DeviceSwitchRecord): boolean {
+	return (device.participantJoinedAt ?? null) !== null;
+}
+
 export function deriveDeviceStatus(device: DeviceSwitchRecord, now: number): DeviceSwitchStatus {
-	if (device.failure !== null) return "FAILED";
+	// After the join the AR stops showing the used QR, so a QR failure no longer means anything is wrong.
+	if (device.failure !== null && !(participantJoined(device) && QR_ERROR_CODES.includes(device.failure.errorCode))) return "FAILED";
 	if (!connectionVerified(device)) return "PENDING";
+	if (participantJoined(device)) return "JOINED";
 	if (device.ready !== null && issueValid(device, now) && device.ready.issueRequestId === device.latestIssue.issueRequestId) return "READY";
 	return "CONNECTED";
 }
@@ -114,13 +123,14 @@ export function qrIssueAllowed(device: DeviceSwitchRecord): boolean {
 	return connectionVerified(device) && (device.failure === null || QR_ERROR_CODES.includes(device.failure.errorCode));
 }
 
-/** Keep an existing, unexpired QR unless a QR failure has been recorded. */
+/** Keep an existing, unexpired QR unless a QR failure has been recorded or a Participant has used it. */
 export function qrIssueNeeded(device: DeviceSwitchRecord, now: number): boolean {
-	return qrIssueAllowed(device) && (!issueValid(device, now) || device.failure !== null);
+	return qrIssueAllowed(device) && (!issueValid(device, now) || device.failure !== null || participantJoined(device));
 }
 
+/** A joined team's device has finished its preparation as well. */
 export function readyCount(deviceSwitch: DeviceSwitch, now: number): number {
-	return deviceSwitch.devices.filter((device) => deriveDeviceStatus(device, now) === "READY").length;
+	return deviceSwitch.devices.filter((device) => ["READY", "JOINED"].includes(deriveDeviceStatus(device, now))).length;
 }
 
 export type StatusReport =
@@ -196,9 +206,15 @@ export function recordGameDisconnection(device: DeviceSwitchRecord, connectionId
 	return { ...device, gameConnection: null, connectedReport: null, ready: null };
 }
 
-/** A new #34 issue replaces the previous QR; its READY must be reported again. */
+/** A new #34 issue replaces the previous QR; its READY, and a later join, must be reported again. */
 export function recordQrIssue(device: DeviceSwitchRecord, issue: QrIssueRecord): DeviceSwitchRecord {
-	return { ...device, latestIssue: issue, ready: null, failure: null };
+	return { ...device, latestIssue: issue, ready: null, failure: null, participantJoinedAt: null };
+}
+
+/** A Participant joined with the team's QR. The first join time is kept across repeated notices. */
+export function recordParticipantJoined(device: DeviceSwitchRecord, now: number): DeviceSwitchRecord {
+	if (participantJoined(device)) return device;
+	return { ...device, participantJoinedAt: new Date(now).toISOString() };
 }
 
 /** A failed send must allow reissue, without invalidating a newer or already displayed QR. */

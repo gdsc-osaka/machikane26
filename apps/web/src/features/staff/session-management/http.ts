@@ -11,6 +11,9 @@ export class StaffHttpError extends Error {
       CONFLICT: "別のスタッフ操作で状態が変わりました。最新の状態を確認してやり直してください。",
       SESSION_NOT_PREPARED: "対象のセッションは準備が完了していません。",
       RATE_LIMITED: "試行回数が多すぎます。時間をおいてログインしてください。",
+      SESSION_NOT_FOUND: "対象のセッションがServerにありません。最新の状態を確認してください。",
+      SESSION_FINISHED: "この回は終了しています。終了後は参加者端末を再登録できません。",
+      TEAM_NOT_JOINED: "このチームはまだ参加登録していません。最初の登録はAR端末に表示されるQRで行ってください。",
     };
     super(messages[code] ?? `操作を完了できませんでした（${code}）。`);
   }

@@ -13,6 +13,8 @@ public struct ParticipantJoinQR: Equatable, Sendable {
 
 public struct ARCommunicationState: Sendable {
     public private(set) var participantJoinQR: ParticipantJoinQR?
+    /// The QR a participant joined with. It is hidden as used up, not reported as unavailable.
+    public private(set) var joinedQRIssueId: String?
     public private(set) var presentationGeneration: Int = 0
     private var resetKeys: Set<String> = []
     private var awaitingResetSnapshot = false
@@ -86,7 +88,7 @@ public struct ARCommunicationState: Sendable {
         }
         if assignmentChanged {
             presentationGeneration += 1
-            participantJoinQR = nil
+            participantJoinQR = nil; joinedQRIssueId = nil
             resetKeys.removeAll()
             processedEvents.removeAll()
             finalCompletionRejected = false
@@ -186,7 +188,7 @@ public struct ARCommunicationState: Sendable {
             completedSteps = 0; pendingNotices.removeAll(); appliedOverrideRequestIds.removeAll(); processedEvents.removeAll()
             finalCompletionRejected = false; rejectedNoticeType = nil; lastErrorCode = nil
             interferenceCleared = false; finalPuzzleUnlocked = false; coordinatesRevealed = false
-            noiseVisible = false; noiseEffectAt = nil; stopWaveStartedAt = nil; stopWaveEndsAt = nil; participantJoinQR = nil
+            noiseVisible = false; noiseEffectAt = nil; stopWaveStartedAt = nil; stopWaveEndsAt = nil; participantJoinQR = nil; joinedQRIssueId = nil
             lastStateVersion = nil; isConnectionReady = false
             return [.requestSync, .log(event: "TEAM_RESET_APPLIED", details: "")]
         }
@@ -207,6 +209,9 @@ public struct ARCommunicationState: Sendable {
         if case .participantJoinQR(let issue, _, _) = message.payload {
             // PR34 issues a new QR without incrementing the gameplay stateVersion.
             eventKey = "\(message.type):\(issue)"
+        } else if case .participantJoined = message.payload {
+            // A join after a reissued QR also keeps the stateVersion; it belongs to the QR shown now.
+            eventKey = "\(message.type):\(participantJoinQR?.issueRequestId ?? "none")"
         } else { eventKey = "\(message.type):\(message.stateVersion)" }
         if message.requestId == nil && !isOverride && processedEvents.contains(eventKey) {
             return [.log(event: "DUPLICATE_EVENT_IGNORED", details: "type=\(message.type)")]
@@ -232,6 +237,11 @@ public struct ARCommunicationState: Sendable {
         case .teamReset: break // Handled before watermark validation.
         case .participantJoinQR(let id, let url, let expiry):
             participantJoinQR = ParticipantJoinQR(issueRequestId: id, joinUrl: url, expiresAt: expiry)
+        case .participantJoined:
+            if let qr = participantJoinQR {
+                joinedQRIssueId = qr.issueRequestId
+                participantJoinQR = nil
+            }
         case .interferenceStarted(let newPhase, let effectAt):
             phase = newPhase
             noiseVisible = true

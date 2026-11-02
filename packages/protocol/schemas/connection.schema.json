@@ -531,8 +531,12 @@
         "afterStoryAvailableUntil": {
           "$ref": "./common.schema.json#/$defs/timestamp"
         },
+        "interferenceStartedAt": {
+          "description": "未知信号の警告の開始時刻（制限時間の数え始め）。干渉開始前はnull。Staffが締切を延長・短縮しても動かないので、クリアタイムや残り時間の割合はこの時刻から数える。旧Serverとの互換性のため省略可能。",
+          "$ref": "./common.schema.json#/$defs/nullableTimestamp"
+        },
         "interferenceEndsAt": {
-          "description": "未知信号の警告からの制限時間が切れる時刻（Serverが干渉開始時に確定）。干渉開始前はnull。",
+          "description": "未知信号の警告からの制限時間が切れる時刻（Serverが干渉開始時に確定し、Staffの延長・短縮で動く）。干渉開始前はnull。",
           "$ref": "./common.schema.json#/$defs/nullableTimestamp"
         },
         "observation": {
@@ -585,6 +589,14 @@
           "$ref": "./common.schema.json#/$defs/nullableTimestamp"
         },
         "gameClearedAt": {
+          "$ref": "./common.schema.json#/$defs/nullableTimestamp"
+        },
+        "interferenceStartedAt": {
+          "description": "未知信号の警告の開始時刻（制限時間の数え始め）。干渉開始前はnull。Staffが締切を延長・短縮しても動かないので、クリアタイムや残り時間の割合はこの時刻から数える。旧Serverとの互換性のため省略可能。",
+          "$ref": "./common.schema.json#/$defs/nullableTimestamp"
+        },
+        "interferenceEndsAt": {
+          "description": "未知信号の警告からの制限時間が切れる時刻。参加者のSTATE_SYNCと同じ値で、NOVAの残り時間表示もこれを使う。干渉開始前はnull。旧Serverとの互換性のため省略可能。",
           "$ref": "./common.schema.json#/$defs/nullableTimestamp"
         },
         "finalTransmissionReason": {
