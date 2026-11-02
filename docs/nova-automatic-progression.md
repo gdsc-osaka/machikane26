@@ -11,6 +11,7 @@
 | Q03_WARNING | Q2完了、ServerがINTERFERENCE | 自動 |
 | Q03_REPAIR | Q3警告の再生完了 | 自動で連続再生 |
 | Q04_TRACE | Q3復旧案内完了、1チーム以上のfinalPuzzleUnlocked | 自動 |
+| TIME_LEFT_10 / 05 / 03 / 01 | Q3警告完了、INTERFERENCE、18分タイマーが残り10・5・3・1分（から45秒以内）、全チームの大謎完了前 | 自動。台詞の合間に挟み、次の候補にはしない |
 | Q05_SOURCE | Q4完了、全4チームのcoordinatesRevealed | 自動。座標READYとは区別 |
 | Q05_SEND_GUIDE | 信号源の説明完了、FINAL_TRANSMISSION | 自動。「3、2、1……送信！」まで含む |
 | Q05_EFFECT | ServerのstartedAt～endsAt | 既存の時刻同期。無言 |
@@ -51,6 +52,8 @@ NOVAは原則として **Staff向け`STATE_SYNC`を正本として判定する**
 | Staff→Server: `STOP_WAVE_EFFECT_REQUESTED`。Serverが`STOP_WAVE_EFFECT_STARTED`を通知 | Staff `STATE_SYNC`の`stopWaveEffectStartedAt` / `stopWaveEffectEndsAt` | 停止波の時刻追従（無言） | 通常の発話AUTOとは別枠。受信した瞬間から15秒を数え直さない |
 | Serverが停止波完了を確定（`GAME_CLEARED`） | Staff `STATE_SYNC.gameClearedAt !== null` | `Q05_SUCCESS` | 送信案内完了、`q05SuccessDeviceStableConfirmed === true`。ローカルタイマー終了や`endsAt`到達だけでは開始しない |
 | 完了台詞の再生終了 | 上映画面内部の`MEDIA_ENDED` | `Q06_ENDING` | 完了台詞終了。追加のServerイベント不要 |
+
+残り時間のお知らせ（`TIME_LEFT_*`）は通信イベントではなく、上映画面の18分タイマー（Staff `STATE_SYNC`の`interferenceEndsAt`とServer時刻）から出した残り秒数で判定する。上映画面は残り秒数が変わるたびにエンジンへ渡す（`applyShutdownRemaining`）。決まった順の台詞（Q04_TRACEなど）が成立していればそちらを先に再生し、無ければお知らせを挟む。
 
 通常の自動発話は、上記に加えてマスターARMED、対象の個別AUTO:ON、素材準備、AUTO保留なし、次の候補、未消化/未中断が必要。直前の台詞は完了またはスタッフによるSKIPを確認する。通常は再生中・一時停止中に割り込まない。
 

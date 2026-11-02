@@ -12,6 +12,10 @@ export const NOVA_CUE_IDS = [
   "Q03_WARNING",
   "Q03_REPAIR",
   "Q04_TRACE",
+  "TIME_LEFT_10",
+  "TIME_LEFT_05",
+  "TIME_LEFT_03",
+  "TIME_LEFT_01",
   "Q05_SOURCE",
   "Q05_SEND_GUIDE",
   "Q05_COUNTDOWN",
@@ -21,6 +25,23 @@ export const NOVA_CUE_IDS = [
 ] as const;
 
 export type NovaCueId = (typeof NOVA_CUE_IDS)[number];
+
+/**
+ * 18分タイマーの残り時間のお知らせ（残り10・5・3・1分）。
+ * 決まった順に進む台詞ではなく、残り時間が来たときに台詞の合間へ挟む。次の候補（NEXT）にはしない。
+ */
+export const NOVA_TIME_LEFT_CUE_IDS = [
+  "TIME_LEFT_10",
+  "TIME_LEFT_05",
+  "TIME_LEFT_03",
+  "TIME_LEFT_01",
+] as const;
+
+export type NovaTimeLeftCueId = (typeof NOVA_TIME_LEFT_CUE_IDS)[number];
+
+export function isTimeLeftCue(cueId: NovaCueId): cueId is NovaTimeLeftCueId {
+  return (NOVA_TIME_LEFT_CUE_IDS as readonly string[]).includes(cueId);
+}
 
 export const NOVA_IDLE_IDS = [
   "IDLE_NORMAL",
@@ -36,6 +57,7 @@ export const NOVA_AUTO_CUE_IDS = [
   "Q03_WARNING",
   "Q03_REPAIR",
   "Q04_TRACE",
+  ...NOVA_TIME_LEFT_CUE_IDS,
   "Q05_SOURCE",
   "Q05_SEND_GUIDE",
   "Q05_SUCCESS",

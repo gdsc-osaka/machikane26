@@ -10,6 +10,7 @@ import {
 import {
   applyHoldReason,
   applyServerSnapshot,
+  applyShutdownRemaining,
   createInitialEngineState,
   handleCommandEnvelope,
   handleMediaLifecycleEvent,
@@ -32,6 +33,7 @@ import {
 } from "@/features/nova/media-player";
 import {
   NOVA_CUE_IDS,
+  isTimeLeftCue,
   type NovaAssetInspectionReport,
   type NovaCommandEnvelope,
   type NovaCommandResult,
@@ -55,6 +57,7 @@ import { evaluateStopWaveSync } from "@/features/nova/conditions";
 import {
   freezeNovaShutdownTimer,
   initialNovaShutdownTimer,
+  novaRemainingSecForTimeLeft,
   novaTimerDeadline,
   showNovaShutdownTimer,
   toNovaShutdownTimerState,
@@ -203,7 +206,12 @@ export default function NovaOutputPage() {
     /** 喋り出しを待つ間だけ映す場面。背景は赤いまま、まだ喋っていない字幕は出さない。 */
     holdSceneData?: LiveStudioSceneData;
   } | null>(null);
+  // 最後に喋り終えた台詞。残り時間のお知らせ（TIME_LEFT_*）は入れない。お知らせの間も、
+  // そのあとの待機中も、その前の台詞のモニター（資料の図など）を映し続けるため。
   const lastCompletedCueIdRef = useRef<NovaCueId | null>(null);
+  const markCueCompleted = useCallback((cueId: NovaCueId) => {
+    if (!isTimeLeftCue(cueId)) lastCompletedCueIdRef.current = cueId;
+  }, []);
 
   const senderIdRef = useRef<string>("");
   const endpointRef = useRef<ReturnType<typeof createNovaBroadcastEndpoint> | null>(
@@ -412,7 +420,8 @@ export default function NovaOutputPage() {
             ) {
               const plan = buildLiveCuePlayPlan(
                 rawScenesManifestRef.current,
-                eff.cueId
+                eff.cueId,
+                { previousCueId: lastCompletedCueIdRef.current }
               );
               if (plan) {
                 liveActivePlanRef.current = {
@@ -469,7 +478,7 @@ export default function NovaOutputPage() {
               });
               if (elapsed >= totalDurationSec) {
                 clearFixtureTimer();
-                lastCompletedCueIdRef.current = eff.cueId;
+                markCueCompleted(eff.cueId);
                 liveActivePlanRef.current = null;
                 dispatchMediaEvent({
                   kind: "MEDIA_ENDED",
@@ -491,7 +500,8 @@ export default function NovaOutputPage() {
           ) {
             const plan = buildLiveCuePlayPlan(
               rawScenesManifestRef.current,
-              eff.cueId
+              eff.cueId,
+              { previousCueId: lastCompletedCueIdRef.current }
             );
             if (plan) {
               const startOffset = eff.startPositionSec ?? 0;
@@ -590,6 +600,23 @@ export default function NovaOutputPage() {
 
           // 3. Real local MP4 playback on standby <video> element
           const objUrl = objectUrlsRef.current.get(eff.filename);
+          if (!objUrl && isTimeLeftCue(eff.cueId)) {
+            // 残り時間のお知らせには MP4 が無い。3D を使っていないときは喋らずに済ませ、進行を止めない
+            dispatchMediaEvent({
+              kind: "MEDIA_PLAYING",
+              playerEpoch: eff.playerEpoch,
+              playbackId: eff.playbackId,
+              durationSec: 0,
+              nowMs: Date.now(),
+            });
+            dispatchMediaEvent({
+              kind: "MEDIA_ENDED",
+              playerEpoch: eff.playerEpoch,
+              playbackId: eff.playbackId,
+              nowMs: Date.now(),
+            });
+            continue;
+          }
           if (!objUrl) {
             dispatchMediaEvent({
               kind: "MEDIA_BLOCKED",
@@ -655,7 +682,7 @@ export default function NovaOutputPage() {
           };
 
           targetVideo.onended = () => {
-            lastCompletedCueIdRef.current = eff.cueId;
+            markCueCompleted(eff.cueId);
             dispatchMediaEvent({
               kind: "MEDIA_ENDED",
               playerEpoch: eff.playerEpoch,
@@ -772,6 +799,7 @@ export default function NovaOutputPage() {
     [
       clearFixtureTimer,
       dispatchMediaEvent,
+      markCueCompleted,
       stopLiveAudio,
       syncShutdownTimerToWindow,
       timerDeadline,
@@ -854,6 +882,18 @@ export default function NovaOutputPage() {
       // 1. 18分タイマー。Serverの締切とServer時刻から残りを出す（自前では数えない）
       syncShutdownTimerToWindow();
       const tState = shutdownTimerRef.current;
+
+      // 残り秒数が変わったらエンジンへ渡す。残り10・5・3・1分のお知らせはここから始まる
+      const remainingForTimeLeft = novaRemainingSecForTimeLeft(
+        tState, timerDeadline(engineStateRef.current), timerServerNow(engineStateRef.current)
+      );
+      if (remainingForTimeLeft !== engineStateRef.current.shutdownRemainingSec) {
+        const res = applyShutdownRemaining(engineStateRef.current, remainingForTimeLeft, Date.now());
+        engineStateRef.current = res.state;
+        setEngineState(res.state);
+        executeEffectsRef.current(res.effects, res.state);
+        broadcastState(res.state);
+      }
 
       // 2. Drive active Live 3D cue playback timeline + audio slice + auto-timer triggers
       const activePlan = liveActivePlanRef.current;
@@ -951,7 +991,7 @@ export default function NovaOutputPage() {
         if (activePlan.elapsedSec >= activePlan.durationSec - 0.03) {
           const finishedEpoch = activePlan.playerEpoch;
           const finishedPbId = activePlan.playbackId;
-          lastCompletedCueIdRef.current = activePlan.cueId;
+          markCueCompleted(activePlan.cueId);
           stopLiveAudio();
           dispatchMediaEvent({
             kind: "MEDIA_ENDED",
@@ -994,6 +1034,7 @@ export default function NovaOutputPage() {
   }, [
     broadcastState,
     dispatchMediaEvent,
+    markCueCompleted,
     stopLiveAudio,
     syncShutdownTimerToWindow,
     timerDeadline,

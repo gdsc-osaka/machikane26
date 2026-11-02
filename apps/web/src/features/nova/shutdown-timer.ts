@@ -103,6 +103,20 @@ export function freezeNovaShutdownTimer(
   return { ...timer, frozenRemainingSec: novaShutdownRemainingSec(timer, snapshot, serverNowMs) };
 }
 
+/**
+ * 残り時間のお知らせ（TIME_LEFT_*）の判定に渡す残り秒数。表示（MM:SS）と同じく切り上げた整数。
+ * 締切が分からないとき・「送信！」で止めたあとは null（お知らせしない）。映していなくても数える。
+ */
+export function novaRemainingSecForTimeLeft(
+  timer: NovaShutdownTimerLocal,
+  snapshot: Pick<NovaSnapshot, "interferenceEndsAt"> | null | undefined,
+  serverNowMs: number,
+): number | null {
+  if (timer.frozenRemainingSec !== null) return null;
+  if (novaServerDeadlineMs(snapshot) === null && timer.localEndsAtMs === null) return null;
+  return Math.max(0, Math.ceil(novaShutdownRemainingSec(timer, snapshot, serverNowMs)));
+}
+
 /** MM:SS。端数は切り上げる（残り 0.4 秒は 00:01） */
 export function formatNovaShutdownTimer(sec: number): string {
   const clamped = Math.max(0, Math.ceil(sec));

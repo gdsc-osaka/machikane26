@@ -2,6 +2,7 @@ import type { Phase, TeamId } from "@machikane26/ts-contracts";
 import {
   NOVA_AUTO_CUE_IDS,
   NOVA_CUE_IDS,
+  isTimeLeftCue,
   type NovaAutoAllowedCueId,
   type NovaAutoHoldReason,
   type NovaCandidateStatus,
@@ -15,6 +16,7 @@ import {
   type NovaSnapshot,
   type NovaStopWaveSyncState,
   type NovaTeamSnapshot,
+  type NovaTimeLeftCueId,
 } from "./model.ts";
 
 const CANONICAL_TEAMS: readonly TeamId[] = ["A", "B", "C", "D"] as const;
@@ -195,12 +197,49 @@ function isPhaseExpiredForCue(cueId: NovaCueId, currentPhase: Phase): boolean {
     case "Q03_WARNING":
     case "Q03_REPAIR":
     case "Q04_TRACE":
+    case "TIME_LEFT_10":
+    case "TIME_LEFT_05":
+    case "TIME_LEFT_03":
+    case "TIME_LEFT_01":
       return pOrder > PHASE_ORDER.INTERFERENCE;
     case "Q05_SOURCE":
       return pOrder > PHASE_ORDER.FINAL_TRANSMISSION;
     default:
       return false;
   }
+}
+
+/** 残り時間のお知らせを喋る残り秒数（18分タイマーの表示がこの値になったら） */
+export const NOVA_TIME_LEFT_THRESHOLD_SEC: Record<NovaTimeLeftCueId, number> = {
+  TIME_LEFT_10: 10 * 60,
+  TIME_LEFT_05: 5 * 60,
+  TIME_LEFT_03: 3 * 60,
+  TIME_LEFT_01: 1 * 60,
+};
+
+/**
+ * お知らせを遅らせて喋ってよい幅（秒）。再生中の台詞（Q04_TRACE は約34秒）が終わってから喋れるようにする。
+ * これより遅れたら、言っている残り時間と表示がずれるので喋らない。次のお知らせとの間隔（最短1分）より短くする。
+ */
+export const NOVA_TIME_LEFT_GRACE_SEC = 45;
+
+/**
+ * 全チームが大謎を完了した（Q05_SOURCE の条件が揃った・Q05_SOURCE を始めた）か。
+ * ここから先は信号源の説明・停止波へ進むので、残り時間のお知らせは要らない。
+ */
+function isFinalPuzzleDoneForTimeLeft(snapshot: NovaSnapshot | null, run: NovaRun): boolean {
+  if (run.entries.some((e) => e.cueId === "Q05_SOURCE")) return true;
+  if (!snapshot || !validateCanonicalTeamSet(snapshot.teams).valid) return false;
+  const judged = judgedTeamIds(snapshot);
+  return snapshot.teams
+    .filter((t) => judged.includes(t.teamId))
+    .every((t) => t.coordinatesRevealed);
+}
+
+function formatRemaining(sec: number): string {
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${m}:${String(s).padStart(2, "0")}`;
 }
 
 export function evaluateStopWaveSync(
@@ -293,6 +332,8 @@ export function evaluateAllCues(params: {
   masterAutoArmed: boolean;
   cueAutoEnabled: Record<NovaAutoAllowedCueId, boolean>;
   autoHoldReasons: NovaAutoHoldReason[];
+  /** 18分タイマーの残り秒数（整数）。締切が分からない・止めたあとは null */
+  shutdownRemainingSec?: number | null;
 }): {
   evaluations: Record<NovaCueId, NovaCueEvaluation>;
   nextCandidateCueId: NovaCueId | null;
@@ -306,6 +347,8 @@ export function evaluateAllCues(params: {
     cueAutoEnabled,
     autoHoldReasons,
   } = params;
+  const shutdownRemainingSec = params.shutdownRemainingSec ?? null;
+  const finalPuzzleDone = isFinalPuzzleDoneForTimeLeft(snapshot, run);
 
   const evaluations = {} as Record<NovaCueId, NovaCueEvaluation>;
   const obsSummary = summarizeObservations(snapshot);
@@ -419,6 +462,40 @@ export function evaluateAllCues(params: {
           waitingDetail = "いずれかのチームのPrizm復旧（finalPuzzleUnlocked）待ち";
         }
       }
+    } else if (isTimeLeftCue(cueId)) {
+      const thresholdSec = NOVA_TIME_LEFT_THRESHOLD_SEC[cueId];
+      const label = `残り${thresholdSec / 60}分`;
+      if (finalPuzzleDone) {
+        condition = "FALSE";
+        reason = "全チームが大謎を完了したため、残り時間のお知らせは不要";
+        waitingDetail = "不要（Q05以降）";
+      } else if (!snapshot) {
+        condition = "UNKNOWN";
+        reason = "Server未接続（手動再生は可能）";
+        waitingDetail = `18分タイマーが${label}になるのを待っています`;
+      } else if (snapshot.phase !== "INTERFERENCE") {
+        condition = "FALSE";
+        reason = `現在 phase=${snapshot.phase}（INTERFERENCE 対象）`;
+        waitingDetail = "INTERFERENCE フェーズ対象";
+      } else if (shutdownRemainingSec === null) {
+        condition = "UNKNOWN";
+        reason = "18分タイマーの締切が上映画面に届いていません";
+        waitingDetail = reason;
+      } else if (shutdownRemainingSec > thresholdSec) {
+        condition = "FALSE";
+        reason = `残り ${formatRemaining(shutdownRemainingSec)}（${label}になったら喋ります）`;
+        waitingDetail = `18分タイマーが${label}になるのを待っています`;
+      } else if (shutdownRemainingSec <= thresholdSec - NOVA_TIME_LEFT_GRACE_SEC) {
+        condition = "FALSE";
+        reason = `残り ${formatRemaining(shutdownRemainingSec)}。${label}から${NOVA_TIME_LEFT_GRACE_SEC}秒以上過ぎたため喋りません`;
+        waitingDetail = "お知らせの時刻を過ぎました";
+      } else {
+        condition = "TRUE";
+        reason = `残り ${formatRemaining(shutdownRemainingSec)}（${label}）`;
+        waitingDetail = prereqMet
+          ? "条件成立（再生中の台詞が終わったら喋ります）"
+          : "Q03_WARNING の完了後に再生可能";
+      }
     } else if (cueId === "Q05_SOURCE") {
       if (timeoutQ05) {
         condition = "TRUE";
@@ -524,6 +601,8 @@ export function evaluateAllCues(params: {
     } else if (snapshot && isPhaseExpiredForCue(cueId, snapshot.phase)) {
       candidateStatus = "EXPIRED";
       reason = `フェーズ進行により期限切れ（現在: ${snapshot.phase}）— 逆戻り再生はしません`;
+    } else if (isTimeLeftCue(cueId) && finalPuzzleDone) {
+      candidateStatus = "EXPIRED";
     } else if (prereqMet && condition === "TRUE" && gateSatisfied) {
       candidateStatus = "ELIGIBLE";
     } else {
@@ -569,6 +648,8 @@ export function evaluateAllCues(params: {
   for (const cueId of NOVA_CUE_IDS) {
     if (cueId === "Q05_COUNTDOWN" && !manifest.countdownSyncEnabled) continue;
     if (cueId === "Q05_EFFECT") continue;
+    // 残り時間のお知らせは台詞の合間に挟むだけなので、次の候補にはしない
+    if (isTimeLeftCue(cueId)) continue;
     if (manifest.combinedQ03WarningAndRepair && cueId === "Q03_REPAIR") continue;
 
     const ev = evaluations[cueId];
