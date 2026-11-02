@@ -1,3 +1,4 @@
+import { INTERFERENCE_SYNC_KEY, type PendingInterferenceSync } from "./processed-requests";
 import type { GameActionEvent } from "../domain/game-actions";
 import type { GameSessionState, TeamState } from "../domain/game-state";
 import { TEAM_IDS } from "../domain/ids";
@@ -33,6 +34,10 @@ export async function reconcileGameDeadlines(
 			}
 		}
 		const deadlines = [...helloDeadlines];
+		// Read the recovery record in the same transaction that sets the one DO alarm, so a
+		// concurrent interference commit cannot have its newly armed alarm overwritten.
+		const pendingInterference = await transaction.get<PendingInterferenceSync>(INTERFERENCE_SYNC_KEY);
+		if (pendingInterference !== undefined) deadlines.push(pendingInterference.nextAttemptAt);
 		const timeLimit = session === undefined ? null : interferenceDeadline(session);
 		if (timeLimit !== null) deadlines.push(timeLimit);
 		if (session?.status === "ACTIVE" && session.phase === "FINAL_TRANSMISSION"

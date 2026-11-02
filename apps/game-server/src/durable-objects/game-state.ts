@@ -28,7 +28,7 @@ import { recordAudit } from "../storage/audit-log";
 import { readParticipantProgress } from "../storage/participant-requests";
 import { findAfterStoryAvailableUntil } from "../storage/game-sessions";
 import { isStaffSessionActive } from "../storage/staff-session";
-import { INTERFERENCE_DURATION_MS } from "../config/game";
+import { INTERFERENCE_SYNC_KEY, type PendingInterferenceSync } from "../storage/processed-requests";
 import {
 	executeGameAction, prepareIntegrationSession, processedRequestKey, requestFingerprint, sha256Fingerprint,
 	type GameActionExecution, type IntegrationPreparationExecution, type ProcessedRequestBase,
@@ -340,8 +340,6 @@ export class GameState extends DurableObject<RuntimeEnv> {
 			currentDeviceSwitchReady: facts.currentDeviceSwitchReady ?? false,
 			participatingTeamIds,
 		}));
-		const started = execution.events.find((event) => event.kind === "interferenceStarted");
-		if (started !== undefined) await this.fixInterferenceDeadline(started.occurredAt);
 		if (mayEnqueueHardwareEvent) {
 			try { await this.scheduleHelloAlarm(); }
 			catch { console.error("Could not schedule the Hardware relay retry alarm"); }
@@ -362,7 +360,8 @@ export class GameState extends DurableObject<RuntimeEnv> {
 		// game action.
 		const hardwareRelay = this.flushHardwareOutbox(true)
 			.catch(() => console.error("Could not read or update the Hardware event outbox"));
-		await this.dispatchGameActionEvents(action.sessionId, execution.events.map(createGameActionEventDelivery));
+		const delivered = await this.dispatchGameActionEvents(action.sessionId, execution.events.map(createGameActionEventDelivery));
+		const interferenceStart = execution.events.find((event) => event.kind === "interferenceStarted");
 		const pendingStart = action.kind === "startGame"
 			? await this.ctx.storage.get<StartGameIntent>(START_GAME_INTENT_KEY) : undefined;
 		if (execution.response.ok && (execution.changed || pendingStart?.action.requestId === action.requestId)
@@ -391,6 +390,15 @@ export class GameState extends DurableObject<RuntimeEnv> {
 			await this.ctx.storage.delete(START_GAME_INTENT_KEY);
 		}
 		await hardwareRelay;
+		if (delivered && interferenceStart !== undefined) {
+			await this.ctx.storage.transaction(async (tx) => {
+				const pending = await tx.get<PendingInterferenceSync>(INTERFERENCE_SYNC_KEY);
+				if (pending?.sessionId === interferenceStart.sessionId && pending.stateVersion === interferenceStart.stateVersion) {
+					await tx.delete(INTERFERENCE_SYNC_KEY);
+				}
+			});
+		}
+		if (interferenceStart !== undefined) await this.scheduleHelloAlarm();
 		if (execution.changed && action.kind === "forceClearInterference") {
 			for (const socket of this.ctx.getWebSockets()) {
 				const attachment = getAttachment(socket);
@@ -442,23 +450,6 @@ export class GameState extends DurableObject<RuntimeEnv> {
 			}
 		}
 		await this.scheduleHelloAlarm();
-	}
-
-	/**
-	 * The Participant time limit counts from the interference start, once per session: a resend or a
-	 * later start never moves it (Participant STATE_SYNC `interferenceEndsAt`). The Alarm is armed in the
-	 * same transaction, so the Server moves to FINAL_TRANSMISSION at the deadline even with no client open.
-	 */
-	private async fixInterferenceDeadline(startedAt: string): Promise<void> {
-		await this.ctx.storage.transaction(async (transaction) => {
-			const session = await transaction.get<GameSessionState>("game_session_state");
-			if (session === undefined || session.interferenceEndsAt !== undefined) return;
-			const interferenceEndsAt = new Date(Date.parse(startedAt) + INTERFERENCE_DURATION_MS).toISOString();
-			await transaction.put("game_session_state", { ...session, interferenceEndsAt });
-			const deadline = Date.parse(interferenceEndsAt);
-			const existing = await transaction.getAlarm();
-			if (existing === null || deadline < existing) await transaction.setAlarm(deadline);
-		});
 	}
 
 	/** Internal Durable Object RPC for the narrowly scoped operator API. */
@@ -553,7 +544,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 		}
 		try {
 			if (message.type === "CLIENT_HELLO") return await this.handleClientHello(socket, attachment, message);
-			if (message.type === "STATE_SYNC_REQUESTED") return await this.sendStateSync(socket, attachment);
+			if (message.type === "STATE_SYNC_REQUESTED") { await this.sendStateSync(socket, attachment); return; }
 			if (message.type === "TIME_SYNC_REQUEST") return sendTimeSyncResult(socket, message.requestId, receivedAt);
 			if (message.type === "OBSERVATION_SUBMITTED" || message.type === "INTERFERENCE_SETTINGS_SUBMITTED"
 				|| message.type === "COORDINATES_SUBMITTED") {
@@ -665,12 +656,44 @@ export class GameState extends DurableObject<RuntimeEnv> {
 			this.sendError(socket, attachment, undefined, "UNAUTHENTICATED", "CLIENT_HELLO timed out.", false);
 			safeClose(socket, 1008, "HELLO timeout");
 		}
+		try { await this.recoverInterferenceSync(); }
+		catch {
+			console.error("Could not recover pending interference state sync");
+			await this.ctx.storage.transaction(async (tx) => {
+				const pending = await tx.get<PendingInterferenceSync>(INTERFERENCE_SYNC_KEY);
+				if (pending !== undefined) await tx.put(INTERFERENCE_SYNC_KEY, {
+					...pending, nextAttemptAt: Date.now() + HARDWARE_RELAY_RETRY_INTERVAL_MS,
+				});
+			});
+			await this.armHardwareOutboxAlarm();
+		}
 		try { await this.flushHardwareOutbox(); }
 		catch {
 			console.error("Could not read or update the Hardware event outbox during alarm retry");
 			await this.armHardwareOutboxAlarm();
 		}
 		await this.recoverGameDeadlines();
+	}
+
+	/** Retry with the latest snapshot, never an old start event: a team may already have cleared it. */
+	private async recoverInterferenceSync(): Promise<void> {
+		const pending = await this.ctx.storage.get<PendingInterferenceSync>(INTERFERENCE_SYNC_KEY);
+		if (pending === undefined || pending.nextAttemptAt > Date.now()) return;
+		let delivered = true;
+		const state = await this.getState();
+		for (const socket of state?.sessionId === pending.sessionId ? this.ctx.getWebSockets() : []) {
+			const attachment = getAttachment(socket);
+			if (socket.readyState !== 1 || attachment === null) continue;
+			if (receivesSessionEvent(attachment, pending.sessionId, ["PARTICIPANT_WEB", "STAFF_WEB", "AR"])) {
+				delivered = await this.sendStateSync(socket, attachment) && delivered;
+			}
+		}
+		await this.ctx.storage.transaction(async (tx) => {
+			const current = await tx.get<PendingInterferenceSync>(INTERFERENCE_SYNC_KEY);
+			if (current?.sessionId !== pending.sessionId || current.stateVersion !== pending.stateVersion) return;
+			if (delivered) await tx.delete(INTERFERENCE_SYNC_KEY);
+			else await tx.put(INTERFERENCE_SYNC_KEY, { ...current, nextAttemptAt: Date.now() + HARDWARE_RELAY_RETRY_INTERVAL_MS });
+		});
 	}
 
 	private async handleClientHello(
@@ -992,10 +1015,10 @@ export class GameState extends DurableObject<RuntimeEnv> {
 		await recordAudit(this.env.game_server_db, attachment.sessionId, outcome.audit, now());
 	}
 
-	private async sendStateSync(socket: WebSocket, attachment: ConnectionAttachment): Promise<void> {
-		if (!await this.connectionActive(socket, attachment)) return;
+	private async sendStateSync(socket: WebSocket, attachment: ConnectionAttachment): Promise<boolean> {
+		if (!await this.connectionActive(socket, attachment)) return true;
 		const identity = attachment.identity;
-		if (identity === null || isIdentityExpired(identity)) return;
+		if (identity === null || isIdentityExpired(identity)) return true;
 		await this.recoverGameDeadlines();
 		const state = (await this.getState()) ?? (await this.initialize(attachment.sessionId));
 		let payload: MessageOf<"STATE_SYNC">["payload"];
@@ -1075,7 +1098,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 			};
 		}
 
-		sendJson(
+		return sendJson(
 			socket,
 			createEnvelope("STATE_SYNC", {
 				sessionId: identity.role === "HARDWARE" || (identity.role === "AR" && identity.assignment === null) ? null : attachment.sessionId,
@@ -1163,8 +1186,8 @@ export class GameState extends DurableObject<RuntimeEnv> {
 		return false;
 	}
 
-	private async dispatchGameActionEvents(sessionId: string, events: readonly GameActionEventDelivery[]): Promise<void> {
-		if (events.length === 0) return;
+	private async dispatchGameActionEvents(sessionId: string, events: readonly GameActionEventDelivery[]): Promise<boolean> {
+		if (events.length === 0) return true;
 		const receives = (attachment: ConnectionAttachment, event: GameActionEventDelivery) => event.audiences.some((audience) =>
 			audience.scope === "session"
 				? receivesSessionEvent(attachment, sessionId, audience.roles)
@@ -1178,11 +1201,13 @@ export class GameState extends DurableObject<RuntimeEnv> {
 		// one at a time made each AR wait for the D1 round trips of every socket ahead of it, so devices
 		// that should start together received the same event at different times.
 		const active = await Promise.all(recipients.map(({ socket, attachment }) => this.connectionActive(socket, attachment)));
+		let delivered = true;
 		for (const event of events) {
 			recipients.forEach(({ socket, attachment }, index) => {
-				if (active[index] && receives(attachment, event)) sendJson(socket, event.message);
+				if (active[index] && receives(attachment, event) && !sendJson(socket, event.message)) delivered = false;
 			});
 		}
+		return delivered;
 	}
 }
 
