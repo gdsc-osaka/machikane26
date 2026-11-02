@@ -1,0 +1,128 @@
+name: Sound app build (manual)
+
+# 手動実行専用（Actions タブ → "Sound app build (manual)" → Run workflow）。
+# 非公開リポジトリ（Private repo）の実行時間節約のため、
+# push / pull_request / main へのマージ等では自動起動しない。
+on:
+  workflow_dispatch:
+    inputs:
+      configuration:
+        description: 'ビルド構成（Release または Debug）'
+        type: choice
+        options:
+          - Release
+          - Debug
+        default: Release
+      self_contained:
+        description: '自己完結型（true: .NET Runtime 不要 / false: 軽量・要 .NET 10 Runtime）'
+        type: boolean
+        default: true
+
+run-name: Sound app build (${{ inputs.configuration }}${{ inputs.self_contained && ', self-contained' || '' }}) @ ${{ github.ref_name }}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sound-build-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: pwsh
+    working-directory: apps/hardware/Machikane26Sound
+
+jobs:
+  build:
+    name: Build & Package (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Show toolchain info
+        run: |
+          dotnet --info
+
+      - name: Publish Machikane26Sound
+        id: publish
+        run: |
+          $publishDir = "$env:RUNNER_TEMP\publish\Machikane26Sound"
+          $isSelfContained = "${{ inputs.self_contained }}" -eq "true"
+
+          $publishArgs = @(
+            "publish",
+            "Machikane26Sound/Machikane26Sound.csproj",
+            "-c", "${{ inputs.configuration }}",
+            "-r", "win-x64",
+            "-o", $publishDir
+          )
+          if ($isSelfContained) {
+            $publishArgs += "--self-contained", "true"
+          } else {
+            $publishArgs += "--self-contained", "false"
+          }
+
+          Write-Host "Running: dotnet $($publishArgs -join ' ')"
+          dotnet @publishArgs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          # 設定テンプレートと README の同梱
+          if (Test-Path ".env.example") {
+            Copy-Item ".env.example" -Destination $publishDir
+          }
+          if (Test-Path "README.md") {
+            Copy-Item "README.md" -Destination $publishDir
+          }
+
+          # ZIP アーカイブ作成
+          $commit = "${{ github.sha }}".Substring(0, 7)
+          $mode = if ($isSelfContained) { "selfcontained" } else { "dependent" }
+          $artifactName = "Machikane26Sound-win-x64-$mode-$commit"
+          $zipPath = "$env:RUNNER_TEMP\$artifactName.zip"
+
+          Compress-Archive -Path "$publishDir\*" -DestinationPath $zipPath -Force
+
+          "zip_path=$zipPath" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "artifact_name=$artifactName" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.publish.outputs.artifact_name }}
+          path: ${{ steps.publish.outputs.zip_path }}
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Output summary
+        run: |
+          $commit = "${{ github.sha }}".Substring(0, 7)
+          $summary = @"
+          ## 音響アプリ（Machikane26Sound）ビルド完了
+
+          - **Artifact 名**: `${{ steps.publish.outputs.artifact_name }}`
+          - **構成**: `${{ inputs.configuration }}`
+          - **自己完結型 (self-contained)**: `${{ inputs.self_contained }}`
+          - **コミット**: `${commit}`
+
+          ### 音響 PC への配置・セットアップ手順
+          1. Actions ページ下部の **Artifacts** から `${{ steps.publish.outputs.artifact_name }}` をダウンロードして展開します。
+          2. 展開したフォルダ内の `.env.example` をコピーして `.env` を作成し、接続先サーバーURL（``GAME_SERVER_URL``）およびトークン（``DEVICE_TOKEN``）を設定します。
+          3. 音声ファイル（`.wav` 一式）を `Machikane26Sound.exe` と**同じフォルダ**に配置します。
+             - ``bgm_normal.wav``
+             - ``bgm_warning.wav``
+             - ``stopwave1.wav``
+             - ``success.wav``
+             - ``warning.wav``
+             - ``success_all.wav``
+             - ``success_team_noise_remove.wav``
+          4. `Machikane26Sound.exe` を実行して起動します。
+          "@
+          Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value $summary -Encoding utf8
