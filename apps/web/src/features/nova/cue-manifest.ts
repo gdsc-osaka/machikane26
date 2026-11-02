@@ -94,9 +94,9 @@ export const DEFAULT_NOVA_MANIFEST: NovaManifest = {
       cueId: "Q03_WARNING",
       phaseLabel: "Q03",
       title: "新信号検出・未知信号の受信・18分自動遮断の警告",
-      shortSummary: "（無言5秒）新しい信号を検出・未知信号受信・Prizm異常・18分後に保護機構で自動遮断",
+      shortSummary: "（無言3秒）新しい信号を検出・未知信号受信・Prizm異常・18分後に保護機構で自動遮断",
       scriptExcerpt:
-        "（無言5秒：警告音・警告灯）……新しい信号を検出しました。……正体の分からない信号を受け取りました。でも、大丈夫です。……新しい異常を確認しました。信号の影響で、Prizmがうまく動いていません。保護機構が作動しました。18分後、安全のため観測システムを自動で遮断します。",
+        "（無言3秒：警告音・警告灯）……新しい信号を検出しました。……正体の分からない信号を受け取りました。でも、大丈夫です。……新しい異常を確認しました。信号の影響で、Prizmがうまく動いていません。保護機構が作動しました。18分後、安全のため観測システムを自動で遮断します。",
       filename: "Q03_WARNING.mp4",
       expectedDurationSec: 44.3,
       afterIdleId: "IDLE_ALERT",
@@ -163,7 +163,7 @@ export const DEFAULT_NOVA_MANIFEST: NovaManifest = {
       validPhases: ["FINAL_TRANSMISSION"],
       prerequisiteCueId: "Q05_SOURCE",
       supportsAutoToggle: true,
-      requiresStaffConfirmation: "q05VenueReadyConfirmed",
+      requiresStaffConfirmation: null,
     },
     {
       cueId: "Q05_COUNTDOWN",

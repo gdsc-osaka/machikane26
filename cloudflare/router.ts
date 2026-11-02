@@ -4,9 +4,9 @@ import { isAdminPath } from "../apps/game-server/src/http/admin";
 import { PARTICIPANT_JOIN_PATH } from "../apps/game-server/src/http/participant-join";
 import { isReservePath } from "../apps/game-server/src/http/reserve";
 import { PARTICIPANT_SESSION_PATH } from "../apps/game-server/src/http/participant-session";
-import { PARTICIPANT_AFTER_STORY_PATH } from "../apps/game-server/src/http/participant-after-story";
 import { STAFF_LOGIN_PATH, STAFF_LOGOUT_PATH, STAFF_SESSION_PATH } from "../apps/game-server/src/http/staff-login";
 import type { RuntimeEnv } from "../apps/game-server/src/env";
+import { AFTER_STORY_AVAILABLE_UNTIL } from "../apps/game-server/src/storage/sessions";
 import { isArIntegrationOpsPath } from "../apps/game-server/src/ops/ar-integration";
 
 type FetchHandler<Env extends RuntimeEnv> = {
@@ -20,13 +20,31 @@ function isAfterStoryPath(pathname: string): boolean {
   } catch { return false; }
 }
 
-function privateRedirect(path: string, request: Request): Response {
-  return new Response(null, { status: 303, headers: { Location: new URL(path, request.url).href, "Cache-Control": "private, no-store" } });
+const AFTER_STORY_UNTIL = Date.parse(AFTER_STORY_AVAILABLE_UNTIL);
+
+/**
+ * The after-story is public to anyone with its URL (no Participant Cookie), so private-mode players can
+ * still read it later. Only the viewing period is enforced here, and search engines are told not to index it.
+ */
+function withAfterStoryHeaders(headers: Headers): Headers {
+  headers.set("Cache-Control", "no-store");
+  headers.set("CDN-Cache-Control", "no-store");
+  headers.set("Cloudflare-CDN-Cache-Control", "no-store");
+  headers.set("X-Robots-Tag", "noindex, nofollow");
+  return headers;
+}
+
+function afterStoryExpired(): Response {
+  return new Response("後日談の閲覧期限が終了しました。この後日談を閲覧できる期間は終了しました。", {
+    status: 410,
+    headers: withAfterStoryHeaders(new Headers({ "Content-Type": "text/plain; charset=utf-8" })),
+  });
 }
 
 export function createUnifiedWorker<Env extends RuntimeEnv>(
   web: FetchHandler<Env>,
   game: FetchHandler<RuntimeEnv>,
+  now: () => number = Date.now,
 ): FetchHandler<Env> {
   return {
     async fetch(request, env, ctx) {
@@ -35,35 +53,17 @@ export function createUnifiedWorker<Env extends RuntimeEnv>(
       // to the Game Server, as do the Staff admin API and the AR management socket. Other /api/auth paths
       // stay with Next.js.
       const { pathname } = new URL(request.url);
-      // Protect both HTML and RSC/prefetch requests before Next.js or its page cache is reached.
+      // Check the deadline for both HTML and RSC/prefetch requests before Next.js or its page cache is reached.
       if (isAfterStoryPath(pathname)) {
-        const credentials = new Headers();
-        const cookie = request.headers.get("Cookie");
-        if (cookie !== null) credentials.set("Cookie", cookie);
-        const verification = await game.fetch(new Request(new URL(PARTICIPANT_AFTER_STORY_PATH, request.url), {
-          headers: credentials,
-        }), env, ctx);
-        if (!verification.ok) {
-          if (verification.status === 401) return privateRedirect("/setup", request);
-          if (verification.status === 403) {
-            const body = await verification.json() as { teamId?: unknown };
-            const team = typeof body.teamId === "string" && /^[A-D]$/.test(body.teamId) ? body.teamId : null;
-            return privateRedirect(team ? `/team${team}/standby` : "/setup", request);
-          }
-          return new Response("後日談の閲覧状況を確認できません。時間をおいて開き直してください。", {
-            status: 503, headers: { "Cache-Control": "private, no-store", "Content-Type": "text/plain; charset=utf-8" },
-          });
-        }
+        if (now() >= AFTER_STORY_UNTIL) return afterStoryExpired();
         const response = await web.fetch(request, env, ctx);
-        const headers = new Headers(response.headers);
-        headers.set("Cache-Control", "private, no-store");
-        headers.set("CDN-Cache-Control", "no-store");
-        headers.set("Cloudflare-CDN-Cache-Control", "no-store");
-        return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+        return new Response(response.body, {
+          status: response.status, statusText: response.statusText, headers: withAfterStoryHeaders(new Headers(response.headers)),
+        });
       }
       if (pathname === WEBSOCKET_PATH || pathname === HARDWARE_WEBSOCKET_PATH
         || pathname === DEVICE_CONTROL_PATH || pathname === PARTICIPANT_JOIN_PATH
-        || pathname === PARTICIPANT_SESSION_PATH || pathname === PARTICIPANT_AFTER_STORY_PATH
+        || pathname === PARTICIPANT_SESSION_PATH
         || pathname === STAFF_LOGIN_PATH || pathname === STAFF_LOGOUT_PATH
         || pathname === STAFF_SESSION_PATH
         || isAdminPath(pathname) || isArIntegrationOpsPath(pathname) || isReservePath(pathname)) {

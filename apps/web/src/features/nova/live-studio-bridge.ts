@@ -39,7 +39,7 @@ export type LiveStudioSceneData = {
  * 警告音と警告灯を「……新しい信号を検出しました。」の手前に置くため、この台詞は Q02 の音声に
  * 入っているが Q03_WARNING の頭で喋らせる（Q02_ANALYSIS はその手前で止める）。
  */
-export const Q03_WARNING_START_DELAY_MS = 5_000;
+export const Q03_WARNING_START_DELAY_MS = 3_000;
 
 export type LiveCuePlayPlan = {
   sceneData: LiveStudioSceneData;

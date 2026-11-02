@@ -104,7 +104,6 @@ export type NovaCandidateStatus = "BLOCKED" | "ELIGIBLE" | "EXPIRED" | "CONSUMED
 export type NovaLocalGateKey =
   | "q03WarningOutputConfirmed"
   | "q05TimeLimitRescueConfirmed"
-  | "q05VenueReadyConfirmed"
   | "q05SuccessDeviceStableConfirmed"
   | "q05ManualSuccessWithoutServerConfirmed";
 

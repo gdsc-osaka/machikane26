@@ -6,6 +6,7 @@
 
 - `/ws` と `/api/ops/ar-integration/*`: `router.ts` → `apps/game-server/src/worker.ts` → session単位の `GameState`。
 - `/ws/hardware`: `router.ts` → `apps/game-server/src/worker.ts` → 会場共通の `HardwareHub`。HardwareはsessionId・teamIdなしで接続する。
+- `/after-story` と `/after-story/*`: `router.ts` が閲覧期限（2026年12月31日末）だけを確認してNext.js handlerへ渡す。参加者Cookieは確認しない公開ページで、`X-Robots-Tag: noindex, nofollow` と `Cache-Control: no-store` を付ける。期限後は `410`（[後日談の閲覧条件](../apps/web/docs/after-story-access.md)）。
 - その他: OpenNextが生成するNext.js handler。画面・既存HTTP API・静的ファイルを扱う。
 - D1: 既存 `game-server-db` を再利用。SQL migrationの適用・保存層の実装は今回に含めない。
 - DO: 統合先に `GameState` を作成する設定。旧WorkerのDO状態を自動移行する設定ではない。

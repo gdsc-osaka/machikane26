@@ -56,11 +56,11 @@ test("Q05_SEND_GUIDE は送信案内のあと「3、2、1……送信！」ま�
   assert.match(captions(plan).at(-1) ?? "", /送信！/);
 });
 
-test("Q03_WARNING は無言5秒のあと「新しい信号を検出しました。」から喋る", () => {
+test("Q03_WARNING は無言3秒のあと「新しい信号を検出しました。」から喋る", () => {
   const plan = buildLiveCuePlayPlan(scenes, "Q03_WARNING");
   assert.ok(plan);
   assert.equal(plan.startDelayMs, Q03_WARNING_START_DELAY_MS);
-  assert.equal(Q03_WARNING_START_DELAY_MS, 5_000);
+  assert.equal(Q03_WARNING_START_DELAY_MS, 3_000);
 
   const lines = captions(plan);
   assert.match(lines[0], /新しい信号を検出しました。/);
