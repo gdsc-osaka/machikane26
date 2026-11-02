@@ -1,0 +1,107 @@
+// Local browser fixture test: real Nova Output/BroadcastChannel/E37, stubbed auth and Server state.
+// Does not connect to a real/public Server or advance a session.
+import assert from 'node:assert/strict';
+import { chromium } from '@playwright/test';
+import { mkdir } from 'node:fs/promises';
+import { resolve } from 'node:path';
+
+const base = process.env.NOVA_TEST_URL || 'http://127.0.0.1:8796';
+assert.ok(['localhost','127.0.0.1'].includes(new URL(base).hostname), 'Local test only');
+const sessionId = 'nova-projection-browser-fixture';
+const delay = ms => new Promise(r => setTimeout(r, ms));
+const options = { headless: true };
+if (process.env.NOVA_BROWSER_EXECUTABLE || process.env.E37_BROWSER_EXECUTABLE)
+  options.executablePath = process.env.NOVA_BROWSER_EXECUTABLE || process.env.E37_BROWSER_EXECUTABLE;
+const browser = await chromium.launch(options);
+const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+const errors = [];
+let page;
+const management = { currentSession: { sessionId, status: 'ACTIVE', phase: 'FINAL_TRANSMISSION' },
+  nextSession: null, deviceSwitch: null, assignmentConflict: null };
+const snapshot = (start, end) => ({ sessionId, connectionEpoch: 'browser-fixture', receivedSeq: 1, stateVersion: 1,
+  receivedAt: Date.now(), sessionStatus: 'ACTIVE', phase: 'FINAL_TRANSMISSION', teams: [], participatingTeamIds: [],
+  stopWaveEffectStarted: true, stopWaveEffectStartedAt: new Date(start).toISOString(), stopWaveEffectEndsAt: new Date(end).toISOString(), gameClearedAt: null });
+try {
+  // Simulate a badly set OS clock. The transferred monotonic TIME_SYNC anchor must still work.
+  await context.addInitScript(() => { const wall = Date.now.bind(Date); Date.now = () => wall() + 3600000; });
+  await context.route('**/api/auth/staff/session', route => route.fulfill({ json: { expiresAt: new Date(Date.now()+7200000).toISOString() } }));
+  await context.route('**/api/admin/session-management', route => route.fulfill({ json: management }));
+  await context.route('**/nova/studio.js', route => route.fulfill({ contentType: 'text/javascript', body:
+    'window.vrmReady=true;window.renderFrames=0;window.renderSceneFrame=()=>{window.renderFrames++;};' }));
+  await context.route(/https:\/\/(fonts\.googleapis\.com|fonts\.gstatic\.com)\//, route => route.abort());
+  await context.routeWebSocket(/\/ws(?:\?.*)?$/, socket => {
+    socket.onMessage(raw => { const request=JSON.parse(String(raw)); if(request.type==='STATE_SYNC_REQUESTED')
+      socket.send(JSON.stringify({ protocolVersion:'0.1', type:'STATE_SYNC', sessionId, teamId:null, stateVersion:1,
+        timestamp:new Date().toISOString(), payload:{ ...snapshot(Date.now()+60000,Date.now()+75000), role:'STAFF_WEB' } }));
+    });
+  });
+  const controller = await context.newPage();
+  await controller.goto(`${base}/nova/scenes_manifest.json`);
+  await controller.evaluate(() => {
+    const channel=new BroadcastChannel('machikane:nova:v1');
+    const fixture=window.novaFixture={snapshot:null,summary:null,results:[]};
+    fixture.send=payload=>channel.postMessage({localProtocolVersion:1, senderId:'browser-controller',role:'CONTROLLER',sentAt:Date.now(),...payload});
+    fixture.publish=()=>{if(fixture.snapshot)fixture.send({type:'SERVER_SNAPSHOT',snapshot:fixture.snapshot,isInitialOrReconnectedSync:false});};
+    channel.onmessage=({data})=>{if(data.type==='PLAYER_STATE')fixture.summary=data.state;if(data.type==='COMMAND_RESULT')fixture.results.push(data.result);if(data.type==='HELLO')fixture.publish();};
+    setInterval(()=>{fixture.send({type:'HEARTBEAT'});fixture.publish();},500);
+  });
+  const publish = async value => controller.evaluate(({value,now})=>{
+    value.serverClock={serverTimeMs:now,browserTimeMs:performance.timeOrigin+performance.now()};
+    window.novaFixture.snapshot=value;window.novaFixture.publish();
+  },{value,now:Date.now()});
+  const open = async () => {
+    page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));
+    await page.goto(`${base}/staff/nova/output`);
+    await page.getByTestId('nova-output-root').waitFor();
+    await controller.waitForFunction(()=>!!window.novaFixture.summary);
+  };
+  await open();
+  const start=Date.now()+2000,end=start+15000;
+  await publish(snapshot(start,end));
+  const projection=()=>page.getByTestId('nova-stop-wave-projection');
+  const canvas=()=>projection().locator('canvas');
+  await delay(700);
+  assert.equal(await projection().isVisible(),false,'Do not fire on reservation or on the skewed OS clock');
+  await canvas().waitFor({timeout:10000});
+  assert.equal(await projection().isVisible(),true);
+  assert.equal(await projection().locator('[data-view]').getAttribute('data-view'),'ar');
+  await delay(100);
+  const hiddenRenders=await page.evaluate(()=>window.renderFrames);
+  await delay(200);
+  assert.equal(await page.evaluate(()=>window.renderFrames),hiddenRenders,'Do not render the hidden VRM underlay during the film');
+  if(process.env.NOVA_SCREENSHOT_DIR){await mkdir(process.env.NOVA_SCREENSHOT_DIR,{recursive:true});await page.screenshot({path:resolve(process.env.NOVA_SCREENSHOT_DIR,'nova-stopwave-assembly.png')});}
+  await delay(Math.max(0,start+6000-Date.now()));
+  if(process.env.NOVA_SCREENSHOT_DIR){await mkdir(process.env.NOVA_SCREENSHOT_DIR,{recursive:true});await page.screenshot({path:resolve(process.env.NOVA_SCREENSHOT_DIR,'nova-stopwave-landscape.png')});}
+  await page.reload();
+  await canvas().waitFor({timeout:8000});
+  const recovered=await projection().locator('[data-phase]').getAttribute('data-phase');
+  assert.ok(!/slew|assembly|align/i.test(recovered),`Resume should not restart assembly: ${recovered}`);
+  await delay(Math.max(0,end+300-Date.now()));
+  assert.equal(await projection().isVisible(),false,'Return to Nova at endsAt without asserting GAME_CLEARED');
+  const returnedRenders=await page.evaluate(()=>window.renderFrames);
+  await delay(100);assert.ok(await page.evaluate(()=>window.renderFrames)>returnedRenders,'Resume the Nova underlay at the end');
+  await publish({...snapshot(start,end),phase:'FINISHED',sessionStatus:'FINISHED',gameClearedAt:new Date(end).toISOString()});
+  await page.reload();await page.getByTestId('nova-output-root').waitFor();await delay(900);
+  assert.equal(await projection().isVisible(),false,'Finished snapshot must not replay');
+
+  // A fresh fixture reservation tests explicit Stop and duplicate snapshot suppression.
+  await publish(snapshot(Date.now()-2000,Date.now()+10000));
+  await canvas().waitFor();await projection().waitFor({state:'visible'});
+  const commandId=await controller.evaluate(()=>{const f=window.novaFixture,id=crypto.randomUUID();f.send({type:'INTENT',envelope:{commandId:id,expectedRevision:f.summary.run.revision,intent:{kind:'STOP_TO_IDLE'}}});return id;});
+  await controller.waitForFunction(id=>window.novaFixture.results.some(r=>r.commandId===id&&r.accepted),commandId);
+  await delay(800);assert.equal(await projection().isVisible(),false,'Remote Stop must not be undone by duplicate snapshots');
+
+  // A fresh document is needed to exercise an actual dynamic-module load failure.
+  await page.route('**/stop-wave/modules/E37-v7.js',route=>route.fulfill({status:503,body:'fixture failure'}));
+  await page.reload();await projection().waitFor({state:'visible'});
+  await page.getByRole('button',{name:'上映画面を再読み込み'}).waitFor();
+  await page.unroute('**/stop-wave/modules/E37-v7.js');
+  await page.getByRole('button',{name:'上映画面を再読み込み'}).click();
+  await canvas().waitFor({timeout:8000});
+  await page.keyboard.press('Escape');await delay(700);
+  assert.equal(await projection().isVisible(),false,'Escape closes the film');
+  assert.deepEqual(errors,[]);
+  console.log(JSON.stringify({result:'PASS', fixture:'HTTP/Server state stubbed; actual Nova Output + BroadcastChannel + E37 assets',
+    viewport:{width:1280,height:720}, recovered, osClockSkewMs:3600000,
+    checks:['scheduled start','landscape','mid-film reload','end without clear','finished no replay','remote Stop','asset failure/reload','Escape']}));
+} finally { await browser.close(); }

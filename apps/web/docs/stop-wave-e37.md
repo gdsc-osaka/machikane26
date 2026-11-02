@@ -1,5 +1,7 @@
 # 参加者Webの停止波演出
 
+Nova上映画面への共通素材の接続は [Nova上映画面の停止波](nova-stop-wave.md) を参照。参加者向けは縦長、Novaは横長fixtureを使い分ける。どちらも素材を複製せず `public/stop-wave/` を読む。
+
 - E37 v7 の `web-aim-launch`（15秒・無音）を `public/stop-wave/` から読み込みます。素材は `apps/ar-ios/docs/web-handoff-20261027/E37-StopWave-Web-v7.zip` の配布版で、画像と manifest は相対位置を変えないでください。
 - `STOP_WAVE_EFFECT_STARTED` は予約通知です。`startedAt` まで待ち、端末の現在時刻との差で途中復帰します。`endsAt` までに映像の15秒が終わったら最終フレームを保持し、サーバー側の時間が短ければその時点で描画を止めます。映像を引き伸ばしません。
 - `GAME_CLEARED` または終了済み snapshot が届くまで、停止波送信画面に留まります。参加者のスワイプはローカルの反応であり、サーバーに発射を要求したりクリアを確定したりしません。
