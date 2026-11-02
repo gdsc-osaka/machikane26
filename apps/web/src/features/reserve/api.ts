@@ -7,14 +7,14 @@ export const DIFFICULTIES: readonly Difficulty[] = ["EASY", "NORMAL", "HARD"];
 
 export const DIFFICULTY_LABEL: Record<Difficulty, string> = {
   EASY: "やさしい",
-  NORMAL: "難しい",
+  NORMAL: "普通",
   HARD: "非常に難しい",
 };
 
 export const DIFFICULTY_NOTE: Record<Difficulty, string> = {
   EASY: "謎解きがはじめての方へ",
   NORMAL: "ほどよく歯ごたえのある難易度",
-  HARD: "解き慣れた方へ",
+  HARD: "非常に自身のある方・解ききれなくても良い方へ",
 };
 
 export type AvailabilityState = "open" | "few" | "full" | "closed" | "past";

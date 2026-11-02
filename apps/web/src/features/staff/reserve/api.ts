@@ -7,7 +7,7 @@ export const DIFFICULTIES: readonly Difficulty[] = ["EASY", "NORMAL", "HARD"];
 
 export const DIFFICULTY_LABEL: Record<Difficulty, string> = {
   EASY: "やさしい",
-  NORMAL: "難しい",
+  NORMAL: "普通",
   HARD: "非常に難しい",
 };
 
