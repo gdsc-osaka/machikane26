@@ -70,6 +70,17 @@ function findManifestScene(
 }
 
 /**
+ * 1つの音声を2つの台詞に分けるときの切れ目。前の台詞の声が終わった直後の無音で切る。
+ *
+ * 次の台詞の start で切ると、次の声の頭がすぐ後ろ（またはすでに手前）にある。再生は描画ループが
+ * 終わりに気づいてから止めるので、その遅れの分だけ次の声の頭が鳴ってしまう。
+ */
+function silenceSplitSec(source: LiveStudioSceneData, nextChunkIndex: number, fallbackSec: number): number {
+  const prev = source.chunks[nextChunkIndex - 1];
+  return prev ? prev.speech_end + 0.1 : fallbackSec;
+}
+
+/**
  * Shift chunk timestamps when slicing a sub-range [sliceStart, sliceEnd] out of a combined scene (e.g. Q03_alert or Q05_2_transmit).
  */
 function sliceSceneData(
@@ -89,7 +100,7 @@ function sliceSceneData(
       start: Math.max(0, ch.start - sliceStartSec),
       raw_start: Math.max(0, (ch.raw_start ?? ch.start) - sliceStartSec),
       speech_end: Math.max(0, ch.speech_end - sliceStartSec),
-      end: Math.max(0.1, ch.end - sliceStartSec),
+      end: Math.min(duration, Math.max(0.1, ch.end - sliceStartSec)),
     }));
 
   const selectedEvents = (source.events ?? [])
@@ -196,7 +207,7 @@ export function buildLiveCuePlayPlan(
       const s = findManifestScene(rawManifest, "Q02_analysis");
       if (!s) return null;
       // 「……新しい信号を検出しました。」は Q03_WARNING で喋るので、その手前で止める
-      const signalSec = s.chunks[2]?.start ?? 17.461;
+      const signalSec = silenceSplitSec(s, 2, 17.011);
       const sliced = sliceSceneData(
         s,
         "Q02_ANALYSIS",
@@ -219,7 +230,7 @@ export function buildLiveCuePlayPlan(
       const s = findManifestScene(rawManifest, "Q03_alert");
       if (!sQ02 || !s) return null;
       // Q02 の音声の「……新しい信号を検出しました。」を喋ってから、Q03 の音声へ切り替える
-      const signalSec = sQ02.chunks[2]?.start ?? 17.461;
+      const signalSec = silenceSplitSec(sQ02, 2, 17.011);
       const lead = sliceSceneData(
         sQ02,
         "Q03_WARNING",
@@ -228,7 +239,7 @@ export function buildLiveCuePlayPlan(
         sQ02.duration,
         [2]
       );
-      const splitSec = s.chunks[7]?.start ?? 41.029;
+      const splitSec = silenceSplitSec(s, 7, 40.579);
       const warning = sliceSceneData(
         s,
         "Q03_WARNING",
@@ -275,7 +286,7 @@ export function buildLiveCuePlayPlan(
     case "Q03_REPAIR": {
       const s = findManifestScene(rawManifest, "Q03_alert");
       if (!s) return null;
-      const splitSec = s.chunks[7]?.start ?? 41.029;
+      const splitSec = silenceSplitSec(s, 7, 40.579);
       const sliced = sliceSceneData(
         s,
         "Q03_REPAIR",
@@ -320,7 +331,7 @@ export function buildLiveCuePlayPlan(
     case "Q05_SEND_GUIDE": {
       const s = findManifestScene(rawManifest, "Q05_2_transmit");
       if (!s) return null;
-      const splitSec = s.chunks[2]?.start ?? 10.286;
+      const splitSec = silenceSplitSec(s, 2, 9.836);
       const sliced = sliceSceneData(
         s,
         "Q05_SEND_GUIDE",

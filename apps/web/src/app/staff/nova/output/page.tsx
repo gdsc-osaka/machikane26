@@ -116,8 +116,6 @@ export default function NovaOutputPage() {
   const [playbackRate, setPlaybackRate] = useState(1);
   const [playbackRateInput, setPlaybackRateInput] = useState("1");
   const playbackRateRef = useRef(1);
-  const stopWaveVisibleRef = useRef(false);
-  const onStopWaveVisibility = useCallback((visible: boolean) => { stopWaveVisibleRef.current = visible; }, []);
 
   const [shutdownTimer, setShutdownTimer] = useState<NovaShutdownTimerState>({
     active: false,
@@ -919,7 +917,7 @@ export default function NovaOutputPage() {
           const timerStart =
             activePlan.sceneData.chunks.find(
               (c) => c.monitor_stage === "PRISM_SHUTDOWN_TIMER_18M"
-            )?.start ?? 23.55;
+            )?.start ?? 24.0;
           if (activePlan.elapsedSec >= timerStart) {
             tState.autoTriggeredInQ03 = true;
             tState.active = true;
@@ -969,7 +967,7 @@ export default function NovaOutputPage() {
 
       // 3. Render 60fps 3D VRM NOVA + Sci-Fi Monitor + Subtitles onto `#out` canvas!
       if (
-        !stopWaveVisibleRef.current && typeof window.renderSceneFrame === "function" &&
+        typeof window.renderSceneFrame === "function" &&
         rawScenesManifestRef.current
       ) {
         const currentPlan = liveActivePlanRef.current;
@@ -1582,8 +1580,7 @@ export default function NovaOutputPage() {
       <div className="pointer-events-none absolute left-1/2 top-1/2 z-20"
         style={{ width: 1920, height: 1080, transform: `translate(-50%, -50%) scale(${stageScale})` }}>
         <NovaStopWaveProjection key={selectedSessionId ?? "none"} snapshot={engineState.snapshot}
-          sessionId={engineState.run.sessionId === selectedSessionId ? selectedSessionId : null} dismissSignal={stopWaveDismissSignal}
-          onVisibilityChange={onStopWaveVisibility} />
+          sessionId={engineState.run.sessionId === selectedSessionId ? selectedSessionId : null} dismissSignal={stopWaveDismissSignal} />
       </div>
 
       {/* Discrete staff controls stay accessible during the film. */}
