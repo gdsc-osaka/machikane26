@@ -109,6 +109,9 @@ export function toGameSession(
       // これは「分からない」ではなく「0件」。STATE_SYNC が毎回全チームぶん
       // 届くので、ここで「分からない（null）」になることはもう無い
       sharedObservations: observations,
+      // 旧Serverは送らない。分からないときは null で、残り時間を出さない
+      interferenceStartedAt: payload.interferenceStartedAt ?? null,
+      interferenceEndsAt: payload.interferenceEndsAt ?? null,
     },
     teams: payload.teams.map((t) => toTeam(t, updatedAt)),
     events: [],

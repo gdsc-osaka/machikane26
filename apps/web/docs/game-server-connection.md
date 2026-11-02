@@ -93,7 +93,7 @@ Content-Type: application/json
 | transmission | `phase: FINAL_TRANSMISSION` | stop-signal, complete（送信したら complete へ。全体演出の開始後は complete のみ） |
 | clear | `gameClearedAt` / `FINISHED` | complete |
 
-制限時間（未知信号の警告から18分）は、Server が干渉開始時に締切（STATE_SYNC の `interferenceEndsAt`）を確定し、Web はそこから残り時間を数える。締切に達すると Server が `phase` を `FINAL_TRANSMISSION` に進めて `FINAL_TRANSMISSION_STARTED` を送るので、大謎が解けていないチームも transmission へ移る。Web のタイマーは表示だけで、0 秒になっても自分では画面を進めない（Server の event か、再接続時の STATE_SYNC で移る）。
+制限時間（未知信号の警告から18分）は、Server が干渉開始時に締切（STATE_SYNC の `interferenceEndsAt`）を確定し、Web はそこから残り時間を数える。締切に達すると Server が `phase` を `FINAL_TRANSMISSION` に進めて `FINAL_TRANSMISSION_STARTED` を送るので、大謎が解けていないチームも transmission へ移る。Web のタイマーは表示だけで、0 秒になっても自分では画面を進めない（Server の event か、再接続時の STATE_SYNC で移る）。スタッフが締切を延長・短縮（`INTERFERENCE_DEADLINE_ADJUST_REQUESTED`）すると Server が STATE_SYNC を送り直すので、Web は新しい `interferenceEndsAt` で数え直す。バーの満タンとクリアタイムは数え始め（`interferenceStartedAt`、延長しても動かない）から数える。
 
 締切や停止波の `startedAt` / `endsAt` は Server の時計で決まるので、`Date.now()` ではなく `serverNow()`（`@/features/participant`）と比べる。接続中は `connection.ts` が TIME_SYNC（message-catalog 2.7）で Server との時計差を測り続ける。つながった直後に 100ms おきに8回、その後は 30 秒ごと、画面が前面に戻ったときにも測る。測定が返るまでとモックでは端末の時計と同じ。
 

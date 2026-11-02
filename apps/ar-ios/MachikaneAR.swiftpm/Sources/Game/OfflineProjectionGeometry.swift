@@ -21,8 +21,9 @@ enum OfflineProjectionGeometry {
     private static var cachedDistance: Float = -.infinity
     private static var cachedPositions: [SIMD3<Float>?] = []
     private static let target = SIMD3<Float>(0,0,-0.25)
-    private static let forward = SIMD3<Float>(-0.353553391,0.612372436,0.707106781)
-    private static let right = SIMD3<Float>(-0.866025404,-0.5,0)
+    // The identification canvas uses the same PURPLE 135° projector as Metal.
+    private static let forward = SIMD3<Float>(0.5,0.5,0.707106781)
+    private static let right = SIMD3<Float>(-0.707106781,0.707106781,0)
 
     static func initialize() -> Bool {
         if !nodes.isEmpty && !points.isEmpty { return true }

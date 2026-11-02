@@ -10,7 +10,7 @@ import { participantRecoveryUrl } from "./participant-recovery-url";
 import { isQrPreparation, reconcileQrIssueAttempt } from "./qr-issuance";
 
 const button = "min-h-11 rounded-lg border border-base-line bg-base-panel2 px-5 py-3 text-sm font-semibold text-white transition hover:border-signal-cyan disabled:cursor-not-allowed disabled:opacity-40";
-const statusLabels = { PENDING: "接続待ち", CONNECTED: "ゲーム接続確認済み", READY: "QR表示完了", FAILED: "失敗" };
+const statusLabels = { PENDING: "接続待ち", CONNECTED: "ゲーム接続確認済み", READY: "QR表示完了", JOINED: "参加済み", FAILED: "失敗" };
 type SwitchRequest = { requestId: string; targetSessionId: string; replaceIncomplete: boolean; expectedCurrentSwitchId: string | null };
 const noSubscribe = () => () => {};
 
@@ -133,10 +133,11 @@ export function SessionManagementPanel() {
                   : currentAttempt?.status === "failed" && device.latestIssue === null ? "QR発行失敗"
                     : statusLabels[device.status];
             const tone = device.status === "FAILED" || currentAttempt?.status === "failed" ? "text-signal-red"
-              : device.status === "READY" ? "text-signal-green" : "text-signal-cyan";
+              : device.status === "READY" || device.status === "JOINED" ? "text-signal-green" : "text-signal-cyan";
             const canRetry = !qrActionsBlocked && device.assigned && currentAttempt?.status === "failed" && device.latestIssue === null && device.qrIssueAllowed;
+            // A joined team's QR is used up; reissue only when the team moves to another phone.
             const canReissue = !qrActionsBlocked && device.assigned && device.qrIssueAllowed
-              && (device.latestIssue?.expired === true || hasQrDisplayFailure(device.failure?.errorCode));
+              && (device.latestIssue?.expired === true || hasQrDisplayFailure(device.failure?.errorCode) || device.status === "JOINED");
             return <article key={device.teamId} className="space-y-2 rounded-lg border border-base-line bg-base-bg p-4">
               <h4 className="font-semibold text-white">チーム {device.teamId}</h4>
               <p className={tone}>{label}</p>
@@ -144,14 +145,15 @@ export function SessionManagementPanel() {
               {currentAttempt?.status === "failed" && <p role="alert" className="break-words text-xs text-signal-red">{currentAttempt.message}</p>}
               {canRetry && <button className={button} onClick={() => void perform(() => issueQr(device.teamId, "retry"))}>QR発行を再試行</button>}
               {canReissue && <button className={button} onClick={() => void perform(() => issueQr(device.teamId, "reissue"))}>QRを再発行</button>}
-              {device.failure && <p className="break-words text-xs text-signal-red">{device.failure.errorCode}{device.failure.retryable ? "（再試行可能）" : "（端末の設定を確認）"}</p>}
-              {device.latestIssue?.expired && <p className="text-xs text-signal-amber">QRの有効期限が切れています。</p>}
+              {device.status === "FAILED" && device.failure && <p className="break-words text-xs text-signal-red">{device.failure.errorCode}{device.failure.retryable ? "（再試行可能）" : "（端末の設定を確認）"}</p>}
+              {device.status === "JOINED" ? <p className="text-xs text-signal-dim">参加者のスマホがつながり、ARのQRは消えました。スマホを替えるときだけQRを再発行してください。</p>
+                : device.latestIssue?.expired && <p className="text-xs text-signal-amber">QRの有効期限が切れています。</p>}
             </article>;
           })}
         </div>
         <p className="mt-4 text-xs text-signal-dim">{progress.deviceCount === 0
           ? "AR端末は登録されていません。ゲーム開始には同じチームの参加者WebとARの接続が必要です。"
-          : "登録済みのAR端末だけが切替対象です。ゲーム接続を確認したチームからQRを自動発行します。READYはAR画面への表示完了です。対象端末の準備が完了してもゲームは自動開始しません。"}</p>
+          : "登録済みのAR端末だけが切替対象です。ゲーム接続を確認したチームからQRを自動発行します。READYはAR画面への表示完了、参加済みはそのQRで参加者のスマホがつながったことを表します。対象端末の準備が完了してもゲームは自動開始しません。"}</p>
         <p className="mt-2 text-xs text-signal-dim">QRの発行・再発行は、ゲーム開始前の準備中だけ行えます。</p>
         <button className={`${button} mt-4`} disabled={blocked} onClick={() => void perform(() => staffHttp(`/api/admin/device-switches/${encodeURIComponent(progress.switchId)}/retry`, {}))}>同じ切替を再試行</button>
         <p className="mt-2 text-xs text-signal-dim">同じ割当指示を再送します。QR表示の失敗や期限切れには、別途QRの再発行が必要です。</p>

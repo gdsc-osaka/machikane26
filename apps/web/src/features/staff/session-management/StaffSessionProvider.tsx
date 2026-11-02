@@ -164,7 +164,7 @@ function SessionManagementProvider({ children }: { children: ReactNode }) {
     if (mode === "retry" && (device.latestIssue !== null || !attemptMatches || previousAttempt?.status !== "failed")) {
       throw new Error(`チーム${teamId}に再試行できるQR発行要求がありません。`);
     }
-    if (mode === "reissue" && !device.latestIssue?.expired && !qrFailure) {
+    if (mode === "reissue" && !device.latestIssue?.expired && !qrFailure && device.status !== "JOINED") {
       throw new Error(`チーム${teamId}のQRはまだ再発行できません。現在のQRを確認してください。`);
     }
 

@@ -28,6 +28,7 @@ import { readParticipantProgress } from "../storage/participant-requests";
 import { findAfterStoryAvailableUntil } from "../storage/game-sessions";
 import { isStaffSessionActive } from "../storage/staff-session";
 import { INTERFERENCE_DURATION_MS } from "../config/game";
+import { interferenceStartedAt } from "../domain/final-transmission";
 import {
 	executeGameAction, prepareIntegrationSession, processedRequestKey, requestFingerprint, sha256Fingerprint,
 	type GameActionExecution, type IntegrationPreparationExecution, type ProcessedRequestBase,
@@ -53,6 +54,11 @@ const START_GAME_INTENT_KEY = "start_game_intent";
 /** Teams that joined this session through the QR (added as they join). */
 const PARTICIPATING_TEAMS_KEY = "participating_teams";
 const START_GAME_RETRY_MS = 1_000;
+
+/** The Participant Access a QR just issued for the team, until its first connection announces the join. */
+function pendingParticipantJoinKey(teamId: TeamId): string {
+	return `pending_participant_join:${teamId}`;
+}
 
 interface StartGameIntent {
 	action: Extract<GameAction, { kind: "startGame" }>;
@@ -341,6 +347,8 @@ export class GameState extends DurableObject<RuntimeEnv> {
 		}));
 		const started = execution.events.find((event) => event.kind === "interferenceStarted");
 		if (started !== undefined) await this.fixInterferenceDeadline(started.occurredAt);
+		// Re-arm the Alarm for the moved limit now; a shortening into the past times out right here.
+		if (execution.changed && action.kind === "adjustInterferenceDeadline") await this.recoverGameDeadlines();
 		if (mayEnqueueHardwareEvent) {
 			try { await this.scheduleHelloAlarm(); }
 			catch { console.error("Could not schedule the Hardware relay retry alarm"); }
@@ -390,6 +398,16 @@ export class GameState extends DurableObject<RuntimeEnv> {
 			await this.ctx.storage.delete(START_GAME_INTENT_KEY);
 		}
 		await hardwareRelay;
+		// The moved limit reaches every Participant and Staff screen (NOVA included) as a fresh STATE_SYNC.
+		if (execution.changed && action.kind === "adjustInterferenceDeadline") {
+			for (const socket of this.ctx.getWebSockets()) {
+				const attachment = getAttachment(socket);
+				if (socket.readyState !== 1 || attachment === null) continue;
+				if (receivesSessionEvent(attachment, action.sessionId, ["PARTICIPANT_WEB", "STAFF_WEB"])) {
+					await this.sendStateSync(socket, attachment);
+				}
+			}
+		}
 		if (execution.changed && action.kind === "forceClearInterference") {
 			for (const socket of this.ctx.getWebSockets()) {
 				const attachment = getAttachment(socket);
@@ -453,7 +471,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 			const session = await transaction.get<GameSessionState>("game_session_state");
 			if (session === undefined || session.interferenceEndsAt !== undefined) return;
 			const interferenceEndsAt = new Date(Date.parse(startedAt) + INTERFERENCE_DURATION_MS).toISOString();
-			await transaction.put("game_session_state", { ...session, interferenceEndsAt });
+			await transaction.put("game_session_state", { ...session, interferenceStartedAt: startedAt, interferenceEndsAt });
 			const deadline = Date.parse(interferenceEndsAt);
 			const existing = await transaction.getAlarm();
 			if (existing === null || deadline < existing) await transaction.setAlarm(deadline);
@@ -518,6 +536,10 @@ export class GameState extends DurableObject<RuntimeEnv> {
 			} satisfies ConnectionAttachment);
 			if (webConnection === null) await this.recoverGameDeadlines();
 			if (webConnection !== null) await this.sendStateSync(server, getAttachment(server)!);
+			// The page is up with its first STATE_SYNC: the QR that brought it here is used up.
+			if (webConnection?.identity.role === "PARTICIPANT_WEB") {
+				await this.announceParticipantJoined(sessionId, webConnection.identity.teamId, webConnection.identity.participantAccessId);
+			}
 
 			return new Response(null, { status: 101, webSocket: client });
 		}
@@ -590,7 +612,8 @@ export class GameState extends DurableObject<RuntimeEnv> {
 				|| message.type === "STOP_WAVE_EFFECT_REQUESTED"
 				|| message.type === "INTERFERENCE_CLEAR_OVERRIDE_REQUESTED"
 				|| message.type === "TEAM_READY_OVERRIDE_REQUESTED"
-				|| message.type === "FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED") {
+				|| message.type === "FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED"
+				|| message.type === "INTERFERENCE_DEADLINE_ADJUST_REQUESTED") {
 				const identity = attachment.identity;
 				if (identity?.role !== "STAFF_WEB") {
 					this.sendError(socket, attachment, message.requestId, "FORBIDDEN", "An authenticated Staff connection is required.", false);
@@ -817,13 +840,38 @@ export class GameState extends DurableObject<RuntimeEnv> {
 	 * Called by the Worker (DO RPC, not reachable from clients) after a QR join issued a new Access.
 	 * The team's previous Access is already revoked in D1; close its live sockets now instead of
 	 * letting them run until they disconnect (protocol-design 3.2: one Access per session and team).
+	 * The new Access is remembered so that its first connection, and no other, announces the join.
 	 */
-	async closeRevokedParticipantSockets(teamId: TeamId, currentAccessId: string): Promise<void> {
+	async participantAccessRedeemed(teamId: TeamId, currentAccessId: string): Promise<void> {
+		await this.ctx.storage.put(pendingParticipantJoinKey(teamId), currentAccessId);
 		for (const socket of this.ctx.getWebSockets()) {
 			const identity = getAttachment(socket)?.identity;
 			if (identity?.role === "PARTICIPANT_WEB" && identity.teamId === teamId && identity.participantAccessId !== currentAccessId) {
 				safeClose(socket, REVOKED_ACCESS_CLOSE_CODE, "Participant access was reissued");
 			}
+		}
+	}
+
+	/**
+	 * Only the first connection of the Access that a QR just issued: the team's AR hides the used QR
+	 * and the Staff switch progress shows the team as joined. A reconnect, or an older Access (the
+	 * phone before a handover), does nothing, so it cannot hide a QR issued after it joined.
+	 */
+	private async announceParticipantJoined(sessionId: string, teamId: TeamId, participantAccessId: string): Promise<void> {
+		const key = pendingParticipantJoinKey(teamId);
+		if (await this.ctx.storage.get<string>(key) !== participantAccessId) return;
+		await this.ctx.storage.delete(key);
+		const state = (await this.getState()) ?? initialSessionState(sessionId);
+		const joined = createEnvelope("PARTICIPANT_JOINED", { sessionId, teamId, stateVersion: state.stateVersion, payload: {} });
+		for (const target of this.ctx.getWebSockets()) {
+			const attachment = getAttachment(target);
+			if (target.readyState === 1 && attachment !== null && receivesTeamEvent(attachment, sessionId, teamId, ["AR"])) sendJson(target, joined);
+		}
+		try {
+			await deviceManager(this.env).participantJoined(sessionId, teamId);
+		} catch {
+			// The AR has already hidden the QR; only the Staff view misses the joined state.
+			console.error("Could not record the participant join for the AR device switch");
 		}
 	}
 
@@ -1040,6 +1088,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 				stopWaveEffectStartedAt: state.stopWaveEffectStartedAt ?? null,
 				stopWaveEffectEndsAt: state.stopWaveEffectEndsAt ?? null,
 				gameClearedAt: state.gameClearedAt ?? null,
+				interferenceStartedAt: interferenceStartedAt(state),
 				interferenceEndsAt: state.interferenceEndsAt ?? null,
 				observation: progress.observation,
 				coordinatesSubmission: progress.coordinatesSubmission,
@@ -1068,6 +1117,8 @@ export class GameState extends DurableObject<RuntimeEnv> {
 				// maxItems を確認している（生成型は長さごとのタプルになるため型だけ合わせる）。
 				participatingTeamIds: (await this.participatingTeamIds()) as StaffStateSyncPayload["participatingTeamIds"],
 				finalTransmissionReason: state.finalTransmissionReason ?? null,
+				interferenceStartedAt: interferenceStartedAt(state),
+				interferenceEndsAt: state.interferenceEndsAt ?? null,
 				...stopWave,
 			};
 		} else if (identity.assignment === null) {

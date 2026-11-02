@@ -103,10 +103,12 @@ export type ParticipantStateSyncPayload = {
   gameClearedAt: NullableTimestamp;
   result: TeamResult;
   afterStoryAvailableUntil: Timestamp;
-  /** 未知信号の警告からの制限時間が切れる時刻（Serverが干渉開始時に確定）。干渉開始前はnull。 */
+  /** 未知信号の警告からの制限時間が切れる時刻（Serverが干渉開始時に確定し、Staffの延長・短縮で動く）。干渉開始前はnull。 */
   interferenceEndsAt: NullableTimestamp;
   observation: LastObservation;
   coordinatesSubmission: LastCoordinatesSubmission;
+  /** 未知信号の警告の開始時刻（制限時間の数え始め）。干渉開始前はnull。Staffが締切を延長・短縮しても動かないので、クリアタイムや残り時間の割合はこの時刻から数える。旧Serverとの互換性のため省略可能。 */
+  interferenceStartedAt?: NullableTimestamp;
 };
 
 export type StaffStateSyncPayload = {
@@ -120,6 +122,10 @@ export type StaffStateSyncPayload = {
   gameClearedAt: NullableTimestamp;
   /** QRから入場したチーム。完了判定や演出の条件を、参加していないチームに引きずられないようにする */
   participatingTeamIds: Array<TeamId>;
+  /** 未知信号の警告の開始時刻（制限時間の数え始め）。干渉開始前はnull。Staffが締切を延長・短縮しても動かないので、クリアタイムや残り時間の割合はこの時刻から数える。旧Serverとの互換性のため省略可能。 */
+  interferenceStartedAt?: NullableTimestamp;
+  /** 未知信号の警告からの制限時間が切れる時刻。参加者のSTATE_SYNCと同じ値で、NOVAの残り時間表示もこれを使う。干渉開始前はnull。旧Serverとの互換性のため省略可能。 */
+  interferenceEndsAt?: NullableTimestamp;
   /** 最終送信への遷移理由。STAFFはスタッフ・運営操作、TIMEOUTはServerの制限時間切れ。未遷移・旧保存データはnull。再送で変更しない。NOVAはTIMEOUTのとき大謎の完了を待たずQ05へ進む。旧Serverとの互換性のため省略可能。 */
   finalTransmissionReason?: "STAFF" | "TIMEOUT" | null;
 };
@@ -295,6 +301,18 @@ export type InterferenceStaffOverrideResultPayload = {
   teamId: TeamId;
 };
 
+/** Staffが未知信号の警告からの制限時間（interferenceEndsAt）を延長・短縮する。deltaSecは秒単位の増減で、正なら延長、負なら短縮。0は送らない。 */
+export type InterferenceDeadlineAdjustPayload = {
+  deltaSec: number;
+};
+
+/** 調整後の締切。短縮で現在時刻より前になる場合は現在時刻に丸め、直後に時間切れとして扱う。 */
+export type InterferenceDeadlineAdjustResultPayload = {
+  ok: true;
+  interferenceStartedAt: Timestamp;
+  interferenceEndsAt: Timestamp;
+};
+
 // ---------- final-puzzle.schema.json ----------
 
 export type FinalPuzzleEmptyPayload = Record<string, never>;
@@ -417,6 +435,9 @@ export type ParticipantJoinQrSetPayload = {
   joinUrl: string;
   expiresAt: Timestamp;
 };
+
+/** QRで新しく参加した参加者Webが初めてゲーム接続したこと。そのQRは使用済みなので、ARは表示中の参加用QRを消す。同じ参加者の再接続や、それより前の参加者の接続では送らない。 */
+export type ParticipantJoinedPayload = Record<string, never>;
 
 // ---------- device-control.schema.json ----------
 
@@ -559,6 +580,8 @@ export const MESSAGE_TYPES = [
   "INTERFERENCE_SETTINGS_OVERRIDE_REQUESTED_RESULT",
   "INTERFERENCE_CLEAR_OVERRIDE_REQUESTED",
   "INTERFERENCE_CLEAR_OVERRIDE_REQUESTED_RESULT",
+  "INTERFERENCE_DEADLINE_ADJUST_REQUESTED",
+  "INTERFERENCE_DEADLINE_ADJUST_REQUESTED_RESULT",
   "FINAL_PUZZLE_COMPLETED",
   "FINAL_PUZZLE_COMPLETED_RESULT",
   "FINAL_PUZZLE_COMPLETION_CONFIRMED",
@@ -582,6 +605,7 @@ export const MESSAGE_TYPES = [
   "PARTICIPANT_JOIN_QR_REQUESTED",
   "PARTICIPANT_JOIN_QR_REQUESTED_RESULT",
   "PARTICIPANT_JOIN_QR_SET",
+  "PARTICIPANT_JOINED",
   "AR_SESSION_ASSIGNMENT_SET",
   "AR_SESSION_SWITCH_STATUS",
   "AR_SESSION_SWITCH_STATUS_RESULT",
@@ -625,6 +649,8 @@ export interface PayloadByType {
   INTERFERENCE_SETTINGS_OVERRIDE_REQUESTED_RESULT: InterferenceStaffOverrideResultPayload;
   INTERFERENCE_CLEAR_OVERRIDE_REQUESTED: InterferenceTeamOverridePayload;
   INTERFERENCE_CLEAR_OVERRIDE_REQUESTED_RESULT: InterferenceStaffOverrideResultPayload;
+  INTERFERENCE_DEADLINE_ADJUST_REQUESTED: InterferenceDeadlineAdjustPayload;
+  INTERFERENCE_DEADLINE_ADJUST_REQUESTED_RESULT: InterferenceDeadlineAdjustResultPayload;
   FINAL_PUZZLE_COMPLETED: FinalPuzzleEmptyPayload;
   FINAL_PUZZLE_COMPLETED_RESULT: FinalPuzzleCompletedResultPayload;
   FINAL_PUZZLE_COMPLETION_CONFIRMED: FinalPuzzleCompletionConfirmedPayload;
@@ -648,6 +674,7 @@ export interface PayloadByType {
   PARTICIPANT_JOIN_QR_REQUESTED: ParticipantJoinQrRequestedPayload;
   PARTICIPANT_JOIN_QR_REQUESTED_RESULT: ParticipantJoinQrRequestedResultPayload;
   PARTICIPANT_JOIN_QR_SET: ParticipantJoinQrSetPayload;
+  PARTICIPANT_JOINED: ParticipantJoinedPayload;
   AR_SESSION_ASSIGNMENT_SET: ArSessionAssignmentSetPayload;
   AR_SESSION_SWITCH_STATUS: ArSessionSwitchStatusPayload;
   AR_SESSION_SWITCH_STATUS_RESULT: ArSessionSwitchStatusResultPayload;

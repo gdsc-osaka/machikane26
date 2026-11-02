@@ -10,6 +10,7 @@ const STAFF_REQUEST_TYPES: Partial<Record<GameAction["kind"], string>> = {
 	forceClearInterference: "INTERFERENCE_CLEAR_OVERRIDE_REQUESTED",
 	markTeamReady: "TEAM_READY_OVERRIDE_REQUESTED",
 	setFinalPuzzleStep: "FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED",
+	adjustInterferenceDeadline: "INTERFERENCE_DEADLINE_ADJUST_REQUESTED",
 };
 
 /** A single audit adapter for Staff actions and the equivalent operator rescue commands. */

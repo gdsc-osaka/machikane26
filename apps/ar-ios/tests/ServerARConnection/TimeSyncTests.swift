@@ -37,6 +37,16 @@ func testServerClockSampleSelection() {
     } else {
         assertTest(false, "An estimate exists after samples")
     }
+    time.monotonic = 123
+    time.wall = Date(timeIntervalSince1970: 1_500)
+    assertEqual(time.clock.now(), time.wall, "Expired samples fall back to the OS clock without a new sample")
+    assertTest(time.clock.estimate == nil, "Expired samples are no longer reported as current")
+    let reset = FakeTime()
+    reset.clock.addSample(sentAt: 1, serverReceivedAt: server(1_000.005), serverSentAt: server(1_000.005), receivedAt: 1.010)
+    assertTest(reset.clock.estimate != nil, "A valid sample supplies a clock estimate")
+    reset.clock.reset()
+    assertEqual(reset.clock.now(), reset.wall, "Reset returns to the OS clock")
+    assertTest(reset.clock.estimate == nil, "Reset drops samples from the previous connection")
 
     // Server が受信から返信まで 300ms かけても、往復は 20ms と数える
     let busy = FakeTime()
