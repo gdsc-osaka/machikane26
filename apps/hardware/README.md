@@ -13,7 +13,9 @@
 
 ## 音PC（Machikane26Sound）
 
-実行ファイルと同じ階層の `.env` で設定します。
+- **GitHub Actions によるビルド**: Actions タブの **"Sound app build (manual)"**（手動実行専用）から Windows 向け ZIP を作成できます（非公開リポジトリの実行時間を節約するため、push や PR での自動起動は行いません）。
+- **詳細手順**: [Machikane26Sound/README.md](./Machikane26Sound/README.md) を参照してください。
+- 実行ファイルと同じ階層の `.env` で設定します（`Machikane26Sound/.env.example` をコピーして作成）。
 
 | 変数 | 内容 |
 |---|---|
