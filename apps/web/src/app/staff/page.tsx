@@ -6,6 +6,7 @@ import { HardwareConnectionPanel } from "@/features/staff/components/HardwareCon
 import { StaffNotices } from "@/features/staff/components/StaffNotices";
 import { SessionManagementPanel } from "@/features/staff/session-management/SessionManagementPanel";
 import { ArDeviceManagementPanel } from "@/features/staff/session-management/ArDeviceManagementPanel";
+import { ArTabletGuide } from "@/features/staff/session-management/ArTabletGuide";
 
 /**
  * 開場前の準備に使う画面。セッションの用意、AR端末、Hardware の接続を扱う。
@@ -23,7 +24,11 @@ export default function StaffPage() {
 
       <main className="mx-auto max-w-6xl space-y-6 px-6 py-6">
         <SessionManagementPanel />
-        <ArDeviceManagementPanel />
+        <ArTabletGuide />
+        <details className="rounded-xl border border-base-line bg-base-panel p-4">
+          <summary className="cursor-pointer text-sm text-signal-dim">旧方式の端末設定</summary>
+          <ArDeviceManagementPanel />
+        </details>
         <HardwareConnectionPanel />
       </main>
     </div>
