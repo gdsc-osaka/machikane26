@@ -13,6 +13,7 @@ import type {
 } from "./model.ts";
 import { staffSocketUrl } from "../../lib/staff-connection.ts";
 import { ClockSync, serverClock } from "../../lib/game-server/server-clock.ts";
+import { novaStopWaveSessionEligible } from "./stop-wave.ts";
 
 const CANONICAL_TEAM_IDS: readonly TeamId[] = ["A", "B", "C", "D"];
 
@@ -252,6 +253,8 @@ export function parseIncomingStaffFrame(raw: string):
   | {
       kind: "BROADCAST_EVENT";
       type: string;
+      sessionId?: string;
+      stateVersion?: number;
     }
   | {
       kind: "IGNORE";
@@ -307,6 +310,10 @@ export function parseIncomingStaffFrame(raw: string):
   }
 
   if (!env.requestId && msgType && !msgType.endsWith("_RESULT")) {
+    if (msgType === "STOP_WAVE_EFFECT_STARTED" && typeof env.sessionId === "string"
+      && typeof env.stateVersion === "number" && Number.isSafeInteger(env.stateVersion) && env.stateVersion >= 0) {
+      return { kind: "BROADCAST_EVENT", type: msgType, sessionId: env.sessionId, stateVersion: env.stateVersion };
+    }
     return { kind: "BROADCAST_EVENT", type: msgType };
   }
 
@@ -337,11 +344,26 @@ export function createNovaStaffSocketAdapter(params: {
   let currentSessionId = params.sessionId;
   let ws: WebSocket | null = null;
   let closedByUs = false;
+  let authFailed = false;
   let retryMs = 1000;
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   let resyncDebounceTimer: ReturnType<typeof setTimeout> | null = null;
   let inFlightSyncTimer: ReturnType<typeof setTimeout> | null = null;
   let inFlightSyncRequest = false;
+  // A broadcast received while a snapshot is in flight may postdate that snapshot.
+  // Coalesce such broadcasts, then ask once more when the in-flight request completes.
+  let resyncAfterInFlight = false;
+  const maxStopWaveCatchups = 3;
+  // STOP_WAVE has a 2 s lead time. Allow one immediate parallel snapshot when
+  // a normal request is already in flight; responses have no requestId, so keep
+  // watching the event's stateVersion until an adequate snapshot arrives.
+  const urgentStopWaveTimeoutMs = Math.min(syncTimeoutMs, 1000);
+  let lastStopWaveEventVersion: number | null = null;
+  let stopWaveTargetVersion: number | null = null;
+  let stopWaveCatchups = 0;
+  let stopWaveEventActionUsed = false;
+  let stopWaveCatchupFailed = false;
+  let urgentStopWaveTimer: ReturnType<typeof setTimeout> | null = null;
   let clockSync: ClockSync | null = null;
   let lastSnapshot: NovaSnapshot | null = null;
 
@@ -354,6 +376,12 @@ export function createNovaStaffSocketAdapter(params: {
         serverTimeMs: serverClock.now(),
       } : undefined,
     }, initial);
+    // Applying any snapshot clears the engine's SYNC_TIMEOUT hold, including an
+    // old snapshot or a clock-only re-publication. Preserve the warning until
+    // the stop-wave target is actually present and eligible to play.
+    if (stopWaveCatchupFailed && !snapshotCoversStopWave(snapshot)) {
+      params.callbacks.onSyncTimeoutChange(true);
+    }
   }
 
   const onVisible = () => { if (!document.hidden) clockSync?.resync(); };
@@ -371,12 +399,74 @@ export function createNovaStaffSocketAdapter(params: {
     }
     if (inFlightSyncRequest) {
       inFlightSyncRequest = false;
-      params.callbacks.onSyncTimeoutChange(false);
+      if (!stopWaveCatchupFailed) params.callbacks.onSyncTimeoutChange(false);
     }
   }
 
+  function clearQueuedResync() {
+    if (resyncDebounceTimer !== null) clearTimeout(resyncDebounceTimer);
+    resyncDebounceTimer = null;
+    resyncAfterInFlight = false;
+  }
+
+  function clearStopWaveVersion() {
+    clearUrgentStopWave();
+    lastStopWaveEventVersion = null;
+    stopWaveTargetVersion = null;
+    stopWaveCatchups = 0;
+    stopWaveEventActionUsed = false;
+    if (stopWaveCatchupFailed) params.callbacks.onSyncTimeoutChange(false);
+    stopWaveCatchupFailed = false;
+  }
+
+  function clearUrgentStopWave() {
+    if (urgentStopWaveTimer !== null) clearTimeout(urgentStopWaveTimer);
+    urgentStopWaveTimer = null;
+  }
+
+  function requestUrgentStopWaveSync(): boolean {
+    if (!inFlightSyncRequest || urgentStopWaveTimer !== null || authFailed || closedByUs
+      || !ws || ws.readyState !== WebSocket.OPEN) return false;
+    ws.send(JSON.stringify(buildStateSyncRequestedEnvelope(currentSessionId)));
+    urgentStopWaveTimer = setTimeout(() => {
+      urgentStopWaveTimer = null;
+      flushQueuedResync();
+      scheduleStopWaveCatchup();
+    }, urgentStopWaveTimeoutMs);
+    return true;
+  }
+
+  function snapshotCoversStopWave(snapshot: NovaSnapshot): boolean {
+    if (stopWaveTargetVersion === null || !novaStopWaveSessionEligible(snapshot, currentSessionId)
+      || snapshot.stateVersion < stopWaveTargetVersion || !snapshot.stopWaveEffectStarted
+      || !snapshot.stopWaveEffectStartedAt || !snapshot.stopWaveEffectEndsAt) return false;
+    const start = Date.parse(snapshot.stopWaveEffectStartedAt);
+    const end = Date.parse(snapshot.stopWaveEffectEndsAt);
+    return Number.isFinite(start) && Number.isFinite(end) && end > start;
+  }
+
+  function scheduleStopWaveCatchup() {
+    if (stopWaveTargetVersion === null || resyncAfterInFlight || resyncDebounceTimer !== null
+      || inFlightSyncRequest || urgentStopWaveTimer !== null || authFailed || closedByUs) return;
+    if (stopWaveCatchups >= maxStopWaveCatchups) {
+      stopWaveCatchupFailed = true;
+      // Receiving an old snapshot clears the engine's existing hold, so reassert
+      // the warning until a snapshot containing the scheduled effect arrives.
+      params.callbacks.onSyncTimeoutChange(true);
+      return;
+    }
+    stopWaveCatchups += 1;
+    scheduleResync();
+  }
+
+  function flushQueuedResync() {
+    if (!resyncAfterInFlight || urgentStopWaveTimer !== null) return;
+    resyncAfterInFlight = false;
+    scheduleResync();
+  }
+
   function requestStateSyncNow(): boolean {
-    if (!ws || ws.readyState !== WebSocket.OPEN) return false;
+    if (authFailed || !ws || ws.readyState !== WebSocket.OPEN) return false;
     if (inFlightSyncRequest) return false; // Non-overlapping (Argon #4)
 
     const req = buildStateSyncRequestedEnvelope(currentSessionId);
@@ -385,6 +475,8 @@ export function createNovaStaffSocketAdapter(params: {
       inFlightSyncRequest = false;
       inFlightSyncTimer = null;
       params.callbacks.onSyncTimeoutChange(true);
+      flushQueuedResync();
+      scheduleStopWaveCatchup();
     }, syncTimeoutMs);
 
     ws.send(JSON.stringify(req));
@@ -395,12 +487,18 @@ export function createNovaStaffSocketAdapter(params: {
     if (resyncDebounceTimer !== null) return;
     resyncDebounceTimer = setTimeout(() => {
       resyncDebounceTimer = null;
+      if (inFlightSyncRequest || urgentStopWaveTimer !== null) {
+        resyncAfterInFlight = true;
+        return;
+      }
       requestStateSyncNow();
     }, 150);
   }
 
   function openSocket() {
     if (closedByUs) return;
+    authFailed = false;
+    clearStopWaveVersion();
     lastSnapshot = null;
     const epoch = `conn-${currentSessionId}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     tracker = createVersionTracker(currentSessionId, epoch);
@@ -422,25 +520,30 @@ export function createNovaStaffSocketAdapter(params: {
     };
 
     socket.onmessage = (event) => {
-      if (ws !== socket || closedByUs) return;
+      if (ws !== socket || closedByUs || authFailed) return;
       let raw: unknown = null;
       try { raw = JSON.parse(String(event.data)); } catch { /* Existing parser below handles malformed frames. */ }
+      const parsed = parseIncomingStaffFrame(String(event.data));
+
+      // Authentication errors take precedence over clock-specific error handling.
+      // Otherwise a rejection of TIME_SYNC can be mistaken for an old Server.
+      if (parsed.kind === "AUTH_ERROR") {
+        authFailed = true;
+        clockSync?.stop();
+        clearQueuedResync();
+        clearStopWaveVersion();
+        clearInFlightTimer();
+        params.callbacks.onStatusChange("auth_expired", `${parsed.code}: ${parsed.message}`);
+        return;
+      }
       if (isMessage(raw) && clockSync?.handle(raw, serverClock.monotonic())) {
         // Publish improved estimates even if no game state changed after the initial sync.
         if (raw.type === "TIME_SYNC_RESULT" && lastSnapshot) publishSnapshot(lastSnapshot, false);
         return;
       }
-      const parsed = parseIncomingStaffFrame(String(event.data));
-
-      if (parsed.kind === "AUTH_ERROR") {
-        clockSync?.stop();
-        clearInFlightTimer();
-        params.callbacks.onStatusChange("auth_expired", `${parsed.code}: ${parsed.message}`);
-        return;
-      }
-
       if (parsed.kind === "STATE_SYNC") {
         clearInFlightTimer();
+        flushQueuedResync();
         const effectiveSessionId = parsed.sessionId ?? currentSessionId;
         const evalRes = evaluateIncomingStateSync(tracker, {
           sessionId: effectiveSessionId,
@@ -449,14 +552,47 @@ export function createNovaStaffSocketAdapter(params: {
           payload: parsed.payload,
         });
         if (!evalRes.accepted) {
+          scheduleStopWaveCatchup();
           return;
         }
         tracker = evalRes.tracker;
         publishSnapshot(evalRes.snapshot, evalRes.isInitialInEpoch);
+        if (snapshotCoversStopWave(evalRes.snapshot)) {
+          stopWaveTargetVersion = null;
+          clearUrgentStopWave();
+          if (stopWaveCatchupFailed) params.callbacks.onSyncTimeoutChange(false);
+          stopWaveCatchupFailed = false;
+          flushQueuedResync();
+        } else scheduleStopWaveCatchup();
         return;
       }
 
       if (parsed.kind === "BROADCAST_EVENT") {
+        if (parsed.type === "STOP_WAVE_EFFECT_STARTED" && parsed.stateVersion !== undefined
+          && parsed.sessionId === currentSessionId) {
+          // An invalid event is not trusted as a reason to bypass the in-flight gate.
+          if (!isMessage(raw)) return;
+          // Repeated broadcasts at the same version must not reset the retry budget.
+          if (lastStopWaveEventVersion !== null && parsed.stateVersion <= lastStopWaveEventVersion) return;
+          lastStopWaveEventVersion = parsed.stateVersion;
+          stopWaveTargetVersion = parsed.stateVersion;
+          if (lastSnapshot && snapshotCoversStopWave(lastSnapshot)) {
+            stopWaveTargetVersion = null;
+            clearUrgentStopWave();
+            if (stopWaveCatchupFailed) params.callbacks.onSyncTimeoutChange(false);
+            stopWaveCatchupFailed = false;
+            flushQueuedResync();
+            return;
+          }
+          // A single session can schedule stop-wave only once. A higher version
+          // must not reset the connection's total request budget.
+          if (stopWaveEventActionUsed) {
+            scheduleStopWaveCatchup();
+            return;
+          }
+          stopWaveEventActionUsed = true;
+          if (requestUrgentStopWaveSync()) return;
+        }
         scheduleResync();
       }
     };
@@ -465,12 +601,14 @@ export function createNovaStaffSocketAdapter(params: {
       if (ws !== socket) return;
       clockSync?.stop();
       clockSync = null;
+      clearQueuedResync();
+      clearStopWaveVersion();
       clearInFlightTimer();
       if (closedByUs) {
         params.callbacks.onStatusChange("disconnected");
         return;
       }
-      if (ev.code === 4401 || ev.code === 4403 || ev.code === 1008) {
+      if (authFailed || ev.code === 4401 || ev.code === 4403 || ev.code === 1008) {
         params.callbacks.onStatusChange(
           "auth_expired",
           `WebSocket 認証エラーまたはセッション無効 (code=${ev.code})`
@@ -500,10 +638,7 @@ export function createNovaStaffSocketAdapter(params: {
         clearTimeout(reconnectTimer);
         reconnectTimer = null;
       }
-      if (resyncDebounceTimer) {
-        clearTimeout(resyncDebounceTimer);
-        resyncDebounceTimer = null;
-      }
+      clearQueuedResync();
       clearInFlightTimer();
       if (ws) {
         const old = ws;
@@ -519,7 +654,8 @@ export function createNovaStaffSocketAdapter(params: {
       clockSync = null;
       closedByUs = true;
       if (reconnectTimer) clearTimeout(reconnectTimer);
-      if (resyncDebounceTimer) clearTimeout(resyncDebounceTimer);
+      clearQueuedResync();
+      clearStopWaveVersion();
       clearInFlightTimer();
       if (ws) {
         const old = ws;
