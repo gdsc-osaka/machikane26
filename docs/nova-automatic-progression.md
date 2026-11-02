@@ -54,15 +54,25 @@ NOVAは原則として **Staff向け`STATE_SYNC`を正本として判定する**
 
 通常の自動発話は、上記に加えてマスターARMED、対象の個別AUTO:ON、素材準備、AUTO保留なし、次の候補、未消化/未中断が必要。直前の台詞は完了またはスタッフによるSKIPを確認する。通常は再生中・一時停止中に割り込まない。
 
-例外として、Serverが18分の時間切れで `FINAL_TRANSMISSION` へ移り、Staff `STATE_SYNC.finalTransmissionReason` が `TIMEOUT` になったときは、大謎・Q04の完了を待たず `Q05_SOURCE` を開始する。Q01〜Q04を再生・準備中なら、その再生を中断してQ05へ進む。AUTOマスター・Q05_SOURCEの個別AUTOがOFFの場合、一時停止中、再接続直後などの保留中は勝手に開始しない。Q05を既に完了・SKIP・中断している場合も自動再演しない。以降の送信案内は引き続き会場準備確認を待つ。停止波演出やカウントダウンは時間切れだけでは開始しない。
+例外として、Serverが18分の時間切れで `FINAL_TRANSMISSION` へ移り、Staff `STATE_SYNC.finalTransmissionReason` が `TIMEOUT` になったときは、大謎・Q04の完了を待たず `Q05_SOURCE` を開始する。Q01〜Q04を再生・準備中なら、その再生を中断してQ05へ進む。AUTOマスター・Q05_SOURCEの個別AUTOがOFFの場合、一時停止中、通信断などの保留中は勝手に開始しない。Q05を既に完了・SKIP・中断している場合も自動再演しない。以降の送信案内は引き続き会場準備確認を待つ。停止波演出やカウントダウンは時間切れだけでは開始しない。
 
 受信したbroadcast eventは再同期のきっかけにし、`STATE_SYNC_REQUESTED`で取り直した状態から判定する。Q2の回答更新はstateVersionが同じでも内容が変わるため、同一versionを破棄しない。
 
 Q4待機中は、Staff接続OPEN・phase=INTERFERENCE・Q4未消化・再生IDLEに限り、2秒間隔で`STATE_SYNC_REQUESTED`を送る。ARの除去完了通知がNOVAへ直接届くことには依存しない。取得要求は重複させない。
 
-初回接続・再接続・Output再接続では最新snapshotを取得するが、マスターを解除して一括発話を防ぐ。再同期は状態復旧であり、再生開始の許可ではない。
+初回接続・再接続・Output再接続では最新snapshotを取得し、通常の同期と同じに判定する。
 
-両画面は、Staff Webが2秒ごとに取得する `/api/admin/session-management` の現在sessionIdを対象にする。取得が一時的に失敗しても、最後に確認したsessionIdを最大30秒保つ（`features/nova/target-session.ts`）。対象を外すと上映画面が `SESSION_SWITCH_PENDING` を付けてマスターを解除し、操作画面もStaff WebSocketを張り直して再接続扱いになるためである。ログアウトしたとき・Serverが別の回や対象なしを返したときはすぐに、確認できない状態が30秒を超えたときはその時点で対象を外す。ブラウザでの確認は `node apps/web/e2e/nova-master-auto.browser.mjs`（Next devを `127.0.0.1:8796` で起動しておく）。
+AUTO保留は2種類ある（`features/nova/engine.ts` の `CONFIRMATION_HOLD_REASONS`）。
+
+| 種類 | 保留理由 | 付くとき | マスター | 外れるとき |
+|---|---|---|---|---|
+| 確認が要る保留 | `INITIAL_OR_RECONNECTED` | 上映画面の読み込み・セッション切替 | OFFにする | マスターを手でONにしたとき |
+| 確認が要る保留 | `MANIFEST_CHANGED` | 素材の版が再生履歴と違う | OFFにする | マスターを手でONにしたとき |
+| 一時的な保留 | `DISCONNECTED` / `SYNC_TIMEOUT` / `AUTH_EXPIRED` / `CONTROLLER_MISSING` / `STORAGE_ERROR` / `SESSION_SWITCH_PENDING` | 通信断・同期の時間切れ・認証切れ・操作画面不在・保存失敗・対象セッション不一致 | ARMEDのまま | 原因が解消したとき（`STORAGE_ERROR` は上映画面を開き直すまで外れない） |
+
+一時的な保留の間は自動発話を止めるだけで、解消すると次のServer同期を待たずに再開する（`applyHoldReason`）。止まっている間に条件が揃った台詞は、その時点で次の候補から1つずつ順に再生する。過ぎたフェーズの台詞は `EXPIRED` になり再生しない。一時的な保留でマスターをOFFにすると、通信の瞬断のたびにスタッフが再度ONにする必要があり、気づかないまま自動進行が止まるためである。
+
+両画面は、Staff Webが2秒ごとに取得する `/api/admin/session-management` の現在sessionIdを対象にする。取得が一時的に失敗しても、最後に確認したsessionIdを最大30秒保つ（`features/nova/target-session.ts`）。対象を外すと上映画面が `SESSION_SWITCH_PENDING` を付けて自動発話を止め、操作画面もStaff WebSocketを張り直すためである。ログアウトしたとき・Serverが別の回や対象なしを返したときはすぐに、確認できない状態が30秒を超えたときはその時点で対象を外す。対象を外してもマスターはOFFにせず、同じ回を再び確認できれば自動発話を再開する。ブラウザでの確認は `node apps/web/e2e/nova-master-auto.browser.mjs`（Next devを `127.0.0.1:8796` で起動しておく）。
 
 ## Staff Webへの組み込み（Issue #68）
 
@@ -77,7 +87,7 @@ Q4待機中は、Staff接続OPEN・phase=INTERFERENCE・Q4未消化・再生IDLE
 | ゲーム進行 | NOVAは`STATE_SYNC_REQUESTED`のみ送信 | 干渉開始・最終送信・停止波は既存の進行操作を使う。統合する場合も再生処理とServerへの進行要求を分離 |
 | ヘルプ | 「操作方法」から`/staff/nova/guide`を開く。AUTO条件と待機理由を操作画面に表示 | [操作ガイド](nova-operation-guide.md)も参照 |
 
-Q1の手動待ち、Q5の確認ゲート、カウントダウン無効、停止/再接続時AUTO解除、二重再生抑止を維持する。
+Q1の手動待ち、Q5の確認ゲート、カウントダウン無効、停止・再読み込み・セッション切替時のAUTO解除、二重再生抑止を維持する。
 
 参照実装: [条件判定](../apps/web/src/features/nova/conditions.ts)、[再生エンジン](../apps/web/src/features/nova/engine.ts)、[Staff通信アダプタ](../apps/web/src/features/nova/server-adapter.ts)、[操作画面](../apps/web/src/app/staff/nova/control/page.tsx)、[上映画面](../apps/web/src/app/staff/nova/output/page.tsx)。
 

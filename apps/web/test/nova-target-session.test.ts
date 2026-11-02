@@ -57,7 +57,7 @@ test("対象セッション: 猶予切れ・ログアウト・未確認のまま
   );
 });
 
-test("session-management の1回の取得失敗では AUTOマスターを解除しない", () => {
+test("session-management の取得失敗では AUTOマスターを解除せず、猶予切れの間だけ自動発話を止める", () => {
   const sessionId = "s-1";
   let state = createInitialEngineState({ sessionId, nowMs: 1_000 });
   state = setAssetsAndAudioReady(state, { assetsReady: true, nowMs: 1_000 }).state;
@@ -70,7 +70,7 @@ test("session-management の1回の取得失敗では AUTOマスターを解除�
       receivedSeq: 1,
       stateVersion: 1,
     }),
-    { isInitialOrReconnectedSync: true, nowMs: 1_000 },
+    { nowMs: 1_000 },
   ).state;
   state = handleCommandEnvelope(
     state,
@@ -95,8 +95,13 @@ test("session-management の1回の取得失敗では AUTOマスターを解除�
   assert.equal(state.masterAutoArmed, true);
   assert.equal(state.autoHoldReasons.length, 0);
 
-  // 確認できない状態が猶予を超えて続いたら、従来どおり保留して解除する。
+  // 確認できない状態が猶予を超えて続いたら、対象を外して自動発話を止める。マスターはOFFにしない。
   applyTarget({ ...base, confirmed: false, graceExpired: true }, 40_000);
-  assert.equal(state.masterAutoArmed, false);
+  assert.equal(state.masterAutoArmed, true);
   assert.ok(state.autoHoldReasons.includes("SESSION_SWITCH_PENDING"));
+
+  // 同じ回を再び確認できたら保留が外れる。
+  applyTarget(base, 42_000);
+  assert.equal(state.masterAutoArmed, true);
+  assert.equal(state.autoHoldReasons.length, 0);
 });

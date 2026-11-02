@@ -45,7 +45,7 @@ try {
     const channel=new BroadcastChannel('machikane:nova:v1');
     const fixture=window.novaFixture={snapshot:null,summary:null,results:[]};
     fixture.send=payload=>channel.postMessage({localProtocolVersion:1, senderId:'browser-controller',role:'CONTROLLER',sentAt:Date.now(),...payload});
-    fixture.publish=()=>{if(!fixture.suspended&&fixture.snapshot)fixture.send({type:'SERVER_SNAPSHOT',snapshot:fixture.snapshot,isInitialOrReconnectedSync:false});};
+    fixture.publish=()=>{if(!fixture.suspended&&fixture.snapshot)fixture.send({type:'SERVER_SNAPSHOT',snapshot:fixture.snapshot});};
     channel.onmessage=({data})=>{if(data.type==='PLAYER_STATE')fixture.summary=data.state;if(data.type==='COMMAND_RESULT')fixture.results.push(data.result);if(data.type==='HELLO')fixture.publish();};
     setInterval(()=>{fixture.send({type:'HEARTBEAT'});fixture.publish();},500);
   });
@@ -145,7 +145,7 @@ try {
     const fixture=window.novaFixture;
     value.serverClock={serverTimeMs:now,browserTimeMs:performance.timeOrigin+performance.now()};
     fixture.snapshot=value;
-    fixture.send({type:'SERVER_SNAPSHOT',snapshot:value,isInitialOrReconnectedSync:false});
+    fixture.send({type:'SERVER_SNAPSHOT',snapshot:value});
   },{value:snapshot(Date.now()-1000,renderFailureEnd),now:Date.now()});
   await projection().waitFor({state:'visible',timeout:4000});
   const renderRetry=page.getByRole('button',{name:'上映画面を再読み込み'});

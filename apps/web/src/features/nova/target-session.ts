@@ -2,9 +2,8 @@
  * NOVAが従う Staff Web の対象セッションを決める。
  *
  * Staff Web は2秒ごとに session-management を取り直し、1回でも失敗すると fresh=false になる。
- * そのたびに対象を null にすると、上映画面が SESSION_SWITCH_PENDING を付けて AUTOマスターを解除する。
- * 操作画面も Staff WebSocket を張り直し、再接続扱いでもう一度解除する。保留は次の取得で外れるが、
- * マスターは OFF のまま残る。
+ * そのたびに対象を null にすると、上映画面が SESSION_SWITCH_PENDING を付けて自動発話を止め、
+ * 操作画面も Staff WebSocket を張り直してしまう。
  *
  * そこで一時的な失敗では、最後に確認できた対象を保つ。対象を外すのは次のときだけにする。
  * - ログアウトした（session-management を持っていない）

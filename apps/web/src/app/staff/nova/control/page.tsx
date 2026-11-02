@@ -111,12 +111,10 @@ export default function NovaControlPage() {
   const socketAdapterRef = useRef<ReturnType<
     typeof createNovaStaffSocketAdapter
   > | null>(null);
-  const playerNeedsInitialSyncRef = useRef(true);
   const switchRequestRef = useRef<{ key: string; commandId: string; attempts: number; sentAt: number } | null>(null);
   const [switchProblem, setSwitchProblem] = useState<{ key: string; message: string } | null>(null);
 
   const requestPlayerSync = useCallback(() => {
-    playerNeedsInitialSyncRef.current = true;
     socketAdapterRef.current?.requestStateSync();
   }, []);
 
@@ -277,16 +275,12 @@ export default function NovaControlPage() {
       url: staffWebSocketEndpoint(window.location.href),
       sessionId: selectedSessionId,
       callbacks: {
-        onSnapshot: (snapshot, isInitialOrReconnectedSync) => {
-          if (!endpointRef.current) return;
-          endpointRef.current.send({
+        onSnapshot: (snapshot) => {
+          endpointRef.current?.send({
             type: "SERVER_SNAPSHOT",
             role: "CONTROLLER",
             snapshot,
-            isInitialOrReconnectedSync:
-              isInitialOrReconnectedSync || playerNeedsInitialSyncRef.current,
           });
-          playerNeedsInitialSyncRef.current = false;
         },
         onStatusChange: (status, detail) => {
           setSocketStatus(status);
@@ -412,7 +406,6 @@ export default function NovaControlPage() {
       type: "SERVER_SNAPSHOT",
       role: "CONTROLLER",
       snapshot: snap,
-      isInitialOrReconnectedSync: false,
     });
   };
 
@@ -1010,7 +1003,9 @@ export default function NovaControlPage() {
                       className="rounded bg-amber-950 px-2 py-1 font-mono text-[11px] text-amber-300 border border-amber-500/40"
                       data-testid="auto-hold-badge"
                     >
-                      AUTO保留中: {playerSummary.autoHoldReasons.join(", ")}
+                      {playerSummary.masterAutoArmed
+                        ? `AUTO一時停止中（解消すると自動で再開）: ${playerSummary.autoHoldReasons.join(", ")}`
+                        : `AUTO保留中: ${playerSummary.autoHoldReasons.join(", ")}`}
                     </span>
                   )}
                   <button

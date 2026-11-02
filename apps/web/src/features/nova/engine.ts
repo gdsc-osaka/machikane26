@@ -222,6 +222,17 @@ export function toPlayerRuntimeSummary(state: NovaEngineState): NovaPlayerRuntim
   };
 }
 
+/**
+ * スタッフの確認が要る保留。付いたときにマスターをOFFにし、マスターを手でONにしたときに外す。
+ * 付くのは上映画面の読み込み・セッション切替・素材の版の変更のときだけ。
+ * ほかの保留（通信断・同期待ち・認証切れ・操作画面不在・保存失敗・対象セッション不一致）は
+ * 自動発話を止めるだけでマスターはOFFにせず、解消すればそのまま自動発話を再開する。
+ */
+const CONFIRMATION_HOLD_REASONS: readonly NovaAutoHoldReason[] = [
+  "INITIAL_OR_RECONNECTED",
+  "MANIFEST_CHANGED",
+];
+
 function addHoldReason(
   reasons: NovaAutoHoldReason[],
   reason: NovaAutoHoldReason
@@ -811,9 +822,9 @@ export function handleCommandEnvelope(
 
     case "SET_MASTER_AUTO": {
       if (intent.armed) {
-        // Explicit staff arm clears INITIAL_OR_RECONNECTED and MANIFEST_CHANGED holds if no active error hold exists
+        // Explicit staff arm clears the confirmation holds if no other hold is active
         const clearedHolds = state.autoHoldReasons.filter(
-          (r) => r !== "INITIAL_OR_RECONNECTED" && r !== "MANIFEST_CHANGED"
+          (r) => !CONFIRMATION_HOLD_REASONS.includes(r)
         );
         if (clearedHolds.length > 0) {
           accepted = false;
@@ -1353,14 +1364,15 @@ export function handleMediaLifecycleEvent(
 
 /**
  * Serverからのスナップショット更新を上映エンジンに適用する（T04, T08, T09, T13）。
- * - 別sessionIdが届いた場合は自動切替せず SESSION_SWITCH_PENDING 保留にしてAUTOを解除する。
- * - 初回接続・再接続時は INITIAL_OR_RECONNECTED 保留を入れて過去条件のまとめ再生（T08）を防ぐ。
+ * - 別sessionIdが届いた場合は自動切替せず SESSION_SWITCH_PENDING 保留にして自動発話を止める。
+ *   マスターはOFFにしない。同じsessionIdに戻れば保留が外れて再開する。
+ * - 初回接続・再接続の同期も通常の同期と同じに扱う。同じセッションのままなら、切れている間に
+ *   条件が揃った次の台詞を1つずつ順に再生する。過ぎたフェーズの台詞は EXPIRED になり再生しない。
  */
 export function applyServerSnapshot(
   state: NovaEngineState,
   snapshot: NovaSnapshot,
   options: {
-    isInitialOrReconnectedSync?: boolean;
     nowMs: number;
   }
 ): {
@@ -1368,7 +1380,7 @@ export function applyServerSnapshot(
   sessionMismatchDetected: boolean;
   effects: NovaMediaEffect[];
 } {
-  const { nowMs, isInitialOrReconnectedSync } = options;
+  const { nowMs } = options;
 
   // Check if the incoming snapshot belongs to a different session than the active run (when run already has entries or active session)
   const isDifferentSession =
@@ -1381,7 +1393,6 @@ export function applyServerSnapshot(
       {
         ...state,
         snapshot,
-        masterAutoArmed: false,
         autoHoldReasons: holds,
       },
       nowMs
@@ -1410,18 +1421,11 @@ export function applyServerSnapshot(
   holds = removeHoldReason(holds, "SYNC_TIMEOUT");
   holds = removeHoldReason(holds, "SESSION_SWITCH_PENDING");
 
-  let masterAutoArmed = state.masterAutoArmed;
-  if (isInitialOrReconnectedSync) {
-    holds = addHoldReason(holds, "INITIAL_OR_RECONNECTED");
-    masterAutoArmed = false;
-  }
-
   let nextState = recomputeDerivedState(
     {
       ...state,
       snapshot,
       run: updatedRun,
-      masterAutoArmed,
       autoHoldReasons: holds,
     },
     nowMs
@@ -1438,8 +1442,8 @@ export function applyServerSnapshot(
 }
 
 /**
- * 通信断・同期タイムアウト・認証切れ・操作画面消失・保存失敗などの保留理由を更新する。
- * 保留理由が1つでも追加された場合、masterAutoArmedをfalseに落とす（§7.2）。
+ * 通信断・同期タイムアウト・認証切れ・操作画面消失・保存失敗などの保留理由を更新する（§7.2）。
+ * 保留中は自動発話を止める。マスターをOFFにするのは確認が要る保留（CONFIRMATION_HOLD_REASONS）だけ。
  */
 export function updateHoldReason(
   state: NovaEngineState,
@@ -1451,7 +1455,10 @@ export function updateHoldReason(
     ? addHoldReason(state.autoHoldReasons, reason)
     : removeHoldReason(state.autoHoldReasons, reason);
 
-  const nextMasterArmed = active ? false : state.masterAutoArmed;
+  const nextMasterArmed =
+    active && CONFIRMATION_HOLD_REASONS.includes(reason)
+      ? false
+      : state.masterAutoArmed;
 
   return recomputeDerivedState(
     {
@@ -1461,6 +1468,21 @@ export function updateHoldReason(
     },
     nowMs
   );
+}
+
+/**
+ * 保留理由を更新し、外れたときは止めていた自動発話を再開する。
+ * 保留中に条件が揃った台詞は、次の Server 同期を待たずにここで開始する。
+ */
+export function applyHoldReason(
+  state: NovaEngineState,
+  reason: NovaAutoHoldReason,
+  active: boolean,
+  nowMs: number
+): { state: NovaEngineState; effects: NovaMediaEffect[] } {
+  const next = updateHoldReason(state, reason, active, nowMs);
+  if (active) return { state: next, effects: [] };
+  return maybeTriggerAutoCue(next, nowMs);
 }
 
 /**

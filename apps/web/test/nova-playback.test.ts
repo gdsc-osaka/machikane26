@@ -171,16 +171,18 @@ test("時間切れでもAUTO解除・個別OFF・一時停止・再接続保留�
   }, 1100).state;
   const preparing = requestCue(armed, { cueId: "Q04_TRACE", cause: "MANUAL", nowMs: 1100 }).state;
   const paused = { ...preparing, mediaState: "PAUSED" as const };
-  for (const state of [ready, individualOff, paused, updateHoldReason(armed, "DISCONNECTED", true, 1200)]) {
+  for (const state of [ready, individualOff, paused, updateHoldReason(armed, "CONTROLLER_MISSING", true, 1200)]) {
     const applied = applyServerSnapshot(state, timeoutSnapshot(), { nowMs: 2000 });
     assert.equal(applied.effects.length, 0);
     assert.notEqual(applied.state.activeCueId, "Q05_SOURCE");
   }
-  const reconnected = applyServerSnapshot(armed, timeoutSnapshot(), {
-    nowMs: 2000, isInitialOrReconnectedSync: true,
-  });
-  assert.equal(reconnected.effects.length, 0);
-  assert.equal(reconnected.state.masterAutoArmed, false);
+  // 再接続後の同期は通常の同期と同じに扱う。通信断の保留は外れ、時間切れの台詞を開始する。
+  const disconnected = updateHoldReason(armed, "DISCONNECTED", true, 1200);
+  assert.equal(disconnected.masterAutoArmed, true);
+  const reconnected = applyServerSnapshot(disconnected, timeoutSnapshot(), { nowMs: 2000 });
+  assert.equal(reconnected.state.masterAutoArmed, true);
+  assert.deepEqual(reconnected.state.autoHoldReasons, []);
+  assert.equal(reconnected.state.activeCueId, "Q05_SOURCE");
 });
 
 test("Staff同期から時間切れの理由をNOVAへ渡し、未送信はnullにする", () => {
@@ -443,7 +445,6 @@ test("T04 & T20: 同一 stateVersion の STATE_SYNC は破棄せず受理して 
   assert.equal(first.accepted, true);
   if (first.accepted) {
     tracker = first.tracker;
-    assert.equal(first.isInitialInEpoch, true);
     assert.equal(first.snapshot.receivedSeq, 1);
   }
 
@@ -467,7 +468,6 @@ test("T04 & T20: 同一 stateVersion の STATE_SYNC は破棄せず受理して 
   assert.equal(secondEqual.accepted, true, "Equal stateVersion must be accepted");
   if (secondEqual.accepted) {
     tracker = secondEqual.tracker;
-    assert.equal(secondEqual.isInitialInEpoch, false);
     assert.equal(secondEqual.snapshot.receivedSeq, 2);
   }
 
@@ -628,7 +628,6 @@ test("T06: Q03_REPAIR の再生中に Q04_TRACE 条件が成立しても割り�
     stateVersion: 10,
   });
   const duringPlay = applyServerSnapshot(state, snapQ04, {
-    isInitialOrReconnectedSync: false,
     nowMs: 5000,
   });
   state = duringPlay.state;
@@ -693,7 +692,7 @@ test("T07: 古い playbackId または古い playerEpoch の ended/progress イ�
   assert.equal(staleEpochRes.state.mediaState, "PLAYING");
 });
 
-test("T08 & T09: 初回同期・再接続時は INITIAL_OR_RECONNECTED 保留により条件成立済みでも過去の台詞を自動発話せず、フェーズ進行済みの古いキューは EXPIRED になる", () => {
+test("T08 & T09: 再接続後の同期でもマスターはOFFにならず、フェーズ進行済みの古いキューは EXPIRED になり再生しない", () => {
   let state = createReadyState();
   // Arm Master AUTO (all target cues have cueAutoEnabled=true by default)
   state = handleCommandEnvelope(
@@ -714,19 +713,15 @@ test("T08 & T09: 初回同期・再接続時は INITIAL_OR_RECONNECTED 保留に
     receivedSeq: 1,
     stateVersion: 25,
   });
+  state = updateHoldReason(state, "DISCONNECTED", true, 1500);
   const res = applyServerSnapshot(state, snapReconnect, {
-    isInitialOrReconnectedSync: true,
     nowMs: 2000,
   });
   state = res.state;
 
-  assert.equal(
-    state.masterAutoArmed,
-    false,
-    "Master AUTO must disarm on initial/reconnected sync"
-  );
-  assert.equal(state.autoHoldReasons.includes("INITIAL_OR_RECONNECTED"), true);
-  assert.equal(state.activeCueId, null, "Must not auto-play any cue on reconnect");
+  assert.equal(state.masterAutoArmed, true, "A reconnect must not disarm Master AUTO");
+  assert.deepEqual(state.autoHoldReasons, []);
+  assert.equal(state.activeCueId, null, "Must not replay cues of a phase that has already passed");
 
   // Q01 and Q02 must be marked EXPIRED because phase is already INTERFERENCE
   assert.equal(state.evaluations.Q01_INTRO.candidateStatus, "EXPIRED");
@@ -1110,7 +1105,6 @@ test("T21: NOVA自動進行拡張 — Q03_WARNING自動開始（実機確認gate
     stateVersion: 10,
   });
   const resWarning = applyServerSnapshot(state, snapInterference, {
-    isInitialOrReconnectedSync: false,
     nowMs: 13_000,
   });
   state = resWarning.state;
@@ -1149,7 +1143,7 @@ test("T21: NOVA自動進行拡張 — Q03_WARNING自動開始（実機確認gate
   });
   assert.equal(duplicateEnd.accepted, false);
   state = applyServerSnapshot(duplicateEnd.state, snapInterference, {
-    nowMs: 55_300, isInitialOrReconnectedSync: false,
+    nowMs: 55_300,
   }).state;
   assert.equal(state.run.entries.filter(e => e.cueId === "Q03_REPAIR").length, 1);
 });
@@ -1198,7 +1192,6 @@ test("T22: NOVA自動進行拡張 — Q05_SEND_GUIDE & Q05_SUCCESS の gate 確�
     stateVersion: 15,
   });
   state = applyServerSnapshot(state, snapFinal, {
-    isInitialOrReconnectedSync: false,
     nowMs: 13_000,
   }).state;
 
@@ -1249,7 +1242,6 @@ test("T22: NOVA自動進行拡張 — Q05_SEND_GUIDE & Q05_SUCCESS の gate 確�
     nowMs: 31_000,
   });
   state = applyServerSnapshot(state, snapCleared, {
-    isInitialOrReconnectedSync: false,
     nowMs: 31_000,
   }).state;
   assert.equal(state.activeCueId, null);
@@ -1352,7 +1344,6 @@ test("T24: STOP/ESC では AUTO を解除（masterAutoArmed: false）し、中�
     stateVersion: 2,
   });
   state = applyServerSnapshot(state, snapAll4, {
-    isInitialOrReconnectedSync: false,
     nowMs: 13_000,
   }).state;
 
@@ -1415,7 +1406,6 @@ test("T25: 手動SKIP後もAUTO判定が実行され、不要に過去のキュ�
     stateVersion: 2,
   });
   state = applyServerSnapshot(state, snapAll4, {
-    isInitialOrReconnectedSync: false,
     nowMs: 12_000,
   }).state;
 

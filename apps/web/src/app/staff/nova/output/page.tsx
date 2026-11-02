@@ -8,6 +8,7 @@ import {
   validateManifestJson,
 } from "@/features/nova/cue-manifest";
 import {
+  applyHoldReason,
   applyServerSnapshot,
   createInitialEngineState,
   handleCommandEnvelope,
@@ -249,6 +250,9 @@ export default function NovaOutputPage() {
 
   const objectUrlsRef = useRef<Map<string, string>>(new Map());
   const fixtureTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const executeEffectsRef = useRef<
+    (effects: NovaMediaEffect[], currentState: NovaEngineState) => void
+  >(() => {});
 
   const broadcastState = useCallback((nextState: NovaEngineState) => {
     const summary = toPlayerRuntimeSummary(nextState);
@@ -274,15 +278,16 @@ export default function NovaOutputPage() {
 
   useEffect(() => {
     const current = engineStateRef.current;
-    const next = updateHoldReason(
+    const next = applyHoldReason(
       current,
       "SESSION_SWITCH_PENDING",
       !selectedSessionId || current.run.sessionId !== selectedSessionId,
       Date.now()
     );
-    engineStateRef.current = next;
-    setEngineState(next);
-    broadcastState(next);
+    engineStateRef.current = next.state;
+    setEngineState(next.state);
+    executeEffectsRef.current(next.effects, next.state);
+    broadcastState(next.state);
   }, [selectedSessionId, engineState.run.sessionId, broadcastState]);
 
   const handleTimerControlAction = useCallback(
@@ -334,10 +339,6 @@ export default function NovaOutputPage() {
     }
     liveActivePlanRef.current = null;
   }, []);
-
-  const executeEffectsRef = useRef<
-    (effects: NovaMediaEffect[], currentState: NovaEngineState) => void
-  >(() => {});
 
   const dispatchMediaEvent = useCallback(
     (ev: Parameters<typeof handleMediaLifecycleEvent>[1]) => {
@@ -1101,14 +1102,16 @@ export default function NovaOutputPage() {
             engineStateRef.current = next;
             setEngineState(next);
           } else {
-            const next = updateHoldReason(
+            const next = applyHoldReason(
               engineStateRef.current,
               "CONTROLLER_MISSING",
               false,
               Date.now()
             );
-            engineStateRef.current = next;
-            setEngineState(next);
+            engineStateRef.current = next.state;
+            setEngineState(next.state);
+            executeEffectsRef.current(next.effects, next.state);
+            broadcastState(next.state);
           }
         },
         onMessage: (msg) => {
@@ -1138,7 +1141,6 @@ export default function NovaOutputPage() {
               return;
             }
             const snapRes = applyServerSnapshot(current, msg.snapshot, {
-              isInitialOrReconnectedSync: msg.isInitialOrReconnectedSync,
               nowMs: Date.now(),
             });
             engineStateRef.current = snapRes.state;
@@ -1149,7 +1151,7 @@ export default function NovaOutputPage() {
           }
 
           if (msg.type === "SERVER_HOLD_UPDATE") {
-            const held = updateHoldReason(
+            const held = applyHoldReason(
               current,
               msg.reason,
               msg.reason === "SESSION_SWITCH_PENDING"
@@ -1157,9 +1159,10 @@ export default function NovaOutputPage() {
                 : msg.active,
               Date.now()
             );
-            engineStateRef.current = held;
-            setEngineState(held);
-            broadcastState(held);
+            engineStateRef.current = held.state;
+            setEngineState(held.state);
+            executeEffectsRef.current(held.effects, held.state);
+            broadcastState(held.state);
             return;
           }
 

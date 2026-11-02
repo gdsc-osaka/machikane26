@@ -1,6 +1,8 @@
 // Local browser fixture test: real Nova Control + Output, stubbed auth, session-management and Server state.
-// A single failed session-management poll must not disarm the AUTO master (it used to clear the target
-// session, which added SESSION_SWITCH_PENDING and rebuilt the Staff WebSocket).
+// Once armed, the AUTO master must stay ARMED through
+// - a brief session-management failure (the target session is kept and the Staff WebSocket is not rebuilt),
+// - a Staff WebSocket reconnect (no INITIAL_OR_RECONNECTED hold is added),
+// - a prolonged session-management failure (AUTO is only paused while the target session is unknown).
 // Does not connect to a real/public Server or advance a session.
 import assert from 'node:assert/strict';
 import { chromium } from '@playwright/test';
@@ -21,6 +23,7 @@ let failedManagementPolls = 0;
 // Only NOVA's Staff WebSocket (server-adapter) sends TIME_SYNC_REQUEST. The general Staff API socket
 // is separately dropped by StaffSessionProvider while the session cannot be confirmed.
 let novaSocketsOpened = 0;
+let novaSocket = null;
 try {
   await context.route('**/api/auth/staff/session', route => route.fulfill({ json: { expiresAt: new Date(Date.now() + 7200000).toISOString() } }));
   await context.route('**/api/admin/session-management', route => {
@@ -37,7 +40,7 @@ try {
     let nova = false;
     socket.onMessage(raw => {
       const request = JSON.parse(String(raw));
-      if (request.type === 'TIME_SYNC_REQUEST' && !nova) { nova = true; novaSocketsOpened++; }
+      if (request.type === 'TIME_SYNC_REQUEST' && !nova) { nova = true; novaSocketsOpened++; novaSocket = socket; }
       if (request.type !== 'STATE_SYNC_REQUESTED') return;
       socket.send(JSON.stringify({ protocolVersion: '0.1', type: 'STATE_SYNC', sessionId, teamId: null, stateVersion: 1,
         timestamp: new Date().toISOString(),
@@ -79,11 +82,33 @@ try {
   assert.equal(novaSocketsOpened, socketsBeforeBlip, 'NOVA Staff WebSocket is not rebuilt for a brief failure');
   console.log(`ok: AUTO master stayed ARMED through ${failedManagementPolls} failed session-management polls`);
 
-  // If the session stays unconfirmed beyond the grace period (30 s), NOVA still releases the target and disarms.
+  const holdBadge = control.getByTestId('auto-hold-badge');
+  const noHolds = async () => (await holdBadge.count()) === 0;
+
+  // The Server drops the Staff WebSocket (network blip, deploy, 1011). The adapter reconnects after ~1 s.
+  novaSocket.close({ code: 1011, reason: 'fixture drop' });
+  const socketsBeforeDrop = novaSocketsOpened;
+  for (let i = 0; i < 40 && novaSocketsOpened === socketsBeforeDrop; i++) await delay(250);
+  assert.ok(novaSocketsOpened > socketsBeforeDrop, 'NOVA Staff WebSocket reconnects');
+  // The toggle is enabled only while the Staff WebSocket is open.
+  for (let i = 0; i < 40 && !(await toggle.isEnabled()); i++) await delay(250);
+  await delay(2000);
+  assert.equal(await armed(), true, 'A Staff WebSocket reconnect must not disarm the AUTO master');
+  assert.equal(await noHolds(), true, `No hold remains after reconnect: ${await holdBadge.textContent().catch(() => '')}`);
+  console.log('ok: AUTO master stayed ARMED through a Staff WebSocket reconnect');
+
+  // If the session stays unconfirmed beyond the grace period (30 s), NOVA releases the target and pauses AUTO,
+  // but keeps the master ARMED. Once the session is confirmed again, AUTO resumes without re-arming.
   failManagementUntil = Date.now() + 40000;
   await control.getByTestId('selected-staff-session').filter({ hasText: '確認中・対象なし' }).waitFor({ timeout: 40000 });
-  assert.equal(await armed(), false, 'A prolonged failure still disarms the AUTO master');
-  console.log('ok: a prolonged failure released the target session and disarmed the AUTO master');
+  assert.equal(await armed(), true, 'A prolonged failure only pauses AUTO');
+  await holdBadge.filter({ hasText: 'AUTO一時停止中' }).waitFor({ timeout: 5000 });
+  console.log(`ok: a prolonged failure paused AUTO (${await holdBadge.textContent()})`);
+  await control.getByTestId('selected-staff-session').filter({ hasText: sessionId }).waitFor({ timeout: 20000 });
+  for (let i = 0; i < 40 && !(await noHolds()); i++) await delay(250);
+  assert.equal(await armed(), true, 'AUTO master is still ARMED after the session is confirmed again');
+  assert.equal(await noHolds(), true, `No hold remains after recovery: ${await holdBadge.textContent().catch(() => '')}`);
+  console.log('ok: AUTO resumed after the session was confirmed again');
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

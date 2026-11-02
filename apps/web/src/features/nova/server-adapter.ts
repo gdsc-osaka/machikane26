@@ -154,7 +154,6 @@ export function evaluateIncomingStateSync(
       accepted: true;
       tracker: VersionTrackerState;
       snapshot: NovaSnapshot;
-      isInitialInEpoch: boolean;
     }
   | {
       accepted: false;
@@ -185,7 +184,6 @@ export function evaluateIncomingStateSync(
     };
   }
 
-  const isInitialInEpoch = tracker.lastStateVersion === -1;
   const nextSeq = tracker.receivedSeq + 1;
   const nextTracker: VersionTrackerState = {
     ...tracker,
@@ -206,7 +204,6 @@ export function evaluateIncomingStateSync(
     accepted: true,
     tracker: nextTracker,
     snapshot,
-    isInitialInEpoch,
   };
 }
 
@@ -316,7 +313,7 @@ export function parseIncomingStaffFrame(raw: string):
 export type NovaStaffSocketStatus = "disconnected" | "connecting" | "open" | "auth_expired";
 
 export interface NovaStaffSocketCallbacks {
-  onSnapshot: (snapshot: NovaSnapshot, isInitialOrReconnectedSync: boolean) => void;
+  onSnapshot: (snapshot: NovaSnapshot) => void;
   onStatusChange: (status: NovaStaffSocketStatus, detail?: string) => void;
   onSyncTimeoutChange: (timedOut: boolean) => void;
 }
@@ -345,7 +342,7 @@ export function createNovaStaffSocketAdapter(params: {
   let clockSync: ClockSync | null = null;
   let lastSnapshot: NovaSnapshot | null = null;
 
-  function publishSnapshot(snapshot: NovaSnapshot, initial: boolean) {
+  function publishSnapshot(snapshot: NovaSnapshot) {
     lastSnapshot = snapshot;
     params.callbacks.onSnapshot({
       ...snapshot,
@@ -353,7 +350,7 @@ export function createNovaStaffSocketAdapter(params: {
         browserTimeMs: performance.timeOrigin + performance.now(),
         serverTimeMs: serverClock.now(),
       } : undefined,
-    }, initial);
+    });
   }
 
   const onVisible = () => { if (!document.hidden) clockSync?.resync(); };
@@ -427,7 +424,7 @@ export function createNovaStaffSocketAdapter(params: {
       try { raw = JSON.parse(String(event.data)); } catch { /* Existing parser below handles malformed frames. */ }
       if (isMessage(raw) && clockSync?.handle(raw, serverClock.monotonic())) {
         // Publish improved estimates even if no game state changed after the initial sync.
-        if (raw.type === "TIME_SYNC_RESULT" && lastSnapshot) publishSnapshot(lastSnapshot, false);
+        if (raw.type === "TIME_SYNC_RESULT" && lastSnapshot) publishSnapshot(lastSnapshot);
         return;
       }
       const parsed = parseIncomingStaffFrame(String(event.data));
@@ -452,7 +449,7 @@ export function createNovaStaffSocketAdapter(params: {
           return;
         }
         tracker = evalRes.tracker;
-        publishSnapshot(evalRes.snapshot, evalRes.isInitialInEpoch);
+        publishSnapshot(evalRes.snapshot);
         return;
       }
 
