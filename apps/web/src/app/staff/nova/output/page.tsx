@@ -872,7 +872,7 @@ export default function NovaOutputPage() {
           const timerStart =
             activePlan.sceneData.chunks.find(
               (c) => c.monitor_stage === "PRISM_SHUTDOWN_TIMER_18M"
-            )?.start ?? 23.55;
+            )?.start ?? 24.0;
           if (activePlan.elapsedSec >= timerStart) {
             tState.autoTriggeredInQ03 = true;
             tState.active = true;
