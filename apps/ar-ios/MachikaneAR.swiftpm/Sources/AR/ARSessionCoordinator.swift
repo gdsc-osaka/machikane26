@@ -13,7 +13,8 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
     private var floorWorldAnchor: ARAnchor?
     private var floorAnchorEntity: AnchorEntity?
     private var portalContentEntity: Entity?
-    private var portalOpenedAt: Date?
+    private var openingClock = OpeningProgressClock()
+    private var interferenceCentre: SIMD2<Float>?
     private var activeFloorDefinition: MarkerDefinition?
 
     // --- Tracking & Stability Filtering ---
@@ -240,7 +241,7 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
         minimumFrameTimestamp = frame.timestamp
 
         let observedAt = Date()
-        if let view=arView { offlineInterference?.update(view:view,mode:gameState.offlineVisual.mode,elapsed:gameState.offlineVisual.elapsed,center:gameState.productionScreenCentre) }
+        if let view=arView { offlineInterference?.update(view:view,mode:gameState.offlineVisual.mode,elapsed:gameState.offlineVisual.elapsed,center:interferenceCentre) }
         let isNormal: Bool
         if case .normal = frame.camera.trackingState {
             isNormal = true
@@ -250,6 +251,7 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
         updateState { $0.setTrackingNormal(isNormal) }
 
         guard isNormal else {
+            _ = openingClock.update(timestamp: frame.timestamp, tracking: false)
             invalidateFloorImage()
             lastCameraPosition = nil
             lastCameraFrameTime = 0
@@ -294,6 +296,10 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
             if gameState.productionModeEnabled, let view = arView, view.bounds.width > 0, view.bounds.height > 0 {
                 let world = simd_mul(worldAnchor.transform, SIMD4<Float>(localSubstanceCenter,1))
                 let point = view.project(SIMD3<Float>(world.x,world.y,world.z))
+                let holeWorld = simd_mul(worldAnchor.transform, SIMD4<Float>(currentOffsetPosition,1))
+                if let hole = view.project(SIMD3<Float>(holeWorld.x,holeWorld.y,holeWorld.z)) {
+                    interferenceCentre = SIMD2(Float(hole.x/view.bounds.width), Float(hole.y/view.bounds.height))
+                }
                 updateState { state in
                     state.setProductionScreenCentre(point.map { SIMD2(Float($0.x/view.bounds.width),Float($0.y/view.bounds.height)) })
                 }
@@ -304,6 +310,9 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
             updateState { state in
                 state.updateObservationPose(pose: pose, timestamp: frame.timestamp, observedAt: observedAt)
             }
+            let openingTime = Float(openingClock.update(timestamp: frame.timestamp,
+                tracking: gameState.isObservationPoseValid,
+                skip: OpeningProgressClock.shouldSkip(finalPuzzleStep: gameState.finalPuzzleStep, visualMode: gameState.offlineVisual.mode)))
 
             if OfflineVisualTimeline.projectsIdentification(mode: gameState.offlineVisual.mode), observedAt.timeIntervalSince(lastOfflineProjection) >= 1.0/30, let view=arView {
                 lastOfflineProjection=observedAt
@@ -318,7 +327,6 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
                 lastVisualFilter = currentFilter
                 lastVisualStep = currentStep
                 if let portalEntity = portalContentEntity {
-                    let openingTime = Float(gameState.offlineVisual.mode >= 4 ? 6.5 : (portalOpenedAt.map { observedAt.timeIntervalSince($0) } ?? 0))
                     if gameState.productionOpeningSeconds < 6.5 { gameState.productionOpeningSeconds=Double(min(6.5,openingTime)) }
                     if gameState.productionModeEnabled { updateState { $0.setProductionOpeningComplete(openingTime >= 6.5) } }
                     PortalGeometry.updateSubstanceVisuals(
@@ -336,6 +344,7 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
                 }
             }
         } else {
+            _ = openingClock.update(timestamp: frame.timestamp, tracking: false)
             updateState { state in
                 state.invalidateObservationPose()
                 state.setProductionScreenCentre(nil)
@@ -494,6 +503,32 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
             reference.isEnabled = gameState.floorReferenceVisible
             portalGeometry.addChild(reference)
             clearFloorPortal()
+            let skipOpening = OpeningProgressClock.shouldSkip(finalPuzzleStep: gameState.finalPuzzleStep,
+                                                               visualMode: gameState.offlineVisual.mode)
+            let initialOpeningTime: Float
+            if gameState.productionModeEnabled {
+                initialOpeningTime = Float(openingClock.update(timestamp: 0, tracking: false, skip: skipOpening))
+            } else {
+                initialOpeningTime = 6.5
+            }
+            // Prepare the correct opening state before the portal enters the scene;
+            // otherwise the default completed material can flash for one frame.
+            PortalGeometry.updateSubstanceVisuals(
+                portalRoot: portalGeometry,
+                filter: gameState.currentFilter,
+                step: gameState.finalPuzzleStep,
+                distance: gameState.offlineRenderDistanceMeters,
+                peelingStep: gameState.productionPeelingStep,
+                peel: gameState.productionPeel,
+                openingTime: initialOpeningTime,
+                filterPass: gameState.productionFilterPass,
+                offlineVisual: gameState.offlineVisual,
+                offlinePeelColor: gameState.offlinePeelColor
+            )
+            if gameState.productionModeEnabled {
+                gameState.productionOpeningSeconds = Double(initialOpeningTime)
+                gameState.setProductionOpeningComplete(initialOpeningTime >= 6.5)
+            }
             let anchor = ARAnchor(name: "FLOOR_PORTAL_\(definition.id)", transform: snappedTransform)
             let entity = AnchorEntity(anchor: anchor)
             arView.session.add(anchor: anchor)
@@ -510,17 +545,11 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
             planeSnapHit = initialSnapHit
             floorAnchorEntity = entity
             portalContentEntity = portalGeometry
-            portalOpenedAt = Date()
+            interferenceCentre = nil
             activeFloorDefinition = definition
             currentOffsetPosition = .zero
             lastVisualFilter = gameState.currentFilter
             lastVisualStep = gameState.finalPuzzleStep
-
-            PortalGeometry.updateSubstanceVisuals(
-                portalRoot: portalGeometry,
-                filter: gameState.currentFilter,
-                step: gameState.finalPuzzleStep
-            )
 
             updateState { state in
                 state.setActiveFloorPortalId(definition.id)
@@ -541,7 +570,9 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
         floorWorldAnchor = nil
         floorTracking.clearPlacement()
         fixedFloorPosition = nil
-        portalOpenedAt = nil
+        openingClock.reset()
+        interferenceCentre = nil
+        offlineInterference?.resetCenter()
         activeFloorDefinition = nil
         currentOffsetPosition = .zero
         candidateStart = nil
@@ -558,6 +589,7 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
         updateState { state in
             state.setActiveFloorPortalId(nil)
             state.setProductionOpeningComplete(false)
+            state.productionOpeningSeconds = 0
             state.setProductionScreenCentre(nil)
             state.invalidateObservationPose()
         }
@@ -691,7 +723,10 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
             state.setTrackingNormal(isNormal)
         }
         trackingStatus = status
-        if !isNormal { invalidateFloorImage() }
+        if !isNormal {
+            _ = openingClock.update(timestamp: 0, tracking: false)
+            invalidateFloorImage()
+        }
     }
 
     func session(_ session: ARSession, didFailWithError error: Error) {

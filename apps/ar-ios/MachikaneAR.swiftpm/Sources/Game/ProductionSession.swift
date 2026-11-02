@@ -41,6 +41,10 @@ public final class ProductionSession: ObservableObject {
     public init() {
         configuredCoordinates = ProductionCoordinateStore.load() ?? CelestialCoordinates(ra: 217, dec: -62)
         tracking.enableProductionMode()
+        let initialFloor = ProductionFloorStore.loadOrDefault()
+        floorConfiguration = initialFloor
+        tracking.configureProductionFloor(initialFloor)
+        notice = "床マーカーをカメラに映し、接続を確認してください"
         connection.$progress.sink { [weak self] value in self?.apply(value) }.store(in: &cancellables)
         connection.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }.store(in: &cancellables)
     }
@@ -88,6 +92,7 @@ public final class ProductionSession: ObservableObject {
         guard config.isReady else { notice = "印刷した床マーカーの実寸・地点を入力してください"; return }
         cancelLocalPresentation(); floorConfiguration = config
         tracking.configureProductionFloor(config)
+        ProductionFloorStore.save(config)
         notice = "床マーカーをカメラに映してください"
     }
     public func holdChannels(_ channels: Set<OpticalChannel>) {
@@ -151,8 +156,10 @@ public final class ProductionSession: ObservableObject {
               token == removalToken,
               token.isCurrent(generation: communication.presentationGeneration,
                 sessionId: communication.assignedSessionId, teamId: communication.assignedTeamId) else { return }
-        guard visualCue == .removal, tracking.isTrackingNormal, tracking.isObservationPoseValid, let rendered=tracking.offlineLastMaterialDate,
-              rendered.timeIntervalSince(visualCueStartedAt)>=4 else { return }
+        // Do not require the floor marker to be tracked (docs/effects/INVENTORY.md E14). Participants
+        // enter Mission 2 on their phones and often set the iPad down; with a tracking gate the
+        // notice was never sent, so the Server never unlocked the final puzzle and the Web waited forever.
+        guard visualCue == .removal else { return }
         connection.finishNoisePresentation()
     }
     public func tick(_ date: Date) {
