@@ -45,7 +45,7 @@ try {
     const channel=new BroadcastChannel('machikane:nova:v1');
     const fixture=window.novaFixture={snapshot:null,summary:null,results:[]};
     fixture.send=payload=>channel.postMessage({localProtocolVersion:1, senderId:'browser-controller',role:'CONTROLLER',sentAt:Date.now(),...payload});
-    fixture.publish=()=>{if(fixture.snapshot)fixture.send({type:'SERVER_SNAPSHOT',snapshot:fixture.snapshot,isInitialOrReconnectedSync:false});};
+    fixture.publish=()=>{if(!fixture.suspended&&fixture.snapshot)fixture.send({type:'SERVER_SNAPSHOT',snapshot:fixture.snapshot,isInitialOrReconnectedSync:false});};
     channel.onmessage=({data})=>{if(data.type==='PLAYER_STATE')fixture.summary=data.state;if(data.type==='COMMAND_RESULT')fixture.results.push(data.result);if(data.type==='HELLO')fixture.publish();};
     setInterval(()=>{fixture.send({type:'HEARTBEAT'});fixture.publish();},500);
   });
@@ -128,6 +128,36 @@ try {
   await controller.waitForFunction(id=>window.novaFixture.results.some(r=>r.commandId===id&&r.accepted),commandId);
   await delay(800);assert.equal(await projection().isVisible(),false,'Remote Stop must not be undone by duplicate snapshots');
 
+  // render() exceptions must not stop the authoritative clock. Freeze fixture snapshot
+  // delivery so repeated messages cannot accidentally restart the component's RAF.
+  await controller.evaluate(()=>{window.novaFixture.suspended=true;});
+  await page.route('**/stop-wave/modules/E37-v7.js',route=>route.fulfill({status:200,contentType:'text/javascript',body:
+    'export async function preloadAssets(){};export function render(){throw new Error("render fixture failure")};export function dispose(){};'}));
+  await page.reload();await page.getByTestId('nova-output-root').waitFor();
+  // The one-shot snapshot must be sent only after the output window re-establishes
+  // its BroadcastChannel and refreshes the selected session after reload.
+  await delay(1000);
+  const renderFailureEnd=Date.now()+3500;
+  await controller.evaluate(({value,now})=>{
+    const fixture=window.novaFixture;
+    value.serverClock={serverTimeMs:now,browserTimeMs:performance.timeOrigin+performance.now()};
+    fixture.snapshot=value;
+    fixture.send({type:'SERVER_SNAPSHOT',snapshot:value,isInitialOrReconnectedSync:false});
+  },{value:snapshot(Date.now()-1000,renderFailureEnd),now:Date.now()});
+  await projection().waitFor({state:'visible',timeout:4000});
+  const renderRetry=page.getByRole('button',{name:'上映画面を再読み込み'});
+  await renderRetry.waitFor({timeout:4000});
+  assert.equal(await renderRetry.isEnabled(),true,'Render failure offers an enabled recovery action');
+  await delay(Math.max(0,renderFailureEnd+400-Date.now()));
+  assert.equal(await projection().isVisible(),false,'Render exception still closes the window at endsAt without further snapshots');
+
+  // Verify the action actually reloads into the regular renderer, using a new reservation.
+  await controller.evaluate(()=>{window.novaFixture.suspended=false;});
+  await publish(snapshot(Date.now()-1000,Date.now()+10000));
+  await page.reload();await renderRetry.waitFor({timeout:5000});
+  await page.unroute('**/stop-wave/modules/E37-v7.js');
+  await renderRetry.click();await canvas().waitFor({timeout:8000});
+
   // A fresh document is needed to exercise an actual dynamic-module load failure.
   await page.route('**/stop-wave/modules/E37-v7.js',route=>route.fulfill({status:503,body:'fixture failure'}));
   await page.reload();await projection().waitFor({state:'visible'});
@@ -140,5 +170,5 @@ try {
   assert.deepEqual(errors,[]);
   console.log(JSON.stringify({result:'PASS', fixture:'HTTP/Server state stubbed; actual Nova Output + BroadcastChannel + E37 assets',
     viewport:{width:1280,height:720}, recovered, osClockSkewMs:3600000,
-    checks:['scheduled start','live Nova visible outside the window','landscape and narrow viewport','mid-film reload','end without clear','finished no replay','remote Stop','asset failure/reload','Escape']}));
+    checks:['scheduled start','live Nova visible outside the window','landscape and narrow viewport','mid-film reload','end without clear','finished no replay','remote Stop','render failure end/reload','asset failure/reload','Escape']}));
 } finally { await browser.close(); }
