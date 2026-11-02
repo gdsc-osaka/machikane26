@@ -60,7 +60,7 @@ npm.cmd run ops:ar-integration --workspace machikane26-game-server -- final
 npm.cmd run ops:ar-integration --workspace machikane26-game-server -- stop-wave
 ```
 
-`final`は干渉中のsessionを最終送信へ進め、`stop-wave`は2秒後に始まる15秒の演出を予約します。いずれもWorkerに設定した専用sessionだけが対象です。停止波の返信には`stopWave.startedAt`と`stopWave.endsAt`を含み、再操作で時刻を延長しません。公開AR試験の準備と確認手順は[停止波の実機テスト手順](../apps/game-server/docs/ar-stop-wave-test.md)を参照してください。
+`final`は干渉中のsessionを最終送信へ進め、`stop-wave`は7秒後に始まる15秒の演出を予約します。いずれもWorkerに設定した専用sessionだけが対象です。停止波の返信には`stopWave.startedAt`と`stopWave.endsAt`を含み、再操作で時刻を延長しません。公開AR試験の準備と確認手順は[停止波の実機テスト手順](../apps/game-server/docs/ar-stop-wave-test.md)を参照してください。
 
 `prepare` は新規の専用sessionだけを `ACTIVE / ANALYSIS` に進め、進行済みsessionを巻き戻しません。各結合試験の起動で新しいsession IDを作るため、手動試験では現在のファイルに記録されたIDを使ってください。
 

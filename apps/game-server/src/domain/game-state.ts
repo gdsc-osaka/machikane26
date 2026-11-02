@@ -5,6 +5,7 @@ export type GamePhase = "OBSERVATION" | "ANALYSIS" | "INTERFERENCE" | "FINAL_TRA
 export type TeamResult = "CLEARED" | "NOT_CLEARED" | null;
 export type WavelengthValue = 450 | 420 | 590 | 640 | null;
 export type SensitivityValue = "Low" | "Mid" | "High" | "Max" | null;
+export type FinalTransmissionReason = "STAFF" | "TIMEOUT" | "ALL_READY";
 
 export interface GameSessionState {
 	sessionId: string;
@@ -19,8 +20,11 @@ export interface GameSessionState {
 	interferenceStartedAt?: string;
 	/** Fixed when INTERFERENCE starts (config/game.ts); Staff may extend or shorten it. Absent before that. */
 	interferenceEndsAt?: string;
-	/** Why FINAL_TRANSMISSION started. Kept across retries so NOVA can distinguish the time limit. */
-	finalTransmissionReason?: "STAFF" | "TIMEOUT";
+	/**
+	 * Why FINAL_TRANSMISSION started. Kept across retries so NOVA can distinguish the time limit.
+	 * ALL_READY is the Server moving on by itself once every judged team has entered its coordinates.
+	 */
+	finalTransmissionReason?: FinalTransmissionReason;
 	/** Stop-wave effect and clear times (database-design 3.1). Absent until they happen. */
 	stopWaveEffectStartedAt?: string;
 	stopWaveEffectEndsAt?: string;

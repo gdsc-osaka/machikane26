@@ -282,7 +282,8 @@ test("stop-wave reservation saves its schedule, request result and Alarm togethe
   const storage = memoryStorage(initial);
   const request = action("startStopWaveEffect");
   const reservation = await executeGameAction(storage, request, NOW);
-  const schedule = { startedAt: "2026-10-24T00:00:02.000Z", endsAt: "2026-10-24T00:00:17.000Z" };
+  // 7 s for NOVA's "停止波の送信を開始します。3、2、1……送信！", then the 15 s effect.
+  const schedule = { startedAt: "2026-10-24T00:00:07.000Z", endsAt: "2026-10-24T00:00:22.000Z" };
   assert.deepEqual(reservation.response, { ok: true, stateVersion: 5, stopWave: schedule });
   assert.deepEqual(Object.keys(storage.snapshot().get("game_session_state")).sort(), [
     ...Object.keys(initial.get("game_session_state")), "stopWaveEffectStartedAt", "stopWaveEffectEndsAt",
@@ -360,7 +361,7 @@ test("deadline recovery clears all teams once regardless of readiness and retain
   const request = action("startStopWaveEffect");
   const reservation = await executeGameAction(storage, request, NOW);
   const endsAt = reservation.response.stopWave.endsAt;
-  assert.deepEqual(await reconcileGameDeadlines(storage, [], "2026-10-24T00:00:16.999Z"), []);
+  assert.deepEqual(await reconcileGameDeadlines(storage, [], "2026-10-24T00:00:21.999Z"), []);
   await storage.transaction(async (tx) => {
     await tx.put("team_state:A", { ...await tx.get("team_state:A"), ready: false });
     await tx.put("team_state:B", { ...await tx.get("team_state:B"), ready: true });
@@ -401,10 +402,10 @@ test("recovery restores a missing Alarm, chooses the earliest deadline and rolls
   assert.equal(recovered.alarm(), Date.parse(reservation.response.stopWave.endsAt));
   const failing = memoryStorage(recovered.snapshot(), { failPutKey: "team_state:B", initialAlarm: recovered.alarm() });
   const before = failing.snapshot();
-  await assert.rejects(reconcileGameDeadlines(failing, [], "2026-10-24T00:00:17.000Z"), /simulated storage failure/);
+  await assert.rejects(reconcileGameDeadlines(failing, [], "2026-10-24T00:00:22.000Z"), /simulated storage failure/);
   assert.deepEqual(failing.snapshot(), before);
   assert.equal(failing.alarm(), recovered.alarm());
-  assert.equal((await reconcileGameDeadlines(recovered, [], "2026-10-24T00:00:17.000Z")).length, 1);
+  assert.equal((await reconcileGameDeadlines(recovered, [], "2026-10-24T00:00:22.000Z")).length, 1);
 });
 
 test("final transmission preserves team progress and prepares Web/AR without starting an effect", async () => {
@@ -762,6 +763,55 @@ test("the time limit does nothing after Staff started the final transmission or 
     assert.deepEqual(ended.snapshot().get("game_session_state"), before);
     assert.equal(ended.alarm(), null);
   }
+});
+
+test("every judged team READY shows the stop-wave button by itself, once, and Staff can still go first", async () => {
+  const endsAt = "2026-10-24T00:18:00.000Z";
+  const readyTeam = { interferenceCleared: true, finalPuzzleUnlocked: true, coordinatesRevealed: true, ready: true };
+  const initial = seed({ phase: "INTERFERENCE" });
+  initial.get("game_session_state").interferenceEndsAt = endsAt;
+  Object.assign(initial.get("team_state:A"), readyTeam);
+  Object.assign(initial.get("team_state:B"), readyTeam);
+  const storage = memoryStorage(initial);
+
+  // C joined and has not entered its coordinates: nothing moves.
+  assert.deepEqual(await reconcileGameDeadlines(storage, [], NOW, ["A", "B", "C"]), []);
+  assert.equal(storage.snapshot().get("game_session_state").phase, "INTERFERENCE");
+  assert.equal(storage.alarm(), Date.parse(endsAt));
+  // With no QR join record all four teams are judged, so C and D still hold it back.
+  assert.deepEqual(await reconcileGameDeadlines(storage, [], NOW), []);
+
+  // Only A and B joined: both are ready, so every team moves on before the time limit.
+  const events = await reconcileGameDeadlines(storage, [], NOW, ["A", "B"]);
+  const session = storage.snapshot().get("game_session_state");
+  assert.equal(session.phase, "FINAL_TRANSMISSION");
+  assert.equal(session.finalTransmissionReason, "ALL_READY");
+  assert.equal(session.stateVersion, 5);
+  assert.equal(session.stopWaveEffectStartedAt, undefined, "the stop wave itself still waits for Staff");
+  assert.deepEqual(events.map(({ kind }) => kind), ["finalTransmissionStarted"]);
+  assert.equal(createGameActionEventDelivery(events[0]).message.type, "FINAL_TRANSMISSION_STARTED");
+  assert.equal(storage.alarm(), null, "the time limit no longer applies");
+
+  // Repeats, the time limit and a late Staff request change nothing and keep the reason.
+  assert.deepEqual(await reconcileGameDeadlines(storage, [], "2026-10-24T00:18:00.000Z", ["A", "B"]), []);
+  const staff = await executeGameAction(storage, action("startFinalTransmission"), NOW);
+  assert.deepEqual(staff.response, { ok: true, stateVersion: 5 });
+  assert.equal(storage.snapshot().get("game_session_state").finalTransmissionReason, "ALL_READY");
+
+  // Staff moving on first stays a Staff transition, even once the teams turn out to be ready.
+  const allReady = seed({ phase: "INTERFERENCE" });
+  for (const teamId of TEAM_IDS) Object.assign(allReady.get(`team_state:${teamId}`), readyTeam);
+  const early = memoryStorage(allReady);
+  await executeGameAction(early, action("startFinalTransmission"), NOW);
+  assert.deepEqual(await reconcileGameDeadlines(early, [], NOW, ["A"]), []);
+  assert.equal(early.snapshot().get("game_session_state").finalTransmissionReason, "STAFF");
+
+  // Every team ready outside INTERFERENCE is left alone.
+  const analysis = seed({ phase: "ANALYSIS" });
+  for (const teamId of TEAM_IDS) Object.assign(analysis.get(`team_state:${teamId}`), readyTeam);
+  const notYet = memoryStorage(analysis);
+  assert.deepEqual(await reconcileGameDeadlines(notYet, [], NOW), []);
+  assert.equal(notYet.snapshot().get("game_session_state").phase, "ANALYSIS");
 });
 
 function adjust(deltaSec, changes = {}) {

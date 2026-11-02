@@ -12,7 +12,12 @@ type Renderer = {
   dispose(host: HTMLElement): void;
 };
 
-/** Load before the scheduled start. The public module keeps its original relative asset URLs. */
+/**
+ * Load before the scheduled start. The public module keeps its original relative asset URLs.
+ *
+ * Until startedAt the stop-signal screen stays usable: NOVA counts down "3、2、1……送信！" in that
+ * time and participants swipe on "送信！", which lands on startedAt. The overlay covers it from then.
+ */
 export function StopWaveOverlay() {
   const { snapshot } = useParticipantState();
   const active = !!snapshot && !snapshot.gameClearedAt && snapshot.phase !== "FINISHED" && snapshot.sessionStatus !== "FINISHED" &&
@@ -46,14 +51,14 @@ export function StopWaveOverlay() {
     return () => { clearInterval(timer); document.removeEventListener("visibilitychange", update); };
   }, [active, started, start, end]);
 
+  const waitingForStart = now < Date.parse(start ?? "");
   useEffect(() => {
     const content = document.getElementById("participant-stage-content");
-    if (!content || !active || !started) return;
+    if (!content || !active || !started || waitingForStart) return;
     content.inert = true;
     return () => { content.inert = false; };
-  }, [active, started]);
+  }, [active, started, waitingForStart]);
 
-  const waitingForStart = now < Date.parse(start ?? "");
   useEffect(() => {
     const element = host.current;
     if (!active || !started || !renderer || !element) return;
@@ -73,17 +78,16 @@ export function StopWaveOverlay() {
     return () => { cancelAnimationFrame(frame); document.removeEventListener("visibilitychange", onVisible); renderer.dispose(element); };
   }, [active, started, renderer, start, end, waitingForStart]);
 
-  if (!active || !started) return null;
   const time = stopWaveTime(start, end, now);
+  if (!active || !started || time.phase === "waiting") return null;
   const message = failed ? "演出を読み込めませんでした。ページを再読み込みするか、スタッフにお知らせください。" :
     time.phase === "invalid" ? "停止波の開始時刻を確認しています。" :
-    time.phase === "waiting" ? "停止波の発射を待っています。" :
     time.phase === "ended" ? "停止波の結果を確認しています。" :
     !renderer ? "停止波の映像を準備しています。" : "停止波を送信中";
   return (
     <section className="fixed inset-0 z-30 flex items-center justify-center bg-[#01030a]" aria-label="停止波送信演出">
       <div ref={host} className="absolute inset-0" aria-hidden="true" />
-      {(failed || !renderer || time.phase === "waiting" || time.phase === "invalid" || time.phase === "ended") &&
+      {(failed || !renderer || time.phase === "invalid" || time.phase === "ended") &&
         <div className="relative z-10 mx-5 rounded-xl bg-black/80 p-4 text-center text-white"><p>{message}</p>{failed && <ActionButton state="ready" onClick={() => window.location.reload()}>再読み込み</ActionButton>}</div>}
       <span className="sr-only" role="status">{message}</span>
     </section>

@@ -636,10 +636,10 @@ test("stop-wave outbox retries beyond the one-shot TTL without moving its schedu
   await state.alarm();
   assert.deepEqual(deliveries[0].message.payload, { started: true, ...reserved.response.stopWave });
   assert.equal([...values.keys()].some(k => k.startsWith("hardware_outbox:")), false);
-  assert.equal(alarm(), now + 17000);
+  assert.equal(alarm(), now + 22000);
   await state.applyGameAction(request);
   assert.equal(deliveries.length, 1);
-  t.mock.timers.setTime(now + 17000);
+  t.mock.timers.setTime(now + 22000);
   await state.alarm();
   assert.equal(values.get("game_session_state").gameClearedAt, reserved.response.stopWave.endsAt);
 });
@@ -1119,8 +1119,8 @@ test("stop-wave transport shares one schedule, combines HELLO deadlines, restore
   const request = message("STOP_WAVE_EFFECT_REQUESTED", { sessionId: "session-01", teamId: null, payload: {} });
   await state.webSocketMessage(socket, JSON.stringify(request));
   const response = socket.sent.find(({ type }) => type === "STOP_WAVE_EFFECT_REQUESTED_RESULT");
-  const startedAt = new Date(clock + 2_000).toISOString();
-  const endsAt = new Date(clock + 17_000).toISOString();
+  const startedAt = new Date(clock + 7_000).toISOString();
+  const endsAt = new Date(clock + 22_000).toISOString();
   assert.deepEqual(response.payload, { ok: true, started: true, startedAt, endsAt });
   for (const recipient of [socket, web, ar]) {
     const event = recipient.sent.find(({ type }) => type === "STOP_WAVE_EFFECT_STARTED");
@@ -1141,7 +1141,7 @@ test("stop-wave transport shares one schedule, combines HELLO deadlines, restore
   const reconnected = makeSocket(arIdentity);
   sockets.push(reconnected);
   const syncRequest = () => JSON.stringify(message("STATE_SYNC_REQUESTED", { sessionId: "session-01", teamId: "A", payload: {} }));
-  for (const elapsed of [1_000, 7_000]) {
+  for (const elapsed of [1_000, 9_000]) {
     t.mock.timers.setTime(clock + elapsed);
     await restored.webSocketMessage(reconnected, syncRequest());
     const sync = reconnected.sent.at(-1);
@@ -1155,9 +1155,9 @@ test("stop-wave transport shares one schedule, combines HELLO deadlines, restore
   t.mock.timers.setTime(clock + 10_000);
   await restored.alarm();
   assert.equal(pending.closed[0].code, 1008);
-  assert.equal(alarm(), clock + 17_000);
+  assert.equal(alarm(), clock + 22_000);
   assert.equal(values.get("game_session_state").gameClearedAt, undefined);
-  t.mock.timers.setTime(clock + 17_000);
+  t.mock.timers.setTime(clock + 22_000);
   await restored.alarm();
   assert.equal(values.get("game_session_state").phase, "FINISHED");
   assert.equal(values.get("game_session_state").status, "ACTIVE");
@@ -1210,7 +1210,7 @@ test("an Alarm storage failure is retried without a partial clear or duplicate e
   await state.webSocketMessage(socket, JSON.stringify(message("STOP_WAVE_EFFECT_REQUESTED", {
     sessionId: "session-01", teamId: null, payload: {},
   })));
-  t.mock.timers.setTime(clock + 17_000);
+  t.mock.timers.setTime(clock + 22_000);
   const transaction = ctx.storage.transaction;
   ctx.storage.transaction = (callback) => transaction((tx) => callback({ ...tx,
     put: async (key, value) => { if (key === "team_state:B") throw new Error("unavailable"); return tx.put(key, value); },
@@ -1219,7 +1219,7 @@ test("an Alarm storage failure is retried without a partial clear or duplicate e
   assert.equal(values.get("game_session_state").gameClearedAt, undefined);
   assert.equal(values.get("game_session_state").stateVersion, 5);
   assert.equal(socket.sent.some(({ type }) => type === "GAME_CLEARED"), false);
-  assert.equal(alarm(), clock + 17_000);
+  assert.equal(alarm(), clock + 22_000);
   ctx.storage.transaction = transaction;
   await state.alarm();
   await state.alarm();
@@ -1353,6 +1353,68 @@ test("signed-degree answers are judged against the shared answers (game_puzzle_c
   assert.equal(Object.hasOwn(response.payload, "coordinates"), false);
   assert.equal(queries.some((sql) => /FROM game_puzzle_configs WHERE id = 1/.test(sql)), true);
   assert.equal(queries.some((sql) => /team_puzzle_configs/.test(sql)), false, "never falls back to the legacy per-team table");
+});
+
+test("the last team's correct coordinates show every team the stop-wave button, and so does Staff's override", async () => {
+  // Answer the shared puzzle answers only; Staff session checks still reach the fixture database.
+  const withAnswers = (db) => ({ prepare: (sql) => /FROM game_puzzle_configs/.test(sql) ? { first: async () => ({
+    correct_observation_yaw: 210, correct_wavelength: 590, correct_sensitivity: "High", correct_ra: 200, correct_dec: -25,
+  }) } : db.prepare(sql) });
+  const revealed = { interferenceCleared: true, finalPuzzleUnlocked: true, coordinatesRevealed: true };
+  const submit = () => JSON.stringify(message("COORDINATES_SUBMITTED", {
+    sessionId: "session-01", teamId: "A", payload: { coordinates: { ra: 200, dec: -25 } },
+  }));
+
+  // A and B joined. B is already ready, so A's correct answer is the last one.
+  const { state, socket, sockets, values } = setup(participant);
+  await state.prepareIntegrationSession("session-01", randomUUID());
+  state.env.game_server_db = withAnswers(state.env.game_server_db);
+  const staffSocket = makeSocket(staff, undefined, "session-01", null);
+  sockets.push(staffSocket);
+  values.set("game_session_state", { ...values.get("game_session_state"), phase: "INTERFERENCE" });
+  values.set("participating_teams", ["A", "B"]);
+  values.set("team_state:A", { ...values.get("team_state:A"), ...revealed });
+  values.set("team_state:B", { ...values.get("team_state:B"), ...revealed, ready: true });
+  await state.webSocketMessage(socket, submit());
+  assert.equal(values.get("team_state:A").ready, true);
+  const session = values.get("game_session_state");
+  assert.equal(session.phase, "FINAL_TRANSMISSION");
+  assert.equal(session.finalTransmissionReason, "ALL_READY");
+  assert.equal(session.stopWaveEffectStartedAt, undefined);
+  for (const recipient of [socket, staffSocket]) {
+    assert.equal(recipient.sent.filter(({ type }) => type === "FINAL_TRANSMISSION_STARTED").length, 1);
+  }
+  assert.equal(staffSocket.sent.at(-1).type, "STATE_SYNC");
+  assert.equal(staffSocket.sent.at(-1).payload.finalTransmissionReason, "ALL_READY");
+
+  // While C and D (joined, not ready) are outstanding, A's answer only makes A ready.
+  const waiting = setup(participant);
+  await waiting.state.prepareIntegrationSession("session-01", randomUUID());
+  waiting.state.env.game_server_db = withAnswers(waiting.state.env.game_server_db);
+  waiting.values.set("game_session_state", { ...waiting.values.get("game_session_state"), phase: "INTERFERENCE" });
+  waiting.values.set("participating_teams", ["A", "B", "C"]);
+  waiting.values.set("team_state:A", { ...waiting.values.get("team_state:A"), ...revealed });
+  waiting.values.set("team_state:B", { ...waiting.values.get("team_state:B"), ...revealed, ready: true });
+  await waiting.state.webSocketMessage(waiting.socket, submit());
+  assert.equal(waiting.values.get("team_state:A").ready, true);
+  assert.equal(waiting.values.get("game_session_state").phase, "INTERFERENCE");
+  assert.equal(waiting.socket.sent.some(({ type }) => type === "FINAL_TRANSMISSION_STARTED"), false);
+
+  // Staff accepting C's coordinates on its behalf completes the set the same way.
+  const override = setup(staff);
+  await override.state.prepareIntegrationSession("session-01", randomUUID());
+  override.values.set("game_session_state", { ...override.values.get("game_session_state"), phase: "INTERFERENCE" });
+  override.values.set("participating_teams", ["A", "C"]);
+  override.values.set("team_state:A", { ...override.values.get("team_state:A"), ...revealed, ready: true });
+  override.values.set("team_state:C", { ...override.values.get("team_state:C"), ...revealed });
+  await override.state.webSocketMessage(override.socket, JSON.stringify({
+    protocolVersion: "0.1", type: "TEAM_READY_OVERRIDE_REQUESTED", requestId: randomUUID(),
+    sessionId: "session-01", teamId: null, timestamp: "2026-10-24T00:00:00.000Z", payload: { teamId: "C" },
+  }));
+  assert.equal(override.values.get("game_session_state").phase, "FINAL_TRANSMISSION");
+  assert.equal(override.values.get("game_session_state").finalTransmissionReason, "ALL_READY");
+  assert.equal(override.socket.sent.filter(({ type }) => type === "FINAL_TRANSMISSION_STARTED").length, 1);
+  assert.ok(override.socket.sent.some(({ type }) => type === "TEAM_READY_OVERRIDE_REQUESTED_RESULT"));
 });
 
 test("production DO exposes no inspection or HTTP test mutation routes", async () => {

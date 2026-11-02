@@ -65,7 +65,7 @@ wss://machi26.gdgoc-osaka.jp/ws?sessionId=ar-integration-20261028-run-01&teamId=
    npm.cmd run ops:ar-integration --workspace machikane26-game-server -- stop-wave
    ```
 
-   返信の`stopWave.startedAt`／`endsAt`と、ARが受信する`STOP_WAVE_EFFECT_STARTED`の同じ時刻を確認します。初期設定は準備猶予2秒、演出15秒です。ARは受信直後ではなく`startedAt`に開始し、`endsAt`で終了します。CLIを再操作しても開始・終了時刻は変わりません。
+   返信の`stopWave.startedAt`／`endsAt`と、ARが受信する`STOP_WAVE_EFFECT_STARTED`の同じ時刻を確認します。初期設定は準備猶予7秒、演出15秒です。ARは受信直後ではなく`startedAt`に開始し、`endsAt`で終了します。CLIを再操作しても開始・終了時刻は変わりません。
 
 6. 開始前・演出中・終了後にARを再接続して、STATE_SYNCから同じ時刻を復元できることを確認します。演出中は経過位置へ復帰し、終了後は演出を再生し直しません。終了後のSTATE_SYNCは`phase: FINISHED`、`gameClearedAt: endsAt`です。
 

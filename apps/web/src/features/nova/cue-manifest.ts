@@ -9,11 +9,11 @@ import {
 } from "./model.ts";
 
 export const DEFAULT_NOVA_MANIFEST: NovaManifest = {
-  manifestVersion: "2026-11-02-v1",
+  manifestVersion: "2026-11-03-v1",
   isProductionAsset: true,
-  description: "まちかね祭2026 NOVA進行用 標準素材マニフェスト（制限時間18分確定版・停止波カウントダウン無効）",
+  description: "まちかね祭2026 NOVA進行用 標準素材マニフェスト（制限時間18分確定版・停止波の開始時刻に「送信！」を合わせる）",
   combinedQ03WarningAndRepair: false,
-  countdownSyncEnabled: false,
+  countdownSyncEnabled: true,
   cues: [
     {
       cueId: "Q01_INTRO",
@@ -153,12 +153,12 @@ export const DEFAULT_NOVA_MANIFEST: NovaManifest = {
     {
       cueId: "Q05_SEND_GUIDE",
       phaseLabel: "Q05",
-      title: "停止波送信の案内・カウントダウン",
-      shortSummary: "合図に合わせて送信ボタンを押す案内・「3、2、1……送信！」",
+      title: "停止波送信の案内（前半）",
+      shortSummary: "合図に合わせて送信ボタンを押す案内。ここで止まり、参加者がスマホを開くのを待つ",
       scriptExcerpt:
-        "全チームの準備を確認しました。私の合図に合わせて、送信ボタンを押してください。停止波の送信を開始します。3、2、1……送信！",
+        "全チームの準備を確認しました。私の合図に合わせて、送信ボタンを押してください。",
       filename: "Q05_SEND_GUIDE.mp4",
-      expectedDurationSec: 15.0,
+      expectedDurationSec: 7.4,
       afterIdleId: "IDLE_ALERT",
       validPhases: ["FINAL_TRANSMISSION"],
       prerequisiteCueId: "Q05_SOURCE",
@@ -168,17 +168,19 @@ export const DEFAULT_NOVA_MANIFEST: NovaManifest = {
     {
       cueId: "Q05_COUNTDOWN",
       phaseLabel: "Q05",
-      title: "停止波同時送信カウントダウン（無効・Q05_SEND_GUIDE に含む）",
-      shortSummary: "「3、2、1……送信！」（※停止波と同期させる単独再生は無効。通常は Q05_SEND_GUIDE の続きで喋る）",
-      scriptExcerpt: "それでは、私の合図で送信ボタンを押してください。いきますよ。3、2、1……送信！",
+      title: "停止波送信のカウントダウン（後半）",
+      shortSummary: "進行の「停止波演出」で流れ、「送信！」を停止波の開始時刻に合わせる",
+      scriptExcerpt: "停止波の送信を開始します。3、2、1……送信！",
       filename: "Q05_COUNTDOWN.mp4",
-      expectedDurationSec: 8.5,
+      expectedDurationSec: 7.7,
       afterIdleId: "IDLE_POST_EFFECT",
       validPhases: ["FINAL_TRANSMISSION"],
       prerequisiteCueId: "Q05_SEND_GUIDE",
-      supportsAutoToggle: false,
+      supportsAutoToggle: true,
       requiresStaffConfirmation: null,
-      sendMarkerMs: 6500,
+      // 台詞の頭から「送信！」まで（Q05_2_transmit の 7.37 秒で切った後半の 13.265 秒）。
+      // Server の STOP_WAVE_EFFECT_START_DELAY_MS（7秒）はこれと NOVA へ届くまでの時間を見込んでいる
+      sendMarkerMs: 5_895,
       optionalAsset: true,
     },
     {

@@ -348,7 +348,10 @@ export class GameState extends DurableObject<RuntimeEnv> {
 		const started = execution.events.find((event) => event.kind === "interferenceStarted");
 		if (started !== undefined) await this.fixInterferenceDeadline(started.occurredAt);
 		// Re-arm the Alarm for the moved limit now; a shortening into the past times out right here.
-		if (execution.changed && action.kind === "adjustInterferenceDeadline") await this.recoverGameDeadlines();
+		// A team marked ready may have been the last one, which shows the stop-wave button right here.
+		if (execution.changed && (action.kind === "adjustInterferenceDeadline" || action.kind === "markTeamReady")) {
+			await this.recoverGameDeadlines();
+		}
 		if (mayEnqueueHardwareEvent) {
 			try { await this.scheduleHelloAlarm(); }
 			catch { console.error("Could not schedule the Hardware relay retry alarm"); }
@@ -667,7 +670,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 		if (await this.ctx.storage.get<StartGameIntent>(START_GAME_INTENT_KEY) !== undefined) {
 			deadlines.push(Date.now() + START_GAME_RETRY_MS);
 		}
-		const events = await reconcileGameDeadlines(this.ctx.storage, deadlines);
+		const events = await reconcileGameDeadlines(this.ctx.storage, deadlines, now(), await this.participatingTeamIds());
 		for (const event of events) {
 			await this.dispatchGameActionEvents(event.sessionId, [createGameActionEventDelivery(event)]);
 		}
@@ -896,6 +899,8 @@ export class GameState extends DurableObject<RuntimeEnv> {
 		} else {
 			sendJson(socket, outcome.message);
 			await this.dispatchGameActionEvents(attachment.sessionId, outcome.deliveries);
+			// The coordinates that make the last team ready also show every team the stop-wave button.
+			await this.recoverGameDeadlines();
 		}
 		await recordAudit(this.env.game_server_db, attachment.sessionId, outcome.audit, now());
 		if (outcome.kind === "result") await this.pushStateSyncToStaff(attachment.sessionId);
