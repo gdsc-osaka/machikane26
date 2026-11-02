@@ -9,7 +9,7 @@ import {
 } from "./model.ts";
 
 export const DEFAULT_NOVA_MANIFEST: NovaManifest = {
-  manifestVersion: "2026-10-30-v1",
+  manifestVersion: "2026-11-02-v1",
   isProductionAsset: true,
   description: "まちかね祭2026 NOVA進行用 標準素材マニフェスト（制限時間18分確定版・停止波カウントダウン無効）",
   combinedQ03WarningAndRepair: false,
@@ -78,12 +78,12 @@ export const DEFAULT_NOVA_MANIFEST: NovaManifest = {
     {
       cueId: "Q02_ANALYSIS",
       phaseLabel: "Q02",
-      title: "観測結果の解析・新信号検出",
-      shortSummary: "全チーム報告確認・外からの新しい信号を検出",
+      title: "観測結果の解析・外から届く信号への反応",
+      shortSummary: "全チーム報告確認・物質の光は外から届く信号に反応",
       scriptExcerpt:
-        "全チームの報告を確認しました。フィルターと見る場所を変えると、この物質の反応を調べられることが分かりましたね。……集まった結果を分析しました。この物質の光は、外から届く信号に反応しているようです。……新しい信号を検出しました。",
+        "全チームの報告を確認しました。フィルターと見る場所を変えると、この物質の反応を調べられることが分かりましたね。……集まった結果を分析しました。この物質の光は、外から届く信号に反応しているようです。",
       filename: "Q02_ANALYSIS.mp4",
-      expectedDurationSec: 20.8,
+      expectedDurationSec: 17.5,
       afterIdleId: "IDLE_NORMAL",
       validPhases: ["OBSERVATION", "ANALYSIS"],
       prerequisiteCueId: "Q01_REPORT",
@@ -93,12 +93,12 @@ export const DEFAULT_NOVA_MANIFEST: NovaManifest = {
     {
       cueId: "Q03_WARNING",
       phaseLabel: "Q03",
-      title: "未知信号の受信・18分自動遮断の警告",
-      shortSummary: "未知信号受信・Prizm異常・18分後に保護機構で自動遮断",
+      title: "新信号検出・未知信号の受信・18分自動遮断の警告",
+      shortSummary: "（無言5秒）新しい信号を検出・未知信号受信・Prizm異常・18分後に保護機構で自動遮断",
       scriptExcerpt:
-        "……正体の分からない信号を受け取りました。でも、大丈夫です。……新しい異常を確認しました。信号の影響で、Prizmがうまく動いていません。保護機構が作動しました。18分後、安全のため観測システムを自動で遮断します。",
+        "（無言5秒：警告音・警告灯）……新しい信号を検出しました。……正体の分からない信号を受け取りました。でも、大丈夫です。……新しい異常を確認しました。信号の影響で、Prizmがうまく動いていません。保護機構が作動しました。18分後、安全のため観測システムを自動で遮断します。",
       filename: "Q03_WARNING.mp4",
-      expectedDurationSec: 42.0,
+      expectedDurationSec: 44.3,
       afterIdleId: "IDLE_ALERT",
       validPhases: ["INTERFERENCE"],
       prerequisiteCueId: "Q02_ANALYSIS",

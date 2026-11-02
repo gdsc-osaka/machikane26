@@ -479,8 +479,16 @@ export default function NovaOutputPage() {
                     liveAudioRef.current.preload = "auto";
                   }
                   const audio = liveAudioRef.current;
-                  audio.src = plan.audioUrl;
-                  audio.currentTime = plan.audioStartSec + startOffset;
+                  // 2つ目の音声に入ったあとから再生し直すときは、2つ目の音声から流す
+                  const second = plan.secondSegment;
+                  if (second && startOffset >= second.switchAtSec) {
+                    if (liveActivePlanRef.current) liveActivePlanRef.current.secondSegmentTriggered = true;
+                    audio.src = second.audioUrl;
+                    audio.currentTime = startOffset - second.switchAtSec;
+                  } else {
+                    audio.src = plan.audioUrl;
+                    audio.currentTime = plan.audioStartSec + startOffset;
+                  }
                   audio
                     .play()
                     .then(() => {
@@ -856,13 +864,16 @@ export default function NovaOutputPage() {
           }
         }
 
-        // Auto-start 18:00 countdown timer when Q03_WARNING reaches chunk 4 ("保護機構が作動しました。18分後...")
+        // Auto-start 18:00 countdown timer when Q03_WARNING reaches "保護機構が作動しました。18分後..."
         if (
           activePlan.cueId === "Q03_WARNING" &&
           !tState.autoTriggeredInQ03
         ) {
-          const ch4Start = activePlan.sceneData.chunks[4]?.start ?? 20.25;
-          if (activePlan.elapsedSec >= ch4Start) {
+          const timerStart =
+            activePlan.sceneData.chunks.find(
+              (c) => c.monitor_stage === "PRISM_SHUTDOWN_TIMER_18M"
+            )?.start ?? 23.55;
+          if (activePlan.elapsedSec >= timerStart) {
             tState.autoTriggeredInQ03 = true;
             tState.active = true;
             tState.running = true;

@@ -35,8 +35,11 @@ export type LiveStudioSceneData = {
  * （apps/hardware/Machikane26Sound の Program.cs）。Nova は phase=INTERFERENCE を受けた
  * 時点で自動再生されるので、そのままだと警告音より先に喋り出す。大きい2回が鳴り終わる頃に
  * 喋り出すよう、会場の実機で聞いて調整する。
+ *
+ * 警告音と警告灯を「……新しい信号を検出しました。」の手前に置くため、この台詞は Q02 の音声に
+ * 入っているが Q03_WARNING の頭で喋らせる（Q02_ANALYSIS はその手前で止める）。
  */
-export const Q03_WARNING_START_DELAY_MS = 3_000;
+export const Q03_WARNING_START_DELAY_MS = 5_000;
 
 export type LiveCuePlayPlan = {
   sceneData: LiveStudioSceneData;
@@ -49,7 +52,10 @@ export type LiveCuePlayPlan = {
    * 途中から再生し直すときは待たない。
    */
   startDelayMs?: number;
-  /** Optional second audio segment for Q01_FILTER (which concatenates Q01_2a + Q01_2b) */
+  /**
+   * Optional second audio segment, played from 0 at switchAtSec: Q01_FILTER (Q01_2a + Q01_2b) and
+   * Q03_WARNING (the end of Q02_analysis + Q03_alert).
+   */
   secondSegment?: {
     audioUrl: string;
     switchAtSec: number;
@@ -189,20 +195,41 @@ export function buildLiveCuePlayPlan(
     case "Q02_ANALYSIS": {
       const s = findManifestScene(rawManifest, "Q02_analysis");
       if (!s) return null;
+      // 「……新しい信号を検出しました。」は Q03_WARNING で喋るので、その手前で止める
+      const signalSec = s.chunks[2]?.start ?? 17.461;
+      const sliced = sliceSceneData(
+        s,
+        "Q02_ANALYSIS",
+        s.title,
+        0,
+        signalSec,
+        [0, 1]
+      );
       return {
-        sceneData: s,
+        sceneData: sliced,
         audioUrl: `/nova/${s.audio}`,
         audioStartSec: 0,
-        audioEndSec: s.duration,
-        durationSec: s.duration,
+        audioEndSec: signalSec,
+        durationSec: sliced.duration,
       };
     }
 
     case "Q03_WARNING": {
+      const sQ02 = findManifestScene(rawManifest, "Q02_analysis");
       const s = findManifestScene(rawManifest, "Q03_alert");
-      if (!s) return null;
+      if (!sQ02 || !s) return null;
+      // Q02 の音声の「……新しい信号を検出しました。」を喋ってから、Q03 の音声へ切り替える
+      const signalSec = sQ02.chunks[2]?.start ?? 17.461;
+      const lead = sliceSceneData(
+        sQ02,
+        "Q03_WARNING",
+        "未知信号の受信・18分自動遮断の警告",
+        signalSec,
+        sQ02.duration,
+        [2]
+      );
       const splitSec = s.chunks[7]?.start ?? 41.029;
-      const sliced = sliceSceneData(
+      const warning = sliceSceneData(
         s,
         "Q03_WARNING",
         "未知信号の受信・18分自動遮断の警告",
@@ -210,13 +237,38 @@ export function buildLiveCuePlayPlan(
         splitSec,
         [0, 1, 2, 3, 4, 5, 6]
       );
+      const offset = lead.duration;
+      const warningChunks: LiveStudioChunk[] = warning.chunks.map((c, i) => ({
+        ...c,
+        index: lead.chunks.length + i,
+        start: c.start + offset,
+        raw_start: (c.raw_start ?? c.start) + offset,
+        speech_end: c.speech_end + offset,
+        end: c.end + offset,
+      }));
+      const warningEvents = warning.events.map((ev) => ({
+        ...ev,
+        start: ev.start + offset,
+        end: ev.end + offset,
+      }));
+      const duration = offset + warning.duration;
       return {
-        sceneData: sliced,
-        audioUrl: `/nova/${s.audio}`,
-        audioStartSec: 0,
-        audioEndSec: splitSec,
-        durationSec: sliced.duration,
+        sceneData: {
+          ...warning,
+          audio: lead.audio,
+          duration,
+          events: [...lead.events, ...warningEvents],
+          chunks: [...lead.chunks, ...warningChunks],
+        },
+        audioUrl: `/nova/${sQ02.audio}`,
+        audioStartSec: signalSec,
+        audioEndSec: sQ02.duration,
+        durationSec: duration,
         startDelayMs: Q03_WARNING_START_DELAY_MS,
+        secondSegment: {
+          audioUrl: `/nova/${s.audio}`,
+          switchAtSec: offset,
+        },
       };
     }
 
