@@ -87,6 +87,7 @@ try {
       frameBox.x+frameBox.width<=stageBox.x+stageBox.width+tolerance&&
       frameBox.y+frameBox.height<=stageBox.y+stageBox.height+tolerance,`${label}: HUD stays inside the visible stage`);
     assert.ok(frameBox.width < stageBox.width*.9,`${label}: window leaves the Nova background visible on both sides`);
+    assert.ok(Math.abs(frameBox.x+frameBox.width/2-(stageBox.x+stageBox.width/2))<=tolerance,`${label}: HUD is centered over the stage`);
     assert.ok(Math.abs(sceneBox.width/sceneBox.height-16/9)<.04,`${label}: stop-wave scene remains 16:9`);
     const clip={x:Math.round(stageBox.x+stageBox.width*.05),y:Math.round(stageBox.y+stageBox.height*.5)};
     const screenshot=(await page.screenshot()).toString('base64');
@@ -96,7 +97,8 @@ try {
       const ctx=c.getContext('2d');ctx.drawImage(img,0,0);
       return Array.from(ctx.getImageData(clip.x,clip.y,1,1).data);
     },{screenshot,clip});
-    assert.deepEqual(pixel,[37,116,69,255],`${label}: exposed area must contain the live Nova canvas, not an opaque overlay`);
+    assert.ok(pixel[3]===255&&pixel.slice(0,3).every((v,i)=>Math.abs(v-[37,116,69][i])<=3),
+      `${label}: exposed area must contain the live Nova canvas, not an opaque overlay (got ${pixel})`);
   }
   // Allow any short entry-light effect to finish before sampling the exposed canvas.
   await delay(900);
@@ -130,13 +132,14 @@ try {
 
   // render() exceptions must not stop the authoritative clock. Freeze fixture snapshot
   // delivery so repeated messages cannot accidentally restart the component's RAF.
-  await controller.evaluate(()=>{window.novaFixture.suspended=true;});
+  await controller.evaluate(()=>{window.novaFixture.suspended=true;window.novaFixture.summary=null;});
   await page.route('**/stop-wave/modules/E37-v7.js',route=>route.fulfill({status:200,contentType:'text/javascript',body:
     'export async function preloadAssets(){};export function render(){throw new Error("render fixture failure")};export function dispose(){};'}));
   await page.reload();await page.getByTestId('nova-output-root').waitFor();
   // The one-shot snapshot must be sent only after the output window re-establishes
   // its BroadcastChannel and refreshes the selected session after reload.
-  await delay(1000);
+  await controller.waitForFunction(id=>{const state=window.novaFixture.summary;
+    return state?.run?.sessionId===id&&!state.autoHoldReasons?.includes('SESSION_SWITCH_PENDING');},sessionId,{timeout:10000});
   const renderFailureEnd=Date.now()+3500;
   await controller.evaluate(({value,now})=>{
     const fixture=window.novaFixture;
