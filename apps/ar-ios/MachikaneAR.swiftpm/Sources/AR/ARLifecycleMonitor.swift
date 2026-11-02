@@ -21,6 +21,9 @@ final class ARLifecycleMonitor: ObservableObject {
         trace.record(event, at: Date(), app: Self.appState(), guided: UIAccessibility.isGuidedAccessEnabled, phase: phase)
         revision += 1
     }
+    func sceneEvent(_ event: ARLifecycleTrace.Event) {
+        self.event(event, phase: trace.latestPhase)
+    }
     func frame(timestamp: TimeInterval, phase: String, accepted: Bool) {
         trace.frame(at: Date(), timestamp: timestamp, phase: phase, accepted: accepted)
     }

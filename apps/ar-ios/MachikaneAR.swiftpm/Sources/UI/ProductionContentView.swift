@@ -109,10 +109,21 @@ struct ProductionContentView: View {
         }.preferredColorScheme(.dark)
             .animation(.easeOut(duration: 0.22), value: session.filterPanelOpen)
             .sheet(isPresented: $setup) { ProductionSetupView(session: session, control: control) }
-            .onAppear { control.restore(); session.setPresentationVisible(!setup) }
+            .onAppear { traceScenePhase(scenePhase); control.restore(); session.setPresentationVisible(!setup) }
             .onChange(of: setup) { session.setPresentationVisible(!$0) }
             .onReceive(clock) { session.tick($0); if let token=session.removalToken { session.noiseRemovalRendered(token) } }
-            .onChange(of: scenePhase) { phase in control.setForeground(phase == .active); session.setForeground(phase == .active) }
+            .onChange(of: scenePhase) { phase in
+                traceScenePhase(phase)
+                control.setForeground(phase == .active); session.setForeground(phase == .active)
+            }
+    }
+    private func traceScenePhase(_ phase: ScenePhase) {
+        switch phase {
+        case .active: ARLifecycleMonitor.shared.sceneEvent(.sceneActive)
+        case .inactive: ARLifecycleMonitor.shared.sceneEvent(.sceneInactive)
+        case .background: ARLifecycleMonitor.shared.sceneEvent(.sceneBackground)
+        @unknown default: ARLifecycleMonitor.shared.sceneEvent(.sceneUnknown)
+        }
     }
     private var isStopWavePlaying: Bool { switch session.stopWaveClock { case .playing, .ended: return true; default: return false } }
     private var mountsStopWaveHUD: Bool { session.stopWaveClock != .idle || session.communication.phase == "FINAL_TRANSMISSION" }

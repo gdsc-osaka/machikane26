@@ -7,6 +7,7 @@ struct ARLifecycleTrace {
     enum Event: Equatable {
         case attached, detached, guidedOn, guidedOff
         case appWillResign, appDidBecomeActive, appDidEnterBackground, appWillEnterForeground
+        case sceneActive, sceneInactive, sceneBackground, sceneUnknown
         case interrupted, interruptionEnded, cameraStartRequested, cameraAuthorized, cameraUndetermined, cameraDenied
         case startRequested, startIgnored, startWait, startTimedOut
         case runRequested, runReturned, pauseInactive, pauseInterruption, pauseReset, pauseError, pauseOther, pauseReturned
@@ -23,6 +24,10 @@ struct ARLifecycleTrace {
             case .appDidBecomeActive: return "アプリ didBecomeActive"
             case .appDidEnterBackground: return "アプリ didEnterBackground"
             case .appWillEnterForeground: return "アプリ willEnterForeground"
+            case .sceneActive: return "画面 scenePhase active"
+            case .sceneInactive: return "画面 scenePhase inactive"
+            case .sceneBackground: return "画面 scenePhase background"
+            case .sceneUnknown: return "画面 scenePhase unknown"
             case .interrupted: return "ARKit 中断開始"
             case .interruptionEnded: return "ARKit 中断終了"
             case .cameraStartRequested: return "カメラ起動処理を要求"
