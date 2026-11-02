@@ -207,7 +207,6 @@ test("T01: 通信なし（Server未接続）でも Q01_INTRO〜Q06_ENDING をス
   // Confirm required local gates for Q05_SUCCESS (and manual-without-server gate)
   for (const gate of [
     "q05TimeLimitRescueConfirmed",
-    "q05SuccessDeviceStableConfirmed",
     "q05ManualSuccessWithoutServerConfirmed",
   ] as const) {
     state = handleCommandEnvelope(
@@ -911,7 +910,7 @@ test("T13: セッション切替時、旧sessionの再生中台詞を INTERRUPTE
   assert.equal(lateEv.accepted, false);
 });
 
-test("T14 & T15: 停止波カウントダウン無効化と startedAt〜endsAt 共通時刻追従、および Q05_SUCCESS の gameClearedAt + 機器安定確認ゲート", () => {
+test("T14 & T15: 停止波カウントダウン無効化と startedAt〜endsAt 共通時刻追従、および Q05_SUCCESS の gameClearedAt 待ち", () => {
   let state = createReadyState(10_000);
 
   // Q05_COUNTDOWN is rejected while countdownSyncEnabled is false
@@ -944,7 +943,7 @@ test("T14 & T15: 停止波カウントダウン無効化と startedAt〜endsAt �
   assert.equal(state.evaluations.Q05_SUCCESS.condition, "FALSE");
   assert.equal(state.evaluations.Q05_SUCCESS.candidateStatus, "BLOCKED");
 
-  // Even when gameClearedAt is set, Q05_SUCCESS requires q05SuccessDeviceStableConfirmed local gate
+  // gameClearedAt が確定すれば、会場の確認チェックなしで再生できる
   const snapCleared = buildFixtureSnapshot({
     presetId: "GAME_CLEARED_FINISHED",
     sessionId: "s-test-01",
@@ -955,34 +954,8 @@ test("T14 & T15: 停止波カウントダウン無効化と startedAt〜endsAt �
   });
   state = applyServerSnapshot(state, snapCleared, { nowMs: 70_000 }).state;
   assert.equal(state.evaluations.Q05_SUCCESS.condition, "TRUE");
-  assert.equal(
-    state.evaluations.Q05_SUCCESS.localGateSatisfied,
-    false,
-    "Requires staff confirmation of device stability"
-  );
-
-  // Attempting manual play of Q05_SUCCESS before checking q05SuccessDeviceStableConfirmed is rejected
-  const prematurePlay = requestCue(state, {
-    cueId: "Q05_SUCCESS",
-    cause: "MANUAL",
-    nowMs: 70_100,
-  });
-  assert.equal(prematurePlay.accepted, false);
-
-  // Once staff confirms q05SuccessDeviceStableConfirmed (and prerequisites are met), Q05_SUCCESS is accepted
-  state = handleCommandEnvelope(
-    state,
-    {
-      commandId: "confirm-stable",
-      expectedRevision: state.run.revision,
-      intent: {
-        kind: "SET_LOCAL_GATE",
-        gate: "q05SuccessDeviceStableConfirmed",
-        confirmed: true,
-      },
-    },
-    70_200
-  ).state;
+  assert.equal(state.evaluations.Q05_SUCCESS.requiresLocalGate, null);
+  assert.equal(state.evaluations.Q05_SUCCESS.localGateSatisfied, true);
 
   const validPlay = requestCue(state, {
     cueId: "Q05_SUCCESS",
@@ -1146,7 +1119,7 @@ test("T21: NOVA自動進行拡張 — Q03_WARNING自動開始（実機確認gate
   assert.equal(state.run.entries.filter(e => e.cueId === "Q03_REPAIR").length, 1);
 });
 
-test("T22: NOVA自動進行拡張 — Q05_SEND_GUIDE & Q05_SUCCESS の gate 確認待ち、および Q05_SUCCESS → Q06_ENDING 自動連鎖", () => {
+test("T22: NOVA自動進行拡張 — Q05_SEND_GUIDE と、停止波の終了（gameClearedAt）から Q05_SUCCESS → Q06_ENDING の自動連鎖", () => {
   let state = createReadyState(10_000);
   for (const q of [
     "Q01_INTRO",
@@ -1212,7 +1185,7 @@ test("T22: NOVA自動進行拡張 — Q05_SEND_GUIDE & Q05_SUCCESS の gate 確�
     nowMs: 30_600,
   }).state;
 
-  // 2. gameClearedAt arrives from server, but q05SuccessDeviceStableConfirmed is false -> stays IDLE
+  // 2. 停止波の演出が終わり、Server が gameClearedAt を確定 -> スタッフの確認なしで Q05_SUCCESS が始まる
   const snapCleared = buildFixtureSnapshot({
     presetId: "GAME_CLEARED_FINISHED",
     sessionId: "s-test-01",
@@ -1222,26 +1195,8 @@ test("T22: NOVA自動進行拡張 — Q05_SEND_GUIDE & Q05_SUCCESS の gate 確�
     nowMs: 31_000,
   });
   state = applyServerSnapshot(state, snapCleared, {
-    nowMs: 31_000,
+    nowMs: 32_000,
   }).state;
-  assert.equal(state.activeCueId, null);
-  assert.equal(state.evaluations.Q05_SUCCESS.candidateStatus, "BLOCKED");
-
-  // Staff confirms q05SuccessDeviceStableConfirmed -> Q05_SUCCESS auto-starts!
-  const stableRes = handleCommandEnvelope(
-    state,
-    {
-      commandId: "confirm-stable",
-      expectedRevision: state.run.revision,
-      intent: {
-        kind: "SET_LOCAL_GATE",
-        gate: "q05SuccessDeviceStableConfirmed",
-        confirmed: true,
-      },
-    },
-    32_000
-  );
-  state = stableRes.state;
   assert.equal(state.activeCueId, "Q05_SUCCESS");
 
   // Finish Q05_SUCCESS -> Q06_ENDING auto-starts on MEDIA_ENDED!
@@ -1268,7 +1223,7 @@ test("T22: NOVA自動進行拡張 — Q05_SEND_GUIDE & Q05_SUCCESS の gate 確�
   );
 });
 
-test("T23: Q01各キューおよび Q05_COUNTDOWN / Q05_EFFECT は通常AUTOキューから除外される", () => {
+test("T23: Q01の観測案内3つおよび Q05_COUNTDOWN / Q05_EFFECT は通常AUTOキューから除外される", () => {
   let state = createReadyState(10_000);
   assert(NOVA_AUTO_CUE_IDS.every(id => state.cueAutoEnabled[id]));
   state = handleCommandEnvelope(state, {
@@ -1276,8 +1231,9 @@ test("T23: Q01各キューおよび Q05_COUNTDOWN / Q05_EFFECT は通常AUTOキ�
     intent: { kind: "SET_MASTER_AUTO", armed: true },
   }, 10_100).state;
   assert.equal(state.masterAutoArmed, true);
-  assert.equal(state.activeCueId, null, "Q1 waits for staff even with automatic progression enabled");
-  for (const q of ["Q01_INTRO", "Q01_FILTER", "Q01_POSITION", "Q01_REPORT"] as const) {
+  assert.equal(state.activeCueId, null, "Q1 waits for the game start even with automatic progression enabled");
+  assert.equal(state.evaluations.Q01_INTRO.canAutoPlay, false, "Q01_INTRO waits for the Server's game start");
+  for (const q of ["Q01_FILTER", "Q01_POSITION", "Q01_REPORT"] as const) {
     assert.equal(
       state.evaluations[q].canAutoPlay,
       false,
@@ -1289,6 +1245,40 @@ test("T23: Q01各キューおよび Q05_COUNTDOWN / Q05_EFFECT は通常AUTOキ�
   for (const cueId of ["Q05_COUNTDOWN", "Q05_EFFECT"] as const) {
     assert.equal(requestCue(state, { cueId, cause: "AUTO", nowMs: 10_200 }).accepted, false);
   }
+});
+
+test("Q01_INTRO は進行の「ゲーム開始」で自動再生し、続く観測案内はスタッフの手動のまま", () => {
+  let state = createReadyState(10_000);
+  state = handleCommandEnvelope(state, {
+    commandId: "arm-q1", expectedRevision: state.run.revision,
+    intent: { kind: "SET_MASTER_AUTO", armed: true },
+  }, 10_100).state;
+
+  // 開始前（WAITING）は流さない
+  const observation = buildFixtureSnapshot({
+    presetId: "OBSERVATION_INITIAL", sessionId: "s-test-01",
+    connectionEpoch: "ep-1", receivedSeq: 1, stateVersion: 0,
+  });
+  state = applyServerSnapshot(state, { ...observation, sessionStatus: "WAITING" }, { nowMs: 11_000 }).state;
+  assert.equal(state.activeCueId, null);
+  assert.equal(state.evaluations.Q01_INTRO.condition, "FALSE");
+
+  // ゲーム開始（ACTIVE）を受け取ると導入を流す
+  state = applyServerSnapshot(state, { ...observation, receivedSeq: 2, stateVersion: 1 }, { nowMs: 12_000 }).state;
+  assert.equal(state.activeCueId, "Q01_INTRO");
+
+  const introPb = state.activePlaybackId!;
+  state = handleMediaLifecycleEvent(state, {
+    kind: "MEDIA_PLAYING", playerEpoch: state.playerEpoch, playbackId: introPb, durationSec: 47.9, nowMs: 12_100,
+  }).state;
+  state = handleMediaLifecycleEvent(state, {
+    kind: "MEDIA_ENDED", playerEpoch: state.playerEpoch, playbackId: introPb, nowMs: 60_000,
+  }).state;
+
+  // 導入のあとは参加者の操作を見てスタッフが進める
+  assert.equal(state.activeCueId, null);
+  assert.equal(state.nextCandidateCueId, "Q01_FILTER");
+  assert.equal(state.evaluations.Q01_FILTER.canAutoPlay, false);
 });
 
 test("T24: STOP/ESC では AUTO を解除（masterAutoArmed: false）し、中断キューを勝手に再演しない", () => {
@@ -1366,6 +1356,16 @@ test("T24: STOP/ESC では AUTO を解除（masterAutoArmed: false）し、中�
 
 test("T25: 手動SKIP後もAUTO判定が実行され、不要に過去のキューへ戻らない", () => {
   let state = createReadyState(10_000);
+  // Q01_INTRO はゲーム開始で自動再生される。ここでは観測案内の SKIP だけを見るので先に済ませておく
+  state = handleCommandEnvelope(
+    state,
+    {
+      commandId: "skip-Q01_INTRO",
+      expectedRevision: state.run.revision,
+      intent: { kind: "SKIP", cueId: "Q01_INTRO" },
+    },
+    10_500
+  ).state;
   // Arm Master AUTO
   state = handleCommandEnvelope(
     state,
@@ -1392,8 +1392,8 @@ test("T25: 手動SKIP後もAUTO判定が実行され、不要に過去のキュ�
   // Q02 is blocked because Q01 is not finished yet
   assert.equal(state.activeCueId, null);
 
-  // Skip Q01_INTRO, Q01_FILTER, Q01_POSITION
-  for (const q of ["Q01_INTRO", "Q01_FILTER", "Q01_POSITION"] as const) {
+  // Skip Q01_FILTER, Q01_POSITION
+  for (const q of ["Q01_FILTER", "Q01_POSITION"] as const) {
     state = handleCommandEnvelope(
       state,
       {

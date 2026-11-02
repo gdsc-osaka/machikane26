@@ -1733,7 +1733,8 @@ window.renderSceneFrame = function(sceneData, t, animT = t, dt = 1 / 30) {
     || stage.startsWith('STAR_')
     || stage.startsWith('TRANSMIT_')
     || stage.startsWith('COUNT_');
-  const isSuccess = (stage === 'COMPLETE_CONSTELLATION');
+  // 停止波のあと（完了台詞〜エンディング）は緑のまま通す。冒頭の COMPLETE_STABILIZED だけ青に戻らないように
+  const isSuccess = stage.startsWith('COMPLETE_');
   const isRedScan = stage.startsWith('FILTER_') || stage.startsWith('POSITION_');
 
   let accent = '#38bdf8';
