@@ -342,6 +342,9 @@ export function createNovaStaffSocketAdapter(params: {
   let resyncDebounceTimer: ReturnType<typeof setTimeout> | null = null;
   let inFlightSyncTimer: ReturnType<typeof setTimeout> | null = null;
   let inFlightSyncRequest = false;
+  // A broadcast received while a snapshot is in flight may postdate that snapshot.
+  // Coalesce such broadcasts, then ask once more when the in-flight request completes.
+  let resyncAfterInFlight = false;
   let clockSync: ClockSync | null = null;
   let lastSnapshot: NovaSnapshot | null = null;
 
@@ -375,6 +378,18 @@ export function createNovaStaffSocketAdapter(params: {
     }
   }
 
+  function clearQueuedResync() {
+    if (resyncDebounceTimer !== null) clearTimeout(resyncDebounceTimer);
+    resyncDebounceTimer = null;
+    resyncAfterInFlight = false;
+  }
+
+  function flushQueuedResync() {
+    if (!resyncAfterInFlight) return;
+    resyncAfterInFlight = false;
+    scheduleResync();
+  }
+
   function requestStateSyncNow(): boolean {
     if (!ws || ws.readyState !== WebSocket.OPEN) return false;
     if (inFlightSyncRequest) return false; // Non-overlapping (Argon #4)
@@ -385,6 +400,7 @@ export function createNovaStaffSocketAdapter(params: {
       inFlightSyncRequest = false;
       inFlightSyncTimer = null;
       params.callbacks.onSyncTimeoutChange(true);
+      flushQueuedResync();
     }, syncTimeoutMs);
 
     ws.send(JSON.stringify(req));
@@ -395,6 +411,10 @@ export function createNovaStaffSocketAdapter(params: {
     if (resyncDebounceTimer !== null) return;
     resyncDebounceTimer = setTimeout(() => {
       resyncDebounceTimer = null;
+      if (inFlightSyncRequest) {
+        resyncAfterInFlight = true;
+        return;
+      }
       requestStateSyncNow();
     }, 150);
   }
@@ -434,6 +454,7 @@ export function createNovaStaffSocketAdapter(params: {
 
       if (parsed.kind === "AUTH_ERROR") {
         clockSync?.stop();
+        clearQueuedResync();
         clearInFlightTimer();
         params.callbacks.onStatusChange("auth_expired", `${parsed.code}: ${parsed.message}`);
         return;
@@ -441,6 +462,7 @@ export function createNovaStaffSocketAdapter(params: {
 
       if (parsed.kind === "STATE_SYNC") {
         clearInFlightTimer();
+        flushQueuedResync();
         const effectiveSessionId = parsed.sessionId ?? currentSessionId;
         const evalRes = evaluateIncomingStateSync(tracker, {
           sessionId: effectiveSessionId,
@@ -465,6 +487,7 @@ export function createNovaStaffSocketAdapter(params: {
       if (ws !== socket) return;
       clockSync?.stop();
       clockSync = null;
+      clearQueuedResync();
       clearInFlightTimer();
       if (closedByUs) {
         params.callbacks.onStatusChange("disconnected");
@@ -500,10 +523,7 @@ export function createNovaStaffSocketAdapter(params: {
         clearTimeout(reconnectTimer);
         reconnectTimer = null;
       }
-      if (resyncDebounceTimer) {
-        clearTimeout(resyncDebounceTimer);
-        resyncDebounceTimer = null;
-      }
+      clearQueuedResync();
       clearInFlightTimer();
       if (ws) {
         const old = ws;
@@ -519,7 +539,7 @@ export function createNovaStaffSocketAdapter(params: {
       clockSync = null;
       closedByUs = true;
       if (reconnectTimer) clearTimeout(reconnectTimer);
-      if (resyncDebounceTimer) clearTimeout(resyncDebounceTimer);
+      clearQueuedResync();
       clearInFlightTimer();
       if (ws) {
         const old = ws;
