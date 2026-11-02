@@ -112,6 +112,8 @@ export function toNovaSnapshot(params: {
     stopWaveEffectStartedAt: payload.stopWaveEffectStartedAt ?? null,
     stopWaveEffectEndsAt: payload.stopWaveEffectEndsAt ?? null,
     gameClearedAt: payload.gameClearedAt ?? null,
+    interferenceStartedAt: payload.interferenceStartedAt ?? null,
+    interferenceEndsAt: payload.interferenceEndsAt ?? null,
   };
 }
 

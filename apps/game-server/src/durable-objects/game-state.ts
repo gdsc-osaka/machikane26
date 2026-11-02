@@ -28,6 +28,7 @@ import { readParticipantProgress } from "../storage/participant-requests";
 import { findAfterStoryAvailableUntil } from "../storage/game-sessions";
 import { isStaffSessionActive } from "../storage/staff-session";
 import { INTERFERENCE_DURATION_MS } from "../config/game";
+import { interferenceStartedAt } from "../domain/final-transmission";
 import {
 	executeGameAction, prepareIntegrationSession, processedRequestKey, requestFingerprint, sha256Fingerprint,
 	type GameActionExecution, type IntegrationPreparationExecution, type ProcessedRequestBase,
@@ -346,6 +347,8 @@ export class GameState extends DurableObject<RuntimeEnv> {
 		}));
 		const started = execution.events.find((event) => event.kind === "interferenceStarted");
 		if (started !== undefined) await this.fixInterferenceDeadline(started.occurredAt);
+		// Re-arm the Alarm for the moved limit now; a shortening into the past times out right here.
+		if (execution.changed && action.kind === "adjustInterferenceDeadline") await this.recoverGameDeadlines();
 		if (mayEnqueueHardwareEvent) {
 			try { await this.scheduleHelloAlarm(); }
 			catch { console.error("Could not schedule the Hardware relay retry alarm"); }
@@ -395,6 +398,16 @@ export class GameState extends DurableObject<RuntimeEnv> {
 			await this.ctx.storage.delete(START_GAME_INTENT_KEY);
 		}
 		await hardwareRelay;
+		// The moved limit reaches every Participant and Staff screen (NOVA included) as a fresh STATE_SYNC.
+		if (execution.changed && action.kind === "adjustInterferenceDeadline") {
+			for (const socket of this.ctx.getWebSockets()) {
+				const attachment = getAttachment(socket);
+				if (socket.readyState !== 1 || attachment === null) continue;
+				if (receivesSessionEvent(attachment, action.sessionId, ["PARTICIPANT_WEB", "STAFF_WEB"])) {
+					await this.sendStateSync(socket, attachment);
+				}
+			}
+		}
 		if (execution.changed && action.kind === "forceClearInterference") {
 			for (const socket of this.ctx.getWebSockets()) {
 				const attachment = getAttachment(socket);
@@ -458,7 +471,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 			const session = await transaction.get<GameSessionState>("game_session_state");
 			if (session === undefined || session.interferenceEndsAt !== undefined) return;
 			const interferenceEndsAt = new Date(Date.parse(startedAt) + INTERFERENCE_DURATION_MS).toISOString();
-			await transaction.put("game_session_state", { ...session, interferenceEndsAt });
+			await transaction.put("game_session_state", { ...session, interferenceStartedAt: startedAt, interferenceEndsAt });
 			const deadline = Date.parse(interferenceEndsAt);
 			const existing = await transaction.getAlarm();
 			if (existing === null || deadline < existing) await transaction.setAlarm(deadline);
@@ -599,7 +612,8 @@ export class GameState extends DurableObject<RuntimeEnv> {
 				|| message.type === "STOP_WAVE_EFFECT_REQUESTED"
 				|| message.type === "INTERFERENCE_CLEAR_OVERRIDE_REQUESTED"
 				|| message.type === "TEAM_READY_OVERRIDE_REQUESTED"
-				|| message.type === "FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED") {
+				|| message.type === "FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED"
+				|| message.type === "INTERFERENCE_DEADLINE_ADJUST_REQUESTED") {
 				const identity = attachment.identity;
 				if (identity?.role !== "STAFF_WEB") {
 					this.sendError(socket, attachment, message.requestId, "FORBIDDEN", "An authenticated Staff connection is required.", false);
@@ -1074,6 +1088,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 				stopWaveEffectStartedAt: state.stopWaveEffectStartedAt ?? null,
 				stopWaveEffectEndsAt: state.stopWaveEffectEndsAt ?? null,
 				gameClearedAt: state.gameClearedAt ?? null,
+				interferenceStartedAt: interferenceStartedAt(state),
 				interferenceEndsAt: state.interferenceEndsAt ?? null,
 				observation: progress.observation,
 				coordinatesSubmission: progress.coordinatesSubmission,
@@ -1102,6 +1117,8 @@ export class GameState extends DurableObject<RuntimeEnv> {
 				// maxItems を確認している（生成型は長さごとのタプルになるため型だけ合わせる）。
 				participatingTeamIds: (await this.participatingTeamIds()) as StaffStateSyncPayload["participatingTeamIds"],
 				finalTransmissionReason: state.finalTransmissionReason ?? null,
+				interferenceStartedAt: interferenceStartedAt(state),
+				interferenceEndsAt: state.interferenceEndsAt ?? null,
 				...stopWave,
 			};
 		} else if (identity.assignment === null) {

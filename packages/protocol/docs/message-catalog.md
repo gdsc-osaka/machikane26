@@ -125,6 +125,7 @@ Participant Web向け:
     "gameClearedAt": null,
     "result": null,
     "afterStoryAvailableUntil": "2027-01-01T00:00:00+09:00",
+    "interferenceStartedAt": "2026-10-05T10:02:00.000Z",
     "interferenceEndsAt": "2026-10-05T10:20:00.000Z",
     "observation": {
       "yaw": 210,
@@ -135,7 +136,8 @@ Participant Web向け:
 }
 ```
 
-- `interferenceEndsAt`: 未知信号の警告からの制限時間が切れる時刻です。Serverが干渉開始時に1回だけ確定し、再接続・遅れて参加・再読み込みでも変わりません。干渉開始前は `null`。Participant Webは `INTERFERENCE_STARTED` を受け取ったら `STATE_SYNC_REQUESTED` で取り直します。
+- `interferenceEndsAt`: 未知信号の警告からの制限時間が切れる時刻です。Serverが干渉開始時に確定し、再接続・遅れて参加・再読み込みでは変わりません。Staffの `INTERFERENCE_DEADLINE_ADJUST_REQUESTED`（4.7）でだけ動き、そのときServerが `STATE_SYNC` を送り直します。干渉開始前は `null`。Participant Webは `INTERFERENCE_STARTED` を受け取ったら `STATE_SYNC_REQUESTED` で取り直します。
+- `interferenceStartedAt`: 制限時間の数え始め（干渉開始時刻）です。締切を調整しても動きません。クリアタイムと残り時間の割合はここから数えます。干渉開始前は `null`。旧Serverとの互換性のため省略可能。
 - `observation`: このteamが最後に送った小謎の観測と正誤です。未送信は `null`。
 - `coordinatesSubmission`: このteamが最後に送った座標と、RA・DECそれぞれの正誤です。未送信は `null`。正解の値は含めません。
 - 停止波・クリア（`stopWaveEffect*`・`gameClearedAt`）と `result` は保存済みの状態から組み立てます。
@@ -171,10 +173,14 @@ Staff Web向け:
     "stopWaveEffectStartedAt": null,
     "stopWaveEffectEndsAt": null,
     "gameClearedAt": null,
+    "interferenceStartedAt": "2026-10-05T10:02:00.000Z",
+    "interferenceEndsAt": "2026-10-05T10:20:00.000Z",
     "participatingTeamIds": ["A"]
   }
 }
 ```
+
+`interferenceStartedAt`・`interferenceEndsAt` はParticipant Web向けと同じ制限時間。NOVAの18分タイマーはこの締切とServer時刻から残り時間を出す。干渉開始前は `null`。旧Serverとの互換性のため省略可能。
 
 `participatingTeamIds` はQRから入場したチーム。完了判定や演出の自動進行を、参加していないチームに引きずられないようにするために使う。
 
@@ -794,6 +800,43 @@ Server → 送信元Staff Web:
   "payload": {
     "ok": true,
     "teamId": "A"
+  }
+}
+```
+
+### 4.7 INTERFERENCE_DEADLINE_ADJUST_REQUESTED / RESULT
+
+未知信号の警告からの制限時間（`interferenceEndsAt`）を、Staffが手動で延長・短縮します。`deltaSec` は秒単位の増減で、正なら延長、負なら短縮です。1回で±600秒まで、0は送りません。一時停止はありません。
+
+制限時間の正本は Server の `interferenceEndsAt` だけです。Participant Webの残り時間、NOVAの18分タイマー、Serverの時間切れ（`FINAL_TRANSMISSION_STARTED`、`finalTransmissionReason: "TIMEOUT"`）はすべてこの値を読むので、調整はすべてに同時に効きます。
+
+- 受け付けるのは `ACTIVE / INTERFERENCE` で、まだ締切を過ぎていないときだけです。干渉開始前、最終送信以降、ゲームクリア後は `INVALID_STATE` です。
+- 短縮で現在時刻より前になる場合は現在時刻に丸め、その場で時間切れとして最終送信へ進めます。
+- 数え始め（`interferenceStartedAt`）は動かしません。クリアタイムや残り時間の割合はこの時刻から数えます。
+- 同じrequestIdの再送は保存済みの結果を返し、二重に足し引きしません。
+
+保存後、`INTERFERENCE_DEADLINE_ADJUST_REQUESTED_RESULT` を送信元Staff Webへ返し、同じsessionのParticipant WebとStaff Webへ `STATE_SYNC` を送り直します。
+
+Staff Web → Server:
+
+```json
+{
+  "type": "INTERFERENCE_DEADLINE_ADJUST_REQUESTED",
+  "payload": {
+    "deltaSec": 60
+  }
+}
+```
+
+Server → 送信元Staff Web:
+
+```json
+{
+  "type": "INTERFERENCE_DEADLINE_ADJUST_REQUESTED_RESULT",
+  "payload": {
+    "ok": true,
+    "interferenceStartedAt": "2026-11-02T10:00:00.000Z",
+    "interferenceEndsAt": "2026-11-02T10:19:00.000Z"
   }
 }
 ```
