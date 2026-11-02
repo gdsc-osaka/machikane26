@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://machikane26.example/protocol/v0.1/participant-join.schema.json",
   "title": "machikane26 participant-join messages v0.1",
-  "description": "participant-join機能のWebSocket message定義。Staffの操作でteamの参加用QR join codeを発行し、そのteamに割り当てられたARへ参加URLを表示させる。join codeのParticipant Cookieへの交換はHTTP（POST /api/auth/participant/join）で行い、このSchemaでは扱わない。",
+  "description": "participant-join機能のWebSocket message定義。Staffの操作でteamの参加用QR join codeを発行し、そのteamに割り当てられたARへ参加URLを表示させる。参加者Webがつながったら、ARへQRを消すよう知らせる。join codeのParticipant Cookieへの交換はHTTP（POST /api/auth/participant/join）で行い、このSchemaでは扱わない。",
   "type": "object",
   "required": ["protocolVersion", "type", "sessionId", "teamId", "timestamp", "payload"],
   "properties": {
@@ -52,6 +52,16 @@
     },
     {
       "if": {
+        "properties": { "type": { "const": "PARTICIPANT_JOINED" } },
+        "required": ["type"]
+      },
+      "then": {
+        "required": ["stateVersion"],
+        "not": { "required": ["requestId"] }
+      }
+    },
+    {
+      "if": {
         "properties": { "type": { "const": "PARTICIPANT_JOIN_QR_REQUESTED" } },
         "required": ["type"]
       },
@@ -85,6 +95,18 @@
           "payload": { "$ref": "#/$defs/participantJoinQrSetPayload" }
         }
       }
+    },
+    {
+      "if": {
+        "properties": { "type": { "const": "PARTICIPANT_JOINED" } },
+        "required": ["type"]
+      },
+      "then": {
+        "properties": {
+          "teamId": { "$ref": "./common.schema.json#/$defs/teamId" },
+          "payload": { "$ref": "#/$defs/participantJoinedPayload" }
+        }
+      }
     }
   ],
   "additionalProperties": false,
@@ -94,7 +116,8 @@
       "enum": [
         "PARTICIPANT_JOIN_QR_REQUESTED",
         "PARTICIPANT_JOIN_QR_REQUESTED_RESULT",
-        "PARTICIPANT_JOIN_QR_SET"
+        "PARTICIPANT_JOIN_QR_SET",
+        "PARTICIPANT_JOINED"
       ]
     },
     "participantJoinQrRequestedPayload": {
@@ -131,6 +154,12 @@
         },
         "expiresAt": { "$ref": "./common.schema.json#/$defs/timestamp" }
       },
+      "additionalProperties": false
+    },
+    "participantJoinedPayload": {
+      "description": "QRで新しく参加した参加者Webが初めてゲーム接続したこと。そのQRは使用済みなので、ARは表示中の参加用QRを消す。同じ参加者の再接続や、それより前の参加者の接続では送らない。",
+      "type": "object",
+      "properties": {},
       "additionalProperties": false
     }
   }

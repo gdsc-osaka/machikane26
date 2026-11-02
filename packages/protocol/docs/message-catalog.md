@@ -1225,6 +1225,19 @@ ARは `joinUrl` の中身を解釈せず、そのままQRコードにして表�
 
 `joinUrl` の origin は、本番は `https://machi26.gdgoc-osaka.jp`、ローカル開発は `http://localhost:3000`（Serverの `DEV_ALLOWED_ORIGINS` があればその先頭）です。
 
+### 7.3 PARTICIPANT_JOINED
+
+join codeを引き換えて新しく発行されたParticipant Accessが、初めてゲーム接続（`STATE_SYNC` 送信まで）したときに、Serverからそのteamの接続中のARへ一度送ります。join codeは1回しか使えないため、表示中のQRはもう使えません。ARは表示中の参加用QRを消します。QRの表示失敗として `FAILED` は報告しません。
+
+同じAccessの再接続や、それより前に発行されたAccess（端末交代前のスマホなど）の接続では送りません。ARが受け取り損ねても、再接続時の `STATE_SYNC` にはQRが含まれないため、QRが再び表示されることはありません。Staffの端末切替進捗では、そのteamの端末を「参加済み」（`JOINED`）として表示します。
+
+```json
+{
+  "type": "PARTICIPANT_JOINED",
+  "payload": {}
+}
+```
+
 ## 8. 進行の復旧
 
 ### 8.1 TEAM_RESET_REQUESTED / RESULT / TEAM_RESET

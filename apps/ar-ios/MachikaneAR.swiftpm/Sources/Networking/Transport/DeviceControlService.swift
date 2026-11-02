@@ -592,8 +592,16 @@ final class DeviceControlService: NSObject, ObservableObject {
         // Published callbacks may execute after a newer issue or reset. Never apply an older snapshot.
         guard state.presentationGeneration == game.progress.presentationGeneration,
               state.phase == game.progress.phase, state.lastStateVersion == game.progress.lastStateVersion,
-              state.participantJoinQR == game.progress.participantJoinQR else { return }
+              state.participantJoinQR == game.progress.participantJoinQR,
+              state.joinedQRIssueId == game.progress.joinedQRIssueId else { return }
         let changedGeneration = observedGameGeneration != nil && observedGameGeneration != state.presentationGeneration
+        if !changedGeneration, let joined = state.joinedQRIssueId, joined == qrIssueId {
+            // The team's participant opened the page with this QR. It is used up, not unavailable:
+            // hide it without FAILED, and do not ask for a reissue after a restart.
+            clearQR()
+            defaults.set(false, forKey: "deviceControl.qrShown")
+            status = "参加者の接続を確認しました"
+        }
         let oldIssue = qrIssueId
         let invalidate = DeviceControlPolicy.shouldInvalidateQR(visibleIssue: oldIssue,
             incomingIssue: state.participantJoinQR?.issueRequestId,

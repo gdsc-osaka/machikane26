@@ -22,6 +22,7 @@ function storage(values) {
   const store = {
     get: async (key) => structuredClone(values.get(key)),
     put: async (key, value) => values.set(key, structuredClone(value)),
+    delete: async (key) => values.delete(key),
   };
   store.transaction = async (callback) => callback(store);
   return store;
@@ -237,3 +238,30 @@ for (const interruption of ["closed-socket", "send-error", "save-error"]) {
     } finally { f.db.close(); }
   });
 }
+
+test("only the first connection of a newly redeemed Access hides the AR's QR and marks the team JOINED", async () => {
+  const f = fixture();
+  try {
+    await f.state.webSocketMessage(f.first, f.request());
+    assert.equal(f.ar.sent.at(-1).type, "PARTICIPANT_JOIN_QR_SET");
+    const joinedDevice = () => f.managerValues.get("switch:switch-1").devices[0];
+    // A connection that was not redeemed just now (a fixture or older Access) announces nothing.
+    await f.state.participantAccessRedeemed("A", "access-new");
+    await f.state.announceParticipantJoined("qr-session", "A", "access-old");
+    assert.equal(f.ar.sent.at(-1).type, "PARTICIPANT_JOIN_QR_SET");
+    assert.equal(joinedDevice().participantJoinedAt ?? null, null);
+
+    await f.state.announceParticipantJoined("qr-session", "A", "access-new");
+    const joined = f.ar.sent.at(-1);
+    assert.deepEqual([joined.type, joined.sessionId, joined.teamId, joined.payload], ["PARTICIPANT_JOINED", "qr-session", "A", {}]);
+    assert.equal(typeof joinedDevice().participantJoinedAt, "string");
+    const sent = f.ar.sent.length;
+    // Its reconnect, even after DO reconstruction, does not announce again.
+    await new GameState(f.ctx, f.env).announceParticipantJoined("qr-session", "A", "access-new");
+    assert.equal(f.ar.sent.length, sent);
+    // The used QR can be replaced for another phone without an AR failure report.
+    await f.state.webSocketMessage(f.first, f.request());
+    assert.equal(f.ar.sent.at(-1).type, "PARTICIPANT_JOIN_QR_SET");
+    assert.equal(joinedDevice().participantJoinedAt, null);
+  } finally { f.db.close(); }
+});

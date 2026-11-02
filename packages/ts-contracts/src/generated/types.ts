@@ -436,6 +436,9 @@ export type ParticipantJoinQrSetPayload = {
   expiresAt: Timestamp;
 };
 
+/** QRで新しく参加した参加者Webが初めてゲーム接続したこと。そのQRは使用済みなので、ARは表示中の参加用QRを消す。同じ参加者の再接続や、それより前の参加者の接続では送らない。 */
+export type ParticipantJoinedPayload = Record<string, never>;
+
 // ---------- device-control.schema.json ----------
 
 /** 端末ごとの割当世代。新しい割当だけで増加し、同じ操作の再送では変えない。 */
@@ -602,6 +605,7 @@ export const MESSAGE_TYPES = [
   "PARTICIPANT_JOIN_QR_REQUESTED",
   "PARTICIPANT_JOIN_QR_REQUESTED_RESULT",
   "PARTICIPANT_JOIN_QR_SET",
+  "PARTICIPANT_JOINED",
   "AR_SESSION_ASSIGNMENT_SET",
   "AR_SESSION_SWITCH_STATUS",
   "AR_SESSION_SWITCH_STATUS_RESULT",
@@ -670,6 +674,7 @@ export interface PayloadByType {
   PARTICIPANT_JOIN_QR_REQUESTED: ParticipantJoinQrRequestedPayload;
   PARTICIPANT_JOIN_QR_REQUESTED_RESULT: ParticipantJoinQrRequestedResultPayload;
   PARTICIPANT_JOIN_QR_SET: ParticipantJoinQrSetPayload;
+  PARTICIPANT_JOINED: ParticipantJoinedPayload;
   AR_SESSION_ASSIGNMENT_SET: ArSessionAssignmentSetPayload;
   AR_SESSION_SWITCH_STATUS: ArSessionSwitchStatusPayload;
   AR_SESSION_SWITCH_STATUS_RESULT: ArSessionSwitchStatusResultPayload;
