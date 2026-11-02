@@ -96,21 +96,25 @@ jobs:
         run: |
           set -euo pipefail
           out="$RUNNER_TEMP/ipad"
-          node tools/playgrounds/package-ipad.mjs --out "$out"
+          # フォルダー名にコミットを付け、iPad の「ダウンロード」で旧版と名前が重複しないようにする。
+          node tools/playgrounds/package-ipad.mjs --versioned-root --out "$out"
           zip=$(find "$out" -maxdepth 1 -name 'MachikaneAR-iPad-*.zip' -print -quit)
           test -n "$zip"
           echo "zip=$zip" >> "$GITHUB_OUTPUT"
           echo "name=$(basename "$zip")" >> "$GITHUB_OUTPUT"
+          echo "root=MachikaneAR-${GITHUB_SHA::7}.swiftpm" >> "$GITHUB_OUTPUT"
       - name: Verify ZIP layout
         env:
           ZIP: ${{ steps.package.outputs.zip }}
+          ROOT: ${{ steps.package.outputs.root }}
         run: |
           set -euo pipefail
           unzip -tq "$ZIP"
-          python3 - "$ZIP" <<'PY'
+          python3 - "$ZIP" "$ROOT" <<'PY'
           import sys, zipfile
           names = zipfile.ZipFile(sys.argv[1]).namelist()
-          root = 'MachikaneAR.swiftpm/'
+          root = sys.argv[2] + '/'
+          assert root.endswith('.swiftpm/'), f'Swift Playgrounds needs a .swiftpm folder: {root}'
           outside = [n for n in names if not n.startswith(root)]
           assert not outside, f'ZIP root must contain only {root}: {outside[:5]}'
           for required in ['Package.swift', 'Info.plist', 'Sources/MetalLibrary/adopted-surface.metallib']:
@@ -131,6 +135,7 @@ jobs:
         env:
           ZIP: ${{ steps.package.outputs.zip }}
           NAME: ${{ steps.package.outputs.name }}
+          ROOT: ${{ steps.package.outputs.root }}
           MODE: ${{ inputs.mode }}
         run: |
           set -euo pipefail
@@ -138,7 +143,7 @@ jobs:
             echo "## Swift Playgrounds 用 ZIP"
             echo
             echo "このページ下部の **Artifacts** から **\`$NAME\`** をダウンロードしてください。"
-            echo "ZIP 直下は \`MachikaneAR.swiftpm/\` だけです。iPad の「ファイル」で ZIP をタップして展開し、出てきた \`MachikaneAR.swiftpm\` を Swift Playgrounds で開きます。"
+            echo "ZIP 直下は \`$ROOT/\` だけです。iPad の「ファイル」で ZIP をタップして展開し、出てきた \`$ROOT\` を Swift Playgrounds で開きます。"
             echo
             echo "\`ar-build-logs-*\` は診断ログだけなので、Swift Playgrounds では開けません。"
             if [ "$MODE" = package-only ]; then
