@@ -8,7 +8,7 @@ struct ARLifecycleTrace {
         case attached, detached, guidedOn, guidedOff
         case appWillResign, appDidBecomeActive, appDidEnterBackground, appWillEnterForeground
         case sceneActive, sceneInactive, sceneBackground, sceneUnknown
-        case interrupted, interruptionEnded, cameraStartRequested, cameraAuthorized, cameraUndetermined, cameraDenied
+        case interrupted, interruptionEnded, interruptionHolding, resetDeferred, cameraStartRequested, cameraAuthorized, cameraUndetermined, cameraDenied
         case startRequested, startIgnored, startWait, startTimedOut
         case runRequested, runReturned, pauseInactive, pauseInterruption, pauseReset, pauseError, pauseOther, pauseReturned
         case trackingNormal, trackingLimited, trackingUnavailable, trackingUnknown
@@ -30,6 +30,8 @@ struct ARLifecycleTrace {
             case .sceneUnknown: return "画面 scenePhase unknown"
             case .interrupted: return "ARKit 中断開始"
             case .interruptionEnded: return "ARKit 中断終了"
+            case .interruptionHolding: return "中断中のため ARKit の復帰を待機"
+            case .resetDeferred: return "ARリセットを中断終了まで保留"
             case .cameraStartRequested: return "カメラ起動処理を要求"
             case .cameraAuthorized: return "カメラ権限あり"
             case .cameraUndetermined: return "カメラ権限の確認待ち"

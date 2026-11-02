@@ -20,6 +20,37 @@ public struct ARStartGate {
     public mutating func detach() { phase = .detached; reservation = nil }
 }
 
+/// ARKit owns an interruption until its end callback. Never pause or start its session
+/// from an inactivity notification in the middle of that interval.
+public struct ARInterruptionGate {
+    public private(set) var isInterrupted = false
+    public private(set) var hasDeferredReset = false
+    public init() {}
+    @discardableResult public mutating func begin(phase: ARStartGate.Phase) -> Bool {
+        guard phase == .running, !isInterrupted else { return false }
+        isInterrupted = true
+        return true
+    }
+    @discardableResult public mutating func end() -> Bool {
+        guard isInterrupted else { return false }
+        isInterrupted = false
+        return true
+    }
+    /// Returns true when the explicit reset has to wait for interruption end
+    /// or a previously deferred reset is still waiting for foreground.
+    public mutating func deferResetIfInterrupted() -> Bool {
+        guard isInterrupted || hasDeferredReset else { return false }
+        hasDeferredReset = true
+        return true
+    }
+    public mutating func consumeResetIfReady(isActive: Bool) -> Bool {
+        guard !isInterrupted, isActive, hasDeferredReset else { return false }
+        hasDeferredReset = false
+        return true
+    }
+    public mutating func clear() { isInterrupted = false; hasDeferredReset = false }
+}
+
 /// Losing the image stops correction; it does not remove an independently placed world anchor.
 public struct FloorTrackingState {
     public enum Removal: Equatable { case unrelated, imageLost, worldLost }

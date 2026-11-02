@@ -25,6 +25,7 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
     private var isMarkerTracked: Bool = false
     private var floorTracking = FloorTrackingState()
     private var startGate = ARStartGate()
+    private var interruptionGate = ARInterruptionGate()
     private var cameraRequestPending = false
     private var minimumFrameTimestamp: TimeInterval = 0
     private var fixedFloorPosition: SIMD3<Float>?
@@ -74,6 +75,7 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
     func detach() {
         if let view=arView { offlineInterference?.detach(view:view) };offlineInterference=nil
         startGate.detach()
+        interruptionGate.clear()
         trace(.detached)
         lifecycleObservers.forEach(NotificationCenter.default.removeObserver)
         lifecycleObservers.removeAll()
@@ -94,6 +96,15 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
     }
 
     private func handleSessionReset() {
+        if interruptionGate.deferResetIfInterrupted() {
+            trace(.resetDeferred)
+            invalidateFloorImage()
+            updateState { state in
+                state.setTrackingNormal(false)
+                state.invalidateObservationPose()
+            }
+            return
+        }
         pauseSession("TRACKING RESET")
         requestCameraAndStartIfNeeded()
     }
@@ -115,7 +126,9 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
             queue: .main
         ) { [weak self] _ in
             self?.trace(.appWillResign)
-            self?.pauseSession("TRACKING PAUSED")
+            guard let self else { return }
+            if self.interruptionGate.isInterrupted { self.trace(.interruptionHolding) }
+            else { self.pauseSession("TRACKING PAUSED") }
         })
         lifecycleObservers.append(center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
             self?.trace(.appDidEnterBackground)
@@ -131,6 +144,11 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
     private func requestCameraAndStartIfNeeded() {
         trace(.cameraStartRequested)
         guard arView != nil, startGate.phase != .detached else { return }
+        if interruptionGate.isInterrupted { trace(.interruptionHolding); return }
+        if interruptionGate.consumeResetIfReady(isActive: UIApplication.shared.applicationState == .active) {
+            pauseSession("TRACKING RESET")
+        }
+        if interruptionGate.hasDeferredReset { trace(.resetDeferred); return }
         switch AVCaptureDevice.authorizationStatus(for: .video) {
         case .authorized:
             trace(.cameraAuthorized)
@@ -274,7 +292,7 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
 
     func session(_ session: ARSession, didUpdate frame: ARFrame) {
         ARLifecycleMonitor.shared.frame(timestamp: frame.timestamp, phase: startGate.phase.rawValue, accepted: false)
-        guard startGate.phase == .running else { return }
+        guard startGate.phase == .running, !interruptionGate.isInterrupted, !interruptionGate.hasDeferredReset else { return }
         if checkResetGeneration(gameState.resetGeneration) { return }
         guard frame.timestamp > minimumFrameTimestamp else { return }
         ARLifecycleMonitor.shared.frame(timestamp: frame.timestamp, phase: startGate.phase.rawValue, accepted: true)
@@ -422,7 +440,7 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
     }
 
     private func processAnchors(_ anchors: [ARAnchor]) {
-        guard startGate.phase == .running else { return }
+        guard startGate.phase == .running, !interruptionGate.isInterrupted, !interruptionGate.hasDeferredReset else { return }
         for anchor in anchors {
             if anchor.identifier == floorTracking.worldAnchorID {
                 floorWorldAnchor = anchor // Keep pose calculations in the same refined world frame as AnchorEntity.
@@ -741,7 +759,7 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
     }
 
     func session(_ session: ARSession, cameraDidChangeTrackingState camera: ARCamera) {
-        guard startGate.phase == .running else { return }
+        guard startGate.phase == .running, !interruptionGate.isInterrupted, !interruptionGate.hasDeferredReset else { return }
         let isNormal: Bool
         let status: String
         switch camera.trackingState {
@@ -778,8 +796,9 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
     }
 
     func session(_ session: ARSession, didFailWithError error: Error) {
-        guard startGate.phase != .detached else { return }
+        guard arView?.session === session, startGate.phase != .detached else { return }
         trace(.sessionError((error as NSError).code))
+        interruptionGate.clear()
         pauseSession("TRACKING ERROR")
         updateState { state in
             state.setTrackingNormal(false)
@@ -789,13 +808,27 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
     }
 
     func sessionWasInterrupted(_ session: ARSession) {
+        guard arView?.session === session else { return }
         trace(.interrupted)
-        pauseSession("TRACKING INTERRUPTED")
+        guard interruptionGate.begin(phase: startGate.phase) else { return }
+        trace(.interruptionHolding)
+        trackingStatus = "TRACKING INTERRUPTED"
+        invalidateFloorImage()
+        updateState { state in
+            state.setDebugStatus("TRACKING INTERRUPTED")
+            state.setTrackingNormal(false)
+            state.invalidateObservationPose()
+        }
+        publishDiagnostics(force: true)
     }
 
     func sessionInterruptionEnded(_ session: ARSession) {
+        guard arView?.session === session else { return }
         trace(.interruptionEnded)
-        DispatchQueue.main.async { [weak self] in self?.startSessionWhenReady() }
+        guard interruptionGate.end() else { return }
+        if UIApplication.shared.applicationState == .active {
+            requestCameraAndStartIfNeeded()
+        }
     }
 
     private func trace(_ event: ARLifecycleTrace.Event) {
