@@ -197,7 +197,12 @@ export class MockParticipantClient implements ParticipantGameClient {
             this.emit("INTERFERENCE_STARTED", { phase: "INTERFERENCE", effectAt: new Date(Date.now() + 500).toISOString() });
             // 本物の Server と同じく、干渉開始の時点で締切を確定して STATE_SYNC で渡す
             const started = this.requireSnapshot();
-            this.sendStateSync({ ...started, interferenceEndsAt: new Date(Date.now() + MISSION_DURATION_MS).toISOString() }, { record: false });
+            const startedAt = Date.now();
+            this.sendStateSync({
+              ...started,
+              interferenceStartedAt: new Date(startedAt).toISOString(),
+              interferenceEndsAt: new Date(startedAt + MISSION_DURATION_MS).toISOString(),
+            }, { record: false });
             this.resumeTimeLimit();
           },
         };
@@ -412,6 +417,7 @@ function initialSnapshot(teamId: TeamId): ParticipantStateSyncPayload {
     gameClearedAt: null,
     result: null,
     afterStoryAvailableUntil: "2027-01-01T00:00:00+09:00",
+    interferenceStartedAt: null,
     interferenceEndsAt: null,
     observation: null,
     coordinatesSubmission: null,

@@ -1610,6 +1610,82 @@ test("at the time limit the Alarm moves all teams to FINAL_TRANSMISSION after th
   }
 });
 
+test("a Staff time limit adjustment reaches every Participant and Staff screen and moves the timeout", async (t) => {
+  const clock = Date.parse("2026-10-29T00:00:00.000Z");
+  t.mock.timers.enable({ apis: ["Date"], now: clock });
+  const { state, socket, sockets, values, alarm } = setup(staff);
+  await state.prepareIntegrationSession("session-01", randomUUID());
+  const webA = makeSocket(participant);
+  const ar = makeSocket(arIdentity);
+  sockets.push(webA, ar);
+  await state.applyGameAction({
+    kind: "startInterference", requestId: randomUUID(), sessionId: "session-01",
+    actor: { kind: "operator", principalId: "test-operator", sessionId: "session-01", teamId: null },
+  });
+  const startedAt = new Date(clock).toISOString();
+  const endsAt = new Date(clock + 18 * 60 * 1000).toISOString();
+  assert.equal(values.get("game_session_state").interferenceStartedAt, startedAt);
+
+  t.mock.timers.setTime(clock + 60_000);
+  for (const recipient of [webA, socket, ar]) recipient.sent.length = 0;
+  await state.webSocketMessage(socket, JSON.stringify(message("INTERFERENCE_DEADLINE_ADJUST_REQUESTED", {
+    sessionId: "session-01", teamId: null, payload: { deltaSec: 120 },
+  })));
+  const extendedEndsAt = new Date(clock + 20 * 60 * 1000).toISOString();
+  const result = socket.sent.find(({ type }) => type === "INTERFERENCE_DEADLINE_ADJUST_REQUESTED_RESULT");
+  assert.deepEqual(result.payload, { ok: true, interferenceStartedAt: startedAt, interferenceEndsAt: extendedEndsAt });
+  assert.equal(values.get("game_session_state").interferenceEndsAt, extendedEndsAt);
+
+  const participantSync = webA.sent.findLast(({ type }) => type === "STATE_SYNC");
+  assert.equal(isMessage(participantSync), true);
+  assert.equal(participantSync.payload.interferenceEndsAt, extendedEndsAt);
+  assert.equal(participantSync.payload.interferenceStartedAt, startedAt);
+  const staffSync = socket.sent.findLast(({ type }) => type === "STATE_SYNC");
+  assert.equal(isMessage(staffSync), true);
+  assert.equal(staffSync.payload.interferenceEndsAt, extendedEndsAt, "NOVA reads the same limit from the Staff snapshot");
+  assert.equal(staffSync.payload.interferenceStartedAt, startedAt);
+  assert.equal(ar.sent.some(({ type }) => type === "STATE_SYNC"), false, "AR has no time limit");
+
+  // The original deadline no longer times out; the extended one does.
+  t.mock.timers.setTime(Date.parse(endsAt));
+  await state.alarm();
+  assert.equal(values.get("game_session_state").phase, "INTERFERENCE");
+  assert.equal(alarm(), Date.parse(extendedEndsAt));
+  t.mock.timers.setTime(Date.parse(extendedEndsAt));
+  await state.alarm();
+  assert.equal(values.get("game_session_state").phase, "FINAL_TRANSMISSION");
+  assert.equal(values.get("game_session_state").finalTransmissionReason, "TIMEOUT");
+
+  await state.webSocketMessage(socket, JSON.stringify(message("INTERFERENCE_DEADLINE_ADJUST_REQUESTED", {
+    sessionId: "session-01", teamId: null, payload: { deltaSec: 60 },
+  })));
+  assert.equal(socket.sent.at(-1).type, "ERROR");
+  assert.equal(socket.sent.at(-1).payload.code, "INVALID_STATE");
+});
+
+test("a Staff shortening into the past times out at once", async (t) => {
+  const clock = Date.parse("2026-10-29T00:00:00.000Z");
+  t.mock.timers.enable({ apis: ["Date"], now: clock });
+  const { state, socket, sockets, values } = setup(staff);
+  await state.prepareIntegrationSession("session-01", randomUUID());
+  const webA = makeSocket(participant);
+  sockets.push(webA);
+  await state.applyGameAction({
+    kind: "startInterference", requestId: randomUUID(), sessionId: "session-01",
+    actor: { kind: "operator", principalId: "test-operator", sessionId: "session-01", teamId: null },
+  });
+  t.mock.timers.setTime(clock + 17 * 60 * 1000 + 30_000);
+  await state.webSocketMessage(socket, JSON.stringify(message("INTERFERENCE_DEADLINE_ADJUST_REQUESTED", {
+    sessionId: "session-01", teamId: null, payload: { deltaSec: -60 },
+  })));
+  assert.equal(socket.sent.some(({ type }) => type === "INTERFERENCE_DEADLINE_ADJUST_REQUESTED_RESULT"), true);
+  const session = values.get("game_session_state");
+  assert.equal(session.phase, "FINAL_TRANSMISSION");
+  assert.equal(session.finalTransmissionReason, "TIMEOUT");
+  assert.equal(webA.sent.filter(({ type }) => type === "FINAL_TRANSMISSION_STARTED").length, 1);
+  assert.equal(webA.sent.findLast(({ type }) => type === "STATE_SYNC").payload.phase, "FINAL_TRANSMISSION");
+});
+
 test("with no Participant Web open, the time limit still advances and a reconnect restores the transmission screen", async (t) => {
   const clock = Date.parse("2026-10-29T00:00:00.000Z");
   t.mock.timers.enable({ apis: ["Date"], now: clock });

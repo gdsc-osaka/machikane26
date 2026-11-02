@@ -55,6 +55,7 @@ export const api: GameApi = {
   startGame: () => startable().startGame(),
   startAnalysis: () => active().startAnalysis(),
   startInterference: () => active().startInterference(),
+  adjustInterferenceDeadline: (deltaSec) => active().adjustInterferenceDeadline(deltaSec),
   requestFinalTransmission: () => active().requestFinalTransmission(),
   startStopWaveEffect: () => active().startStopWaveEffect(),
   forceClearInterference: (team) => active().forceClearInterference(team),
