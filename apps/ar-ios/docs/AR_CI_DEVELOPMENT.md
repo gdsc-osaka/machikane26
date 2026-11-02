@@ -1,6 +1,18 @@
 # ローカル検証と過去のCI
 
-今回の移譲はCI workflowを含みません。全体repoへのCI導入は担当者と別途相談します。
+## GitHub Actions（手動実行）
+
+`.github/workflows/ar-ios-build.yml`は手動実行専用です。private repoではmacOS runnerの実行時間がLinuxの10倍で消費されるため、push・PR・mainへのマージでは起動しません。
+
+1. Actionsタブ →「AR iOS build (manual)」→「Run workflow」で、ブランチと`mode`を選んで実行します。
+   - `build-and-package`（既定）: macOS 15 / Xcode 16.4でARLogicテストとunsigned buildを通し、成功したときだけZIPを作ります。
+   - `package-only`: ビルド検証なしでZIPだけ作ります（Ubuntu・約1分）。
+2. 実行結果ページのArtifactsから **`MachikaneAR-iPad-<commit>.zip`** をダウンロードします。`tools/playgrounds/package-ipad.mjs`がコミット済みのバイトから作ったZIPを、Actionsの再圧縮なしでそのまま配布します。ZIP直下は`MachikaneAR.swiftpm/`だけです。
+3. iPadの「ファイル」でZIPをタップして展開し、`MachikaneAR.swiftpm`をSwift Playgroundsで開きます。
+
+`ar-build-logs-*`は診断ログ（`.log`）だけなので、Swift Playgroundsでは開けません。ZIPの保持期間は7日、ログは3日です。Xcodeビルドの成功は、iPadでの取り込み・実機動作の確認を意味しません。
+
+## ローカル
 
 全体repoルートから次を実行します。macOSはXcodeとSwiftが必要です。
 
