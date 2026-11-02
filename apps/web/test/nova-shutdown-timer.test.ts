@@ -5,6 +5,7 @@ import {
   freezeNovaShutdownTimer,
   initialNovaShutdownTimer,
   novaShutdownRemainingSec,
+  novaTimerDeadline,
   showNovaShutdownTimer,
   toNovaShutdownTimerState,
 } from "../src/features/nova/shutdown-timer.ts";
@@ -74,4 +75,28 @@ test("Staff time limit helpers follow the Server acceptance rule", () => {
   assert.equal(formatTimeLimit(0.4), "00:01");
   assert.equal(formatTimeLimit(1080), "18:00");
   assert.deepEqual([-60, -10, 10, 60].map(timeLimitAdjustmentLabel), ["-1分", "-10秒", "+10秒", "+1分"]);
+});
+
+test("the projection counts the deadline from its own Staff socket, so it moves without the NOVA Control page", () => {
+  const extended = new Date(Date.parse(endsAt) + 60_000).toISOString();
+  const direct = { sessionId: "session-01", interferenceEndsAt: extended };
+  // 進行画面で延長したが、NOVA操作画面は閉じていて snapshot は古いまま
+  const fromControl = { interferenceEndsAt: endsAt };
+  assert.deepEqual(novaTimerDeadline(direct, true, "session-01", fromControl), { interferenceEndsAt: extended });
+  const shown = showNovaShutdownTimer(initialNovaShutdownTimer(), start);
+  assert.equal(
+    toNovaShutdownTimerState(shown, novaTimerDeadline(direct, true, "session-01", fromControl), start).formatted,
+    "19:00",
+  );
+});
+
+test("the projection falls back to the NOVA Control snapshot when its own socket cannot be trusted", () => {
+  const direct = { sessionId: "session-01", interferenceEndsAt: endsAt };
+  const fromControl = { interferenceEndsAt: "2026-11-02T10:20:00.000Z" };
+  // 切れている・別の session・まだ受け取っていない
+  assert.equal(novaTimerDeadline(direct, false, "session-01", fromControl), fromControl);
+  assert.equal(novaTimerDeadline(direct, true, "session-02", fromControl), fromControl);
+  assert.equal(novaTimerDeadline(direct, true, null, fromControl), fromControl);
+  assert.equal(novaTimerDeadline(null, true, "session-01", fromControl), fromControl);
+  assert.equal(novaTimerDeadline(null, false, "session-01", null), null);
 });

@@ -54,10 +54,13 @@ import { evaluateStopWaveSync } from "@/features/nova/conditions";
 import {
   freezeNovaShutdownTimer,
   initialNovaShutdownTimer,
+  novaTimerDeadline,
   showNovaShutdownTimer,
   toNovaShutdownTimerState,
+  type NovaDirectDeadline,
   type NovaShutdownTimerLocal,
 } from "@/features/nova/shutdown-timer";
+import { api, isConnected } from "@/lib/api";
 
 declare global {
   interface Window {
@@ -127,6 +130,39 @@ export default function NovaOutputPage() {
   );
   const shutdownTimerRef = useRef<NovaShutdownTimerLocal>(initialNovaShutdownTimer());
   const publishedShutdownTimerRef = useRef<NovaShutdownTimerState | null>(null);
+  // 上映画面自身の Staff 接続で受け取った締切。NOVA操作画面を閉じたり、同じタブで「進行」へ
+  // 移ったりしても、進行画面での延長・短縮がここへ直接届く。
+  const directDeadlineRef = useRef<NovaDirectDeadline | null>(null);
+  useEffect(() => {
+    let disposed = false;
+    const unsubscribe = api.subscribe(() => {
+      // 接続先の session が決まる前は同期的に投げ、STATE_SYNC 前は reject する。
+      // どちらも NOVA操作画面からの snapshot で数え続ける。
+      let pending: ReturnType<typeof api.getSnapshot>;
+      try {
+        pending = api.getSnapshot();
+      } catch {
+        return;
+      }
+      pending.then((session) => {
+        if (disposed) return;
+        directDeadlineRef.current = {
+          sessionId: session.global.sessionId,
+          interferenceEndsAt: session.global.interferenceEndsAt,
+        };
+      }, () => {});
+    });
+    return () => {
+      disposed = true;
+      unsubscribe();
+    };
+  }, []);
+  /** タイマーが読む締切。上映画面自身の Staff 接続を先に、なければ NOVA操作画面からの snapshot */
+  const timerDeadline = useCallback(
+    (state: NovaEngineState) =>
+      novaTimerDeadline(directDeadlineRef.current, isConnected(), selectedSessionRef.current, state.snapshot),
+    []
+  );
 
   const [engineState, setEngineState] = useState<NovaEngineState>(() =>
     createInitialEngineState({
@@ -229,7 +265,7 @@ export default function NovaOutputPage() {
    */
   const syncShutdownTimerToWindow = useCallback(() => {
     const engine = engineStateRef.current;
-    const next = toNovaShutdownTimerState(shutdownTimerRef.current, engine.snapshot, timerServerNow(engine));
+    const next = toNovaShutdownTimerState(shutdownTimerRef.current, timerDeadline(engine), timerServerNow(engine));
     if (typeof window !== "undefined") {
       window.liveTimerState = next;
     }
@@ -238,7 +274,7 @@ export default function NovaOutputPage() {
       && prev.running === next.running && prev.serverSynced === next.serverSynced) return;
     publishedShutdownTimerRef.current = next;
     setShutdownTimer(next);
-  }, []);
+  }, [timerDeadline]);
 
   const objectUrlsRef = useRef<Map<string, string>>(new Map());
   const fixtureTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -249,7 +285,7 @@ export default function NovaOutputPage() {
       nextState.snapshot?.serverClock, performance.timeOrigin + performance.now(), Date.now(),
     ));
     summary.shutdownTimer = toNovaShutdownTimerState(
-      shutdownTimerRef.current, nextState.snapshot, timerServerNow(nextState)
+      shutdownTimerRef.current, timerDeadline(nextState), timerServerNow(nextState)
     );
     summary.live3dReady = Boolean(
       usingLive3dStudioRef.current && rawScenesManifestRef.current
@@ -259,7 +295,7 @@ export default function NovaOutputPage() {
       role: "PLAYER",
       state: summary,
     });
-  }, []);
+  }, [timerDeadline]);
 
   useEffect(() => {
     const current = engineStateRef.current;
@@ -358,7 +394,7 @@ export default function NovaOutputPage() {
             eff.cueId === "Q06_ENDING"
           ) {
             const frozen = freezeNovaShutdownTimer(
-              shutdownTimerRef.current, currentState.snapshot, timerServerNow(currentState)
+              shutdownTimerRef.current, timerDeadline(currentState), timerServerNow(currentState)
             );
             shutdownTimerRef.current = eff.cueId === "Q05_EFFECT" ? frozen : { ...frozen, active: false };
             syncShutdownTimerToWindow();
@@ -738,6 +774,7 @@ export default function NovaOutputPage() {
       dispatchMediaEvent,
       stopLiveAudio,
       syncShutdownTimerToWindow,
+      timerDeadline,
     ]
   );
 
@@ -892,7 +929,7 @@ export default function NovaOutputPage() {
             Number.POSITIVE_INFINITY;
           if (activePlan.elapsedSec >= fireStart) {
             shutdownTimerRef.current = {
-              ...freezeNovaShutdownTimer(tState, liveEngine.snapshot, timerServerNow(liveEngine)),
+              ...freezeNovaShutdownTimer(tState, timerDeadline(liveEngine), timerServerNow(liveEngine)),
               autoStoppedInQ05: true,
             };
             syncShutdownTimerToWindow();
@@ -959,6 +996,7 @@ export default function NovaOutputPage() {
     dispatchMediaEvent,
     stopLiveAudio,
     syncShutdownTimerToWindow,
+    timerDeadline,
     vrmLoaded,
   ]);
 

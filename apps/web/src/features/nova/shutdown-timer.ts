@@ -11,10 +11,37 @@
 //  - Q01・Q02 を流し直したら（新しい回）初期状態に戻す。
 //
 // Server の締切がまだ届いていない（未接続・リハーサル）ときだけ、映した時点から18分を数える。
+//
+// 締切は上映画面が自分の Staff 接続で受け取ったものを先に使う（novaTimerDeadline）。NOVA操作画面から
+// 届く snapshot だけに頼ると、操作画面を閉じたり同じタブで「進行」へ移ったりした間の延長・短縮が
+// 上映画面に届かない。
 
 import type { NovaShutdownTimerState, NovaSnapshot } from "./model.ts";
 
 export const NOVA_SHUTDOWN_TIMER_SEC = 18 * 60;
+
+/** 上映画面が自分の Staff 接続で受け取った締切 */
+export type NovaDirectDeadline = {
+  sessionId: string;
+  interferenceEndsAt: string | null;
+};
+
+/**
+ * タイマーが読む締切を選ぶ。
+ * 上映画面自身の Staff 接続がつながっていて、上映中の session の値を持っていればそれを使う。
+ * そうでなければ NOVA操作画面から届いた snapshot の値を使う。
+ */
+export function novaTimerDeadline(
+  direct: NovaDirectDeadline | null,
+  directConnected: boolean,
+  selectedSessionId: string | null,
+  snapshot: Pick<NovaSnapshot, "interferenceEndsAt"> | null | undefined,
+): Pick<NovaSnapshot, "interferenceEndsAt"> | null {
+  if (directConnected && direct !== null && selectedSessionId !== null && direct.sessionId === selectedSessionId) {
+    return { interferenceEndsAt: direct.interferenceEndsAt };
+  }
+  return snapshot ?? null;
+}
 
 export type NovaShutdownTimerLocal = {
   /** 画面に映しているか */

@@ -1617,7 +1617,9 @@ test("a Staff time limit adjustment reaches every Participant and Staff screen a
   await state.prepareIntegrationSession("session-01", randomUUID());
   const webA = makeSocket(participant);
   const ar = makeSocket(arIdentity);
-  sockets.push(webA, ar);
+  // NOVA's Control keeps its own Staff socket; the adjustment usually comes from another Staff tab.
+  const nova = makeSocket(staff, Date.now() + 10_000, "session-01", null);
+  sockets.push(webA, ar, nova);
   await state.applyGameAction({
     kind: "startInterference", requestId: randomUUID(), sessionId: "session-01",
     actor: { kind: "operator", principalId: "test-operator", sessionId: "session-01", teamId: null },
@@ -1627,7 +1629,7 @@ test("a Staff time limit adjustment reaches every Participant and Staff screen a
   assert.equal(values.get("game_session_state").interferenceStartedAt, startedAt);
 
   t.mock.timers.setTime(clock + 60_000);
-  for (const recipient of [webA, socket, ar]) recipient.sent.length = 0;
+  for (const recipient of [webA, socket, ar, nova]) recipient.sent.length = 0;
   await state.webSocketMessage(socket, JSON.stringify(message("INTERFERENCE_DEADLINE_ADJUST_REQUESTED", {
     sessionId: "session-01", teamId: null, payload: { deltaSec: 120 },
   })));
@@ -1644,6 +1646,8 @@ test("a Staff time limit adjustment reaches every Participant and Staff screen a
   assert.equal(isMessage(staffSync), true);
   assert.equal(staffSync.payload.interferenceEndsAt, extendedEndsAt, "NOVA reads the same limit from the Staff snapshot");
   assert.equal(staffSync.payload.interferenceStartedAt, startedAt);
+  const novaSync = nova.sent.findLast(({ type }) => type === "STATE_SYNC");
+  assert.equal(novaSync?.payload.interferenceEndsAt, extendedEndsAt, "NOVA's own Staff socket hears the moved limit too");
   assert.equal(ar.sent.some(({ type }) => type === "STATE_SYNC"), false, "AR has no time limit");
 
   // The original deadline no longer times out; the extended one does.
