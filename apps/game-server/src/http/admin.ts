@@ -9,6 +9,8 @@ import { isId, isTeamId } from "../domain/ids";
 import type { RuntimeEnv } from "../env";
 import { validateRequestId } from "../protocol/generated/validator.cjs";
 import { listActiveArDevices } from "../storage/devices";
+import { recordAudit } from "../storage/audit-log";
+import { hasParticipantJoined, issueJoinCode, RESCUE_JOIN_CODE_LIFETIME_MS } from "../storage/participant-access";
 import { prepareGameSession } from "../application/session-preparation";
 import type { PrepareNextSessionResult } from "../application/next-session";
 import { hasAllowedOrigin, json, readJsonObject } from "./common";
@@ -28,8 +30,10 @@ import { hasAllowedOrigin, json, readJsonObject } from "./common";
 //   GET  /api/admin/device-switches/current
 //   GET  /api/admin/device-switches/{switchId}
 //   POST /api/admin/device-switches/{switchId}/retry
+//   POST /api/admin/sessions/{sessionId}/teams/{teamId}/participant-rescue   → joinUrl (shown once)
 //
-// Every route needs a Staff Cookie; a POST also needs an allowed Origin. Join codes and URLs are never returned.
+// Every route needs a Staff Cookie; a POST also needs an allowed Origin. Join codes and URLs are
+// never returned, except by participant-rescue: its join URL is shown as a QR on the Staff screen.
 
 export const ADMIN_PREFIX = "/api/admin/";
 const MAX_BODY_BYTES = 4096;
@@ -94,6 +98,9 @@ export async function handleAdminRequest(
 			return json({ preparation: result.preparation });
 		}
 		if (route[0] === "sessions" && route.length === 1 && method === "POST") return await prepareSession(request, env);
+		if (route[0] === "sessions" && route.length === 5 && route[2] === "teams" && route[4] === "participant-rescue" && method === "POST") {
+			return await issueParticipantRescue(route[1], route[3], env, config);
+		}
 		if (route[0] === "devices" && route.length === 1) return method === "GET" ? await listDevices(env) : await registerDevice(request, env);
 		if (route[0] === "devices" && route.length === 3 && route[2] === "revoke" && method === "POST") return await revokeDevice(route[1], env);
 		if (route[0] === "device-switches" && route.length === 1 && method === "POST") return await startSwitch(request, env);
@@ -181,4 +188,29 @@ async function getSwitch(switchId: string, env: RuntimeEnv): Promise<Response> {
 	if (switchId !== "current" && !isId(switchId)) return json({ error: "INVALID_REQUEST" }, 400);
 	const deviceSwitch = await deviceManager(env).getSwitch(switchId);
 	return deviceSwitch === null ? json({ error: "NOT_FOUND" }, 404) : json({ deviceSwitch });
+}
+
+/**
+ * Staff rescue for a participant who lost the Participant Cookie (e.g. closed a private browsing
+ * window). Issues a short-lived join code and returns its URL so the Staff screen shows it as a QR;
+ * the AR is not involved, so its game view is not covered during play. Redeeming it revokes the
+ * team's previous Access as usual (the old device, if still open, is closed with 4001).
+ *
+ * Only for a team that registered once in this session, and not after the session finished.
+ * Every press issues a new code (the raw code is not stored, so a resend cannot return the old one).
+ */
+async function issueParticipantRescue(sessionId: string, teamId: string, env: RuntimeEnv, config: ConnectionConfig): Promise<Response> {
+	if (!isId(sessionId) || !isTeamId(teamId)) return json({ error: "INVALID_REQUEST" }, 400);
+	const state = await env.GAME_STATE.getByName(sessionId).getState();
+	if (state === null) return json({ error: "SESSION_NOT_FOUND" }, 404);
+	if (state.status === "FINISHED") return json({ error: "SESSION_FINISHED" }, 409);
+	if (!await hasParticipantJoined(env.game_server_db, sessionId, teamId)) return json({ error: "TEAM_NOT_JOINED" }, 409);
+	const issuedAt = Date.now();
+	const issued = await issueJoinCode(env.game_server_db, sessionId, teamId, issuedAt, RESCUE_JOIN_CODE_LIFETIME_MS);
+	if (!issued.ok) return json({ error: "TEAM_NOT_FOUND" }, 404);
+	await recordAudit(env.game_server_db, sessionId, [{
+		kind: "EVENT", type: "PARTICIPANT_RESCUE_QR_ISSUED", teamId, payload: { expiresAt: issued.expiresAt },
+	}], new Date(issuedAt).toISOString());
+	const joinUrl = `${config.webOrigin}/join?code=${encodeURIComponent(issued.joinCode)}`;
+	return json({ sessionId, teamId, joinUrl, expiresAt: issued.expiresAt });
 }

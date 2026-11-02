@@ -40,6 +40,15 @@ npm.cmd run dev --workspace @machikane26/web
 
 APIとDOの保存キーは[Server手順](../../game-server/docs/session-switch.md)を参照。DB migration・WebSocket protocolの追加はない。
 
+## 参加者端末の再登録（救済QR）
+
+参加者がシークレットモードのウィンドウを閉じた・端末を替えたなどで参加者Cookieを失うと、ARのQRは使用済みのため読み直しても登録できない（ゲーム開始後はARのQRも再発行できない）。その場合は「チーム状況」（`/staff/teams`）の「参加者端末の再登録」を使う。
+
+- teamのボタン → 確認 → `POST /api/admin/sessions/{sessionId}/teams/{teamId}/participant-rescue` で、そのteam用のjoin URL（5分有効）を受け取り、Staff画面にQRとして出す（`ParticipantRescuePanel`）。ARには出さない。
+- 現在の回が `WAITING` / `ACTIVE` のときだけ押せる。一度も参加登録していないteamは `TEAM_NOT_JOINED` で拒否される（最初の登録は上のARのQRで行う）。
+- 読み取ると旧端末の登録は失効し、旧端末がまだ開いていれば「参加登録が切り替わりました」になる。進行はServerにあるので、新しい端末は現在の段階から続けられる。
+- QRは期限が来たら画面から消える。押すたびに新しいcodeになり、前に出したQRは使えなくなる。
+
 ## 検証
 
 Serverの`npm test`、`npm run typecheck`、`tests/device-switch-integration.mjs`に加え、Webで次を実行する。

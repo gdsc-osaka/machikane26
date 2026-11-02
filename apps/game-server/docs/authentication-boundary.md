@@ -8,7 +8,7 @@ Web BE・後続Server実装者向け。通信JSONの正本は [protocol](../../.
 |---|---|---|
 | Web | `https://machi26.gdgoc-osaka.jp` | `http://localhost:3000` |
 | WebSocket | `wss://machi26.gdgoc-osaka.jp/ws` | `ws://localhost:8787/ws` |
-| 認証HTTPの予約prefix | `/api/auth/`。実装済みは参加登録 `POST /api/auth/participant/join` と Staff ログイン `POST /api/auth/staff/login`・`/logout`・状態確認 `GET /api/auth/staff/session` | 同左（`next dev` は `/api/auth/participant/*`・`/api/auth/staff/*`・`/api/admin/*` を中継） |
+| 認証HTTPの予約prefix | `/api/auth/`。実装済みは参加登録 `POST /api/auth/participant/join`（再登録QRの発行はStaff用 `POST /api/admin/sessions/{sessionId}/teams/{teamId}/participant-rescue`）と Staff ログイン `POST /api/auth/staff/login`・`/logout`・状態確認 `GET /api/auth/staff/session` | 同左（`next dev` は `/api/auth/participant/*`・`/api/auth/staff/*`・`/api/admin/*` を中継） |
 | AR 管理接続 | `wss://machi26.gdgoc-osaka.jp/ws/device-control` | `ws://localhost:8787/ws/device-control` |
 
 現在の公開状況は [運用手順](./cloud-deployment.md)、統合先の設定は [統合Workerの手順](../../../cloudflare/README.md) を参照。WebのCookie契約とARのdeviceToken認証は別です。独自ドメインの統合設定はルートのWranglerで定義しますが、公開確認は別途必要です。
@@ -70,6 +70,26 @@ Content-Type: application/json
 - 生のjoin code・Cookie tokenは保存せず、ログにも出しません。D1にはSHA-256 hashだけを置きます。
 - join codeは、Staff Webの `PARTICIPANT_JOIN_QR_REQUESTED`（message-catalog 7）でServerが発行し、そのteamのARへ参加URL（`<webOrigin>/join?code=...`）を `PARTICIPANT_JOIN_QR_SET` で送ります（`src/storage/participant-access.ts` の `issueJoinCode`）。同じteamの未使用のcodeは同じbatchで失効させます。対象teamのARが未接続なら発行しません。`webOrigin` は本番 `https://machi26.gdgoc-osaka.jp`、開発は `http://localhost:3000`（`DEV_ALLOWED_ORIGINS` があればその先頭）です。Staff Webのボタンは未実装のため、ローカルでは `npm run dev:join-codes` でも発行できます（[Serverテスト](./testing.md)）。
 
+## 参加者端末の再登録（救済QR）
+
+`src/http/admin.ts` の `issueParticipantRescue`。参加者Cookieを失った参加者（シークレットモードのウィンドウを閉じた・端末を替えたなど）のために、Staffが同じteamの参加登録をやり直させる。ARのQRは1回しか使えず、ゲーム開始後は発行し直せないので、その代わりになる。
+
+```http
+POST /api/admin/sessions/{sessionId}/teams/{teamId}/participant-rescue   (Staff Cookie・許可Origin)
+```
+
+| 応答 | 意味 |
+|---|---|
+| `200 { sessionId, teamId, joinUrl, expiresAt }` | 発行できた。Staff Webが `joinUrl` をQRにして画面に出す |
+| `404 { error: "SESSION_NOT_FOUND" }` | 準備されていないsession |
+| `409 { error: "SESSION_FINISHED" }` | 終了したsession |
+| `409 { error: "TEAM_NOT_JOINED" }` | このsessionで一度も参加登録していないteam。最初の登録はARのQRで行う |
+| `400` / `401` / `403` / `503` | パス不正 / Staff Cookieなし・失効 / Origin不一致・Staff以外 / 障害 |
+
+- join codeは通常のQRと同じ `issueJoinCode` で発行する（teamの未使用codeは同じbatchで失効）。期限は5分（`RESCUE_JOIN_CODE_LIFETIME_MS`）。交換は通常の `POST /api/auth/participant/join` で、旧Accessの失効と旧端末の `4001` での切断も同じ。
+- **生のjoin URLをStaffへ返すのはこのAPIだけ**。ARには送らない（プレイ中のAR画面を25分間ふさがないため）。生のcodeはServerに保存せず、ログ・監査にも出さない。押すたびに新しいcodeを発行する。
+- D1 `game_events` に `PARTICIPANT_RESCUE_QR_ISSUED`（teamIdと期限だけ）を残す。
+
 ## 参加登録の確認
 
 `src/http/participant-session.ts`。ブラウザはWebSocketの401を読めないため、Participant Webはつながらないときにこれで「この端末の参加登録が無い・失効した」のかを確かめる。統合Workerでは `cloudflare/router.ts` がGame Serverへ回す。
@@ -88,7 +108,7 @@ Cookieの持ち主が知っている値だけを返す読み取り専用のHTTP�
 
 ## 重複接続
 
-同じParticipant Cookie（同じ `participantAccessId`）で新しいWebSocketが接続したとき、またはQRの再登録で同じteamのAccessが発行し直されたときは、古い接続を閉じます（protocol-design 3.2）。同じCookieの新しい接続に置き換えたときは `4000`、QRの再登録で旧Accessを失効させたときは `4001` です。Participant Webはどちらでも自動で再接続せず、`4000` では「この画面で続ける」を選んだときだけ、`4001` ではQRの読み取り直しを案内します。
+同じParticipant Cookie（同じ `participantAccessId`）で新しいWebSocketが接続したとき、またはQRの再登録で同じteamのAccessが発行し直されたときは、古い接続を閉じます（protocol-design 3.2）。同じCookieの新しい接続に置き換えたときは `4000`、QRの再登録で旧Accessを失効させたときは `4001` です。Participant Webはどちらでも自動で再接続せず、`4000` では「この画面で続ける」を選んだときだけ、`4001` ではスタッフへの声かけ（再登録QR）を案内します。
 
 ## 開発用Origin
 

@@ -72,11 +72,11 @@ Content-Type: application/json
 
 ### つながらないとき
 
-同じ Cookie で別のタブ・画面から接続すると、Server は古い接続を close code `4000` で閉じる（1チーム1端末。protocol-design 3.2）。閉じられた画面は自動で再接続せず（互いに閉じ合わないため）、「別の画面に切り替わりました」と「この画面で続ける」ボタンを出す。QR を読み直してチームの Cookie が発行し直されたときは、古い端末の接続は `4001` で閉じられ、「参加登録が切り替わりました」と QR の読み取り直しを案内する（Cookie が失効しているので再接続しない）。
+同じ Cookie で別のタブ・画面から接続すると、Server は古い接続を close code `4000` で閉じる（1チーム1端末。protocol-design 3.2）。閉じられた画面は自動で再接続せず（互いに閉じ合わないため）、「別の画面に切り替わりました」と「この画面で続ける」ボタンを出す。QR を読み直してチームの Cookie が発行し直されたときは、古い端末の接続は `4001` で閉じられ、「参加登録が切り替わりました」とスタッフへの声かけ（Staff 画面の再登録QR）を案内する（Cookie が失効しているので再接続しない）。
 
 ブラウザからは WebSocket の接続失敗が「Server が落ちている」のか「Cookie が無い・失効した（401/403）」のか区別できない。一度も開けないまま 3 回続けて切れたとき、または Server に close code 1008（認証切れ）で切られたときは、接続状態を `unreachable` にして「研究室サーバーにつながりません。近くのスタッフに声をかけてください」を出す。再接続は続ける。
 
-`unreachable` になったら `GET /api/auth/participant/session` でこの端末の参加登録を確かめる（`join.ts` の `checkParticipantRegistration`）。401 なら Cookie が無い・失効・期限切れなので、接続状態を `unregistered` にして「参加登録を確認できません」と QR の読み取り直しを案内する。Server に届かないとき（Server 停止など）は `unreachable` の案内のまま。
+`unreachable` になったら `GET /api/auth/participant/session` でこの端末の参加登録を確かめる（`join.ts` の `checkParticipantRegistration`）。401 なら Cookie が無い・失効・期限切れなので、接続状態を `unregistered` にして「参加登録を確認できません」とスタッフへの声かけを案内する。AR の QR は使用済みなので読み直しても通らない。スタッフが「チーム状況」画面の「参加者端末の再登録」から、そのチーム用の QR（5分有効）を出す（apps/game-server/docs/authentication-boundary.md）。Server に届かないとき（Server 停止など）は `unreachable` の案内のまま。
 
 ## 3. 画面の切り替え
 
