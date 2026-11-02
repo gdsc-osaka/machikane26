@@ -80,7 +80,9 @@ final class DeviceControlService: NSObject, ObservableObject {
 
     var savedClientId: String { defaults.string(forKey: "deviceControl.clientId") ?? "" }
     var savedSlot: String { defaults.string(forKey: "deviceControl.slot") ?? "A" }
-    var savedURL: String { defaults.string(forKey: "deviceControl.url") ?? "" }
+    /// Production management endpoint, used until the operator saves a different URL.
+    static let defaultURL = "wss://machi26.gdgoc-osaka.jp/ws/device-control"
+    var savedURL: String { defaults.string(forKey: "deviceControl.url") ?? Self.defaultURL }
     var hasCredential: Bool { DeviceCredentialStore.load(clientId: savedClientId) != nil }
 
     func configure(urlString: String, clientId: String, slot: String, token: String) {
