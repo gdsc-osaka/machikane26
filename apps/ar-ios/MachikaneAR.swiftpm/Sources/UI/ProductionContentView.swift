@@ -52,13 +52,10 @@ struct ProductionContentView: View {
             VStack(spacing: 0) {
                 HStack {
                     Spacer()
-                    if !control.managementOnline {
-                        Button { setup = true } label: {
-                            Label("運営設定", systemImage: "slider.horizontal.3")
-                                .font(.caption.weight(.semibold)).padding(.horizontal, 12).padding(.vertical, 10)
-                        }
-                        .background(.ultraThinMaterial, in: Capsule()).accessibilityLabel("運営・端末設定")
-                    }
+                    // Always visible so the team is identifiable at a glance and staff can see where to long-press.
+                    // Management online: 2s long press opens settings (no accidental taps while visitors use the iPad).
+                    // Management offline: a plain tap opens settings so staff can recover the device.
+                    TeamBadge(teamId: session.communication.assignedTeamId, requiresLongPress: control.managementOnline) { setup = true }
                 }.padding(.horizontal, 18).padding(.top, 8)
                 if !control.isEnabled, let qr = session.joinQR { ParticipantQRView(value: qr.joinUrl).padding(.top, 14) }
                 if let error = session.tracking.errorMessage { Text(error).font(.caption).foregroundStyle(.orange).padding(12).background(.black.opacity(0.75)) }
@@ -102,18 +99,6 @@ struct ProductionContentView: View {
                     .offset(y: (1-session.filterTrayOpacity)*16)
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
-        }.overlay(alignment: .topTrailing) {
-            if control.managementOnline {
-                Color.clear.frame(width: 96, height: 68)
-                    .contentShape(Rectangle())
-                    .onLongPressGesture(minimumDuration: 2) { setup = true }
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("運営・端末設定")
-                    .accessibilityHint("2秒間長押しすると設定を開きます")
-                    .accessibilityAddTraits(.isButton)
-                    .accessibilityAction { setup = true }
-                    .padding(.trailing, 18).padding(.top, 8)
-            }
         }.overlayPreferenceValue(InjectorBarAnchor.self) { anchor in
             GeometryReader { geometry in
                 if let anchor, !isStopWavePlaying {
@@ -134,6 +119,31 @@ struct ProductionContentView: View {
     private var showsScanControls: Bool {
         session.communication.finalPuzzleUnlocked && (!session.communication.coordinatesRevealed || (session.tracking.offlineVisual.mode == 4 && session.tracking.offlineVisual.elapsed < 1))
             && ProductionScanGate.phaseAllowsScan(session.communication.phase) && !isStopWavePlaying
+    }
+}
+
+/// Top-right team indicator that doubles as the entry point to the staff settings sheet.
+private struct TeamBadge: View {
+    let teamId: String?
+    let requiresLongPress: Bool
+    let open: () -> Void
+    var body: some View {
+        let label = Text(teamId.map { "TEAM \($0)" } ?? "TEAM —")
+            .font(.callout.weight(.semibold).monospaced()).foregroundStyle(.white.opacity(0.9))
+            .padding(.horizontal, 16).padding(.vertical, 10).frame(minWidth: 96, minHeight: 44)
+            .background(.ultraThinMaterial, in: Capsule())
+            .contentShape(Capsule())
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(teamId.map { "チーム \($0)。運営・端末設定" } ?? "チーム未割当。運営・端末設定")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction(.default, open)
+        if requiresLongPress {
+            label.onLongPressGesture(minimumDuration: 2, perform: open)
+                .accessibilityHint("2秒間長押しすると設定を開きます")
+        } else {
+            label.onTapGesture(perform: open)
+                .accessibilityHint("タップすると設定を開きます")
+        }
     }
 }
 
