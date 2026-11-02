@@ -59,8 +59,6 @@ import { novaServerNow } from "@/features/nova/stop-wave";
 const LOCAL_GATE_LABELS: Partial<Record<NovaLocalGateKey, string>> = {
   q05TimeLimitRescueConfirmed:
     "【Q05_SOURCE時間救済】制限時間による救済進行としてスタッフが確認済み",
-  q05VenueReadyConfirmed:
-    "【Q05_SEND_GUIDE必須】全チームの準備・停止波ボタン表示を会場で確認済み",
   q05SuccessDeviceStableConfirmed:
     "【Q05_SUCCESS必須】AR・Hardware・会場照明の正常復帰を確認済み",
   q05ManualSuccessWithoutServerConfirmed:
