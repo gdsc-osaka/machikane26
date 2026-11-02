@@ -46,10 +46,9 @@ public struct FinalPuzzleConfig: Equatable {
     /// - Physical filters: RED, BLUE, GREEN, YELLOW
     /// - Step 1: BLUE filter + 90° yaw + 45° elevation
     /// - Step 2: RED filter + 135° yaw + 45° elevation
-    /// - Step 3: PURPLE filter (BLUE + RED) + 210° yaw + 45° elevation
+    /// - Step 3: PURPLE filter (BLUE + RED) + 135° yaw + 45° elevation
     /// - All steps: Yaw ±15° / Elevation ±12°; both boundaries are accepted
     /// - Angles are measured in the marker-local frame, not geographic compass coordinates
-    /// - Measured yaw -150° is equivalent to the Step 3 target 210° via wraparound
     public static let defaultSteps: [FinalPuzzleStepConfig] = [
         FinalPuzzleStepConfig(
             step: 1,
@@ -70,7 +69,7 @@ public struct FinalPuzzleConfig: Equatable {
         FinalPuzzleStepConfig(
             step: 3,
             requiredFilter: .purple,
-            targetYawDegrees: 210.0,
+            targetYawDegrees: 135.0,
             targetElevationDegrees: 45.0,
             yawToleranceDegrees: 15.0,
             elevationToleranceDegrees: 12.0

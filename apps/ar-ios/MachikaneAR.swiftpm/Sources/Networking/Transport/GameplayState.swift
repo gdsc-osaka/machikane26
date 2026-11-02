@@ -77,6 +77,9 @@ public struct ARCommunicationState: Sendable {
         let newTeam = snapshot.assigned ? snapshot.teamId : nil
 
         let assignmentChanged = (assignedSessionId != newSession || assignedTeamId != newTeam)
+        let keepsPendingNoise = !assignmentChanged && !awaitingResetSnapshot &&
+            lastStateVersion == snapshot.stateVersion && noiseVisible &&
+            snapshot.assigned && snapshot.phase == "INTERFERENCE" && !(snapshot.interferenceCleared ?? false)
 
         if !assignmentChanged, !awaitingResetSnapshot, let version = lastStateVersion, snapshot.stateVersion < version {
             return [.log(event: "STALE_SNAPSHOT_IGNORED", details: "version=\(snapshot.stateVersion)")]
@@ -108,8 +111,8 @@ public struct ARCommunicationState: Sendable {
 
         // ノイズ表示フラグ: INTERFERENCE フェーズかつノイズ未解除
         noiseVisible = snapshot.assigned && (snapshot.phase == "INTERFERENCE") && !(snapshot.interferenceCleared ?? false)
-        // A snapshot reports interference that has already started, so the noise shows at once.
-        noiseEffectAt = nil
+        // Keep a known reservation for the same state; a snapshot carries no effectAt itself.
+        if !keepsPendingNoise { noiseEffectAt = nil }
 
         if coordinatesRevealed {
             finalCompletionRejected = false
@@ -235,11 +238,12 @@ public struct ARCommunicationState: Sendable {
             noiseEffectAt = effectAt
             interferenceCleared = false
             if rejectedNoticeType == "INTERFERENCE_REMOVAL_PRESENTED" { rejectedNoticeType = nil; lastErrorCode = nil }
-            effects.append(.log(event: "INTERFERENCE_STARTED", details: "phase=\(newPhase) effectAt=\(effectAt)"))
+            effects.append(.log(event: "INTERFERENCE_STARTED", details: "phase=\(newPhase) effectAt=\(effectAt ?? "immediate")"))
 
         case .interferenceCleared(let cleared):
             interferenceCleared = cleared
             noiseVisible = false
+            noiseEffectAt = nil
             effects.append(.log(event: "INTERFERENCE_CLEARED", details: "cleared=\(cleared)"))
 
         case .interferenceRemovalPresentedResult(_, let unlocked):
