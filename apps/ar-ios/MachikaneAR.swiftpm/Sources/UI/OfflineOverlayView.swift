@@ -21,7 +21,8 @@ struct OfflineOverlayView: UIViewRepresentable {
         let pose=tracking.isTrackingNormal && tracking.isObservationPoseValid
         let mode=tracking.offlineVisual.mode
         let chartVisible = mode == 4 || (mode == 5 && OfflineVisualTimeline.identificationOpacity(mode: mode, elapsed: tracking.offlineVisual.elapsed) > 0)
-        let active = chartVisible || (mode < 4 && pose && tracking.productionOpeningSeconds < 4.65)
+        let prismHidden = InterferencePrismPresentation.hidesContents(mode: mode, elapsed: tracking.offlineVisual.elapsed)
+        let active = chartVisible || (mode < 4 && !prismHidden && pose && tracking.productionOpeningSeconds < 4.65)
         let key="\(active)/\(pose)/\(mode)"
         let now=ProcessInfo.processInfo.systemUptime
         let coordinator=context.coordinator

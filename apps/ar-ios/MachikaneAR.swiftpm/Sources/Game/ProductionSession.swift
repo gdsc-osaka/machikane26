@@ -287,7 +287,11 @@ extension ProductionSession {
             } else { desired = .observation }
         }
         setVisualCue(desired, at: date)
-        if desired != .stopWave && (!tracking.productionOpeningComplete || !tracking.isTrackingNormal) { visualCueStartedAt = date }
+        if desired != .stopWave && (!tracking.isTrackingNormal
+            || (desired == .removal && !tracking.isObservationPoseValid)
+            || (desired != .interference && desired != .removal && !tracking.productionOpeningComplete)) {
+            visualCueStartedAt = date
+        }
         let smallPuzzle = OfflineVisualTimeline.smallPuzzleCueEnabled(cue: desired, completedSteps: communication.completedSteps)
         if tracking.offlineSmallPuzzleEnabled != smallPuzzle { tracking.offlineSmallPuzzleEnabled = smallPuzzle }
         // Follow the server clock during the handover, including a late reconnect:

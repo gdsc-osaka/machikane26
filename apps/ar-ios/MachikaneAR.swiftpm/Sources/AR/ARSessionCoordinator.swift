@@ -14,6 +14,8 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
     private var floorAnchorEntity: AnchorEntity?
     private var portalContentEntity: Entity?
     private var openingClock = OpeningProgressClock()
+    private var interferencePrism = InterferencePrismPresentation()
+    private var prismVisibilityBeforeInterference: [ObjectIdentifier: Bool] = [:]
     private var interferenceCentre: SIMD2<Float>?
     private var activeFloorDefinition: MarkerDefinition?
 
@@ -299,6 +301,14 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
         minimumFrameTimestamp = frame.timestamp
 
         let observedAt = Date()
+        let prism = interferencePrism.update(mode: gameState.offlineVisual.mode,
+            elapsed: gameState.offlineVisual.elapsed, finalPuzzleStep: gameState.finalPuzzleStep)
+        if prism.replayOpening && gameState.productionModeEnabled {
+            openingClock.reset()
+            gameState.productionOpeningSeconds = 0
+            gameState.setProductionOpeningComplete(false)
+        }
+        if let root = portalContentEntity { setPrismContentsHidden(prism.hidden, root: root) }
         if let view=arView { offlineInterference?.update(view:view,mode:gameState.offlineVisual.mode,elapsed:gameState.offlineVisual.elapsed,center:interferenceCentre) }
         let isNormal: Bool
         if case .normal = frame.camera.trackingState {
@@ -561,6 +571,9 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
             reference.isEnabled = gameState.floorReferenceVisible
             portalGeometry.addChild(reference)
             clearFloorPortal()
+            setPrismContentsHidden(InterferencePrismPresentation.hidesContents(mode: gameState.offlineVisual.mode,
+                elapsed: gameState.offlineVisual.elapsed), root: portalGeometry)
+            OfflineCompass.update(root: portalGeometry, tracking: gameState)
             let skipOpening = OpeningProgressClock.shouldSkip(finalPuzzleStep: gameState.finalPuzzleStep,
                                                                visualMode: gameState.offlineVisual.mode)
             let initialOpeningTime: Float
@@ -618,7 +631,23 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
         }
     }
 
+    private func setPrismContentsHidden(_ hidden: Bool, root: Entity) {
+        for name in ["UNKNOWN_SUBSTANCE_ROOT", "ADOPTED_CAVITY"] {
+            guard let entity = root.findEntity(named: name) else { continue }
+            let id = ObjectIdentifier(entity)
+            if hidden {
+                if prismVisibilityBeforeInterference[id] == nil {
+                    prismVisibilityBeforeInterference[id] = entity.isEnabled
+                }
+                if entity.isEnabled { entity.isEnabled = false }
+            } else if let original = prismVisibilityBeforeInterference.removeValue(forKey: id) {
+                entity.isEnabled = original
+            }
+        }
+    }
+
     private func clearFloorPortal(removeSessionAnchor: Bool = true) {
+        prismVisibilityBeforeInterference.removeAll()
         portalContentEntity = nil
         floorAnchorEntity?.removeFromParent()
         floorAnchorEntity = nil

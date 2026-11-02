@@ -49,6 +49,7 @@ public enum PortalGeometry {
         )
         scanBorder.name = "SCAN_APERTURE_BORDER"
         root.addChild(scanBorder)
+        root.addChild(OfflineCompass.makeInterruptedRing())
         root.addChild(OfflineCompass.makeEntity())
 
         // 3-layer Unknown Substance Hierarchy

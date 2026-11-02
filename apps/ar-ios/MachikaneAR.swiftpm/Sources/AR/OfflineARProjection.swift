@@ -39,6 +39,49 @@ enum OfflineARProjection {
 }
 
 enum OfflineCompass {
+    /// Two small breaks in the floor-plane aperture, with sparse RGB fragments
+    /// at their ends. The meshes are built once, never during camera frames.
+    static func makeInterruptedRing() -> Entity {
+        let root = Entity(); root.name = "OFFLINE_INTERRUPTED_RING"; root.isEnabled = false
+        func mesh(_ name: String, segments: [Int], radius: Float, width: Float, angleOffset: Float = 0) -> MeshResource? {
+            var positions: [SIMD3<Float>] = [], indices: [UInt32] = []
+            for degree in segments {
+                let base = UInt32(positions.count)
+                for d in [Float(degree), Float(degree + 1)] {
+                    let a = d * .pi / 180 + angleOffset
+                    for r in [radius, radius + width] {
+                        positions.append(SIMD3(sin(a)*r, 0.0025, cos(a)*r))
+                    }
+                }
+                indices += [base, base+1, base+2, base+1, base+3, base+2]
+            }
+            var descriptor = MeshDescriptor(name: name)
+            descriptor.positions = MeshBuffers.Positions(positions)
+            descriptor.normals = MeshBuffers.Normals(positions.map { _ in SIMD3<Float>(0,1,0) })
+            descriptor.primitives = .triangles(indices)
+            return try? MeshResource.generate(from: [descriptor])
+        }
+        let body = (0..<360).filter { !(26..<38).contains($0) && !(186..<202).contains($0) }
+        if let ring = mesh("interrupted-ring", segments: body, radius: 0.400, width: 0.015) {
+            root.addChild(ModelEntity(mesh: ring, materials: [UnlitMaterial(color: UIColor.cyan.withAlphaComponent(0.4))]))
+        }
+        // Short broken flecks stay near the four gap endpoints, not across the entire screen.
+        let fragments = [21,23,25,38,40,42,181,183,185,202,204,206]
+        let colours: [(String, UIColor, Float, Float)] = [
+            ("OFFLINE_GLITCH_CYAN", UIColor(red:0.15,green:0.95,blue:1,alpha:0.85), 0.000, 0.000),
+            ("OFFLINE_GLITCH_RED", UIColor(red:1,green:0.20,blue:0.38,alpha:0.70), -0.0025, -0.007),
+            ("OFFLINE_GLITCH_BLUE", UIColor(red:0.20,green:0.45,blue:1,alpha:0.80), 0.0025, 0.007)
+        ]
+        for (name, colour, radialOffset, angleOffset) in colours {
+            guard let shape = mesh(name, segments: fragments, radius: 0.400 + radialOffset,
+                                   width: 0.004, angleOffset: angleOffset) else { continue }
+            let model = ModelEntity(mesh: shape, materials: [UnlitMaterial(color: colour)])
+            model.name = name
+            root.addChild(model)
+        }
+        return root
+    }
+
     static func makeEntity() -> Entity {
         let root=Entity();root.name="OFFLINE_COMPASS"
         // Three batched tick meshes instead of 72 independent draw entities/materials.
@@ -86,6 +129,20 @@ enum OfflineCompass {
     static func update(root: Entity, tracking: GameState) {
         guard let compass=root.findEntity(named:"OFFLINE_COMPASS"),let pointer=compass.findEntity(named:"OFFLINE_YAW_POINTER") else { return }
         let valid=tracking.isTrackingNormal && tracking.isObservationPoseValid
+        let sample = tracking.offlineVisual
+        let interrupted = sample.mode == 1 || (sample.mode == 2 && sample.elapsed < 3.6)
+        // Keep the world-anchored compass and replace only its aperture outline.
+        root.findEntity(named:"SCAN_APERTURE_BORDER")?.isEnabled = !interrupted
+        if let broken = root.findEntity(named:"OFFLINE_INTERRUPTED_RING") {
+            broken.isEnabled = interrupted
+            if interrupted {
+                // Phase-shift the prebuilt colour fragments; the main ring does not blink.
+                let frame = Int(ProcessInfo.processInfo.systemUptime * 8)
+                broken.findEntity(named:"OFFLINE_GLITCH_RED")?.isEnabled = frame % 5 != 0
+                broken.findEntity(named:"OFFLINE_GLITCH_BLUE")?.isEnabled = frame % 7 != 1
+                broken.findEntity(named:"OFFLINE_GLITCH_CYAN")?.isEnabled = frame % 9 != 2
+            }
+        }
         pointer.isEnabled=valid
         if valid {
             let a=tracking.relativeYawDegrees * .pi/180
@@ -96,7 +153,7 @@ enum OfflineCompass {
         compass.isEnabled = valid && !dim
         if let scan=compass.findEntity(named:"OFFLINE_OPENING_SCAN") {
             let t=tracking.productionOpeningSeconds
-            scan.isEnabled=t>=0.7 && t<3.5
+            scan.isEnabled = !interrupted && t>=0.7 && t<3.5
             let p=Float(max(0,min(1,(t-0.7)/2.8))),q=p*p*(3-2*p)
             scan.position.y = -0.4*q
             for i in 0..<4 { if let guide=compass.findEntity(named:"OFFLINE_DEPTH_GUIDE_\(i)") {

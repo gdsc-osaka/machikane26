@@ -30,3 +30,34 @@ struct OpeningProgressClock {
         previousFrame = nil
     }
 }
+
+/// Local presentation only; never changes server progress or puzzle state.
+/// While the prism is disrupted, hide its contents until the existing
+/// noise-clearing effect has completed, then replay the opening once.
+struct InterferencePrismPresentation {
+    private enum Phase { case normal, hidden, revealed }
+    private var phase: Phase = .normal
+    static let clearDuration: Double = 3.6
+
+    static func hidesContents(mode: Int, elapsed: Double) -> Bool {
+        mode == 1 || (mode == 2 && (!elapsed.isFinite || elapsed < clearDuration))
+    }
+
+    mutating func update(mode: Int, elapsed: Double, finalPuzzleStep: Int) -> (hidden: Bool, replayOpening: Bool) {
+        if mode == 1 { phase = .hidden; return (true, false) }
+        if mode == 2 {
+            if phase == .normal { phase = .hidden }
+            if Self.hidesContents(mode: mode, elapsed: elapsed) { return (true, false) }
+            if phase == .hidden {
+                phase = .revealed
+                return (false, finalPuzzleStep == 0)
+            }
+            return (false, false)
+        }
+        let replay = phase == .hidden && finalPuzzleStep == 0 && mode < 4
+        phase = .normal
+        return (false, replay)
+    }
+
+    mutating func reset() { phase = .normal }
+}
