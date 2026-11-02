@@ -11,8 +11,8 @@ PR #90 / #91のServer時刻同期を前提とする。最新mainから作成し�
 1. 同じPC・ブラウザプロファイルで `/staff/nova/control` と `/staff/nova/output` を開き、両方を同じ現在sessionに合わせる。操作窓は上映中も維持する。
 2. 最終送信の段階で素材を先読みする。従来のStaff進行操作で停止波を予約する。
 3. Controlが既存のStaff STATE_SYNCから開始・終了時刻を受け取り、BroadcastChannelでOutputへ渡す。予約通知だけでは発射しない。
-4. startedAtに停止波をスクリーン全面へ表示する。発話AUTOのON/OFF、ローカルMP4の有無には依存しない。開始のためにQ05_EFFECTを手動再生する必要はない。
-5. endsAtで映像を外し、Novaへ戻る。長い予約でも元映像の15秒を引き伸ばさず、短い予約なら指定終了時刻で止める。
+4. startedAtに停止波をNova画面上の水平HUDウィンドウへ表示する。シアンの枠が中央から素早く開き、背後のNova映像は継続する。発話AUTOのON/OFF、ローカルMP4の有無には依存しない。開始のためにQ05_EFFECTを手動再生する必要はない。
+5. endsAtでHUDウィンドウを閉じる。長い予約でも元映像の15秒を引き伸ばさず、短い予約なら指定終了時刻で止める。
 6. Q05_SUCCESS・エンディングは従来どおりServerのgameClearedAtと会場確認ゲートに従う。映像の終了からゲームクリアや次の台詞を勝手に確定しない。
 
 映像は無音。音響PCのSE・BGM、Novaの発話、会場確認のルールを変更しない。
@@ -33,7 +33,7 @@ Controlの停止、またはOutputのEscで映像を閉じる。同じ画面で�
 
 読み込み失敗時は案内と「上映画面を再読み込み」を表示する。ページを開き直して素材と現在の状態を取り直す。Shift+S / Shift+Oのスタッフ操作は映像より前に残す。
 
-映像は30fpsを上限に描画し、背後のNova Canvas描画を止める。台詞・通信・進行の時計は止めず、映像終了時には現在の状態でNovaを描き直す。非表示タブの描画は止め、前面復帰で時刻を再評価する。
+停止波は30fpsを上限に描画し、背後のNova Canvasも引き続き描画する。台詞・通信・進行の時計は止めない。非表示タブでは停止波の描画を止め、前面復帰で時刻を再評価する。同時描画の会場PCでの負荷は実機で確認する。
 
 ## ローカル検証
 
@@ -56,7 +56,7 @@ $env:NOVA_BROWSER_EXECUTABLE = Join-Path ${env:ProgramFiles(x86)} 'Microsoft/Edg
 node apps/web/e2e/nova-stop-wave.browser.mjs
 ```
 
-ブラウザー試験はHTTP認証・Server状態をfixtureに置き換え、実際のNova Output・BroadcastChannel・E37素材を使う。OS時計が1時間ずれている場合の予約待ち、横長表示、途中リロード、endsAtでの復帰、終了後の非再演、遠隔停止、Esc、読み込み失敗と再読み込み、隠れたNova描画の停止・復帰を確認する。公開Serverへ接続しない。
+ブラウザー試験はHTTP認証・Server状態をfixtureに置き換え、実際のNova Output・BroadcastChannel・E37素材を使う。予約待ち、横長HUDと画面外側のNova描画継続、途中リロード、endsAtでの終了、終了後の非再演、遠隔停止、Esc、読み込み・描画失敗と再読み込みを確認する。公開Serverへ接続しない。
 
 2026-11-01: Web自動テスト83件、型チェック、本番ビルド、変更ファイルのlint、Edgeブラウザー試験が成功。全体lintにはmainから存在する `ArDeviceManagementPanel.tsx` の `react-hooks/set-state-in-effect` エラーとE37の未使用変数警告が残る。今回それらのファイルは変更しない。
 
