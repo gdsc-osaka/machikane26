@@ -29,6 +29,9 @@ assert.equal(hash(files.get(base+meta.source)),meta.sourceSHA256,'Source/library
 assert.equal(meta.platform,'iphoneos');
 assert.equal(meta.minimumIOS,'16.0');
 const args=process.argv.slice(2),outIndex=args.indexOf('--out');
+// --versioned-root names the folder MachikaneAR-<commit>.swiftpm so repeated downloads on iPad do not collide.
+const root=args.includes('--versioned-root')?'MachikaneAR-'+commit.slice(0,7)+'.swiftpm':'MachikaneAR.swiftpm';
+const rename=name=>root+'/'+name.slice(base.length);
 const out=path.resolve(outIndex>=0?args[outIndex+1]:path.join(project,'.build/ipad'));
 const filename='MachikaneAR-iPad-'+commit.slice(0,7)+'.zip';
 fs.mkdirSync(out,{recursive:true});
@@ -39,7 +42,7 @@ const epoch=Number(git(['show','-s','--format=%ct','HEAD']).trim());const date=n
 const dosTime=(date.getUTCHours()<<11)|(date.getUTCMinutes()<<5)|(date.getUTCSeconds()>>1);
 const dosDate=((date.getUTCFullYear()-1980)<<9)|((date.getUTCMonth()+1)<<5)|date.getUTCDate();
 const dirs=new Set();for(const f of files.keys()){let p=f;while(p.includes('/')){p=p.slice(0,p.lastIndexOf('/'));dirs.add(p+'/')}}
-const entries=[...dirs].sort().map(name=>({name,bytes:Buffer.alloc(0),directory:true})).concat([...files].map(([name,bytes])=>({name,bytes,directory:false}))).sort((a,b)=>a.name.localeCompare(b.name));
+const entries=[...dirs].sort().map(name=>({name:rename(name),bytes:Buffer.alloc(0),directory:true})).concat([...files].map(([name,bytes])=>({name:rename(name),bytes,directory:false}))).sort((a,b)=>a.name.localeCompare(b.name));
 let offset=0;const local=[],central=[];
 for(const entry of entries){
  const name=Buffer.from(entry.name),data=entry.directory?entry.bytes:deflateRawSync(entry.bytes,{level:9}),method=entry.directory?0:8,crc=crc32(entry.bytes);
@@ -49,6 +52,6 @@ for(const entry of entries){
 }
 const index=Buffer.concat(central),end=Buffer.alloc(22);end.writeUInt32LE(0x06054b50);end.writeUInt16LE(entries.length,8);end.writeUInt16LE(entries.length,10);end.writeUInt32LE(index.length,12);end.writeUInt32LE(offset,16);
 const zip=Buffer.concat([...local,index,end]);fs.writeFileSync(target,zip,{flag:'wx'});
-const proof={file:filename,sha256:hash(zip),bytes:zip.length,commit,appTree:git(['rev-parse','HEAD:'+prefix]).trim(),root:'MachikaneAR.swiftpm',fileCount:files.size,rawMetalFiles:0,shader:meta};
+const proof={file:filename,sha256:hash(zip),bytes:zip.length,commit,appTree:git(['rev-parse','HEAD:'+prefix]).trim(),root,fileCount:files.size,rawMetalFiles:0,shader:meta};
 fs.writeFileSync(target+'.json',JSON.stringify(proof,null,2)+'\n',{flag:'wx'});
 console.log(JSON.stringify(proof,null,2));
