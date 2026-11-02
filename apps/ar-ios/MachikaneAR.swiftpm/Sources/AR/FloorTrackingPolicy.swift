@@ -1,5 +1,27 @@
 import Foundation
 
+/// Counts the hidden debug gesture using monotonic timestamps supplied by the UI.
+/// A gap of two seconds or a lifecycle reset starts a new sequence.
+struct PrizmTapSequence {
+    private var count = 0
+    private var previousTap: TimeInterval?
+
+    mutating func reset() {
+        count = 0
+        previousTap = nil
+    }
+
+    mutating func record(at now: TimeInterval) -> Bool {
+        guard now.isFinite else { reset(); return false }
+        if let previousTap, now < previousTap || now - previousTap >= 2 { reset() }
+        previousTap = now
+        count += 1
+        guard count == 7 else { return false }
+        reset()
+        return true
+    }
+}
+
 /// Single start reservation prevents attach/foreground/retry callbacks from restarting a live AR session.
 public struct ARStartGate {
     public enum Phase: String { case detached, idle, waiting, running, paused }

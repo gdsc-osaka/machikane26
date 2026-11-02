@@ -1,5 +1,20 @@
 import Foundation
 
+/// The production socket can suppress gameplay notices during a local-only preview.
+@MainActor public protocol DebugNoticeSuspending: AnyObject {
+    var isDebugNoticeSuspended: Bool { get }
+    func setDebugNoticeSuspended(_ suspended: Bool)
+}
+
+@MainActor public enum DebugNoticeSuspension {
+    public static func set(_ suspended: Bool, on target: AnyObject) {
+        (target as? DebugNoticeSuspending)?.setDebugNoticeSuspended(suspended)
+    }
+    public static func isSuspended(on target: AnyObject) -> Bool {
+        (target as? DebugNoticeSuspending)?.isDebugNoticeSuspended ?? false
+    }
+}
+
 /// AR 通信・ゲーム進行状態管理
 public struct ParticipantJoinQR: Equatable, Sendable {
     public let issueRequestId: String

@@ -14,6 +14,7 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
     private var floorAnchorEntity: AnchorEntity?
     private var portalContentEntity: Entity?
     private var openingClock = OpeningProgressClock()
+    private var lastOpeningReplayGeneration = 0
     private var interferencePrism = InterferencePrismPresentation()
     private var prismVisibilityBeforeInterference: [ObjectIdentifier: Bool] = [:]
     private var interferenceCentre: SIMD2<Float>?
@@ -301,6 +302,10 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
         minimumFrameTimestamp = frame.timestamp
 
         let observedAt = Date()
+        if gameState.productionOpeningReplayGeneration != lastOpeningReplayGeneration {
+            lastOpeningReplayGeneration = gameState.productionOpeningReplayGeneration
+            openingClock.reset()
+        }
         let prism = interferencePrism.update(mode: gameState.offlineVisual.mode,
             elapsed: gameState.offlineVisual.elapsed, finalPuzzleStep: gameState.finalPuzzleStep)
         if prism.replayOpening && gameState.productionModeEnabled {

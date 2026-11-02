@@ -36,6 +36,14 @@ public final class GameState: ObservableObject {
     @Published public var offlineProjectionJSON = "{}"
     @Published public var offlinePeelColor = 0
     @Published public var productionOpeningSeconds: Double = 0
+    public private(set) var productionOpeningReplayGeneration = 0
+    /// Presentation-only replay; keep the world anchor and server progress intact.
+    public func replayProductionOpening() {
+        guard productionModeEnabled else { return }
+        productionOpeningReplayGeneration &+= 1
+        productionOpeningSeconds = 0
+        setProductionOpeningComplete(false)
+    }
     @Published public private(set) var productionModeEnabled = false
     @Published public private(set) var productionFloorConfiguration: ProductionFloorConfiguration?
     @Published public private(set) var productionPeelingStep: Int?

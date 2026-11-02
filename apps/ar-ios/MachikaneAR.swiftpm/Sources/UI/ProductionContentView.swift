@@ -11,6 +11,8 @@ struct ProductionContentView: View {
     }
     @Environment(\.scenePhase) private var scenePhase
     @State private var setup = true
+    @State private var prizmDebugPresented = false
+    @State private var prizmTapSequence = PrizmTapSequence()
     private let clock = Timer.publish(every: 1.0 / 30, on: .main, in: .common).autoconnect()
     var body: some View {
         ZStack {
@@ -53,7 +55,7 @@ struct ProductionContentView: View {
                 HStack {
                     Spacer()
                         .overlay(alignment: .leading) {
-                            if !isStopWavePlaying { ObservationScopeBadge() }
+                            ObservationScopeBadge(onTap: registerPrizmTap)
                         }
                     // Always visible so the team is identifiable at a glance and staff can see where to long-press.
                     // Management online: 2s long press opens settings (no accidental taps while visitors use the iPad).
@@ -112,13 +114,24 @@ struct ProductionContentView: View {
         }.preferredColorScheme(.dark)
             .animation(.easeOut(duration: 0.22), value: session.filterPanelOpen)
             .sheet(isPresented: $setup) { ProductionSetupView(session: session, control: control) }
-            .onAppear { traceScenePhase(scenePhase); control.restore(); session.setPresentationVisible(!setup) }
-            .onChange(of: setup) { session.setPresentationVisible(!$0) }
+            .sheet(isPresented: $prizmDebugPresented) { PrizmDebugMenu(session: session) }
+            .onAppear {
+                traceScenePhase(scenePhase); control.restore(); session.setPresentationVisible(!setup)
+                if prizmDebugPresented { session.setPresentationVisible(false) }
+            }
+            .onChange(of: setup) { session.setPresentationVisible(!$0 && !prizmDebugPresented) }
+            .onChange(of: prizmDebugPresented) { session.setPresentationVisible(!$0 && !setup) }
             .onReceive(clock) { session.tick($0); if let token=session.removalToken { session.noiseRemovalRendered(token) } }
             .onChange(of: scenePhase) { phase in
                 traceScenePhase(phase)
+                if phase != .active { prizmTapSequence.reset() }
                 control.setForeground(phase == .active); session.setForeground(phase == .active)
             }
+    }
+    private func registerPrizmTap() {
+        if prizmTapSequence.record(at: ProcessInfo.processInfo.systemUptime) {
+            prizmDebugPresented = true
+        }
     }
     private func traceScenePhase(_ phase: ScenePhase) {
         switch phase {
@@ -161,23 +174,28 @@ private struct TeamBadge: View {
     }
 }
 
-/// A quiet, noninteractive label kept at the screen edge, outside the AR scene.
+/// A quiet label whose seven-tap sequence opens the developer menu.
 private struct ObservationScopeBadge: View {
+    let onTap: () -> Void
     var body: some View {
-        HStack(spacing: 8) {
-            Text("観測スコープ")
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.white.opacity(0.76))
-            Text("Prizm")
-                .font(.system(size: 17, weight: .semibold, design: .rounded))
-                .foregroundStyle(.white)
+        Button(action: onTap) {
+            HStack(spacing: 8) {
+                Text("観測スコープ")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.76))
+                Text("Prizm")
+                    .font(.system(size: 17, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white)
+            }
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .background(.black.opacity(0.52), in: RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(.cyan.opacity(0.35), lineWidth: 0.7))
+            .contentShape(Rectangle())
         }
-        .padding(.horizontal, 12).padding(.vertical, 8)
-        .background(.black.opacity(0.52), in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).stroke(.cyan.opacity(0.35), lineWidth: 0.7))
-        .allowsHitTesting(false)
+        .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("観測スコープ Prizm")
+        .accessibilityHint("7回タップするとデバッグメニューを開きます")
     }
 }
 

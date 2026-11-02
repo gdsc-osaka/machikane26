@@ -7,6 +7,21 @@ func check(_ condition: @autoclosure () -> Bool, _ label: String) {
 }
 func near(_ a: Float, _ b: Float) -> Bool { abs(a-b) < 0.000001 }
 
+// The production badge uses this same counter and resets it on inactive/background.
+var prizmTaps = PrizmTapSequence()
+for i in 0..<6 { check(!prizmTaps.record(at: Double(i) * 0.1), "first six Prizm taps do not open debug") }
+check(prizmTaps.record(at: 0.6), "seventh Prizm tap opens debug")
+check(!prizmTaps.record(at: 0.7), "opening resets the counter")
+prizmTaps.reset()
+for i in 0..<6 { check(!prizmTaps.record(at: 10 + Double(i) * 0.1), "timeout sequence below threshold") }
+check(!prizmTaps.record(at: 12.5), "two-second gap restarts instead of opening")
+for i in 1...5 { check(!prizmTaps.record(at: 12.5 + Double(i) * 0.1), "restarted sequence below threshold") }
+check(prizmTaps.record(at: 13.1), "new seventh tap opens after timeout")
+for i in 0..<6 { check(!prizmTaps.record(at: 20 + Double(i) * 0.1), "lifecycle sequence below threshold") }
+prizmTaps.reset() // Production view calls this for every non-active scene phase.
+check(!prizmTaps.record(at: 20.6), "inactive reset prevents seventh tap from opening")
+check(!prizmTaps.record(at: .nan), "invalid time resets rather than opening")
+
 // Attach, foreground and delayed retries may overlap; only one may run/reset the AR session.
 var gate = ARStartGate()
 check(gate.request() == nil, "cannot start detached")
