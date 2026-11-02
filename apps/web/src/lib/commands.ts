@@ -20,6 +20,7 @@ import type {
   InterferenceDeadlineAdjustPayload,
   InterferenceTeamOverridePayload,
   ParticipantJoinQrRequestedPayload,
+  PhaseRewindPayload,
 } from "@machikane26/ts-contracts";
 import type { TeamId } from "@machikane/core";
 
@@ -84,6 +85,10 @@ export const commands = {
    */
   adjustInterferenceDeadline: (sessionId: string, payload: InterferenceDeadlineAdjustPayload) =>
     buildEnvelope("INTERFERENCE_DEADLINE_ADJUST_REQUESTED", payload, { sessionId, withRequestId: true }),
+
+  /** 押し間違えた段階を1つ前へ戻す。Server の段階が fromPhase のときだけ戻る */
+  rewindPhase: (sessionId: string, payload: PhaseRewindPayload) =>
+    buildEnvelope("PHASE_REWIND_REQUESTED", payload, { sessionId, withRequestId: true }),
 
   /** 参加者の画面を停止波ボタンへ切り替える。音はまだ鳴らない */
   requestFinalTransmission: (sessionId: string) =>

@@ -58,6 +58,7 @@ export const api: GameApi = {
   adjustInterferenceDeadline: (deltaSec) => active().adjustInterferenceDeadline(deltaSec),
   requestFinalTransmission: () => active().requestFinalTransmission(),
   startStopWaveEffect: () => active().startStopWaveEffect(),
+  rewindPhase: (fromPhase) => active().rewindPhase(fromPhase),
   forceClearInterference: (team) => active().forceClearInterference(team),
   setFinalPuzzleStep: (team, step) => active().setFinalPuzzleStep(team, step),
   markTeamReady: (team) => active().markTeamReady(team),

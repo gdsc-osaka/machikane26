@@ -87,6 +87,15 @@ export interface GameApi {
    * 確定するので、スタッフが「終了」を押す操作は無い。
    */
   startStopWaveEffect(): Promise<void>;
+  /**
+   * 押し間違えた段階を1つ前へ戻す。fromPhase は画面で見ている段階で、Server の段階が
+   * これと一致するときだけ戻る（二重に押しても2段階戻らない）。
+   *
+   * 解析 → 観測と、停止波を予約する前の最終送信 → 干渉中だけ。最終送信から戻すと、
+   * 制限時間の残りが1分を切っていれば1分に延び、そのあとは全チームREADYでも自動では
+   * 停止波ボタンへ切り替わらない。チームの進捗は変わらない。
+   */
+  rewindPhase(fromPhase: "ANALYSIS" | "FINAL_TRANSMISSION"): Promise<void>;
 
   // ---- 復旧操作（スタッフのみ。source: "staff-override" として記録される） ----
   /** ARの応答を待たず、Serverで中謎解除と大謎解放を確定する */

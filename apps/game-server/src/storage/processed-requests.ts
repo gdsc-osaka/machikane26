@@ -70,7 +70,8 @@ export async function requestFingerprint(action: GameAction): Promise<string> {
 		action.sessionId,
 		"teamId" in action ? action.teamId : null,
 		action.kind === "setFinalPuzzleStep" ? { targetStep: action.targetStep }
-			: action.kind === "adjustInterferenceDeadline" ? { deltaSec: action.deltaSec } : {},
+			: action.kind === "adjustInterferenceDeadline" ? { deltaSec: action.deltaSec }
+				: action.kind === "rewindPhase" ? { fromPhase: action.fromPhase } : {},
 		actorFingerprint(action),
 	]);
 	return sha256Fingerprint(canonicalRequest);

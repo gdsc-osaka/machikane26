@@ -52,7 +52,9 @@ export function planInterferenceTimeout(
  * Once every judged team has entered its coordinates (ready), show the stop-wave button without
  * waiting for Staff. Teams that never joined through the QR do not hold the session back; when nobody
  * joined (an integration run driven by Staff), all four teams are judged, as for the all-teams dim.
- * Staff can still move on earlier with the normal request. Returns null when there is nothing to do.
+ * Staff can still move on earlier with the normal request. After Staff moved FINAL_TRANSMISSION back,
+ * the READY teams are still READY, so this stays off and Staff decides. Returns null when there is
+ * nothing to do.
  */
 export function planAllTeamsReady(
 	session: GameSessionState,
@@ -61,6 +63,7 @@ export function planAllTeamsReady(
 	timestamp: string,
 ): { session: GameSessionState; events: readonly GameActionEvent[] } | null {
 	if (session.status !== "ACTIVE" || session.phase !== "INTERFERENCE") return null;
+	if (session.finalTransmissionRewoundAt !== undefined) return null;
 	const judged = participatingTeamIds.length > 0 ? participatingTeamIds : TEAM_IDS;
 	if (!judged.every((teamId) => teams.some((team) => team.teamId === teamId && team.ready))) return null;
 	const plan = planFinalTransmissionStart(session, teams, timestamp, "ALL_READY");

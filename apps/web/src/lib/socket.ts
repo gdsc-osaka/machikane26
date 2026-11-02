@@ -112,6 +112,7 @@ export function toGameSession(
       // 旧Serverは送らない。分からないときは null で、残り時間を出さない
       interferenceStartedAt: payload.interferenceStartedAt ?? null,
       interferenceEndsAt: payload.interferenceEndsAt ?? null,
+      stopWaveEffectStartedAt: payload.stopWaveEffectStartedAt ?? null,
     },
     teams: payload.teams.map((t) => toTeam(t, updatedAt)),
     events: [],

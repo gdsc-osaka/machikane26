@@ -2,104 +2,13 @@
 
 import { useState } from "react";
 import { GameSession } from "@machikane/core";
-import {
-  canStartAnalysis,
-  canStartInterference,
-  canRequestFinalTransmission,
-  canStartStopWaveEffect,
-  correctObservationProgress,
-  observationProgress,
-  readyTeamIds,
-} from "@machikane/core";
-import { api, isMock } from "@/lib/api";
+import { isMock } from "@/lib/api";
 import { formatTime } from "@/features/staff/labels";
 import { useWakeLock } from "@/features/staff/hooks/useWakeLock";
+import { rewindCues, serverCues, type RewindCue, type ServerCue } from "@/features/staff/progression";
 import { CueButton } from "./CueButton";
 import { TimeLimitPanel } from "./TimeLimitPanel";
 import type { StaffSessionManagement } from "@machikane/ts-contracts";
-import { gameStartWaiting } from "@/features/staff/session-management/game-start-readiness";
-
-type Cue = {
-  id: string;
-  label: string;
-  detail: string;
-  /** 実行してよいか */
-  ready: boolean;
-  /** 待ちの理由。ready が false のときだけ出す */
-  waiting: string;
-  /** 済んだか。済んだものは次の合図の判定で飛ばす */
-  done: boolean;
-  fire: () => Promise<void>;
-};
-
-function cueList(session: GameSession, management: StaffSessionManagement | null, fresh: boolean): Cue[] {
-  // null は件数が分からない。サーバーが観測を送ってこない間はこちら
-  const correct = correctObservationProgress(session);
-  const observed = observationProgress(session);
-  const ready = readyTeamIds(session);
-  const phase = session.global.phase;
-  const startWaiting = gameStartWaiting(session.global.sessionId, management, fresh, isMock);
-  // core の can* はフェーズしか見ない。開始前は phase が OBSERVATION のままなので、
-  // ここで止めないと「解析開始」が押せてしまう（Server は拒否するが、押せるのは紛らわしい）
-  const started = session.global.sessionStatus !== "WAITING";
-
-  return [
-    {
-      id: "start",
-      label: "ゲーム開始",
-      detail: "参加者の画面が観測へ進む。ここから本編",
-      ready: session.global.sessionStatus === "WAITING" && phase === "OBSERVATION" && startWaiting === "",
-      waiting: startWaiting || "開始できる状態ではありません",
-      done: session.global.sessionStatus !== "WAITING",
-      fire: () => api.startGame(),
-    },
-    {
-      id: "analysis",
-      label: "解析開始",
-      // 押す条件にはしないが、観測と正解の件数は見えるようにする。Q02を始めて
-      // よいかの判断材料で、揃っていなくても会場を見てStaffが決める
-      // 全チーム正解なら NOVA の Q02 と一緒に自動で進む（NOVA操作のAUTOマスターがONのとき）
-      detail:
-        correct === null
-          ? "回答状況を確認して、解析へ進めます。NOVAのAUTOがONなら、Q02の開始で自動で進みます"
-          : `観測 ${observed === null ? "—" : `${observed.done} / ${observed.total}`}、正解 ${correct.done} / ${correct.total}。全チーム正解ならNOVAのQ02と一緒に自動で進みます`,
-      ready: started && canStartAnalysis(session),
-      waiting: started ? "観測フェーズではありません" : "ゲーム開始の実行待ち",
-      done: phase !== "OBSERVATION",
-      fire: () => api.startAnalysis(),
-    },
-    {
-      id: "interference",
-      label: "未知信号",
-      detail: "音とLEDが鳴る。ここから中謎・大謎が始まる。NOVAのAUTOがONなら、Q02の終わりで自動で送る",
-      ready: canStartInterference(session),
-      waiting: "Analysisの実行待ち",
-      done: phase !== "OBSERVATION" && phase !== "ANALYSIS",
-      fire: () => api.startInterference(),
-    },
-    {
-      id: "final",
-      // READYは押す条件ではないが、何チーム終わったかは出すタイミングの判断材料になる。
-      // 押せるようになったあとも見えるよう、detail 側にも出す
-      label: "停止波ボタン表示",
-      detail: `READY ${ready.length} / ${session.teams.length}。参加チームが全てREADYになると自動で切り替わる。まだ音は鳴らない`,
-      ready: canRequestFinalTransmission(session),
-      waiting: `未知信号の発生待ち（READY ${ready.length} / ${session.teams.length}）`,
-      done: phase === "FINAL_TRANSMISSION" || phase === "FINISHED",
-      fire: () => api.requestFinalTransmission(),
-    },
-    {
-      id: "stopwave",
-      label: "停止波演出",
-      // 押してから開始まで7秒。その間に NOVA が「停止波の送信を開始します。3、2、1……送信！」と数える
-      detail: "参加者がスマホを開いたら押す。NOVAが数えて「送信！」の瞬間に音とLED。終わるとゲームクリア",
-      ready: canStartStopWaveEffect(session),
-      waiting: "停止波ボタンの表示待ち",
-      done: phase === "FINISHED",
-      fire: () => api.startStopWaveEffect(),
-    },
-  ];
-}
 
 /**
  * ゲーム開始から停止波までの進行。
@@ -110,6 +19,9 @@ function cueList(session: GameSession, management: StaffSessionManagement | null
  *
  * 自動で入れ替わるぶん、通信が切れたまま古い状態を信じて押すと意図しない
  * 合図が飛ぶ。stale の間はボタンを止める。
+ *
+ * 合図の定義は NOVA操作の進行表と共通（features/staff/progression.ts）。本番は NOVA操作の
+ * 1画面で回せるので、ここは NOVA操作を開けないときや別の端末から押すときに使う。
  */
 export function CueScreen({
   session,
@@ -130,14 +42,15 @@ export function CueScreen({
   useWakeLock(true);
 
 
-  function withRecord(cue: Cue): () => Promise<void> {
+  function withRecord(cue: ServerCue | RewindCue): () => Promise<void> {
     return async () => {
       await cue.fire();
       setLastFired({ label: cue.label, at: new Date().toISOString() });
     };
   }
 
-  const cues = cueList(session, management, fresh);
+  const cues = serverCues(session, management, fresh);
+  const rewinds = rewindCues(session);
   const next = cues.find((c) => !c.done) ?? null;
   const remaining = cues.filter((c) => !c.done).length;
 
@@ -245,6 +158,21 @@ export function CueScreen({
                 label={c.label}
                 detail={c.done ? "実行済み" : c.ready ? c.detail : c.waiting}
                 disabled={!c.ready || stale}
+                onFire={withRecord(c)}
+              />
+            ))}
+            {/* 押し間違えたときだけ使う。戻せる段階のときだけ出る */}
+            {rewinds.length > 0 && (
+              <p className="pt-2 text-center text-[11px] font-medium uppercase tracking-[0.2em] text-signal-dim">
+                押し間違えたとき
+              </p>
+            )}
+            {rewinds.map((c) => (
+              <CueButton
+                key={c.id}
+                label={c.label}
+                detail={c.detail}
+                disabled={stale}
                 onFire={withRecord(c)}
               />
             ))}

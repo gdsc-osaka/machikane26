@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { pendingAutoServerAction } from "../src/features/nova/auto-progression.ts";
+import { pendingAutoServerAction, upcomingAutoServerAction } from "../src/features/nova/auto-progression.ts";
 import { buildFixtureSnapshot } from "../src/features/nova/fixtures.ts";
 import { createDefaultCueAutoEnabled, type NovaEntryStatus, type NovaRun } from "../src/features/nova/model.ts";
 
@@ -22,6 +22,7 @@ function summary(phase: "OBSERVATION" | "ANALYSIS" | "INTERFERENCE", q02: NovaEn
   };
   return {
     masterAutoArmed: true, autoHoldReasons: [], cueAutoEnabled: createDefaultCueAutoEnabled(), run, snapshot,
+    activePlaybackId: null as string | null, currentTimeSec: 0, durationSec: 0,
     ...changes,
   };
 }
@@ -41,12 +42,12 @@ test("Q02 を流し始めたら「解析開始」、流し終えたら「未知�
   assert.equal(interference?.kind, "startInterference");
   assert.equal(interference?.key, `${sessionId}:run:pb-q02:startInterference`);
 
-  // 進行タブで先に進めていれば何も送らない
+  // 進行で先に進めていれば何も送らない
   assert.equal(pendingAutoServerAction(summary("INTERFERENCE", "COMPLETED"), sessionId), null);
 });
 
 test("SKIP・中断・失敗した Q02 では、未知信号を自動で送らない", () => {
-  for (const status of ["SKIPPED", "INTERRUPTED", "FAILED"] as const) {
+  for (const status of ["SKIPPED", "INTERRUPTED", "FAILED", "REWOUND"] as const) {
     assert.equal(pendingAutoServerAction(summary("ANALYSIS", status), sessionId), null, status);
     assert.equal(pendingAutoServerAction(summary("OBSERVATION", status), sessionId), null, status);
   }
@@ -77,4 +78,23 @@ test("Q02 を再演したときは、最後の再生で判定する", () => {
     },
   };
   assert.equal(pendingAutoServerAction(replaying, sessionId), null, "再演の途中では未知信号を送らない");
+});
+
+test("Q02 を流している間は、終わりに送る「未知信号」を同じ鍵と残り秒数で予告する", () => {
+  const playing = { activePlaybackId: "pb-q02", currentTimeSec: 12, durationSec: 17 };
+  const upcoming = upcomingAutoServerAction(summary("ANALYSIS", "STARTED", playing), sessionId);
+  assert.equal(upcoming?.kind, "startInterference");
+  assert.equal(upcoming?.remainingSec, 5);
+  // 流し終えたあとに送るものと同じ鍵なので、予告の時点で取りやめられる
+  assert.equal(upcoming?.key, pendingAutoServerAction(summary("ANALYSIS", "COMPLETED"), sessionId)?.key);
+  // 解析開始の返事を待っている間も予告する。長さが分からなければ残りは出さない
+  const waiting = upcomingAutoServerAction(summary("OBSERVATION", "STARTED", { ...playing, durationSec: 0 }), sessionId);
+  assert.equal(waiting?.kind, "startInterference");
+  assert.equal(waiting?.remainingSec, null);
+
+  for (const status of ["RESERVED", "COMPLETED", "SKIPPED", "REWOUND"] as const) {
+    assert.equal(upcomingAutoServerAction(summary("ANALYSIS", status, playing), sessionId), null, status);
+  }
+  assert.equal(upcomingAutoServerAction(summary("ANALYSIS", "STARTED", { ...playing, masterAutoArmed: false }), sessionId), null);
+  assert.equal(upcomingAutoServerAction(summary("INTERFERENCE", "STARTED", playing), sessionId), null);
 });

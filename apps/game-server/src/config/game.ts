@@ -10,3 +10,10 @@ export const INTERFERENCE_DURATION_MS = 18 * 60 * 1000;
  * (interferenceDeadlineAdjustPayload) uses the same bound.
  */
 export const INTERFERENCE_DEADLINE_MAX_ADJUST_SEC = 600;
+
+/**
+ * Time limit left at least after Staff moves FINAL_TRANSMISSION back to INTERFERENCE
+ * (domain/phase-rewind.ts). A rewind after a TIMEOUT would otherwise time out again at once.
+ * Staff extends further with the normal adjustment.
+ */
+export const INTERFERENCE_REWIND_MIN_REMAINING_MS = 60 * 1000;

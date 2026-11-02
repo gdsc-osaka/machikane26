@@ -897,6 +897,130 @@ test("the time limit adjustment is Staff-only and needs a running, unexpired lim
   assert.equal(storage.snapshot().get("game_session_state").interferenceStartedAt, NOW);
 });
 
+function rewind(fromPhase, changes = {}) {
+  const { teamId: _, ...base } = action("rewindPhase", { actor: staffActor, fromPhase, ...changes });
+  return base;
+}
+
+test("Staff moves a mistaken analysis start back to observation, only from ANALYSIS", async () => {
+  const storage = memoryStorage(seed({ phase: "ANALYSIS" }));
+  const request = rewind("ANALYSIS");
+  const rewound = await executeGameAction(storage, request, NOW);
+  assert.deepEqual(rewound.response, { ok: true, stateVersion: 5 });
+  assert.equal(rewound.changed, true);
+  assert.deepEqual(rewound.events, [], "every screen follows the earlier phase from a fresh STATE_SYNC");
+  const session = storage.snapshot().get("game_session_state");
+  assert.equal(session.phase, "OBSERVATION");
+  assert.equal(session.status, "ACTIVE");
+
+  const result = createGameActionResultMessage(request, rewound.response);
+  assert.equal(isMessage(result), true);
+  assert.equal(result.type, "PHASE_REWIND_REQUESTED_RESULT");
+  assert.deepEqual(result.payload, { ok: true, phase: "OBSERVATION" });
+  const audit = createGameActionAuditEntries(request, rewound);
+  assert.equal(audit[0].type, "PHASE_REWIND_REQUESTED");
+  assert.equal(audit[0].outcome, "APPLIED");
+
+  // A resend returns the stored result; a new request from the stale screen cannot go back further.
+  const replay = await executeGameAction(storage, request, NOW);
+  assert.equal(replay.replayed, true);
+  assert.deepEqual(replay.response, rewound.response);
+  const conflict = await executeGameAction(storage, { ...request, fromPhase: "FINAL_TRANSMISSION" }, NOW);
+  assert.equal(conflict.response.code, "CONFLICT");
+  const again = await executeGameAction(storage, rewind("ANALYSIS"), NOW);
+  assert.equal(again.response.code, "INVALID_STATE");
+  assert.equal(storage.snapshot().get("game_session_state").stateVersion, 5);
+
+  // The analysis can start again as usual.
+  const restart = await executeGameAction(storage, action("startAnalysis", { actor: staffActor }), NOW);
+  assert.equal(restart.response.ok, true);
+  assert.equal(storage.snapshot().get("game_session_state").phase, "ANALYSIS");
+});
+
+test("the unknown signal, the stop wave and other phases cannot be rewound, and only Staff may rewind", async () => {
+  for (const [phase, fromPhase] of [["INTERFERENCE", "ANALYSIS"], ["INTERFERENCE", "FINAL_TRANSMISSION"],
+    ["OBSERVATION", "ANALYSIS"], ["FINISHED", "FINAL_TRANSMISSION"]]) {
+    const result = await executeGameAction(memoryStorage(seed({ phase })), rewind(fromPhase), NOW);
+    assert.equal(result.response.code, "INVALID_STATE", `${phase} from ${fromPhase}`);
+  }
+  const waiting = await executeGameAction(memoryStorage(seed({ phase: "ANALYSIS", status: "WAITING" })), rewind("ANALYSIS"), NOW);
+  assert.equal(waiting.response.code, "INVALID_STATE");
+
+  const reserved = seed({ phase: "FINAL_TRANSMISSION" });
+  Object.assign(reserved.get("game_session_state"), {
+    interferenceEndsAt: "2026-10-24T00:18:00.000Z", finalTransmissionReason: "STAFF",
+    stopWaveEffectStartedAt: "2026-10-24T00:00:07.000Z", stopWaveEffectEndsAt: "2026-10-24T00:00:22.000Z",
+  });
+  const afterReservation = await executeGameAction(memoryStorage(reserved), rewind("FINAL_TRANSMISSION"), NOW);
+  assert.equal(afterReservation.response.code, "INVALID_STATE", "sound, LED and AR are already scheduled");
+
+  for (const actor of [operatorActor, arActor("A")]) {
+    const forbidden = await executeGameAction(memoryStorage(seed({ phase: "ANALYSIS" })), rewind("ANALYSIS", { actor }), NOW);
+    assert.equal(forbidden.response.code, "FORBIDDEN");
+  }
+});
+
+test("Staff moves the stop-wave button back to interference, with time left and without an automatic return", async () => {
+  const startedAt = "2026-10-24T00:00:00.000Z";
+  const endsAt = "2026-10-24T00:18:00.000Z";
+  const readyTeam = { interferenceCleared: true, finalPuzzleUnlocked: true, coordinatesRevealed: true, ready: true };
+  const initial = seed({ phase: "INTERFERENCE" });
+  Object.assign(initial.get("game_session_state"), { interferenceStartedAt: startedAt, interferenceEndsAt: endsAt });
+  for (const teamId of TEAM_IDS) Object.assign(initial.get(`team_state:${teamId}`), readyTeam);
+  const storage = memoryStorage(initial);
+
+  // Every team READY moved on by itself; Staff wanted to wait.
+  await reconcileGameDeadlines(storage, [], "2026-10-24T00:10:00.000Z");
+  assert.equal(storage.snapshot().get("game_session_state").finalTransmissionReason, "ALL_READY");
+  const rewound = await executeGameAction(storage, rewind("FINAL_TRANSMISSION"), "2026-10-24T00:10:30.000Z");
+  assert.deepEqual(rewound.response, { ok: true, stateVersion: 6 });
+  let session = storage.snapshot().get("game_session_state");
+  assert.equal(session.phase, "INTERFERENCE");
+  assert.equal(session.finalTransmissionReason, undefined);
+  assert.equal(session.interferenceEndsAt, endsAt, "plenty of time was left, so the limit is unchanged");
+  assert.equal(session.interferenceStartedAt, startedAt);
+  assert.equal(session.finalTransmissionRewoundAt, "2026-10-24T00:10:30.000Z");
+  for (const teamId of TEAM_IDS) assert.equal(storage.snapshot().get(`team_state:${teamId}`).ready, true, "team progress is kept");
+  assert.deepEqual(createGameActionResultMessage(rewind("FINAL_TRANSMISSION"), rewound.response).payload,
+    { ok: true, phase: "INTERFERENCE" });
+
+  // The teams are still READY, but the button now waits for Staff; the time limit runs again.
+  assert.deepEqual(await reconcileGameDeadlines(storage, [], "2026-10-24T00:11:00.000Z"), []);
+  assert.equal(storage.snapshot().get("game_session_state").phase, "INTERFERENCE");
+  assert.equal(storage.alarm(), Date.parse(endsAt));
+  const staff = await executeGameAction(storage, action("startFinalTransmission"), "2026-10-24T00:12:00.000Z");
+  assert.equal(staff.events.length, 1);
+  session = storage.snapshot().get("game_session_state");
+  assert.equal(session.phase, "FINAL_TRANSMISSION");
+  assert.equal(session.finalTransmissionReason, "STAFF");
+});
+
+test("rewinding a timed-out final transmission gives the time limit back at least a minute", async () => {
+  const endsAt = "2026-10-24T00:18:00.000Z";
+  const initial = seed({ phase: "INTERFERENCE" });
+  Object.assign(initial.get("game_session_state"), { interferenceEndsAt: endsAt });
+  const storage = memoryStorage(initial);
+  await reconcileGameDeadlines(storage, [], endsAt);
+  assert.equal(storage.snapshot().get("game_session_state").finalTransmissionReason, "TIMEOUT");
+
+  const at = "2026-10-24T00:18:20.000Z";
+  const rewound = await executeGameAction(storage, rewind("FINAL_TRANSMISSION"), at);
+  assert.equal(rewound.response.ok, true);
+  const session = storage.snapshot().get("game_session_state");
+  assert.equal(session.phase, "INTERFERENCE");
+  assert.equal(session.interferenceEndsAt, "2026-10-24T00:19:20.000Z");
+  assert.equal(session.interferenceStartedAt, "2026-10-24T00:00:00.000Z", "legacy sessions derive the start");
+
+  // It does not time out straight back, and Staff can extend the limit as usual.
+  assert.deepEqual(await reconcileGameDeadlines(storage, [], at), []);
+  assert.equal(storage.alarm(), Date.parse("2026-10-24T00:19:20.000Z"));
+  const extended = await executeGameAction(storage, adjust(60), at);
+  assert.equal(extended.response.interference.endsAt, "2026-10-24T00:20:20.000Z");
+  const events = await reconcileGameDeadlines(storage, [], "2026-10-24T00:20:20.000Z");
+  assert.deepEqual(events.map(({ kind }) => kind), ["finalTransmissionStarted"]);
+  assert.equal(storage.snapshot().get("game_session_state").finalTransmissionReason, "TIMEOUT");
+});
+
 /** 参加チームを facts で渡す。渡さない場合は従来どおり A〜D の全チームを見る。 */
 function participating(teamIds) {
   return () => ({ targetArConnected: false, currentDeviceSwitchReady: false, participatingTeamIds: teamIds });

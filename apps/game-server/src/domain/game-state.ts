@@ -25,6 +25,12 @@ export interface GameSessionState {
 	 * ALL_READY is the Server moving on by itself once every judged team has entered its coordinates.
 	 */
 	finalTransmissionReason?: FinalTransmissionReason;
+	/**
+	 * When Staff last moved FINAL_TRANSMISSION back to INTERFERENCE (domain/phase-rewind.ts). The teams
+	 * that were READY stay READY, so from then on every team READY no longer shows the stop-wave button
+	 * by itself; Staff or the time limit moves the session on.
+	 */
+	finalTransmissionRewoundAt?: string;
 	/** Stop-wave effect and clear times (database-design 3.1). Absent until they happen. */
 	stopWaveEffectStartedAt?: string;
 	stopWaveEffectEndsAt?: string;

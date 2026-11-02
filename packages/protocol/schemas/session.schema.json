@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://machikane26.example/protocol/v0.1/session.schema.json",
   "title": "machikane26 session lifecycle and recovery messages v0.1",
-  "description": "Staffによるゲーム開始とteam進捗の復旧message定義。",
+  "description": "Staffによるゲーム開始、段階の巻き戻し、team進捗の復旧message定義。",
   "type": "object",
   "required": [
     "protocolVersion",
@@ -54,6 +54,7 @@
             "enum": [
               "GAME_START_REQUESTED",
               "ANALYSIS_START_REQUESTED",
+              "PHASE_REWIND_REQUESTED",
               "TEAM_RESET_REQUESTED"
             ]
           }
@@ -80,6 +81,7 @@
             "enum": [
               "GAME_START_REQUESTED_RESULT",
               "ANALYSIS_START_REQUESTED_RESULT",
+              "PHASE_REWIND_REQUESTED_RESULT",
               "TEAM_RESET_REQUESTED_RESULT"
             ]
           }
@@ -211,6 +213,50 @@
       "if": {
         "properties": {
           "type": {
+            "const": "PHASE_REWIND_REQUESTED"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "teamId": {
+            "type": "null"
+          },
+          "payload": {
+            "$ref": "#/$defs/phaseRewindPayload"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "PHASE_REWIND_REQUESTED_RESULT"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "teamId": {
+            "type": "null"
+          },
+          "payload": {
+            "$ref": "#/$defs/phaseRewindResultPayload"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
             "const": "TEAM_RESET_REQUESTED"
           }
         },
@@ -283,6 +329,8 @@
         "GAME_START_REQUESTED_RESULT",
         "ANALYSIS_START_REQUESTED",
         "ANALYSIS_START_REQUESTED_RESULT",
+        "PHASE_REWIND_REQUESTED",
+        "PHASE_REWIND_REQUESTED_RESULT",
         "TEAM_RESET_REQUESTED",
         "TEAM_RESET_REQUESTED_RESULT",
         "TEAM_RESET"
@@ -330,6 +378,42 @@
         },
         "phase": {
           "const": "ANALYSIS"
+        }
+      },
+      "additionalProperties": false
+    },
+    "phaseRewindPayload": {
+      "description": "Staffの押し間違いを1段階だけ戻す。fromPhaseは今の段階で、Serverの段階がこれと一致するときだけ戻す（古い画面からの送信や二重送信で2段階戻らないように）。ANALYSISはOBSERVATIONへ戻す。FINAL_TRANSMISSIONはINTERFERENCEへ戻し、停止波の予約後とゲームクリア後は拒否する。未知信号（INTERFERENCE）は音・LED・ARがもう動いているので戻せない。Envelopeのteam idはnullにする。",
+      "type": "object",
+      "required": [
+        "fromPhase"
+      ],
+      "properties": {
+        "fromPhase": {
+          "enum": [
+            "ANALYSIS",
+            "FINAL_TRANSMISSION"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "phaseRewindResultPayload": {
+      "description": "戻したあとの段階。受理したServerは、続けて同じsessionのParticipant Web・Staff Web・ARへSTATE_SYNCを送る。",
+      "type": "object",
+      "required": [
+        "ok",
+        "phase"
+      ],
+      "properties": {
+        "ok": {
+          "const": true
+        },
+        "phase": {
+          "enum": [
+            "OBSERVATION",
+            "INTERFERENCE"
+          ]
         }
       },
       "additionalProperties": false

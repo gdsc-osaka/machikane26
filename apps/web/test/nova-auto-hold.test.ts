@@ -59,7 +59,8 @@ test("一時的な保留ではマスターをOFFにせず、保留中は自動�
   const held = updateHoldReason(armedState(), "CONTROLLER_MISSING", true, 2_000);
   const synced = applyServerSnapshot(held, timeoutSnapshot(), { nowMs: 3_000 });
   assert.equal(synced.state.activeCueId, null);
-  assert.equal(synced.effects.length, 0);
+  // 段階を追う記録の保存（PERSIST_RUN）だけで、再生は始めない
+  assert.deepEqual(synced.effects.map((effect) => effect.kind), ["PERSIST_RUN"]);
 });
 
 test("保留が外れたら、保留中に条件が揃った台詞を次の同期を待たずに開始する", () => {

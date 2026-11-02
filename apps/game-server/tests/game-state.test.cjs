@@ -1729,6 +1729,55 @@ test("a Staff time limit adjustment reaches every Participant and Staff screen a
   assert.equal(socket.sent.at(-1).payload.code, "INVALID_STATE");
 });
 
+test("a Staff rewind of a timed-out transmission brings every screen and AR back with a running time limit", async (t) => {
+  const clock = Date.parse("2026-10-29T00:00:00.000Z");
+  t.mock.timers.enable({ apis: ["Date"], now: clock });
+  const { state, socket, sockets, values, alarm } = setup(staff);
+  await state.prepareIntegrationSession("session-01", randomUUID());
+  const webA = makeSocket(participant);
+  const ar = makeSocket(arIdentity);
+  sockets.push(webA, ar);
+  await state.applyGameAction({
+    kind: "startInterference", requestId: randomUUID(), sessionId: "session-01",
+    actor: { kind: "operator", principalId: "test-operator", sessionId: "session-01", teamId: null },
+  });
+  const endsAt = clock + 18 * 60 * 1000;
+  t.mock.timers.setTime(endsAt);
+  await state.alarm();
+  assert.equal(values.get("game_session_state").finalTransmissionReason, "TIMEOUT");
+  assert.equal(alarm(), null);
+
+  t.mock.timers.setTime(endsAt + 10_000);
+  for (const recipient of [webA, socket, ar]) recipient.sent.length = 0;
+  const request = message("PHASE_REWIND_REQUESTED", {
+    sessionId: "session-01", teamId: null, payload: { fromPhase: "FINAL_TRANSMISSION" },
+  });
+  await state.webSocketMessage(socket, JSON.stringify(request));
+  const result = socket.sent.find(({ requestId }) => requestId === request.requestId);
+  assert.equal(isMessage(result), true);
+  assert.equal(result.type, "PHASE_REWIND_REQUESTED_RESULT");
+  assert.deepEqual(result.payload, { ok: true, phase: "INTERFERENCE" });
+  const restartedEndsAt = new Date(endsAt + 70_000).toISOString();
+  assert.equal(values.get("game_session_state").interferenceEndsAt, restartedEndsAt);
+  assert.equal(alarm(), Date.parse(restartedEndsAt), "the time limit Alarm runs again");
+  for (const recipient of [webA, socket, ar]) {
+    const sync = recipient.sent.findLast(({ type }) => type === "STATE_SYNC");
+    assert.equal(isMessage(sync), true);
+    assert.equal(sync.payload.phase, "INTERFERENCE");
+  }
+  assert.equal(webA.sent.findLast(({ type }) => type === "STATE_SYNC").payload.interferenceEndsAt, restartedEndsAt);
+  assert.equal(socket.sent.findLast(({ type }) => type === "STATE_SYNC").payload.finalTransmissionReason, null);
+
+  // The stale screen cannot rewind again, and the new limit times out as usual.
+  await state.webSocketMessage(socket, JSON.stringify({ ...request, requestId: randomUUID() }));
+  assert.equal(socket.sent.at(-1).type, "ERROR");
+  assert.equal(socket.sent.at(-1).payload.code, "INVALID_STATE");
+  t.mock.timers.setTime(Date.parse(restartedEndsAt));
+  await state.alarm();
+  assert.equal(values.get("game_session_state").phase, "FINAL_TRANSMISSION");
+  assert.equal(values.get("game_session_state").finalTransmissionReason, "TIMEOUT");
+});
+
 test("a Staff shortening into the past times out at once", async (t) => {
   const clock = Date.parse("2026-10-29T00:00:00.000Z");
   t.mock.timers.enable({ apis: ["Date"], now: clock });

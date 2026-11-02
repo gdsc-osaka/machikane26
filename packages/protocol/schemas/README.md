@@ -41,6 +41,7 @@ Schemaが決めるのは、実際に通信へ流すJSONの形です。確定済�
 | `GAME_CLEARED` | [`final-transmission.schema.json`](./final-transmission.schema.json) |
 | `PARTICIPANT_JOIN_QR_REQUESTED`、そのRESULT・ARへのQR表示指示 | [`participant-join.schema.json`](./participant-join.schema.json) |
 | `ANALYSIS_START_REQUESTED`、そのRESULT | [`session.schema.json`](./session.schema.json) |
+| `PHASE_REWIND_REQUESTED`、そのRESULT | [`session.schema.json`](./session.schema.json) |
 | `TEAM_RESET_REQUESTED`、そのRESULT、`TEAM_RESET` | [`session.schema.json`](./session.schema.json) |
 
 [`common.schema.json`](./common.schema.json) は単独で送信する信号ではありません。各messageから共通利用するID、日時、座標などの部品を定義しています。たとえば `coordinates` はParticipant Webの `COORDINATES_SUBMITTED` で使う、`ra`・`dec`を持つ座標の共通型です。
@@ -56,7 +57,7 @@ Schemaが決めるのは、実際に通信へ流すJSONの形です。確定済�
 - [`final-puzzle.schema.json`](./final-puzzle.schema.json): 大謎3 Step、座標入力、TEAM_READY
 - [`final-transmission.schema.json`](./final-transmission.schema.json): 停止波、全体演出、GAME_CLEARED
 - [`participant-join.schema.json`](./participant-join.schema.json): Staffの操作による参加用QRの発行と、ARへのQR表示
-- [`session.schema.json`](./session.schema.json): teamのリセット
+- [`session.schema.json`](./session.schema.json): ゲーム開始・解析開始、段階の巻き戻し、teamのリセット
 
 Draft 2020-12を使用し、messageの `type` に応じてpayloadを検証します。TypeScript型とvalidatorはgame-serverと`packages/ts-contracts`の生成スクリプトで作成します。
 

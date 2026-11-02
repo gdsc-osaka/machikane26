@@ -131,6 +131,10 @@ export function createWsGameApi(opts: {
     async startStopWaveEffect() {
       await request(commands.startStopWaveEffect(opts.sessionId), "停止波演出の開始");
     },
+    async rewindPhase(fromPhase) {
+      const label = fromPhase === "ANALYSIS" ? "観測へ戻す" : "干渉中へ戻す";
+      await request(commands.rewindPhase(opts.sessionId, { fromPhase }), label);
+    },
     async setFinalPuzzleStep(teamId, step) {
       await request(
         commands.overrideFinalPuzzleStep(opts.sessionId, { teamId, targetStep: step }),

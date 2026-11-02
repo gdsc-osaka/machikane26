@@ -1,4 +1,5 @@
-import { evaluateAllCues, evaluateStopWaveSync, isFinalTransmissionTimeout } from "./conditions.ts";
+import type { Phase } from "@machikane26/ts-contracts";
+import { evaluateAllCues, evaluateStopWaveSync, isFinalTransmissionTimeout, PHASE_ORDER } from "./conditions.ts";
 import { DEFAULT_NOVA_MANIFEST, findCueManifestItem } from "./cue-manifest.ts";
 import {
   createDefaultCueAutoEnabled,
@@ -1420,15 +1421,12 @@ export function applyServerSnapshot(
   holds = removeHoldReason(holds, "SYNC_TIMEOUT");
   holds = removeHoldReason(holds, "SESSION_SWITCH_PENDING");
 
-  let nextState = recomputeDerivedState(
-    {
-      ...state,
-      snapshot,
-      run: updatedRun,
-      autoHoldReasons: holds,
-    },
+  const followed = followServerPhase(
+    { ...state, snapshot, run: updatedRun, autoHoldReasons: holds },
+    snapshot,
     nowMs
   );
+  let nextState = recomputeDerivedState(followed.state, nowMs);
 
   const autoCheck = maybeTriggerAutoCue(nextState, nowMs);
   nextState = autoCheck.state;
@@ -1436,7 +1434,88 @@ export function applyServerSnapshot(
   return {
     state: nextState,
     sessionMismatchDetected: false,
-    effects: autoCheck.effects,
+    effects: [...followed.effects, ...autoCheck.effects],
+  };
+}
+
+/**
+ * 台詞が前提にしている Server の段階。Staff がこれより前へ段階を戻したら、その台詞は未再生に戻す。
+ * Q02 を流すことは解析へ進むことなので、観測中に流せても前提は ANALYSIS とする。
+ */
+const CUE_SERVER_PHASE: Partial<Record<NovaCueId, Phase>> = {
+  Q02_ANALYSIS: "ANALYSIS",
+  Q05_SEND_GUIDE: "FINAL_TRANSMISSION",
+  Q05_COUNTDOWN: "FINAL_TRANSMISSION",
+};
+
+/**
+ * Server の段階を追い、Staff が段階を戻した（PHASE_REWIND_REQUESTED）ことに気づいたら、戻した段階より
+ * 先の台詞を未再生に戻す。流している途中ならその場で止める。次にその段階へ進んだとき、同じ台詞が
+ * もう一度流れる。どこから戻したかによらず、NOVA は段階の変化だけで追従する。
+ *
+ * 段階はゲーム中（ACTIVE）のものだけ追う。最後に見た段階は再生記録と一緒に保存するので、上映画面を
+ * 開き直しても戻ったことに気づける。前へ進むだけのときは revision を上げない（操作画面の操作を
+ * 古い revision として拒否しないように）。
+ */
+function followServerPhase(
+  state: NovaEngineState,
+  snapshot: NovaSnapshot,
+  nowMs: number
+): { state: NovaEngineState; effects: NovaMediaEffect[] } {
+  const last = state.run.lastServerPhase;
+  const phase = snapshot.phase;
+  if (snapshot.sessionStatus !== "ACTIVE" || last === phase) return { state, effects: [] };
+  if (last === undefined || PHASE_ORDER[phase] > PHASE_ORDER[last]) {
+    const run = { ...state.run, lastServerPhase: phase };
+    return { state: { ...state, run }, effects: [{ kind: "PERSIST_RUN", run }] };
+  }
+
+  const reverted = new Set(
+    (Object.keys(CUE_SERVER_PHASE) as NovaCueId[]).filter(
+      (cueId) => PHASE_ORDER[CUE_SERVER_PHASE[cueId]!] > PHASE_ORDER[phase]
+    )
+  );
+  const stopsActive = state.activeCueId !== null && reverted.has(state.activeCueId);
+  const entries = state.run.entries.map((e) => {
+    if (!reverted.has(e.cueId) || e.status === "INTERRUPTED" || e.status === "FAILED" || e.status === "REWOUND") return e;
+    const playing = e.status === "RESERVED" || e.status === "STARTED";
+    return {
+      ...e,
+      status: "REWOUND" as const,
+      endedAt: playing ? nowMs : e.endedAt,
+      ...(playing && e.playbackId === state.activePlaybackId ? { lastPositionSec: state.currentTimeSec } : {}),
+      note: `Serverの段階が ${last} から ${phase} へ戻されたため未再生に戻した（${e.status}）`,
+    };
+  });
+  const run: NovaRun = {
+    ...state.run,
+    revision: state.run.revision + 1,
+    entries,
+    lastServerPhase: phase,
+    serverRewinds: [...(state.run.serverRewinds ?? []), { fromPhase: last, toPhase: phase, at: nowMs }],
+  };
+  if (!stopsActive) {
+    return { state: { ...state, run }, effects: [{ kind: "PERSIST_RUN", run }] };
+  }
+  const stopped: NovaEngineState = {
+    ...state,
+    run,
+    mediaState: state.assetsReady ? "IDLE" : "SETUP",
+    activeCueId: null,
+    activePlaybackId: null,
+    currentTimeSec: 0,
+  };
+  return {
+    state: stopped,
+    effects: [
+      { kind: "PERSIST_RUN", run },
+      {
+        kind: "STOP_AND_SHOW_IDLE",
+        playerEpoch: stopped.playerEpoch,
+        idleId: stopped.activeIdleId,
+        filename: getIdleFilename(stopped.manifest, stopped.activeIdleId),
+      },
+    ],
   };
 }
 

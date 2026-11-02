@@ -21,6 +21,7 @@ import {
   updateHoldReason,
 } from "../src/features/nova/engine.ts";
 import { buildFixtureSnapshot } from "../src/features/nova/fixtures.ts";
+import { pendingAutoServerAction } from "../src/features/nova/auto-progression.ts";
 import { NOVA_AUTO_CUE_IDS, NOVA_CUE_IDS } from "../src/features/nova/model.ts";
 import {
   createNewNovaRun,
@@ -157,7 +158,8 @@ test("手動での最終送信・理由未送信は大謎完了条件を飛ば�
       ...timeoutSnapshot(), finalTransmissionReason,
     }, { nowMs: 2000 });
     assert.equal(applied.state.evaluations.Q05_SOURCE.condition, "FALSE");
-    assert.equal(applied.effects.length, 0);
+    // 段階を追う記録の保存（PERSIST_RUN）だけで、再生は始めない
+    assert.deepEqual(applied.effects.map((e) => e.kind), ["PERSIST_RUN"]);
   }
 });
 
@@ -172,7 +174,7 @@ test("時間切れでもAUTO解除・個別OFF・一時停止・再接続保留�
   const paused = { ...preparing, mediaState: "PAUSED" as const };
   for (const state of [ready, individualOff, paused, updateHoldReason(armed, "CONTROLLER_MISSING", true, 1200)]) {
     const applied = applyServerSnapshot(state, timeoutSnapshot(), { nowMs: 2000 });
-    assert.equal(applied.effects.length, 0);
+    assert.deepEqual(applied.effects.filter((e) => e.kind !== "PERSIST_RUN"), []);
     assert.notEqual(applied.state.activeCueId, "Q05_SOURCE");
   }
   // 再接続後の同期は通常の同期と同じに扱う。通信断の保留は外れ、時間切れの台詞を開始する。
@@ -1560,4 +1562,117 @@ test("進行で「解析開始」を押したら、全チーム正解や観測�
   state = applyServerSnapshot(state, analysis, { nowMs: 12_000 }).state;
   assert.equal(state.evaluations.Q02_ANALYSIS.condition, "TRUE");
   assert.equal(state.activeCueId, "Q02_ANALYSIS", "the remaining Q01 guides do not hold Q02 back once analysis started");
+});
+
+function playToEnd(state: ReturnType<typeof createReadyState>, nowMs: number, durationSec = 10) {
+  const playbackId = state.activePlaybackId!;
+  state = handleMediaLifecycleEvent(state, {
+    kind: "MEDIA_PLAYING", playerEpoch: state.playerEpoch, playbackId, durationSec, nowMs,
+  }).state;
+  return handleMediaLifecycleEvent(state, {
+    kind: "MEDIA_ENDED", playerEpoch: state.playerEpoch, playbackId, nowMs: nowMs + 100,
+  }).state;
+}
+
+function skipCues(state: ReturnType<typeof createReadyState>, cueIds: readonly (typeof NOVA_CUE_IDS)[number][], nowMs: number) {
+  for (const cueId of cueIds) {
+    state = handleCommandEnvelope(state, {
+      commandId: `skip-${cueId}-${nowMs}`, expectedRevision: state.run.revision, intent: { kind: "SKIP", cueId },
+    }, nowMs).state;
+  }
+  return state;
+}
+
+test("解析開始を取り消すと、流れている Q02 を止めて未再生に戻し、全チーム正解のままでも自動では流さない", () => {
+  let state = skipCues(createReadyState(10_000), ["Q01_INTRO", "Q01_FILTER", "Q01_POSITION", "Q01_REPORT"], 10_000);
+  state = armAuto(state);
+  const allCorrect = buildFixtureSnapshot({
+    presetId: "OBSERVATION_ALL_4_CORRECT", sessionId: "s-test-01",
+    connectionEpoch: "ep-1", receivedSeq: 1, stateVersion: 5,
+  });
+  state = applyServerSnapshot(state, allCorrect, { nowMs: 11_000 }).state;
+  assert.equal(state.activeCueId, "Q02_ANALYSIS");
+  const q02 = state.activePlaybackId!;
+  state = handleMediaLifecycleEvent(state, {
+    kind: "MEDIA_PLAYING", playerEpoch: state.playerEpoch, playbackId: q02, durationSec: 17, nowMs: 11_100,
+  }).state;
+  const analysis = { ...allCorrect, phase: "ANALYSIS" as const, receivedSeq: 2, stateVersion: 6 };
+  state = applyServerSnapshot(state, analysis, { nowMs: 12_000 }).state;
+  assert.equal(state.run.lastServerPhase, "ANALYSIS");
+  const revision = state.run.revision;
+
+  // Staff が「観測へ戻す」を押した
+  const rewound = applyServerSnapshot(state, { ...allCorrect, receivedSeq: 3, stateVersion: 7 }, { nowMs: 13_000 });
+  state = rewound.state;
+  assert.equal(state.activeCueId, null, "the analysis line stops at once");
+  assert.equal(state.mediaState, "IDLE");
+  assert.equal(state.masterAutoArmed, true, "the rest of the show stays automatic");
+  assert.ok(rewound.effects.some((e) => e.kind === "STOP_AND_SHOW_IDLE"));
+  assert.ok(rewound.effects.some((e) => e.kind === "PERSIST_RUN"));
+  assert.equal(state.run.revision, revision + 1);
+  const entry = state.run.entries.find((e) => e.playbackId === q02)!;
+  assert.equal(entry.status, "REWOUND");
+  assert.match(entry.note ?? "", /ANALYSIS から OBSERVATION/);
+  assert.deepEqual(state.run.serverRewinds, [{ fromPhase: "ANALYSIS", toPhase: "OBSERVATION", at: 13_000 }]);
+  assert.equal(state.evaluations.Q02_ANALYSIS.candidateStatus === "CONSUMED", false);
+  assert.equal(state.evaluations.Q02_ANALYSIS.condition, "FALSE", "all teams are still correct, but Staff decides now");
+  assert.equal(state.nextCandidateCueId, "Q02_ANALYSIS");
+  const summary = {
+    masterAutoArmed: state.masterAutoArmed, autoHoldReasons: state.autoHoldReasons,
+    cueAutoEnabled: state.cueAutoEnabled, run: state.run, snapshot: state.snapshot,
+  };
+  assert.equal(pendingAutoServerAction(summary, "s-test-01"), null, "the stopped Q02 does not send the analysis start again");
+
+  // A repeated snapshot does not rewind twice.
+  const repeat = applyServerSnapshot(state, { ...allCorrect, receivedSeq: 4, stateVersion: 7 }, { nowMs: 13_500 });
+  assert.equal(repeat.state.run.revision, state.run.revision);
+  assert.equal(repeat.state.run.serverRewinds?.length, 1);
+  assert.equal(repeat.state.activeCueId, null);
+
+  // The record survives a reload of the output window.
+  const storage = new MemoryStorage();
+  assert.equal(saveNovaRun(state.run, storage).ok, true);
+  const restored = loadNovaRunForSession("s-test-01", storage)!;
+  assert.equal(restored.lastServerPhase, "OBSERVATION");
+  assert.deepEqual(restored.serverRewinds, state.run.serverRewinds);
+  assert.equal(restored.entries.find((e) => e.playbackId === q02)?.status, "REWOUND");
+
+  // Staff presses 解析開始 again: Q02 plays from the top.
+  state = applyServerSnapshot(state, { ...analysis, receivedSeq: 5, stateVersion: 8 }, { nowMs: 20_000 }).state;
+  assert.equal(state.activeCueId, "Q02_ANALYSIS");
+  assert.notEqual(state.activePlaybackId, q02);
+});
+
+test("停止波ボタン表示を取り消すと送信案内を未再生に戻し、もう一度最終送信になったら流し直す", () => {
+  let state = skipCues(createReadyState(10_000), ["Q01_INTRO", "Q01_FILTER", "Q01_POSITION", "Q01_REPORT",
+    "Q02_ANALYSIS", "Q03_WARNING", "Q03_REPAIR", "Q04_TRACE", "Q05_SOURCE"], 10_000);
+  state = armAuto(state);
+  const interference = buildFixtureSnapshot({
+    presetId: "INTERFERENCE_Q05_ALL_4_REVEALED", sessionId: "s-test-01",
+    connectionEpoch: "ep-1", receivedSeq: 1, stateVersion: 10,
+  });
+  state = applyServerSnapshot(state, interference, { nowMs: 11_000 }).state;
+  assert.equal(state.run.lastServerPhase, "INTERFERENCE");
+  const final = buildFixtureSnapshot({
+    presetId: "FINAL_TRANSMISSION_READY", sessionId: "s-test-01",
+    connectionEpoch: "ep-1", receivedSeq: 2, stateVersion: 11,
+  });
+  state = applyServerSnapshot(state, final, { nowMs: 12_000 }).state;
+  assert.equal(state.activeCueId, "Q05_SEND_GUIDE");
+  const firstGuide = state.activePlaybackId!;
+  state = playToEnd(state, 12_100, 7.4);
+  assert.equal(state.evaluations.Q05_SEND_GUIDE.candidateStatus, "CONSUMED");
+
+  // Staff が「干渉中へ戻す」を押した。送信案内は流し終えているので止めるものはない
+  const rewound = applyServerSnapshot(state, { ...interference, receivedSeq: 3, stateVersion: 12 }, { nowMs: 20_000 });
+  state = rewound.state;
+  assert.equal(rewound.effects.some((e) => e.kind === "STOP_AND_SHOW_IDLE"), false);
+  assert.equal(state.run.entries.find((e) => e.playbackId === firstGuide)?.status, "REWOUND");
+  assert.notEqual(state.evaluations.Q05_SEND_GUIDE.candidateStatus, "CONSUMED");
+  assert.equal(state.evaluations.Q05_SOURCE.candidateStatus, "CONSUMED", "lines of the earlier phase stay played");
+  assert.equal(state.activeCueId, null);
+
+  state = applyServerSnapshot(state, { ...final, receivedSeq: 4, stateVersion: 13 }, { nowMs: 30_000 }).state;
+  assert.equal(state.activeCueId, "Q05_SEND_GUIDE", "the send guide plays again for the second transmission");
+  assert.notEqual(state.activePlaybackId, firstGuide);
 });
