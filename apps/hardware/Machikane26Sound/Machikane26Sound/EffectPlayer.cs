@@ -22,8 +22,8 @@ namespace Machikane26Sound
         private TimedTrack? stopWavePlayback;
         private TimedTrack? stopWaveSuccessPlayback;
 
-        /// <param name="stopWave">Plays from startedAt and is cut at endsAt.</param>
-        /// <param name="stopWaveSuccess">Plays from endsAt, when the game is cleared, to its end; the BGM is
+        /// <param name="stopWave">Plays from startedAt and is cut at endsAt; the BGM is silent meanwhile.</param>
+        /// <param name="stopWaveSuccess">Plays from endsAt, when the game is cleared, to its end; the BGM stays
         /// silent meanwhile.</param>
         public EffectPlayer(SoundManager sound, BgmPlayer? bgm, SoundTrack warning, SoundTrack success, SoundTrack allSuccess,
             SoundTrack stopWave, SoundTrack stopWaveSuccess)
@@ -113,12 +113,12 @@ namespace Machikane26Sound
             DateTimeOffset now = sound.Clock.UtcNow;
             stopWavePlayback = now < endsAt ? sound.Play(stopWave, startedAt, endsAt, "stop wave") : null;
 
-            // success.wav outlasts the wave, so endsAt does not cut it. No BGM while it plays.
+            // success.wav outlasts the wave, so endsAt does not cut it. No BGM from the wave's start until it ends.
             DateTimeOffset successEnd = endsAt + stopWaveSuccess.Duration;
             stopWaveSuccessPlayback = now < successEnd ? sound.Play(stopWaveSuccess, endsAt, null, "stop wave success") : null;
             if (bgm is not null)
             {
-                bgm.Schedule = bgm.Schedule with { MuteFrom = endsAt, MuteUntil = successEnd };
+                bgm.Schedule = bgm.Schedule with { MuteFrom = startedAt, MuteUntil = successEnd };
             }
         }
 
