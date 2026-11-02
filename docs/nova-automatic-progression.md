@@ -62,6 +62,8 @@ Q4待機中は、Staff接続OPEN・phase=INTERFERENCE・Q4未消化・再生IDLE
 
 初回接続・再接続・Output再接続では最新snapshotを取得するが、マスターを解除して一括発話を防ぐ。再同期は状態復旧であり、再生開始の許可ではない。
 
+両画面は、Staff Webが2秒ごとに取得する `/api/admin/session-management` の現在sessionIdを対象にする。取得が一時的に失敗しても、最後に確認したsessionIdを最大30秒保つ（`features/nova/target-session.ts`）。対象を外すと上映画面が `SESSION_SWITCH_PENDING` を付けてマスターを解除し、操作画面もStaff WebSocketを張り直して再接続扱いになるためである。ログアウトしたとき・Serverが別の回や対象なしを返したときはすぐに、確認できない状態が30秒を超えたときはその時点で対象を外す。ブラウザでの確認は `node apps/web/e2e/nova-master-auto.browser.mjs`（Next devを `127.0.0.1:8796` で起動しておく）。
+
 ## Staff Webへの組み込み（Issue #68）
 
 | 項目 | 組み込み後の動作 | 運用時の注意 |

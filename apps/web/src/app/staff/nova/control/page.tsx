@@ -39,11 +39,11 @@ import {
   shouldPollForQ04Unlock,
   type NovaStaffSocketStatus,
 } from "@/features/nova/server-adapter";
+import { useNovaTargetSession } from "@/features/nova/use-nova-target-session";
 import {
   acquireNovaRoleLock,
   createNovaBroadcastEndpoint,
 } from "@/features/nova/window-channel";
-import { useStaffSession } from "@/features/staff/session-management/StaffSessionProvider";
 import { staffWebSocketEndpoint } from "@/lib/staff-connection";
 
 const LOCAL_GATE_LABELS: Partial<Record<NovaLocalGateKey, string>> = {
@@ -65,8 +65,7 @@ function formatSeconds(sec: number): string {
 }
 
 export default function NovaControlPage() {
-  const { management, fresh, busy } = useStaffSession();
-  const selectedSessionId = fresh && !busy ? management?.currentSession?.sessionId ?? null : null;
+  const { sessionId: selectedSessionId, holding: selectedSessionHolding } = useNovaTargetSession();
   const [lockDenied, setLockDenied] = useState(false);
   const [playerConnected, setPlayerConnected] = useState(false);
   const [socketStatus, setSocketStatus] =
@@ -565,7 +564,7 @@ export default function NovaControlPage() {
             </div>
           </div>
           <p className="mt-3 text-xs text-slate-300">この操作画面は上映中ずっと開いてください。上映画面と進行は別タブで開きます。上映画面との接続には同じPC・origin・ブラウザプロファイルが必要です。</p>
-          <p className="mt-2 text-xs text-slate-300">Staff Webの対象セッション: <strong data-testid="selected-staff-session">{selectedSessionId ?? "確認中・対象なし"}</strong>。NOVA RunとServer通信が同じ回になるまで操作を保留します。</p>
+          <p className="mt-2 text-xs text-slate-300">Staff Webの対象セッション: <strong data-testid="selected-staff-session">{selectedSessionId ?? "確認中・対象なし"}</strong>{selectedSessionHolding && <span data-testid="selected-staff-session-holding">（再確認中。直前に確認した回を維持）</span>}。NOVA RunとServer通信が同じ回になるまで操作を保留します。</p>
           {switchProblem?.key === `${playerSummary.run.runId}:${selectedSessionId}` && <div role="alert" className="mt-2 rounded border border-amber-500 bg-amber-950 p-3 text-xs text-amber-100">{switchProblem.message}<button type="button" className="ml-3 rounded bg-amber-500 px-2 py-1 font-bold text-black" onClick={() => { switchRequestRef.current = null; setSwitchProblem(null); }}>切替を再試行</button></div>}
 
           {/* Alerts for Auth Expiration, Session Mismatch, Recovery, or Blocked */}

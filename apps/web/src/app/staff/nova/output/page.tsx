@@ -47,7 +47,7 @@ import {
   acquireNovaRoleLock,
   createNovaBroadcastEndpoint,
 } from "@/features/nova/window-channel";
-import { useStaffSession } from "@/features/staff/session-management/StaffSessionProvider";
+import { useNovaTargetSession } from "@/features/nova/use-nova-target-session";
 import { NovaStopWaveProjection } from "@/features/nova/stop-wave-projection";
 import { novaServerNow } from "@/features/nova/stop-wave";
 import { evaluateStopWaveSync } from "@/features/nova/conditions";
@@ -95,8 +95,7 @@ function formatTimerMMSS(sec: number): string {
 }
 
 export default function NovaOutputPage() {
-  const { management, fresh, busy } = useStaffSession();
-  const selectedSessionId = fresh && !busy ? management?.currentSession?.sessionId ?? null : null;
+  const { sessionId: selectedSessionId } = useNovaTargetSession();
   const selectedSessionRef = useRef<string | null>(selectedSessionId);
   useEffect(() => { selectedSessionRef.current = selectedSessionId; }, [selectedSessionId]);
   const [lockDenied, setLockDenied] = useState(false);
