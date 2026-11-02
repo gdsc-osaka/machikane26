@@ -95,8 +95,6 @@ export default function NovaOutputPage() {
   const [peerConnected, setPeerConnected] = useState(false);
   const [statusNote, setStatusNote] = useState<string | null>(null);
   const [stopWaveDismissSignal, setStopWaveDismissSignal] = useState(0);
-  const stopWaveVisibleRef = useRef(false);
-  const onStopWaveVisibility = useCallback((visible: boolean) => { stopWaveVisibleRef.current = visible; }, []);
   // 停止波の予約ごとに、カウントダウンを1回だけ試す。喋れなかった理由は操作画面に出す
   const countdownTriedKeyRef = useRef<string | null>(null);
   const countdownSkipRef = useRef<{ reservationKey: string; reason: string } | null>(null);
@@ -928,7 +926,7 @@ export default function NovaOutputPage() {
 
       // 3. Render 60fps 3D VRM NOVA + Sci-Fi Monitor + Subtitles onto `#out` canvas!
       if (
-        !stopWaveVisibleRef.current && typeof window.renderSceneFrame === "function" &&
+        typeof window.renderSceneFrame === "function" &&
         rawScenesManifestRef.current
       ) {
         const currentPlan = liveActivePlanRef.current;
@@ -1571,8 +1569,7 @@ export default function NovaOutputPage() {
       <div className="pointer-events-none absolute left-1/2 top-1/2 z-20"
         style={{ width: 1920, height: 1080, transform: `translate(-50%, -50%) scale(${stageScale})` }}>
         <NovaStopWaveProjection key={selectedSessionId ?? "none"} snapshot={engineState.snapshot}
-          sessionId={engineState.run.sessionId === selectedSessionId ? selectedSessionId : null} dismissSignal={stopWaveDismissSignal}
-          onVisibilityChange={onStopWaveVisibility} />
+          sessionId={engineState.run.sessionId === selectedSessionId ? selectedSessionId : null} dismissSignal={stopWaveDismissSignal} />
       </div>
 
       {/* Discrete staff controls stay accessible during the film. */}
