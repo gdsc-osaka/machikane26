@@ -27,7 +27,11 @@ try {
   await context.route('**/api/auth/staff/session', route => route.fulfill({ json: { expiresAt: new Date(Date.now()+7200000).toISOString() } }));
   await context.route('**/api/admin/session-management', route => route.fulfill({ json: management }));
   await context.route('**/nova/studio.js', route => route.fulfill({ contentType: 'text/javascript', body:
-    'window.vrmReady=true;window.renderFrames=0;window.renderSceneFrame=()=>{window.renderFrames++;};' }));
+    `window.vrmReady=true;window.renderFrames=0;window.renderSceneFrame=()=>{
+      window.renderFrames++;
+      const ctx=document.querySelector('#out')?.getContext('2d');
+      if(ctx){ctx.fillStyle='rgb(37,116,69)';ctx.fillRect(0,0,1920,1080);}
+    };` }));
   await context.route(/https:\/\/(fonts\.googleapis\.com|fonts\.gstatic\.com)\//, route => route.abort());
   await context.routeWebSocket(/\/ws(?:\?.*)?$/, socket => {
     socket.onMessage(raw => { const request=JSON.parse(String(raw)); if(request.type==='STATE_SYNC_REQUESTED')
@@ -41,7 +45,7 @@ try {
     const channel=new BroadcastChannel('machikane:nova:v1');
     const fixture=window.novaFixture={snapshot:null,summary:null,results:[]};
     fixture.send=payload=>channel.postMessage({localProtocolVersion:1, senderId:'browser-controller',role:'CONTROLLER',sentAt:Date.now(),...payload});
-    fixture.publish=()=>{if(fixture.snapshot)fixture.send({type:'SERVER_SNAPSHOT',snapshot:fixture.snapshot,isInitialOrReconnectedSync:false});};
+    fixture.publish=()=>{if(!fixture.suspended&&fixture.snapshot)fixture.send({type:'SERVER_SNAPSHOT',snapshot:fixture.snapshot,isInitialOrReconnectedSync:false});};
     channel.onmessage=({data})=>{if(data.type==='PLAYER_STATE')fixture.summary=data.state;if(data.type==='COMMAND_RESULT')fixture.results.push(data.result);if(data.type==='HELLO')fixture.publish();};
     setInterval(()=>{fixture.send({type:'HEARTBEAT'});fixture.publish();},500);
   });
@@ -59,16 +63,51 @@ try {
   const start=Date.now()+2000,end=start+15000;
   await publish(snapshot(start,end));
   const projection=()=>page.getByTestId('nova-stop-wave-projection');
-  const canvas=()=>projection().locator('canvas');
+  const windowFrame=()=>page.getByTestId('nova-stop-wave-window');
+  const scene=()=>page.getByTestId('nova-stop-wave-scene');
+  const canvas=()=>scene().locator('canvas');
   await delay(700);
   assert.equal(await projection().isVisible(),false,'Do not fire on reservation or on the skewed OS clock');
   await canvas().waitFor({timeout:10000});
   assert.equal(await projection().isVisible(),true);
   assert.equal(await projection().locator('[data-view]').getAttribute('data-view'),'ar');
   await delay(100);
-  const hiddenRenders=await page.evaluate(()=>window.renderFrames);
+  const underlayRenders=await page.evaluate(()=>window.renderFrames);
   await delay(200);
-  assert.equal(await page.evaluate(()=>window.renderFrames),hiddenRenders,'Do not render the hidden VRM underlay during the film');
+  assert.ok(await page.evaluate(()=>window.renderFrames)>underlayRenders,'Continue rendering Nova behind the stop-wave window');
+  // The actual page is composited with a distinctive solid Nova canvas fixture. Sample
+  // the browser screenshot outside the window, so a full-screen opaque overlay fails.
+  async function checkWindowLayout(label) {
+    const stageBox=await page.locator('#stage').boundingBox();
+    const frameBox=await windowFrame().boundingBox();
+    const sceneBox=await scene().boundingBox();
+    assert.ok(stageBox&&frameBox&&sceneBox,`${label}: stage, window and scene exist`);
+    const tolerance=2;
+    assert.ok(frameBox.x>=stageBox.x-tolerance&&frameBox.y>=stageBox.y-tolerance&&
+      frameBox.x+frameBox.width<=stageBox.x+stageBox.width+tolerance&&
+      frameBox.y+frameBox.height<=stageBox.y+stageBox.height+tolerance,`${label}: HUD stays inside the visible stage`);
+    assert.ok(frameBox.width < stageBox.width*.9,`${label}: window leaves the Nova background visible on both sides`);
+    assert.ok(Math.abs(frameBox.x+frameBox.width/2-(stageBox.x+stageBox.width/2))<=tolerance,`${label}: HUD is centered over the stage`);
+    assert.ok(Math.abs(sceneBox.width/sceneBox.height-16/9)<.04,`${label}: stop-wave scene remains 16:9`);
+    const clip={x:Math.round(stageBox.x+stageBox.width*.05),y:Math.round(stageBox.y+stageBox.height*.5)};
+    const screenshot=(await page.screenshot()).toString('base64');
+    const pixel=await page.evaluate(async ({screenshot,clip})=>{
+      const img=new Image();img.src=`data:image/png;base64,${screenshot}`;await img.decode();
+      const c=document.createElement('canvas');c.width=img.width;c.height=img.height;
+      const ctx=c.getContext('2d');ctx.drawImage(img,0,0);
+      return Array.from(ctx.getImageData(clip.x,clip.y,1,1).data);
+    },{screenshot,clip});
+    assert.ok(pixel[3]===255&&pixel.slice(0,3).every((v,i)=>Math.abs(v-[37,116,69][i])<=3),
+      `${label}: exposed area must contain the live Nova canvas, not an opaque overlay (got ${pixel})`);
+  }
+  // Allow any short entry-light effect to finish before sampling the exposed canvas.
+  await delay(900);
+  await checkWindowLayout('landscape');
+  await page.setViewportSize({width:390,height:844});
+  await delay(300);
+  await checkWindowLayout('narrow portrait viewport');
+  await page.setViewportSize({width:1280,height:720});
+  await delay(300);
   if(process.env.NOVA_SCREENSHOT_DIR){await mkdir(process.env.NOVA_SCREENSHOT_DIR,{recursive:true});await page.screenshot({path:resolve(process.env.NOVA_SCREENSHOT_DIR,'nova-stopwave-assembly.png')});}
   await delay(Math.max(0,start+6000-Date.now()));
   if(process.env.NOVA_SCREENSHOT_DIR){await mkdir(process.env.NOVA_SCREENSHOT_DIR,{recursive:true});await page.screenshot({path:resolve(process.env.NOVA_SCREENSHOT_DIR,'nova-stopwave-landscape.png')});}
@@ -91,6 +130,37 @@ try {
   await controller.waitForFunction(id=>window.novaFixture.results.some(r=>r.commandId===id&&r.accepted),commandId);
   await delay(800);assert.equal(await projection().isVisible(),false,'Remote Stop must not be undone by duplicate snapshots');
 
+  // render() exceptions must not stop the authoritative clock. Freeze fixture snapshot
+  // delivery so repeated messages cannot accidentally restart the component's RAF.
+  await controller.evaluate(()=>{window.novaFixture.suspended=true;window.novaFixture.summary=null;});
+  await page.route('**/stop-wave/modules/E37-v7.js',route=>route.fulfill({status:200,contentType:'text/javascript',body:
+    'export async function preloadAssets(){};export function render(){throw new Error("render fixture failure")};export function dispose(){};'}));
+  await page.reload();await page.getByTestId('nova-output-root').waitFor();
+  // The one-shot snapshot must be sent only after the output window re-establishes
+  // its BroadcastChannel and refreshes the selected session after reload.
+  await controller.waitForFunction(id=>{const state=window.novaFixture.summary;
+    return state?.run?.sessionId===id&&!state.autoHoldReasons?.includes('SESSION_SWITCH_PENDING');},sessionId,{timeout:10000});
+  const renderFailureEnd=Date.now()+3500;
+  await controller.evaluate(({value,now})=>{
+    const fixture=window.novaFixture;
+    value.serverClock={serverTimeMs:now,browserTimeMs:performance.timeOrigin+performance.now()};
+    fixture.snapshot=value;
+    fixture.send({type:'SERVER_SNAPSHOT',snapshot:value,isInitialOrReconnectedSync:false});
+  },{value:snapshot(Date.now()-1000,renderFailureEnd),now:Date.now()});
+  await projection().waitFor({state:'visible',timeout:4000});
+  const renderRetry=page.getByRole('button',{name:'上映画面を再読み込み'});
+  await renderRetry.waitFor({timeout:4000});
+  assert.equal(await renderRetry.isEnabled(),true,'Render failure offers an enabled recovery action');
+  await delay(Math.max(0,renderFailureEnd+400-Date.now()));
+  assert.equal(await projection().isVisible(),false,'Render exception still closes the window at endsAt without further snapshots');
+
+  // Verify the action actually reloads into the regular renderer, using a new reservation.
+  await controller.evaluate(()=>{window.novaFixture.suspended=false;});
+  await publish(snapshot(Date.now()-1000,Date.now()+10000));
+  await page.reload();await renderRetry.waitFor({timeout:5000});
+  await page.unroute('**/stop-wave/modules/E37-v7.js');
+  await renderRetry.click();await canvas().waitFor({timeout:8000});
+
   // A fresh document is needed to exercise an actual dynamic-module load failure.
   await page.route('**/stop-wave/modules/E37-v7.js',route=>route.fulfill({status:503,body:'fixture failure'}));
   await page.reload();await projection().waitFor({state:'visible'});
@@ -103,5 +173,5 @@ try {
   assert.deepEqual(errors,[]);
   console.log(JSON.stringify({result:'PASS', fixture:'HTTP/Server state stubbed; actual Nova Output + BroadcastChannel + E37 assets',
     viewport:{width:1280,height:720}, recovered, osClockSkewMs:3600000,
-    checks:['scheduled start','landscape','mid-film reload','end without clear','finished no replay','remote Stop','asset failure/reload','Escape']}));
+    checks:['scheduled start','live Nova visible outside the window','landscape and narrow viewport','mid-film reload','end without clear','finished no replay','remote Stop','render failure end/reload','asset failure/reload','Escape']}));
 } finally { await browser.close(); }
