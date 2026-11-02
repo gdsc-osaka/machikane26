@@ -65,6 +65,14 @@ export interface GameApi {
   startAnalysis(): Promise<void>;
   startInterference(): Promise<void>;
   /**
+   * 未知信号の警告からの制限時間を、秒単位で延長（正）・短縮（負）する。
+   *
+   * 締切は Server が1つだけ持つ。参加者の残り時間、NOVAの18分タイマー、Server の
+   * 時間切れが同時に動く。一時停止は無い。干渉中で締切前のときだけ受け付け、短縮で
+   * 今より前になると、その場で時間切れとして最終送信へ進む。
+   */
+  adjustInterferenceDeadline(deltaSec: number): Promise<void>;
+  /**
    * 参加者の画面を停止波ボタンへ切り替える。
    *
    * 音もLEDもまだ鳴らない。切り替えるだけ。参加者がそのボタンを押しても

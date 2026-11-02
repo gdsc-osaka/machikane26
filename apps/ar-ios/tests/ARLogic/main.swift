@@ -38,7 +38,7 @@ func testAngleCalculations() {
     assertTest(abs(AngleCalculator.angleDifferenceDegrees(a: 179.0, b: -179.0) - 2.0) < 0.01, "Wraparound between 179° and -179° is 2°")
     assertTest(abs(AngleCalculator.angleDifferenceDegrees(a: 0.0, b: 350.0) - 10.0) < 0.01, "Wraparound between 0° and 350° is 10°")
     assertTest(abs(AngleCalculator.angleDifferenceDegrees(a: -170.0, b: 170.0) - 20.0) < 0.01, "Wraparound between -170° and 170° is 20°")
-    assertTest(AngleCalculator.angleDifferenceDegrees(a: -150.0, b: 210.0) == 0.0, "Measured yaw -150° matches the production Step 3 target 210°")
+    assertTest(AngleCalculator.angleDifferenceDegrees(a: -150.0, b: 210.0) == 0.0, "Measured yaw -150° equals 210° via wraparound")
 
     // Exact Inclusive Tolerance Edge Checks
     assertTest(AngleCalculator.isWithinTolerance(current: 15.0, target: 15.0, tolerance: 0.0), "Exact center is within 0 tolerance")
@@ -92,8 +92,8 @@ func testScanEvaluationAndStepProgression() {
     assertTest(!sm.isLayerBVisible, "Pattern Layer B is removed after Step 2")
     assertTest(!sm.shouldSendCompletion(), "Step 2 does NOT trigger completion event")
 
-    // 7. Successful Step 3 scan (PURPLE + 210° yaw, measured as -150°, + 45° elevation)
-    result = sm.evaluateScan(filter: .purple, currentYaw: -152.0, currentElevation: 44.0, isTrackingNormal: true)
+    // 7. Successful Step 3 scan (PURPLE + 135° yaw + 45° elevation)
+    result = sm.evaluateScan(filter: .purple, currentYaw: 133.0, currentElevation: 44.0, isTrackingNormal: true)
     assertTest(result == .success(newStep: 3), "Scan succeeds with PURPLE + matching angles -> Step 3")
     assertTest(sm.currentStep == 3, "Current step is 3")
     assertTest(sm.isCompleted, "Puzzle is marked completed")
@@ -105,7 +105,7 @@ func testScanEvaluationAndStepProgression() {
     assertTest(!sm.shouldSendCompletion(), "shouldSendCompletion is false after being marked sent")
 
     // 9. Subsequent scan on already completed puzzle
-    result = sm.evaluateScan(filter: .purple, currentYaw: -150.0, currentElevation: 45.0, isTrackingNormal: true)
+    result = sm.evaluateScan(filter: .purple, currentYaw: 135.0, currentElevation: 45.0, isTrackingNormal: true)
     assertTest(result == .alreadyCompleted, "Subsequent scan returns .alreadyCompleted")
     assertTest(!sm.shouldSendCompletion(), "Subsequent scan does not re-arm completion event")
 }
@@ -161,7 +161,7 @@ func testStaffOverrideValidationAndDeduplication() {
     smNormal.unlockPuzzle()
     _ = smNormal.evaluateScan(filter: .blue, currentYaw: 90, currentElevation: 45, isTrackingNormal: true)
     _ = smNormal.evaluateScan(filter: .red, currentYaw: 135, currentElevation: 45, isTrackingNormal: true)
-    _ = smNormal.evaluateScan(filter: .purple, currentYaw: -150, currentElevation: 45, isTrackingNormal: true)
+    _ = smNormal.evaluateScan(filter: .purple, currentYaw: 135, currentElevation: 45, isTrackingNormal: true)
     assertTest(smNormal.currentStep == 3, "Setup: smNormal reached Step 3 normally")
     assertTest(smNormal.revealedCoordinates == nil, "Setup: smNormal has no coordinates yet")
 

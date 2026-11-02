@@ -52,8 +52,13 @@ struct ProductionContentView: View {
             VStack(spacing: 0) {
                 HStack {
                     Spacer()
-                    Button { setup = true } label: { Image(systemName: "slider.horizontal.3").padding(10) }
-                        .background(.ultraThinMaterial, in: Circle()).accessibilityLabel("運営・端末設定")
+                    if !control.managementOnline {
+                        Button { setup = true } label: {
+                            Label("運営設定", systemImage: "slider.horizontal.3")
+                                .font(.caption.weight(.semibold)).padding(.horizontal, 12).padding(.vertical, 10)
+                        }
+                        .background(.ultraThinMaterial, in: Capsule()).accessibilityLabel("運営・端末設定")
+                    }
                 }.padding(.horizontal, 18).padding(.top, 8)
                 if !control.isEnabled, let qr = session.joinQR { ParticipantQRView(value: qr.joinUrl).padding(.top, 14) }
                 if let error = session.tracking.errorMessage { Text(error).font(.caption).foregroundStyle(.orange).padding(12).background(.black.opacity(0.75)) }
@@ -84,7 +89,7 @@ struct ProductionContentView: View {
                 }.padding(18).background(.ultraThinMaterial)
             }
             if !setup, scenePhase == .active, let issue = control.qrIssueId, let url = control.qrUrl, let team = control.qrTeam {
-                DeviceJoinQRView(control: control, issue: issue, team: team, url: url).id(issue)
+                DeviceJoinQRView(control: control, issue: issue, team: team, url: url, openSettings: { setup = true }).id(issue)
             }
             if session.filterPanelOpen || !session.injector.held.isEmpty, !isStopWavePlaying {
                 Color.clear.contentShape(Rectangle())
@@ -96,6 +101,18 @@ struct ProductionContentView: View {
                 }.opacity(session.filterPanelOpen ? session.filterTrayOpacity : 0)
                     .offset(y: (1-session.filterTrayOpacity)*16)
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
+            }
+        }.overlay(alignment: .topTrailing) {
+            if control.managementOnline {
+                Color.clear.frame(width: 96, height: 68)
+                    .contentShape(Rectangle())
+                    .onLongPressGesture(minimumDuration: 2) { setup = true }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("運営・端末設定")
+                    .accessibilityHint("2秒間長押しすると設定を開きます")
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityAction { setup = true }
+                    .padding(.trailing, 18).padding(.top, 8)
             }
         }.overlayPreferenceValue(InjectorBarAnchor.self) { anchor in
             GeometryReader { geometry in
@@ -200,7 +217,7 @@ private struct ProductionSetupView: View {
                 }
                 ProductionTrackingControls(tracking: session.tracking, rescan: session.rescanFloor)
                 DeviceControlSetupSection(control: control)
-                Section("実Serverへ接続") {
+                DisclosureGroup("高度な設定（旧方式の直接接続）") {
                     TextField("wss://…/ws?sessionId=…&teamId=A", text: $url).textInputAutocapitalization(.never).autocorrectionDisabled()
                     TextField("端末のclientId", text: $clientId).textInputAutocapitalization(.never)
                     SecureField("AR_DEVICE_TOKEN（保存しません）", text: $token)
@@ -211,7 +228,7 @@ private struct ProductionSetupView: View {
                     Button("現在状態を再同期") { session.connection.requestSync() }.disabled(!session.online)
                 }.disabled(control.isEnabled)
                 Section("新しい床マーカー") {
-                    Text("印刷した画像の実幅を入力してください。画像のピクセル寸法からは推測しません。")
+                    Text("マーカーの実幅は20cmを初期値にしています。異なる場合は変更してください。")
                     TextField("実幅（cm）", text: $width).keyboardType(.decimalPad)
                     Picker("床地点", selection: $point) { ForEach(["A-1", "A-2", "A-3", "A-4"], id: \.self) { Text($0) } }
                     Picker("設置方向の較正", selection: $yaw) { ForEach([0, 90, 180, 270], id: \.self) { Text("\($0)°") } }
@@ -258,7 +275,7 @@ private struct ProductionTrackingControls: View {
             Text("十字は床面の固定確認用です。補正OFFでは設置時の位置へ戻し、画像マーカーからの追従補正を止めます。")
                 .font(.caption).foregroundStyle(.secondary)
             Text(tracking.floorDiagnostics.summary).font(.caption.monospaced()).textSelection(.enabled)
-            Button("床マーカーを再スキャン", action: rescan)
+            Button("ARをリセット（床マーカーを再認識）", action: rescan)
             Text("通信・チーム・解析進捗は保持します。閉じてから床を再捕捉してください。")
                 .font(.caption).foregroundStyle(.secondary)
         }

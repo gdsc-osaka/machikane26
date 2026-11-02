@@ -143,6 +143,15 @@ export interface GlobalState {
    * これは「分からない」ではなく「0件」として正しい。
    */
   sharedObservations: Observation[] | null;
+  /**
+   * 未知信号の警告からの制限時間。数え始めと、切れる時刻（ISO）。
+   *
+   * 正本は Server の interferenceEndsAt。参加者の残り時間・NOVAの18分タイマー・
+   * Server の時間切れがすべてこれを読む。スタッフの延長・短縮で終わりだけ動き、
+   * 数え始めは動かない。干渉開始前や、旧Serverで分からないときは null。
+   */
+  interferenceStartedAt: string | null;
+  interferenceEndsAt: string | null;
 }
 
 /** 何が起きたかを全部記録する追記専用ログ */

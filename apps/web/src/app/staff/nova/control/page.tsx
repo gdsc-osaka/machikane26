@@ -45,6 +45,16 @@ import {
 } from "@/features/nova/window-channel";
 import { useStaffSession } from "@/features/staff/session-management/StaffSessionProvider";
 import { staffWebSocketEndpoint } from "@/lib/staff-connection";
+import { api } from "@/lib/api";
+import { useAction } from "@/features/staff/hooks/useAction";
+import {
+  TIME_LIMIT_ADJUSTMENTS,
+  formatTimeLimit,
+  timeLimitAdjustable,
+  timeLimitAdjustmentLabel,
+  timeLimitRemainingSec,
+} from "@/features/staff/time-limit";
+import { novaServerNow } from "@/features/nova/stop-wave";
 
 const LOCAL_GATE_LABELS: Partial<Record<NovaLocalGateKey, string>> = {
   q05TimeLimitRescueConfirmed:
@@ -347,6 +357,31 @@ export default function NovaControlPage() {
   );
   const phase = playerSummary.snapshot?.phase ?? null;
   const mediaState = playerSummary.mediaState;
+
+  // 制限時間（Serverの締切）。上映画面と同じServer時刻の推定で数える
+  const timeLimitAction = useAction();
+  const [timeLimitNow, setTimeLimitNow] = useState<number | null>(null);
+  const serverClock = playerSummary.snapshot?.serverClock;
+  useEffect(() => {
+    const tick = () => setTimeLimitNow(
+      novaServerNow(serverClock, performance.timeOrigin + performance.now(), Date.now())
+    );
+    tick();
+    const timer = setInterval(tick, 250);
+    return () => clearInterval(timer);
+  }, [serverClock]);
+  const interferenceEndsAt = playerSummary.snapshot?.interferenceEndsAt ?? null;
+  // 干渉中だけ数える。最終送信へ進んだあとは締切に意味が無いので「終了」と出す
+  const serverTimeLimitRemaining = timeLimitNow === null || phase !== "INTERFERENCE"
+    ? null
+    : timeLimitRemainingSec(interferenceEndsAt, timeLimitNow);
+  const serverTimeLimitLabel = serverTimeLimitRemaining !== null
+    ? formatTimeLimit(serverTimeLimitRemaining)
+    : interferenceEndsAt !== null && (phase === "FINAL_TRANSMISSION" || phase === "FINISHED")
+      ? "終了"
+      : "--:--";
+  const serverTimeLimitAdjustable = timeLimitNow !== null
+    && timeLimitAdjustable(phase ?? "", interferenceEndsAt, timeLimitNow);
   useEffect(() => {
     const shouldPoll = shouldPollForQ04Unlock({
       socketOpen: socketStatus === "open",
@@ -756,105 +791,78 @@ export default function NovaControlPage() {
               )}
             </div>
 
-            {/* 18:00 Auto-Shutdown Countdown Timer Controls */}
-            <div className="mt-3 rounded-lg border border-rose-500/40 bg-rose-950/30 p-3 text-xs">
-              <div className="flex items-center justify-between">
+            {/* 18分 自動遮断タイマー。残り時間はServerの締切が正本で、参加者のスマホと同じ値 */}
+            <div
+              className="mt-3 rounded-lg border border-rose-500/40 bg-rose-950/30 p-3 text-xs"
+              data-testid="control-time-limit"
+            >
+              <div className="flex items-center justify-between gap-2">
                 <span className="font-bold text-rose-300">
-                  18分 自動遮断カウントダウンタイマー (Q03連動)
+                  18分 制限時間（Server・参加者と共通）
                 </span>
                 <span
                   data-testid="control-shutdown-timer"
                   className={`rounded px-2.5 py-0.5 font-mono text-base font-extrabold ${
-                    playerSummary.shutdownTimer?.active
+                    serverTimeLimitRemaining !== null
                       ? "bg-rose-600 text-white"
                       : "bg-slate-800 text-slate-400"
                   }`}
                 >
-                  {playerSummary.shutdownTimer?.formatted ?? "18:00"}
+                  {serverTimeLimitLabel}
                 </span>
               </div>
+              <p className="mt-1 text-[11px] text-slate-400">
+                上映画面:{" "}
+                <span className="font-mono text-slate-200" data-testid="control-output-timer">
+                  {playerSummary.shutdownTimer?.active
+                    ? `${playerSummary.shutdownTimer.formatted}${
+                        playerSummary.shutdownTimer.running ? "" : "（停止表示）"
+                      }${playerSummary.shutdownTimer.serverSynced === false ? "・Server未接続の仮表示" : ""}`
+                    : "非表示"}
+                </span>
+                {" "}— Q03の警告で自動表示、Q05の「送信！」で止まります。
+              </p>
               <div className="mt-2 flex flex-wrap gap-1.5">
+                {TIME_LIMIT_ADJUSTMENTS.map((deltaSec) => (
+                  <button
+                    key={deltaSec}
+                    type="button"
+                    data-testid={`time-limit-adjust-${deltaSec}`}
+                    disabled={timeLimitAction.busy || !serverTimeLimitAdjustable}
+                    onClick={() =>
+                      timeLimitAction.run(() => api.adjustInterferenceDeadline(deltaSec))
+                    }
+                    className={`rounded px-2.5 py-1 font-bold disabled:opacity-40 ${
+                      deltaSec > 0
+                        ? "bg-rose-600 text-white hover:bg-rose-500"
+                        : "border border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700"
+                    }`}
+                  >
+                    {timeLimitAdjustmentLabel(deltaSec)}
+                  </button>
+                ))}
                 <button
                   type="button"
-                  data-testid="timer-toggle-btn"
-                  onClick={() =>
-                    sendIntent({ kind: "TIMER_CONTROL", action: "TOGGLE" })
-                  }
-                  className="rounded bg-rose-600 px-2.5 py-1 font-bold text-white hover:bg-rose-500"
-                >
-                  {playerSummary.shutdownTimer?.running ? "⏸ 一時停止" : "▶ 開始/再開"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    sendIntent({
-                      kind: "TIMER_CONTROL",
-                      action: "ADJUST",
-                      deltaSec: -60,
-                    })
-                  }
-                  className="rounded border border-slate-700 bg-slate-800 px-2 py-1 text-slate-200 hover:bg-slate-700"
-                >
-                  -1分
-                </button>
-                <button
-                  type="button"
+                  data-testid="timer-visibility-btn"
                   onClick={() =>
                     sendIntent({
                       kind: "TIMER_CONTROL",
-                      action: "ADJUST",
-                      deltaSec: 60,
+                      action: playerSummary.shutdownTimer?.active ? "HIDE" : "SHOW",
                     })
                   }
-                  className="rounded border border-slate-700 bg-slate-800 px-2 py-1 text-slate-200 hover:bg-slate-700"
+                  className="rounded border border-slate-700 bg-slate-900 px-2 py-1 text-slate-300 hover:bg-slate-800"
                 >
-                  +1分
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    sendIntent({
-                      kind: "TIMER_CONTROL",
-                      action: "ADJUST",
-                      deltaSec: -10,
-                    })
-                  }
-                  className="rounded border border-slate-700 bg-slate-800 px-2 py-1 text-slate-200 hover:bg-slate-700"
-                >
-                  -10秒
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    sendIntent({
-                      kind: "TIMER_CONTROL",
-                      action: "ADJUST",
-                      deltaSec: 10,
-                    })
-                  }
-                  className="rounded border border-slate-700 bg-slate-800 px-2 py-1 text-slate-200 hover:bg-slate-700"
-                >
-                  +10秒
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    sendIntent({ kind: "TIMER_CONTROL", action: "RESET" })
-                  }
-                  className="rounded border border-slate-700 bg-slate-800 px-2 py-1 text-slate-200 hover:bg-slate-700"
-                >
-                  18:00リセット
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    sendIntent({ kind: "TIMER_CONTROL", action: "HIDE" })
-                  }
-                  className="rounded border border-slate-700 bg-slate-900 px-2 py-1 text-slate-400 hover:bg-slate-800"
-                >
-                  非表示
+                  {playerSummary.shutdownTimer?.active ? "上映画面で隠す" : "上映画面に表示"}
                 </button>
               </div>
+              <p className="mt-1.5 text-[11px] text-slate-400">
+                延長・短縮はServerの締切を動かします。参加者のスマホ・時間切れの判定も同時に変わります（一時停止はありません）。
+              </p>
+              {timeLimitAction.error && (
+                <p role="alert" className="mt-1 text-[11px] text-rose-300">
+                  {timeLimitAction.error}
+                </p>
+              )}
             </div>
 
             {/* Stop-Wave Common Clock Sync Lane Status (Part C / §10) */}

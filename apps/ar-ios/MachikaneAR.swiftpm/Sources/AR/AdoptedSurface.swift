@@ -92,7 +92,24 @@ enum AdoptedSurface {
             switch filter { case .none: return 0; case .blue: return 1; case .red: return 2; case .green: return 3; case .yellow: return 4; case .purple: return 5 }
         }
         let extent = filterPass?.halfExtent(at: observedAt)
-        let packed = index(filter) + (extent == nil ? 0 : 64 + 8 * index(filterPass!.target))
+        var packed = index(filter) + (extent == nil ? 0 : 64 + 8 * index(filterPass!.target))
+        // RealityKit's model sort group performs a depth pass before the wire
+        // color pass. Keep the existing appearance on iOS 16/17, where this
+        // API is unavailable. The shader flag suppresses only the transparent
+        // wire-interior discard while this depth prepass is active.
+        if #available(iOS 18.0, *) {
+            if openingTime < 6.5 {
+                if entity.components[ModelSortGroupComponent.self] == nil {
+                    let group = ModelSortGroup(depthPass: .prePass)
+                    entity.components.set(ModelSortGroupComponent(group: group, order: 0))
+                }
+                material.writesDepth = true
+                material.readsDepth = true
+                packed += 256
+            } else {
+                entity.components.remove(ModelSortGroupComponent.self)
+            }
+        }
         let a: Float = step >= 1 ? 1 : peelingStep == 1 ? peel : 0
         let b: Float = step >= 2 ? 1 : peelingStep == 2 ? peel : 0
         let d = distance.isFinite && distance > 0 ? max(0.5, min(2.5, distance)) : 1.1

@@ -15,10 +15,13 @@ export function buildJoinWaitingScreen(teamId: string) {
     { key: "観測装置", value: "1台" },
   ],
   waitingLabel: "スタッフの説明が始まるまでお待ちください",
+  // シークレットモードでは、ブラウザを閉じると参加登録（Cookie）が消える
+  keepOpenNotice: "ゲームが終わるまで、このブラウザは閉じずに使ってください。",
   } as const satisfies {
     meta: ScreenMeta;
     infoCardLabel: string;
     infoRows: readonly InfoRow[];
     waitingLabel: string;
+    keepOpenNotice: string;
   };
 }

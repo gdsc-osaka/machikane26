@@ -7,18 +7,37 @@ import { ClockIcon } from "./icons";
 /**
  * 制限時間（秒）。未知信号の警告（Mission2 の EXTERNAL SIGNAL DETECTED）から18分。
  * 締切は Server が干渉開始時に確定し、STATE_SYNC の interferenceEndsAt で届く。
- * それより前（Mission1）は残り時間を出さない。
+ * スタッフが延長・短縮すると interferenceEndsAt だけが動き、数え始め（interferenceStartedAt）は
+ * 動かない。それより前（Mission1）は残り時間を出さない。
  */
 export const MISSION_TOTAL_SECONDS = 18 * 60;
 
 const DEADLINE_KEY = "machikane26:mission-deadline";
+/** 制限時間の数え始め（epoch ms）。延長・短縮されても動かない */
+const START_KEY = "machikane26:mission-start";
 /** 停止波の送信時点で止めた残り時間（秒） */
 const STOPPED_KEY = "machikane26:mission-stopped-remaining";
 
+function storedTime(key: string): number | null {
+  const value = Number(sessionStorage.getItem(key));
+  return !value || Number.isNaN(value) ? null : value;
+}
+
 function remainingFromDeadline() {
-  const deadline = Number(sessionStorage.getItem(DEADLINE_KEY));
-  if (!deadline || Number.isNaN(deadline)) return null;
+  const deadline = storedTime(DEADLINE_KEY);
+  if (deadline === null) return null;
   return Math.max((deadline - serverNow()) / 1000, 0);
+}
+
+/**
+ * 数え始めから締切までの長さ（秒）。延長・短縮のあとは 18 分ではなくなる。
+ * 数え始めが分からない（旧Server）ときは `fallback` のまま。
+ */
+function totalFromStorage(fallback: number) {
+  const deadline = storedTime(DEADLINE_KEY);
+  const start = storedTime(START_KEY);
+  if (deadline === null || start === null || deadline <= start) return fallback;
+  return (deadline - start) / 1000;
 }
 
 /** 停止波を送信したときに呼ぶ。以降 `stopped` のタイマーはこの時点の残り時間で止まる。 */
@@ -36,13 +55,14 @@ export function stopMissionTimer() {
 /**
  * 未知信号の警告から、停止波を送信するまでにかかった時間（秒）。クリアタイムに使う。
  * 送信前なら今までの経過時間。残り時間の記録がなければ null。
+ * 延長・短縮されていても、数え始めから実際にかかった時間になる（締切 − 数え始め − 残り）。
  */
 export function missionElapsedSeconds(total = MISSION_TOTAL_SECONDS): number | null {
   try {
     const stopped = sessionStorage.getItem(STOPPED_KEY);
     const remaining =
       stopped !== null && !Number.isNaN(Number(stopped)) ? Number(stopped) : remainingFromDeadline();
-    return remaining === null ? null : Math.max(total - remaining, 0);
+    return remaining === null ? null : Math.max(totalFromStorage(total) - remaining, 0);
   } catch {
     return null;
   }
@@ -52,6 +72,7 @@ export function missionElapsedSeconds(total = MISSION_TOTAL_SECONDS): number | n
 export function resetMissionTimer() {
   try {
     sessionStorage.removeItem(DEADLINE_KEY);
+    sessionStorage.removeItem(START_KEY);
     sessionStorage.removeItem(STOPPED_KEY);
   } catch {
     // 書けない環境では何もしない
@@ -71,6 +92,8 @@ export function formatMinutes(totalSeconds: number) {
  * 未知信号の警告以降の画面にだけ置く。締切は Server の interferenceEndsAt を使うので、遅れて参加しても
  * 再読み込みしても、どの端末でも同じ残り時間になる。締切がまだ届いていないとき（受信直後の一瞬など）だけ、
  * この端末で最初に表示した時点から数える。時間切れのあとも 00:00 のまま数え直さない。
+ * スタッフが延長・短縮すると Server が STATE_SYNC を送り直すので、新しい締切でそのまま数え直す。
+ * バーの長さは数え始め（interferenceStartedAt）から締切までを満タンとする。
  * 0 秒になっても画面は進めない。停止波送信画面へは Server が締切で送る FINAL_TRANSMISSION_STARTED で移る。
  * 締切は sessionStorage にも写し、停止波を送るまでにかかった時間（クリアタイム）の計算に使う。
  * `stopped` のときは停止波を送信した時点の残り時間を表示したまま動かさない。
@@ -86,7 +109,11 @@ export function MissionTimer({
 }) {
   // SSRと初回クライアント描画を一致させるため、満タンから始める
   const [seconds, setSeconds] = useState(total);
-  const serverEndsAt = useParticipantState().snapshot?.interferenceEndsAt ?? null;
+  // 延長・短縮のあとはバーの満タンが 18 分ではなくなる。SSRと揃えるため初期値は total
+  const [fullSeconds, setFullSeconds] = useState(total);
+  const snapshot = useParticipantState().snapshot;
+  const serverEndsAt = snapshot?.interferenceEndsAt ?? null;
+  const serverStartedAt = snapshot?.interferenceStartedAt ?? null;
 
   useEffect(() => {
     if (stopped) {
@@ -98,16 +125,27 @@ export function MissionTimer({
       // 外部ストレージの値を描画に反映するための同期
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setSeconds(frozen);
+      setFullSeconds(totalFromStorage(total));
       return;
     }
 
     let deadline = serverEndsAt ? Date.parse(serverEndsAt) : Number(sessionStorage.getItem(DEADLINE_KEY));
     if (!deadline || Number.isNaN(deadline)) deadline = serverNow() + total * 1000;
-    if (String(deadline) !== sessionStorage.getItem(DEADLINE_KEY)) {
-      // 新しい締切（新しい回、または Server から届いた締切）。前回止めた値は捨てる
+    const deadlineChanged = String(deadline) !== sessionStorage.getItem(DEADLINE_KEY);
+    if (deadlineChanged) {
+      // 新しい締切（新しい回、Server から届いた締切、またはスタッフの延長・短縮）。
+      // 止めた値が残るのは送信後だけで、延長・短縮は送信前にしか起きないので捨ててよい
       sessionStorage.setItem(DEADLINE_KEY, String(deadline));
       sessionStorage.removeItem(STOPPED_KEY);
     }
+    // 数え始め。Server が送らない（旧Server）ときは締切から 18 分戻した時刻とみなす
+    const started = serverStartedAt ? Date.parse(serverStartedAt) : NaN;
+    if (Number.isFinite(started) && started < deadline) {
+      sessionStorage.setItem(START_KEY, String(started));
+    } else if (deadlineChanged || storedTime(START_KEY) === null) {
+      sessionStorage.setItem(START_KEY, String(deadline - total * 1000));
+    }
+    setFullSeconds(totalFromStorage(total));
 
     const update = () => {
       setSeconds(Math.max((deadline - serverNow()) / 1000, 0));
@@ -116,9 +154,9 @@ export function MissionTimer({
     update();
     const id = setInterval(update, 250);
     return () => clearInterval(id);
-  }, [stopped, total, serverEndsAt]);
+  }, [stopped, total, serverEndsAt, serverStartedAt]);
 
-  const ratio = total > 0 ? Math.min(Math.max(seconds / total, 0), 1) : 0;
+  const ratio = fullSeconds > 0 ? Math.min(Math.max(seconds / fullSeconds, 0), 1) : 0;
   const urgent = !stopped && seconds <= 60;
 
   return (
@@ -145,7 +183,7 @@ export function MissionTimer({
         className="h-2 flex-1 overflow-hidden rounded-full bg-surface-chip-alt"
         role="progressbar"
         aria-valuemin={0}
-        aria-valuemax={total}
+        aria-valuemax={Math.round(fullSeconds)}
         aria-valuenow={Math.floor(seconds)}
         aria-label={label}
       >

@@ -37,9 +37,9 @@ private func testExactPublicAPI() {
         "FINAL_PUZZLE_COMPLETED_RESULT",
         "FINAL_PUZZLE_STEP_SET",
         "FINAL_TRANSMISSION_STARTED",
-        "STOP_WAVE_EFFECT_STARTED", "PARTICIPANT_JOIN_QR_SET", "TEAM_RESET"
+        "STOP_WAVE_EFFECT_STARTED", "PARTICIPANT_JOIN_QR_SET", "PARTICIPANT_JOINED", "TEAM_RESET"
     ]
-    assertEqual(ARGameplayEnvelope.supportedTypes, expectedTypes, "ARGameplayEnvelope includes QR and team reset")
+    assertEqual(ARGameplayEnvelope.supportedTypes, expectedTypes, "ARGameplayEnvelope includes QR, participant join and team reset")
 
     // ARCommunicationState initial properties
     let state = ARCommunicationState()
@@ -961,8 +961,9 @@ private func testInterferenceEffectAt() {
         catch let error as ARGameplayDecodeError { return error }
         catch { return .invalidJson }
     }
-    assertEqual(decodeStarted(#"{ "phase": "INTERFERENCE" }"#), .invalidPayload, "INTERFERENCE_STARTED without effectAt is rejected")
+    assertEqual(decodeStarted(#"{ "phase": "INTERFERENCE" }"#), nil, "Older Server without effectAt is accepted")
     assertEqual(decodeStarted(#"{ "phase": "INTERFERENCE", "effectAt": "soon" }"#), .invalidPayload, "A non-ISO effectAt is rejected")
+    assertEqual(decodeStarted(#"{ "phase": "INTERFERENCE", "effectAt": null }"#), .invalidPayload, "Null effectAt is rejected")
     assertEqual(decodeStarted(#"{ "phase": "INTERFERENCE", "effectAt": "2026-10-17T03:00:00.500Z" }"#), nil, "effectAt with milliseconds decodes")
 
     var state = ARCommunicationState()
@@ -982,14 +983,26 @@ private func testInterferenceEffectAt() {
     assertTest(!state.isNoiseShown(at: effectAt.addingTimeInterval(-0.1)), "Noise waits for effectAt")
     assertTest(state.isNoiseShown(at: effectAt), "Noise starts at effectAt")
 
-    // A reconnect snapshot reports interference that is already underway.
+    // A same-version snapshot must not cause a known reservation to start early.
     _ = state.applySnapshot(ARStateSyncData(
         assigned: true, phase: "INTERFERENCE", interferenceCleared: false, finalPuzzleUnlocked: false,
         coordinatesRevealed: false, stopWaveEffectStarted: false, stopWaveEffectStartedAt: nil,
         stopWaveEffectEndsAt: nil, gameClearedAt: nil, stateVersion: 2, sessionId: "session-001",
         teamId: "A", timestamp: "2026-10-17T03:00:00.000Z"))
-    assertEqual(state.noiseEffectAt, nil, "Snapshot clears the pending start time")
-    assertTest(state.isNoiseShown(at: effectAt.addingTimeInterval(-10)), "Noise from a snapshot shows at once")
+    assertEqual(state.noiseEffectAt, "2026-10-17T03:00:00.500Z", "Same-version snapshot preserves the reservation")
+    assertTest(!state.isNoiseShown(at: effectAt.addingTimeInterval(-10)), "Snapshot does not start noise early")
+    _ = state.applySnapshot(ARStateSyncData(
+        assigned: true, phase: "INTERFERENCE", interferenceCleared: false, finalPuzzleUnlocked: false,
+        coordinatesRevealed: false, stopWaveEffectStarted: false, stopWaveEffectStartedAt: nil,
+        stopWaveEffectEndsAt: nil, gameClearedAt: nil, stateVersion: 3, sessionId: "session-001",
+        teamId: "A", timestamp: "2026-10-17T03:00:01.000Z"))
+    assertEqual(state.noiseEffectAt, nil, "Newer snapshot clears the old reservation")
+    assertTest(state.isNoiseShown(at: effectAt.addingTimeInterval(-10)), "Unknown snapshot start shows at once")
+    _ = state.receive(ARGameplayEnvelope(
+        protocolVersion: "0.1", type: "INTERFERENCE_STARTED", requestId: nil, sessionId: "session-001",
+        teamId: nil, timestamp: "2026-10-17T03:00:02.000Z", stateVersion: 4,
+        payload: .interferenceStarted(phase: "INTERFERENCE", effectAt: nil)))
+    assertTest(state.isNoiseShown(at: effectAt.addingTimeInterval(-10)), "Legacy start without effectAt shows at once")
 }
 
 // MARK: - 10. Stop Wave Timeline Calculations

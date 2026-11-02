@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const {
   applyStatusReport, deriveDeviceStatus, planDeviceAssignments, qrIssueAllowed, readyCount,
-  recordGameConnection, recordGameDisconnection, recordQrDeliveryFailure, recordQrIssue, qrIssueNeeded,
+  recordGameConnection, recordGameDisconnection, recordParticipantJoined, recordQrDeliveryFailure, recordQrIssue, qrIssueNeeded,
 } = require("../src/domain/device-switch.ts");
 
 const NOW = Date.parse("2026-10-26T10:00:00Z");
@@ -135,4 +135,42 @@ test("the current count is per device, not per acknowledgement", () => {
   });
   assert.equal(readyCount({ ...deviceSwitch, devices: readyDevices }, NOW), 4);
   assert.equal(readyCount({ ...deviceSwitch, devices: [readyDevices[0], readyDevices[0], ...deviceSwitch.devices.slice(2)] }, NOW), 2);
+});
+
+test("a participant join shows JOINED, survives QR failures and reconnects, and a new QR starts over", () => {
+  const deviceSwitch = freshSwitch();
+  let device = recordGameConnection(deviceSwitch.devices[0], connection());
+  device = applyStatusReport(deviceSwitch, device, report("CONNECTED"), "q1", NOW).device;
+  device = recordQrIssue(device, issue("i1"));
+  device = applyStatusReport(deviceSwitch, device, report("READY", { issueRequestId: "i1" }), "q2", NOW).device;
+  // Records saved before the field existed have no join.
+  assert.equal(deriveDeviceStatus(device, NOW), "READY");
+  assert.equal(qrIssueNeeded(device, NOW), false);
+
+  const joined = recordParticipantJoined(device, NOW);
+  assert.equal(deriveDeviceStatus(joined, NOW), "JOINED");
+  assert.equal(recordParticipantJoined(joined, NOW + 1000).participantJoinedAt, joined.participantJoinedAt);
+  assert.equal(readyCount({ ...deviceSwitch, devices: [joined] }, NOW), 1);
+  // The QR is used up: a reissue for another phone is allowed, and its expiry does not matter.
+  assert.equal(qrIssueNeeded(joined, NOW), true);
+  assert.equal(deriveDeviceStatus(joined, NOW + 30 * 60_000), "JOINED");
+
+  // The AR hiding or losing the QR afterwards is not a failure of the joined team.
+  const hidden = applyStatusReport(deviceSwitch, joined,
+    report("FAILED", { issueRequestId: "i1", errorCode: "QR_UNAVAILABLE", retryable: true }), "q3", NOW).device;
+  assert.equal(deriveDeviceStatus(hidden, NOW), "JOINED");
+  assert.equal(qrIssueAllowed(hidden), true);
+  // Other failures, and a lost game connection, still show.
+  const broken = applyStatusReport(deviceSwitch, joined,
+    report("FAILED", { issueRequestId: null, errorCode: "GAME_CONNECTION_FAILED", retryable: true }), "q4", NOW).device;
+  assert.equal(deriveDeviceStatus(broken, NOW), "FAILED");
+  const offline = recordGameDisconnection(joined, "c1");
+  assert.equal(deriveDeviceStatus(offline, NOW), "PENDING");
+  const back = applyStatusReport(deviceSwitch, recordGameConnection(offline, connection("c2")), report("CONNECTED"), "q5", NOW).device;
+  assert.equal(deriveDeviceStatus(back, NOW), "JOINED");
+
+  // A new QR for the next phone must be shown and joined again.
+  const reissued = recordQrIssue(hidden, issue("i2"));
+  assert.equal(reissued.participantJoinedAt, null);
+  assert.equal(deriveDeviceStatus(reissued, NOW), "CONNECTED");
 });

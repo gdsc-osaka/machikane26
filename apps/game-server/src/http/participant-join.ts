@@ -49,11 +49,13 @@ export async function handleParticipantJoin(request: Request, env: RuntimeEnv, c
 
 	try {
 		// The team's previous Access was revoked in the same D1 batch; drop its live sockets too.
+		// The new Access's first connection then tells the team's AR to hide the used QR.
 		const game = env.GAME_STATE.getByName(result.sessionId) as unknown as DurableObjectStub<GameState>;
-		await game.closeRevokedParticipantSockets(result.teamId, result.participantAccessId);
+		await game.participantAccessRedeemed(result.teamId, result.participantAccessId);
 	} catch {
 		// The join itself succeeded; an old socket still fails its next Cookie check on reconnect.
-		console.error("Could not close sockets of the revoked Participant Access");
+		// Staff can still hide the QR on the AR by hand.
+		console.error("Could not notify the GameState of the redeemed Participant Access");
 	}
 
 	const cookie = [

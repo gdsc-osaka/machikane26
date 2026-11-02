@@ -56,7 +56,8 @@
               "INTERFERENCE_REMOVAL_PRESENTED",
               "INTERFERENCE_SETTINGS_SUBMITTED",
               "INTERFERENCE_SETTINGS_OVERRIDE_REQUESTED",
-              "INTERFERENCE_CLEAR_OVERRIDE_REQUESTED"
+              "INTERFERENCE_CLEAR_OVERRIDE_REQUESTED",
+              "INTERFERENCE_DEADLINE_ADJUST_REQUESTED"
             ]
           }
         },
@@ -84,7 +85,8 @@
               "INTERFERENCE_REMOVAL_PRESENTED_RESULT",
               "INTERFERENCE_SETTINGS_SUBMITTED_RESULT",
               "INTERFERENCE_SETTINGS_OVERRIDE_REQUESTED_RESULT",
-              "INTERFERENCE_CLEAR_OVERRIDE_REQUESTED_RESULT"
+              "INTERFERENCE_CLEAR_OVERRIDE_REQUESTED_RESULT",
+              "INTERFERENCE_DEADLINE_ADJUST_REQUESTED_RESULT"
             ]
           }
         },
@@ -456,6 +458,50 @@
           }
         }
       }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "INTERFERENCE_DEADLINE_ADJUST_REQUESTED"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "teamId": {
+            "type": "null"
+          },
+          "payload": {
+            "$ref": "#/$defs/interferenceDeadlineAdjustPayload"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "INTERFERENCE_DEADLINE_ADJUST_REQUESTED_RESULT"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "teamId": {
+            "type": "null"
+          },
+          "payload": {
+            "$ref": "#/$defs/interferenceDeadlineAdjustResultPayload"
+          }
+        }
+      }
     }
   ],
   "additionalProperties": false,
@@ -477,7 +523,9 @@
         "INTERFERENCE_SETTINGS_OVERRIDE_REQUESTED",
         "INTERFERENCE_SETTINGS_OVERRIDE_REQUESTED_RESULT",
         "INTERFERENCE_CLEAR_OVERRIDE_REQUESTED",
-        "INTERFERENCE_CLEAR_OVERRIDE_REQUESTED_RESULT"
+        "INTERFERENCE_CLEAR_OVERRIDE_REQUESTED_RESULT",
+        "INTERFERENCE_DEADLINE_ADJUST_REQUESTED",
+        "INTERFERENCE_DEADLINE_ADJUST_REQUESTED_RESULT"
       ]
     },
     "interferenceStartResultPayload": {
@@ -725,6 +773,45 @@
         },
         "teamId": {
           "$ref": "./common.schema.json#/$defs/teamId"
+        }
+      },
+      "additionalProperties": false
+    },
+    "interferenceDeadlineAdjustPayload": {
+      "description": "Staffが未知信号の警告からの制限時間（interferenceEndsAt）を延長・短縮する。deltaSecは秒単位の増減で、正なら延長、負なら短縮。0は送らない。",
+      "type": "object",
+      "required": [
+        "deltaSec"
+      ],
+      "properties": {
+        "deltaSec": {
+          "type": "integer",
+          "minimum": -600,
+          "maximum": 600,
+          "not": {
+            "const": 0
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "interferenceDeadlineAdjustResultPayload": {
+      "description": "調整後の締切。短縮で現在時刻より前になる場合は現在時刻に丸め、直後に時間切れとして扱う。",
+      "type": "object",
+      "required": [
+        "ok",
+        "interferenceStartedAt",
+        "interferenceEndsAt"
+      ],
+      "properties": {
+        "ok": {
+          "const": true
+        },
+        "interferenceStartedAt": {
+          "$ref": "./common.schema.json#/$defs/timestamp"
+        },
+        "interferenceEndsAt": {
+          "$ref": "./common.schema.json#/$defs/timestamp"
         }
       },
       "additionalProperties": false

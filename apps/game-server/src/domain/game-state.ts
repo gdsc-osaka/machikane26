@@ -12,7 +12,12 @@ export interface GameSessionState {
 	phase: GamePhase;
 	stateVersion: number;
 	updatedAt: string;
-	/** Fixed when INTERFERENCE starts (config/game.ts). Absent before that. */
+	/**
+	 * When the time limit started counting (the INTERFERENCE start). Fixed once and never moved by a
+	 * Staff adjustment. Sessions saved before this field existed derive it from interferenceEndsAt.
+	 */
+	interferenceStartedAt?: string;
+	/** Fixed when INTERFERENCE starts (config/game.ts); Staff may extend or shorten it. Absent before that. */
 	interferenceEndsAt?: string;
 	/** Why FINAL_TRANSMISSION started. Kept across retries so NOVA can distinguish the time limit. */
 	finalTransmissionReason?: "STAFF" | "TIMEOUT";

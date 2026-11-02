@@ -142,6 +142,8 @@ try {
 
 	// Re-registering the team from a new QR revokes the old Access and closes its live socket at once.
 	const oldDevice = await participant("A", firstCookie);
+	// This is the first connection of the Access redeemed at the start.
+	await ar.wait("PARTICIPANT_JOINED");
 	assert.equal((await join(issueJoinCode())).status, 200);
 	assert.equal(await oldDevice.closed, 4001);
 	await assert.rejects(participant("A", firstCookie), /Upgrade rejected: 401/);
@@ -162,6 +164,14 @@ try {
 	assert.equal(qrJoin.status, 200);
 	assert.deepEqual(await qrJoin.json(), { sessionId, teamId: "A" });
 	assert.equal((await join(qrUrl.searchParams.get("code"))).status, 409);
+	// The new Access's first connection tells the AR to hide the used QR; a reconnect does not.
+	const qrCookie = qrJoin.headers.get("set-cookie").split(";")[0];
+	const qrPhone = await participant("A", qrCookie);
+	assert.deepEqual((await ar.wait("PARTICIPANT_JOINED")).payload, {});
+	await participant("A", qrCookie);
+	assert.equal(await qrPhone.closed, 4000);
+	await delay(150);
+	assert.equal(ar.queue.some((event) => event.type === "PARTICIPANT_JOINED"), false);
 	// A newer QR revokes the unused one still on screen.
 	await send(staff, message("PARTICIPANT_JOIN_QR_REQUESTED", null, { teamId: "A" }), "PARTICIPANT_JOIN_QR_REQUESTED_RESULT");
 	const replaced = new URL((await ar.wait("PARTICIPANT_JOIN_QR_SET")).payload.joinUrl).searchParams.get("code");

@@ -4,6 +4,7 @@ import { useGameState } from "@/features/staff/hooks/useGameState";
 import { PhaseBar } from "@/features/staff/components/PhaseBar";
 import { StaffNotices } from "@/features/staff/components/StaffNotices";
 import { TeamCard } from "@/features/staff/components/TeamCard";
+import { ParticipantRescuePanel } from "@/features/staff/components/ParticipantRescuePanel";
 import { isMock } from "@/lib/api";
 import { useStaffSession } from "@/features/staff/session-management/StaffSessionProvider";
 
@@ -42,6 +43,8 @@ export default function StaffTeamsPage() {
             セッションの準備と切替が済むと、チームの進行状況がここに表示されます。準備は「準備」から行います。
           </p>
         )}
+        {/* 進行中だけでなく開始前にも使うので、進行中だけ押せる上の操作（fieldset）の外に置く */}
+        <ParticipantRescuePanel fallbackSessionId={session?.global.sessionId ?? null} />
       </main>
     </div>
   );

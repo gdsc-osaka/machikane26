@@ -61,8 +61,8 @@ Serverは、Webと従来のcredential端末について認証済みidentityとme
 - join codeをHTTPで参加者セッションへ交換し、使用済みにする。
 - 1つのsession・teamにつき有効な参加者セッションは1つとする。
 - 同じCookieから新しいWebSocketが接続した場合は古い接続を閉じ、新しい接続を採用する。古い接続はclose code `4000`（Replaced by a newer connection）で閉じる。閉じられたclientは自動で再接続しない（再接続すると今度は新しい接続を閉じ、互いに閉じ合うため）。参加者が「この画面で続ける」を選んだときだけ接続し直す。
-- QRの再登録でteamの参加者セッションを発行し直したときは、旧セッションの接続をclose code `4001`（Participant access was reissued）で閉じる。旧Cookieは失効しているので、clientは再接続せず、QRの読み取り直しを案内する。
-- Cookieを失った場合は、Staffが古い参加者セッションを失効させて再発行する。
+- QRの再登録でteamの参加者セッションを発行し直したときは、旧セッションの接続をclose code `4001`（Participant access was reissued）で閉じる。旧Cookieは失効しているので、clientは再接続せず、スタッフへの声かけ（再登録QR）を案内する。
+- Cookieを失った場合（シークレットモードのウィンドウを閉じた・端末を替えたなど）は、Staffが再登録用のQRをStaff画面に表示し、参加者がそれを読み取る。交換すると古い参加者セッションは失効する。開始前・進行中のどちらでも使え、ゲームの進行はServerにあるのでそのまま続けられる（`POST /api/admin/sessions/{sessionId}/teams/{teamId}/participant-rescue`。[authentication-boundary](../../../apps/game-server/docs/authentication-boundary.md)）。
 - 別ブラウザやシークレットモードは別端末として扱う。
 - session終了後も、2026年12月31日末までは後日談を閲覧できる。
 
