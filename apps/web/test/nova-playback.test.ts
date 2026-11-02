@@ -15,8 +15,10 @@ import {
   createInitialEngineState,
   handleCommandEnvelope,
   handleMediaLifecycleEvent,
+  planStopWaveCountdown,
   requestCue,
   setAssetsAndAudioReady,
+  STOP_WAVE_COUNTDOWN_LATE_TOLERANCE_MS,
   switchEngineSession,
   updateHoldReason,
 } from "../src/features/nova/engine.ts";
@@ -922,7 +924,12 @@ test("T14 & T15: 停止波カウントダウン無効化と startedAt〜endsAt �
   let state = createReadyState(10_000);
 
   // Q05_COUNTDOWN is rejected while countdownSyncEnabled is false
-  const cdAttempt = requestCue(state, {
+  const disabled = setAssetsAndAudioReady(state, {
+    assetsReady: true,
+    manifest: { ...DEFAULT_NOVA_MANIFEST, countdownSyncEnabled: false },
+    nowMs: 10_000,
+  }).state;
+  const cdAttempt = requestCue(disabled, {
     cueId: "Q05_COUNTDOWN",
     cause: "MANUAL",
     nowMs: 10_000,
@@ -1507,4 +1514,52 @@ test("参加チームだけで小謎の正解を判定する。参加してい�
   // 更新前のビルドで開いたままの出力画面は、フィールド自体を持たない snapshot を送ってくる
   const stale = summarizeObservations(base as unknown as Parameters<typeof summarizeObservations>[0]);
   assert.equal(stale.state, "INCOMPLETE", "フィールドが無くても落ちずに4チーム基準で見る");
+});
+
+test("停止波を予約すると、「送信」の声が開始時刻に重なるようにカウントダウンを始める", () => {
+  const startedAtMs = 60_000;
+  const sendMarkerMs = DEFAULT_NOVA_MANIFEST.cues.find((c) => c.cueId === "Q05_COUNTDOWN")!.sendMarkerMs!;
+  const snap = {
+    ...buildFixtureSnapshot({
+      presetId: "STOP_WAVE_ACTIVE_NOW", sessionId: "s-test-01",
+      connectionEpoch: "ep-1", receivedSeq: 1, stateVersion: 20, nowMs: 50_000,
+    }),
+    stopWaveEffectStartedAt: new Date(startedAtMs).toISOString(),
+    stopWaveEffectEndsAt: new Date(startedAtMs + 15_000).toISOString(),
+  };
+  const state = applyServerSnapshot(createReadyState(10_000), snap, { nowMs: 50_000 }).state;
+  const startAt = startedAtMs - sendMarkerMs;
+
+  // Server の予約から5秒の猶予があれば、カウントダウンを始めるまで待つ
+  const wait = planStopWaveCountdown(state, startedAtMs - 5_000);
+  assert.equal(wait.kind, "WAIT");
+  assert.equal(wait.kind === "WAIT" && wait.delayMs, 5_000 - sendMarkerMs);
+
+  assert.deepEqual(planStopWaveCountdown(state, startAt), {
+    kind: "START", reservationKey: wait.kind === "WAIT" ? wait.reservationKey : "", startPositionSec: 0,
+  });
+  // 少し遅れたら、その分だけ先から流して「送信」の位置をそろえる
+  const late = planStopWaveCountdown(state, startAt + 200);
+  assert.equal(late.kind === "START" && late.startPositionSec, 0.2);
+  // 「3」の声の頭に食い込むほど遅れたら喋らない
+  assert.equal(planStopWaveCountdown(state, startAt + STOP_WAVE_COUNTDOWN_LATE_TOLERANCE_MS + 1).kind, "SKIP");
+  // 停止波が始まったあと・無効にしたときは何もしない
+  assert.equal(planStopWaveCountdown(state, startedAtMs).kind, "NONE");
+  const disabled = setAssetsAndAudioReady(state, {
+    assetsReady: true,
+    manifest: { ...DEFAULT_NOVA_MANIFEST, countdownSyncEnabled: false },
+    nowMs: 50_000,
+  }).state;
+  assert.equal(planStopWaveCountdown(disabled, startAt).kind, "NONE");
+
+  // 別の台詞を再生中なら割り込まない
+  const busy = requestCue(state, { cueId: "Q04_TRACE", cause: "MANUAL", nowMs: 50_000 });
+  assert.equal(busy.state.mediaState, "PREPARING");
+  assert.equal(planStopWaveCountdown(busy.state, startAt).kind, "SKIP");
+
+  // 始めるときは SYNC として再生し、通常の進行候補にはならない
+  const played = requestCue(state, { cueId: "Q05_COUNTDOWN", cause: "SYNC", nowMs: 50_100 });
+  assert.equal(played.accepted, true);
+  assert.equal(played.state.run.entries.at(-1)?.cause, "SYNC");
+  assert.notEqual(state.nextCandidateCueId, "Q05_COUNTDOWN");
 });

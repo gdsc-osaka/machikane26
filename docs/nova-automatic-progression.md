@@ -17,7 +17,7 @@
 | Q05_SUCCESS | 送信案内完了、ServerのgameClearedAt、正常復帰の確認 | 確認後に自動 |
 | Q06_ENDING | 完了台詞の再生完了 | 自動で連続再生 |
 
-Q05_COUNTDOWNは同期方針が確定するまで無効。今回、自動発話の対象には加えない。
+Q05_COUNTDOWN（「3、2、1……送信！」）は通常のAUTO対象ではなく、停止波の予約に同期して喋る。上映画面はServerのstartedAtから「送信」の声までの長さ（`sendMarkerMs`）を引いた時刻にカウントダウンを始め、「送信」をstartedAtに重ねる。受信が遅れたときは、0.4秒以内ならその分だけ先から流し、それより遅れたときや別の台詞を再生中のときは喋らない（理由は操作画面の停止波レーンに出る）。Serverの準備猶予は5秒。
 
 停止波の実映像は [Nova上映画面の停止波](../apps/web/docs/nova-stop-wave.md) に従う。既存の参加者Web素材の横長fixtureをOutputへ重ね、開始・終了は補正したServer時刻で判断する。発話AUTOとは独立した無音レーンで、終了後の成功発話ゲートは維持する。
 
@@ -75,7 +75,7 @@ Q4待機中は、Staff接続OPEN・phase=INTERFERENCE・Q4未消化・再生IDLE
 | ゲーム進行 | NOVAは`STATE_SYNC_REQUESTED`のみ送信 | 干渉開始・最終送信・停止波は既存の進行操作を使う。統合する場合も再生処理とServerへの進行要求を分離 |
 | ヘルプ | 「操作方法」から`/staff/nova/guide`を開く。AUTO条件と待機理由を操作画面に表示 | [操作ガイド](nova-operation-guide.md)も参照 |
 
-Q1の手動待ち、Q5の確認ゲート、カウントダウン無効、停止/再接続時AUTO解除、二重再生抑止を維持する。
+Q1の手動待ち、Q5の確認ゲート、停止/再接続時AUTO解除、二重再生抑止を維持する。カウントダウンは停止波の予約だけで始まる。
 
 参照実装: [条件判定](../apps/web/src/features/nova/conditions.ts)、[再生エンジン](../apps/web/src/features/nova/engine.ts)、[Staff通信アダプタ](../apps/web/src/features/nova/server-adapter.ts)、[操作画面](../apps/web/src/app/staff/nova/control/page.tsx)、[上映画面](../apps/web/src/app/staff/nova/output/page.tsx)。
 

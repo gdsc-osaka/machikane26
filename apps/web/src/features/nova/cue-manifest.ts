@@ -9,11 +9,11 @@ import {
 } from "./model.ts";
 
 export const DEFAULT_NOVA_MANIFEST: NovaManifest = {
-  manifestVersion: "2026-11-02-v1",
+  manifestVersion: "2026-11-02-v2",
   isProductionAsset: true,
-  description: "まちかね祭2026 NOVA進行用 標準素材マニフェスト（制限時間18分確定版・停止波カウントダウン無効）",
+  description: "まちかね祭2026 NOVA進行用 標準素材マニフェスト（制限時間18分確定版・停止波カウントダウンは停止波の予約に同期）",
   combinedQ03WarningAndRepair: false,
-  countdownSyncEnabled: false,
+  countdownSyncEnabled: true,
   cues: [
     {
       cueId: "Q01_INTRO",
@@ -168,17 +168,18 @@ export const DEFAULT_NOVA_MANIFEST: NovaManifest = {
     {
       cueId: "Q05_COUNTDOWN",
       phaseLabel: "Q05",
-      title: "停止波同時送信カウントダウン（同期合意前は無効）",
-      shortSummary: "「3、2、1……送信！」（※同期方針確定前は自動・通常進行から除外）",
-      scriptExcerpt: "それでは、私の合図で送信ボタンを押してください。いきますよ。3、2、1……送信！",
+      title: "停止波同時送信カウントダウン（停止波の予約に同期）",
+      shortSummary: "「3、2、1……送信！」（停止波を予約すると、「送信！」が開始時刻に重なるように自動で喋る）",
+      scriptExcerpt: "3、2、1……送信！",
       filename: "Q05_COUNTDOWN.mp4",
-      expectedDurationSec: 8.5,
+      expectedDurationSec: 5.2,
       afterIdleId: "IDLE_POST_EFFECT",
       validPhases: ["FINAL_TRANSMISSION"],
       prerequisiteCueId: "Q05_SEND_GUIDE",
       supportsAutoToggle: false,
       requiresStaffConfirmation: null,
-      sendMarkerMs: 6500,
+      // 喋り出しから「送信」の声の頭まで（Q05_2_transmit の 9.836 秒〜13.265 秒）
+      sendMarkerMs: 3430,
       optionalAsset: true,
     },
     {

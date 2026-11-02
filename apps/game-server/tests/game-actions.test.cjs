@@ -282,7 +282,7 @@ test("stop-wave reservation saves its schedule, request result and Alarm togethe
   const storage = memoryStorage(initial);
   const request = action("startStopWaveEffect");
   const reservation = await executeGameAction(storage, request, NOW);
-  const schedule = { startedAt: "2026-10-24T00:00:02.000Z", endsAt: "2026-10-24T00:00:17.000Z" };
+  const schedule = { startedAt: "2026-10-24T00:00:05.000Z", endsAt: "2026-10-24T00:00:20.000Z" };
   assert.deepEqual(reservation.response, { ok: true, stateVersion: 5, stopWave: schedule });
   assert.deepEqual(Object.keys(storage.snapshot().get("game_session_state")).sort(), [
     ...Object.keys(initial.get("game_session_state")), "stopWaveEffectStartedAt", "stopWaveEffectEndsAt",
@@ -401,10 +401,10 @@ test("recovery restores a missing Alarm, chooses the earliest deadline and rolls
   assert.equal(recovered.alarm(), Date.parse(reservation.response.stopWave.endsAt));
   const failing = memoryStorage(recovered.snapshot(), { failPutKey: "team_state:B", initialAlarm: recovered.alarm() });
   const before = failing.snapshot();
-  await assert.rejects(reconcileGameDeadlines(failing, [], "2026-10-24T00:00:17.000Z"), /simulated storage failure/);
+  await assert.rejects(reconcileGameDeadlines(failing, [], "2026-10-24T00:00:20.000Z"), /simulated storage failure/);
   assert.deepEqual(failing.snapshot(), before);
   assert.equal(failing.alarm(), recovered.alarm());
-  assert.equal((await reconcileGameDeadlines(recovered, [], "2026-10-24T00:00:17.000Z")).length, 1);
+  assert.equal((await reconcileGameDeadlines(recovered, [], "2026-10-24T00:00:20.000Z")).length, 1);
 });
 
 test("final transmission preserves team progress and prepares Web/AR without starting an effect", async () => {

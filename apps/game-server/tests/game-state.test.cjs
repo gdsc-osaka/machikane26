@@ -636,10 +636,10 @@ test("stop-wave outbox retries beyond the one-shot TTL without moving its schedu
   await state.alarm();
   assert.deepEqual(deliveries[0].message.payload, { started: true, ...reserved.response.stopWave });
   assert.equal([...values.keys()].some(k => k.startsWith("hardware_outbox:")), false);
-  assert.equal(alarm(), now + 17000);
+  assert.equal(alarm(), now + 20000);
   await state.applyGameAction(request);
   assert.equal(deliveries.length, 1);
-  t.mock.timers.setTime(now + 17000);
+  t.mock.timers.setTime(now + 20000);
   await state.alarm();
   assert.equal(values.get("game_session_state").gameClearedAt, reserved.response.stopWave.endsAt);
 });
@@ -1119,8 +1119,8 @@ test("stop-wave transport shares one schedule, combines HELLO deadlines, restore
   const request = message("STOP_WAVE_EFFECT_REQUESTED", { sessionId: "session-01", teamId: null, payload: {} });
   await state.webSocketMessage(socket, JSON.stringify(request));
   const response = socket.sent.find(({ type }) => type === "STOP_WAVE_EFFECT_REQUESTED_RESULT");
-  const startedAt = new Date(clock + 2_000).toISOString();
-  const endsAt = new Date(clock + 17_000).toISOString();
+  const startedAt = new Date(clock + 5_000).toISOString();
+  const endsAt = new Date(clock + 20_000).toISOString();
   assert.deepEqual(response.payload, { ok: true, started: true, startedAt, endsAt });
   for (const recipient of [socket, web, ar]) {
     const event = recipient.sent.find(({ type }) => type === "STOP_WAVE_EFFECT_STARTED");
@@ -1155,9 +1155,9 @@ test("stop-wave transport shares one schedule, combines HELLO deadlines, restore
   t.mock.timers.setTime(clock + 10_000);
   await restored.alarm();
   assert.equal(pending.closed[0].code, 1008);
-  assert.equal(alarm(), clock + 17_000);
+  assert.equal(alarm(), clock + 20_000);
   assert.equal(values.get("game_session_state").gameClearedAt, undefined);
-  t.mock.timers.setTime(clock + 17_000);
+  t.mock.timers.setTime(clock + 20_000);
   await restored.alarm();
   assert.equal(values.get("game_session_state").phase, "FINISHED");
   assert.equal(values.get("game_session_state").status, "ACTIVE");
@@ -1210,7 +1210,7 @@ test("an Alarm storage failure is retried without a partial clear or duplicate e
   await state.webSocketMessage(socket, JSON.stringify(message("STOP_WAVE_EFFECT_REQUESTED", {
     sessionId: "session-01", teamId: null, payload: {},
   })));
-  t.mock.timers.setTime(clock + 17_000);
+  t.mock.timers.setTime(clock + 20_000);
   const transaction = ctx.storage.transaction;
   ctx.storage.transaction = (callback) => transaction((tx) => callback({ ...tx,
     put: async (key, value) => { if (key === "team_state:B") throw new Error("unavailable"); return tx.put(key, value); },
@@ -1219,7 +1219,7 @@ test("an Alarm storage failure is retried without a partial clear or duplicate e
   assert.equal(values.get("game_session_state").gameClearedAt, undefined);
   assert.equal(values.get("game_session_state").stateVersion, 5);
   assert.equal(socket.sent.some(({ type }) => type === "GAME_CLEARED"), false);
-  assert.equal(alarm(), clock + 17_000);
+  assert.equal(alarm(), clock + 20_000);
   ctx.storage.transaction = transaction;
   await state.alarm();
   await state.alarm();
