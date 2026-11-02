@@ -77,6 +77,8 @@ public enum ARGameplayDecodeError: String, Error, Equatable, Sendable {
 public enum ARGameplayPayload: Equatable, Sendable {
     case teamReset(teamId: String)
     case participantJoinQR(issueRequestId: String, joinUrl: String, expiresAt: String)
+    /// The team's participant opened the page with the shown QR, which is now used up.
+    case participantJoined
     /// effectAt is the Server's shared start time for the noise, the LED warning and the warning sound.
     case interferenceStarted(phase: String, effectAt: String?)
     case interferenceCleared(cleared: Bool)
@@ -92,6 +94,7 @@ public struct ARGameplayEnvelope: Sendable {
     public static let supportedTypes: Set<String> = [
         "TEAM_RESET",
         "PARTICIPANT_JOIN_QR_SET",
+        "PARTICIPANT_JOINED",
         "INTERFERENCE_STARTED",
         "INTERFERENCE_CLEARED",
         "INTERFERENCE_REMOVAL_PRESENTED_RESULT",
@@ -189,6 +192,7 @@ public struct ARGameplayEnvelope: Sendable {
         var decodedTeamId: String? = nil
         let teamIdRequiredTypes: Set<String> = [
             "PARTICIPANT_JOIN_QR_SET",
+            "PARTICIPANT_JOINED",
             "INTERFERENCE_CLEARED",
             "INTERFERENCE_REMOVAL_PRESENTED_RESULT",
             "FINAL_PUZZLE_COMPLETED_RESULT",
@@ -238,6 +242,10 @@ public struct ARGameplayEnvelope: Sendable {
                   let expiry = payloadDict["expiresAt"] as? String, ProtocolDateFormatter.isValidISO8601(expiry)
             else { throw ARGameplayDecodeError.invalidPayload }
             decodedPayload = .participantJoinQR(issueRequestId: id, joinUrl: text, expiresAt: expiry)
+
+        case "PARTICIPANT_JOINED":
+            guard payloadDict.isEmpty else { throw ARGameplayDecodeError.invalidPayload }
+            decodedPayload = .participantJoined
 
         case "INTERFERENCE_STARTED":
             guard (Set(payloadDict.keys) == Set(["phase"]) || Set(payloadDict.keys) == Set(["phase", "effectAt"])),

@@ -37,9 +37,9 @@ private func testExactPublicAPI() {
         "FINAL_PUZZLE_COMPLETED_RESULT",
         "FINAL_PUZZLE_STEP_SET",
         "FINAL_TRANSMISSION_STARTED",
-        "STOP_WAVE_EFFECT_STARTED", "PARTICIPANT_JOIN_QR_SET", "TEAM_RESET"
+        "STOP_WAVE_EFFECT_STARTED", "PARTICIPANT_JOIN_QR_SET", "PARTICIPANT_JOINED", "TEAM_RESET"
     ]
-    assertEqual(ARGameplayEnvelope.supportedTypes, expectedTypes, "ARGameplayEnvelope includes QR and team reset")
+    assertEqual(ARGameplayEnvelope.supportedTypes, expectedTypes, "ARGameplayEnvelope includes QR, participant join and team reset")
 
     // ARCommunicationState initial properties
     let state = ARCommunicationState()

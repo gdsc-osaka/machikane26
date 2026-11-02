@@ -54,6 +54,11 @@ const START_GAME_INTENT_KEY = "start_game_intent";
 const PARTICIPATING_TEAMS_KEY = "participating_teams";
 const START_GAME_RETRY_MS = 1_000;
 
+/** The Participant Access a QR just issued for the team, until its first connection announces the join. */
+function pendingParticipantJoinKey(teamId: TeamId): string {
+	return `pending_participant_join:${teamId}`;
+}
+
 interface StartGameIntent {
 	action: Extract<GameAction, { kind: "startGame" }>;
 	fingerprint: string;
@@ -518,6 +523,10 @@ export class GameState extends DurableObject<RuntimeEnv> {
 			} satisfies ConnectionAttachment);
 			if (webConnection === null) await this.recoverGameDeadlines();
 			if (webConnection !== null) await this.sendStateSync(server, getAttachment(server)!);
+			// The page is up with its first STATE_SYNC: the QR that brought it here is used up.
+			if (webConnection?.identity.role === "PARTICIPANT_WEB") {
+				await this.announceParticipantJoined(sessionId, webConnection.identity.teamId, webConnection.identity.participantAccessId);
+			}
 
 			return new Response(null, { status: 101, webSocket: client });
 		}
@@ -817,13 +826,38 @@ export class GameState extends DurableObject<RuntimeEnv> {
 	 * Called by the Worker (DO RPC, not reachable from clients) after a QR join issued a new Access.
 	 * The team's previous Access is already revoked in D1; close its live sockets now instead of
 	 * letting them run until they disconnect (protocol-design 3.2: one Access per session and team).
+	 * The new Access is remembered so that its first connection, and no other, announces the join.
 	 */
-	async closeRevokedParticipantSockets(teamId: TeamId, currentAccessId: string): Promise<void> {
+	async participantAccessRedeemed(teamId: TeamId, currentAccessId: string): Promise<void> {
+		await this.ctx.storage.put(pendingParticipantJoinKey(teamId), currentAccessId);
 		for (const socket of this.ctx.getWebSockets()) {
 			const identity = getAttachment(socket)?.identity;
 			if (identity?.role === "PARTICIPANT_WEB" && identity.teamId === teamId && identity.participantAccessId !== currentAccessId) {
 				safeClose(socket, REVOKED_ACCESS_CLOSE_CODE, "Participant access was reissued");
 			}
+		}
+	}
+
+	/**
+	 * Only the first connection of the Access that a QR just issued: the team's AR hides the used QR
+	 * and the Staff switch progress shows the team as joined. A reconnect, or an older Access (the
+	 * phone before a handover), does nothing, so it cannot hide a QR issued after it joined.
+	 */
+	private async announceParticipantJoined(sessionId: string, teamId: TeamId, participantAccessId: string): Promise<void> {
+		const key = pendingParticipantJoinKey(teamId);
+		if (await this.ctx.storage.get<string>(key) !== participantAccessId) return;
+		await this.ctx.storage.delete(key);
+		const state = (await this.getState()) ?? initialSessionState(sessionId);
+		const joined = createEnvelope("PARTICIPANT_JOINED", { sessionId, teamId, stateVersion: state.stateVersion, payload: {} });
+		for (const target of this.ctx.getWebSockets()) {
+			const attachment = getAttachment(target);
+			if (target.readyState === 1 && attachment !== null && receivesTeamEvent(attachment, sessionId, teamId, ["AR"])) sendJson(target, joined);
+		}
+		try {
+			await deviceManager(this.env).participantJoined(sessionId, teamId);
+		} catch {
+			// The AR has already hidden the QR; only the Staff view misses the joined state.
+			console.error("Could not record the participant join for the AR device switch");
 		}
 	}
 
