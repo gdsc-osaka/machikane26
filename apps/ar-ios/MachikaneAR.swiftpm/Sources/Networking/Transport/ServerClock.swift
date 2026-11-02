@@ -23,6 +23,9 @@ public final class ServerClock {
     private let monotonicNow: () -> TimeInterval
     private let wallNow: () -> Date
 
+    /// Clock estimates belong to a connection, and must not leak to another Server.
+    public func reset() { samples.removeAll() }
+
     public init(monotonicNow: @escaping () -> TimeInterval = ServerClock.continuousSeconds,
                 wallNow: @escaping () -> Date = { Date() }) {
         self.monotonicNow = monotonicNow
@@ -55,7 +58,10 @@ public final class ServerClock {
         return true
     }
 
-    private var best: Sample? { samples.min { $0.delay < $1.delay } }
+    private var best: Sample? {
+        let now = monotonicNow()
+        return samples.filter { now - $0.at <= Self.window }.min { $0.delay < $1.delay }
+    }
 
     private static let origin = ContinuousClock.now
 

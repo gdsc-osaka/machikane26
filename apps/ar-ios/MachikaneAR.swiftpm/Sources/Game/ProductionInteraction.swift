@@ -225,17 +225,44 @@ public struct ProductionPresentationToken: Equatable {
     }
 }
 
-/// No inferred physical width. Setup remains pending until an operator enters the printed size.
+/// The confirmed printed marker width is 20 cm. The operator may change the floor point and orientation.
 public struct ProductionFloorConfiguration: Equatable, Codable {
+    public static let defaultWidthMeters: Double = 0.20
     public var widthMeters: Double?
     public var pointId: String?
     public var yawOffsetDegrees: Float
-    public init(widthMeters: Double? = nil, pointId: String? = nil, yawOffsetDegrees: Float = 0) {
+    public init(widthMeters: Double? = ProductionFloorConfiguration.defaultWidthMeters, pointId: String? = nil, yawOffsetDegrees: Float = 0) {
         self.widthMeters = widthMeters; self.pointId = pointId; self.yawOffsetDegrees = yawOffsetDegrees
     }
     public var isReady: Bool {
         guard let width = widthMeters, width.isFinite, width > 0, width <= 5,
               let point = pointId, ["A-1", "A-2", "A-3", "A-4"].contains(point), yawOffsetDegrees.isFinite else { return false }
+        return true
+    }
+}
+
+/// Only explicitly applied and valid physical setup is restored on subsequent launches.
+enum ProductionFloorStore {
+    static let key = "production.floorConfiguration.v1"
+
+    /// Start a new installation with the setup screen's 20 cm / A-1 / 0° defaults.
+    /// Explicitly saved settings always take precedence.
+    static func loadOrDefault(defaults: UserDefaults = .standard) -> ProductionFloorConfiguration {
+        load(defaults: defaults) ?? ProductionFloorConfiguration(
+            widthMeters: ProductionFloorConfiguration.defaultWidthMeters, pointId: "A-1", yawOffsetDegrees: 0)
+    }
+
+    static func load(defaults: UserDefaults = .standard) -> ProductionFloorConfiguration? {
+        guard let data = defaults.data(forKey: key),
+              let configuration = try? JSONDecoder().decode(ProductionFloorConfiguration.self, from: data),
+              configuration.isReady else { return nil }
+        return configuration
+    }
+
+    @discardableResult
+    static func save(_ configuration: ProductionFloorConfiguration, defaults: UserDefaults = .standard) -> Bool {
+        guard configuration.isReady, let data = try? JSONEncoder().encode(configuration) else { return false }
+        defaults.set(data, forKey: key)
         return true
     }
 }
