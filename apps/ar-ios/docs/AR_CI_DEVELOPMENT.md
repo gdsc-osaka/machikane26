@@ -7,8 +7,10 @@
 1. Actionsタブ →「AR iOS build (manual)」→「Run workflow」で、ブランチと`mode`を選んで実行します。
    - `build-and-package`（既定）: macOS 15 / Xcode 16.4でARLogicテストとunsigned buildを通し、成功したときだけZIPを作ります。
    - `package-only`: ビルド検証なしでZIPだけ作ります（Ubuntu・約1分）。
-2. 実行結果ページのArtifactsから **`MachikaneAR-iPad-<commit>.zip`** をダウンロードします。`tools/playgrounds/package-ipad.mjs`がコミット済みのバイトから作ったZIPを、Actionsの再圧縮なしでそのまま配布します。ZIP直下は`MachikaneAR.swiftpm/`だけです。
-3. iPadの「ファイル」でZIPをタップして展開し、`MachikaneAR.swiftpm`をSwift Playgroundsで開きます。
+2. 実行結果ページのArtifactsから **`MachikaneAR-iPad-<commit>.zip`** をダウンロードします。`tools/playgrounds/package-ipad.mjs`がコミット済みのバイトから作ったZIPを、Actionsの再圧縮なしでそのまま配布します。ZIP直下は`MachikaneAR-<commit>.swiftpm/`だけです。
+3. iPadの「ファイル」でZIPをタップして展開し、`MachikaneAR-<commit>.swiftpm`をSwift Playgroundsで開きます。フォルダー名にコミットが付くので、旧版と同じ「ダウンロード」フォルダーに展開しても名前が重複しません。不要になった旧版は削除してください。
+
+workflowは`package-ipad.mjs --versioned-root`でフォルダー名にコミットを付けます。オプションなしで実行した場合は、従来どおり`MachikaneAR.swiftpm/`になります。
 
 `ar-build-logs-*`は診断ログ（`.log`）だけなので、Swift Playgroundsでは開けません。ZIPの保持期間は7日、ログは3日です。Xcodeビルドの成功は、iPadでの取り込み・実機動作の確認を意味しません。
 
