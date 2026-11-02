@@ -120,10 +120,9 @@ test("時間切れなら大謎もQ04も未完了でQ05_SOURCEへ進み、重複�
     playbackId: playing.activePlaybackId!, nowMs: 32_200,
   }).state;
   const after = applyServerSnapshot(ended, { ...snapshot, receivedSeq: 4, stateVersion: 11 }, { nowMs: 33_000 });
-  assert.equal(after.state.mediaState, "IDLE");
+  assert.equal(ended.activeCueId, "Q05_SEND_GUIDE", "最終送信段階なら信号源の説明後に送信案内へ自動でつながる");
+  assert.equal(after.state.activePlaybackId, ended.activePlaybackId, "重複同期では送信案内を再演しない");
   assert.equal(after.effects.length, 0);
-  assert.equal(after.state.nextCandidateCueId, "Q05_SEND_GUIDE");
-  assert.equal(after.state.evaluations.Q05_SEND_GUIDE.canAutoPlay, false, "会場準備の確認は引き続き必要");
 });
 
 test("時間切れはQ03/Q04の準備中・再生中にも割り込み、旧再生の終了通知を無視する", () => {
@@ -203,10 +202,9 @@ test("T01: 通信なし（Server未接続）でも Q01_INTRO〜Q06_ENDING をス
   assert.equal(state.snapshot, null);
   assert.equal(state.mediaState, "IDLE");
 
-  // Confirm required local gates for Q05_SEND_GUIDE, Q05_SUCCESS (and manual-without-server gate)
+  // Confirm required local gates for Q05_SUCCESS (and manual-without-server gate)
   for (const gate of [
     "q05TimeLimitRescueConfirmed",
-    "q05VenueReadyConfirmed",
     "q05SuccessDeviceStableConfirmed",
     "q05ManualSuccessWithoutServerConfirmed",
   ] as const) {
@@ -1189,7 +1187,8 @@ test("T22: NOVA自動進行拡張 — Q05_SEND_GUIDE & Q05_SUCCESS の gate 確�
     12_000
   ).state;
 
-  // 1. Snapshot with phase=FINAL_TRANSMISSION arrives, but q05VenueReadyConfirmed is false -> stays IDLE
+  // 1. Snapshot with phase=FINAL_TRANSMISSION arrives -> Q05_SEND_GUIDE auto-starts
+  //    (staff already controls the timing via the 停止波ボタン表示 operation)
   const snapFinal = buildFixtureSnapshot({
     presetId: "FINAL_TRANSMISSION_READY",
     sessionId: "s-test-01",
@@ -1201,25 +1200,6 @@ test("T22: NOVA自動進行拡張 — Q05_SEND_GUIDE & Q05_SUCCESS の gate 確�
     isInitialOrReconnectedSync: false,
     nowMs: 13_000,
   }).state;
-
-  assert.equal(state.activeCueId, null);
-  assert.equal(state.evaluations.Q05_SEND_GUIDE.candidateStatus, "BLOCKED");
-
-  // Staff confirms q05VenueReadyConfirmed -> Q05_SEND_GUIDE auto-starts immediately!
-  const gateRes = handleCommandEnvelope(
-    state,
-    {
-      commandId: "confirm-venue",
-      expectedRevision: state.run.revision,
-      intent: {
-        kind: "SET_LOCAL_GATE",
-        gate: "q05VenueReadyConfirmed",
-        confirmed: true,
-      },
-    },
-    14_000
-  );
-  state = gateRes.state;
   assert.equal(state.activeCueId, "Q05_SEND_GUIDE");
   assert.equal(state.mediaState, "PREPARING");
 

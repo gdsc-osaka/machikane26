@@ -163,7 +163,7 @@ export const DEFAULT_NOVA_MANIFEST: NovaManifest = {
       validPhases: ["FINAL_TRANSMISSION"],
       prerequisiteCueId: "Q05_SOURCE",
       supportsAutoToggle: true,
-      requiresStaffConfirmation: "q05VenueReadyConfirmed",
+      requiresStaffConfirmation: null,
     },
     {
       cueId: "Q05_COUNTDOWN",

@@ -461,15 +461,11 @@ export function evaluateAllCues(params: {
       if (!snapshot) {
         condition = "UNKNOWN";
         reason = "Server未接続";
-        waitingDetail = "phase=FINAL_TRANSMISSION ＋ 会場準備確認待ち";
+        waitingDetail = "phase=FINAL_TRANSMISSION 待ち";
       } else if (snapshot.phase === "FINAL_TRANSMISSION") {
         condition = "TRUE";
-        reason = gateSatisfied
-          ? "phase=FINAL_TRANSMISSION かつ 会場準備・座標入力確認済み"
-          : "phase=FINAL_TRANSMISSION（スタッフの会場準備・座標入力確認待ち）";
-        waitingDetail = gateSatisfied
-          ? "条件成立（再生可能）"
-          : "【要確認】全チームの準備・停止波ボタン表示を確認してチェックしてください";
+        reason = "phase=FINAL_TRANSMISSION";
+        waitingDetail = "条件成立（再生可能）";
       } else {
         condition = "FALSE";
         reason = `現在 phase=${snapshot.phase}（FINAL_TRANSMISSION 待ち）`;
