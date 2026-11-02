@@ -83,7 +83,7 @@ export const DEFAULT_NOVA_MANIFEST: NovaManifest = {
       scriptExcerpt:
         "全チームの報告を確認しました。フィルターと見る場所を変えると、この物質の反応を調べられることが分かりましたね。……集まった結果を分析しました。この物質の光は、外から届く信号に反応しているようです。",
       filename: "Q02_ANALYSIS.mp4",
-      expectedDurationSec: 17.5,
+      expectedDurationSec: 17.0,
       afterIdleId: "IDLE_NORMAL",
       validPhases: ["OBSERVATION", "ANALYSIS"],
       prerequisiteCueId: "Q01_REPORT",
