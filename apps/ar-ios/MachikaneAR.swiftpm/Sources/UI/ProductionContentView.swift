@@ -51,10 +51,10 @@ struct ProductionContentView: View {
             if mountsStopWaveHUD { NativeStopWaveHUD(state: session.stopWaveClock).allowsHitTesting(false) }
             VStack(spacing: 0) {
                 HStack {
-                    if !isStopWavePlaying {
-                        ObservationScopeBadge()
-                    }
                     Spacer()
+                        .overlay(alignment: .leading) {
+                            if !isStopWavePlaying { ObservationScopeBadge() }
+                        }
                     // Always visible so the team is identifiable at a glance and staff can see where to long-press.
                     // Management online: 2s long press opens settings (no accidental taps while visitors use the iPad).
                     // Management offline: a plain tap opens settings so staff can recover the device.
