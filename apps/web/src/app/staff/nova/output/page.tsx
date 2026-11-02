@@ -925,12 +925,14 @@ export default function NovaOutputPage() {
           }
         }
 
-        // Auto-stop 18:00 countdown timer when Q05_COUNTDOWN reaches TRANSMIT_FIRE ("送信！")
+        // Auto-stop 18:00 countdown timer when the countdown reaches TRANSMIT_FIRE ("送信！")
         if (
-          activePlan.cueId === "Q05_COUNTDOWN" &&
+          (activePlan.cueId === "Q05_SEND_GUIDE" || activePlan.cueId === "Q05_COUNTDOWN") &&
           !tState.autoStoppedInQ05
         ) {
-          const fireStart = activePlan.sceneData.chunks[3]?.start ?? 2.98;
+          const fireStart =
+            activePlan.sceneData.chunks.find((c) => c.monitor_stage === "TRANSMIT_FIRE")?.start ??
+            Number.POSITIVE_INFINITY;
           if (activePlan.elapsedSec >= fireStart) {
             tState.autoStoppedInQ05 = true;
             tState.running = false;

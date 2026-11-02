@@ -153,12 +153,12 @@ export const DEFAULT_NOVA_MANIFEST: NovaManifest = {
     {
       cueId: "Q05_SEND_GUIDE",
       phaseLabel: "Q05",
-      title: "停止波送信ボタンの案内（カウントダウン手前まで）",
-      shortSummary: "全チームで力を合わせて送信ボタンを押す案内",
+      title: "停止波送信の案内・カウントダウン",
+      shortSummary: "合図に合わせて送信ボタンを押す案内・「3、2、1……送信！」",
       scriptExcerpt:
-        "1つのチームだけでは力が足りません。全チームで力を合わせて、同じタイミングで波を送りましょう。皆さんの画面に、停止波の送信ボタンを出しました。すべてのチームの準備がそろったら、私の合図で送信ボタンを押してください。",
+        "全チームの準備を確認しました。私の合図に合わせて、送信ボタンを押してください。停止波の送信を開始します。3、2、1……送信！",
       filename: "Q05_SEND_GUIDE.mp4",
-      expectedDurationSec: 16.5,
+      expectedDurationSec: 15.0,
       afterIdleId: "IDLE_ALERT",
       validPhases: ["FINAL_TRANSMISSION"],
       prerequisiteCueId: "Q05_SOURCE",
@@ -168,8 +168,8 @@ export const DEFAULT_NOVA_MANIFEST: NovaManifest = {
     {
       cueId: "Q05_COUNTDOWN",
       phaseLabel: "Q05",
-      title: "停止波同時送信カウントダウン（同期合意前は無効）",
-      shortSummary: "「3、2、1……送信！」（※同期方針確定前は自動・通常進行から除外）",
+      title: "停止波同時送信カウントダウン（無効・Q05_SEND_GUIDE に含む）",
+      shortSummary: "「3、2、1……送信！」（※停止波と同期させる単独再生は無効。通常は Q05_SEND_GUIDE の続きで喋る）",
       scriptExcerpt: "それでは、私の合図で送信ボタンを押してください。いきますよ。3、2、1……送信！",
       filename: "Q05_COUNTDOWN.mp4",
       expectedDurationSec: 8.5,

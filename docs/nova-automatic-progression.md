@@ -12,12 +12,12 @@
 | Q03_REPAIR | Q3警告の再生完了 | 自動で連続再生 |
 | Q04_TRACE | Q3復旧案内完了、1チーム以上のfinalPuzzleUnlocked | 自動 |
 | Q05_SOURCE | Q4完了、全4チームのcoordinatesRevealed | 自動。座標READYとは区別 |
-| Q05_SEND_GUIDE | 信号源の説明完了、FINAL_TRANSMISSION、会場準備の確認 | 確認後に自動 |
+| Q05_SEND_GUIDE | 信号源の説明完了、FINAL_TRANSMISSION、会場準備の確認 | 確認後に自動。「3、2、1……送信！」まで含む |
 | Q05_EFFECT | ServerのstartedAt～endsAt | 既存の時刻同期。無言 |
 | Q05_SUCCESS | 送信案内完了、ServerのgameClearedAt、正常復帰の確認 | 確認後に自動 |
 | Q06_ENDING | 完了台詞の再生完了 | 自動で連続再生 |
 
-Q05_COUNTDOWNは同期方針が確定するまで無効。今回、自動発話の対象には加えない。
+Q05_COUNTDOWNは同期方針が確定するまで無効。今回、自動発話の対象には加えない。カウントダウンの台詞はQ05_SEND_GUIDEの続きで喋る。停止波の開始時刻とは同期しないので、スタッフは「送信！」を聞いてから停止波を送信する。
 
 停止波の実映像は [Nova上映画面の停止波](../apps/web/docs/nova-stop-wave.md) に従う。既存の参加者Web素材の横長fixtureをOutputへ重ね、開始・終了は補正したServer時刻で判断する。発話AUTOとは独立した無音レーンで、終了後の成功発話ゲートは維持する。
 

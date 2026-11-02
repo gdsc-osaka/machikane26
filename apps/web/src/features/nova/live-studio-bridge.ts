@@ -331,21 +331,14 @@ export function buildLiveCuePlayPlan(
     case "Q05_SEND_GUIDE": {
       const s = findManifestScene(rawManifest, "Q05_2_transmit");
       if (!s) return null;
-      const splitSec = silenceSplitSec(s, 2, 9.836);
-      const sliced = sliceSceneData(
-        s,
-        "Q05_SEND_GUIDE",
-        "停止波送信ボタンの案内",
-        0,
-        splitSec,
-        [0, 1]
-      );
+      // 停止波の開始時刻とは同期させず、送信案内の続きで「3、2、1……送信！」まで喋る。
+      // スタッフは「送信！」を聞いてから停止波を送信する。
       return {
-        sceneData: sliced,
+        sceneData: { ...s, id: "Q05_SEND_GUIDE", title: "停止波送信の案内・カウントダウン" },
         audioUrl: `/nova/${s.audio}`,
         audioStartSec: 0,
-        audioEndSec: splitSec,
-        durationSec: sliced.duration,
+        audioEndSec: s.duration,
+        durationSec: s.duration,
       };
     }
 

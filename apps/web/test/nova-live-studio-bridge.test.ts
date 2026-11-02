@@ -26,7 +26,7 @@ const Q02_SPLIT = scene("Q02_analysis").chunks[1].speech_end + 0.1;
 const Q03_SPLIT = scene("Q03_alert").chunks[6].speech_end + 0.1;
 
 test("音声を分ける切れ目は、次の台詞の声の頭より 0.3 秒以上手前の無音にある", () => {
-  for (const [id, next] of [["Q02_analysis", 2], ["Q03_alert", 7], ["Q05_2_transmit", 2]] as const) {
+  for (const [id, next] of [["Q02_analysis", 2], ["Q03_alert", 7]] as const) {
     const c = scene(id).chunks;
     const split = c[next - 1].speech_end + 0.1;
     assert.ok(c[next].start - split >= 0.3, `${id} の切れ目 ${split} が次の声 ${c[next].start} に近い`);
@@ -44,11 +44,16 @@ test("Q02_ANALYSIS は「外から届く信号に反応しているようです�
   assert.ok(plan.sceneData.chunks.every((c) => c.end <= plan.durationSec));
 });
 
-test("Q05_SEND_GUIDE はカウントダウンの「3」の手前の無音で止まる", () => {
+test("Q05_SEND_GUIDE は送信案内のあと「3、2、1……送信！」まで喋る", () => {
   const plan = buildLiveCuePlayPlan(scenes, "Q05_SEND_GUIDE");
   assert.ok(plan);
-  const c = scene("Q05_2_transmit").chunks;
-  assert.ok(Math.abs(plan.durationSec - (c[1].speech_end + 0.1)) < 0.001);
+  const s = scene("Q05_2_transmit");
+  assert.equal(plan.audioStartSec, 0);
+  assert.equal(plan.audioEndSec, s.duration);
+  assert.equal(plan.durationSec, s.duration);
+  const stages = plan.sceneData.chunks.map((c) => c.monitor_stage);
+  assert.deepEqual(stages, ["TRANSMIT_STANDBY", "TRANSMIT_READY", "COUNT_3", "COUNT_2", "COUNT_1", "TRANSMIT_FIRE"]);
+  assert.match(captions(plan).at(-1) ?? "", /送信！/);
 });
 
 test("Q03_WARNING は無言5秒のあと「新しい信号を検出しました。」から喋る", () => {
