@@ -51,6 +51,9 @@ struct ProductionContentView: View {
             if mountsStopWaveHUD { NativeStopWaveHUD(state: session.stopWaveClock).allowsHitTesting(false) }
             VStack(spacing: 0) {
                 HStack {
+                    if !isStopWavePlaying {
+                        ObservationScopeBadge()
+                    }
                     Spacer()
                     // Always visible so the team is identifiable at a glance and staff can see where to long-press.
                     // Management online: 2s long press opens settings (no accidental taps while visitors use the iPad).
@@ -155,6 +158,26 @@ private struct TeamBadge: View {
             label.onTapGesture(perform: open)
                 .accessibilityHint("タップすると設定を開きます")
         }
+    }
+}
+
+/// A quiet, noninteractive label kept at the screen edge, outside the AR scene.
+private struct ObservationScopeBadge: View {
+    var body: some View {
+        HStack(spacing: 8) {
+            Text("観測スコープ")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.white.opacity(0.76))
+            Text("Prizm")
+                .font(.system(size: 17, weight: .semibold, design: .rounded))
+                .foregroundStyle(.white)
+        }
+        .padding(.horizontal, 12).padding(.vertical, 8)
+        .background(.black.opacity(0.52), in: RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(.cyan.opacity(0.35), lineWidth: 0.7))
+        .allowsHitTesting(false)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("観測スコープ Prizm")
     }
 }
 
