@@ -12,6 +12,8 @@ import {
   createInitialEngineState,
   handleCommandEnvelope,
   handleMediaLifecycleEvent,
+  planStopWaveCountdown,
+  requestCue,
   setAssetsAndAudioReady,
   switchEngineSession,
   toPlayerRuntimeSummary,
@@ -95,6 +97,9 @@ export default function NovaOutputPage() {
   const [stopWaveDismissSignal, setStopWaveDismissSignal] = useState(0);
   const stopWaveVisibleRef = useRef(false);
   const onStopWaveVisibility = useCallback((visible: boolean) => { stopWaveVisibleRef.current = visible; }, []);
+  // 停止波の予約ごとに、カウントダウンを1回だけ試す。喋れなかった理由は操作画面に出す
+  const countdownTriedKeyRef = useRef<string | null>(null);
+  const countdownSkipRef = useRef<{ reservationKey: string; reason: string } | null>(null);
 
   const [shutdownTimer, setShutdownTimer] = useState<NovaShutdownTimerState>({
     active: false,
@@ -221,6 +226,10 @@ export default function NovaOutputPage() {
     summary.stopWaveSync = evaluateStopWaveSync(nextState.snapshot, nextState.manifest, novaServerNow(
       nextState.snapshot?.serverClock, performance.timeOrigin + performance.now(), Date.now(),
     ));
+    const skip = countdownSkipRef.current;
+    if (skip && skip.reservationKey === summary.stopWaveSync.reservationKey) {
+      summary.stopWaveSync.countdownSuppressedReason = skip.reason;
+    }
     const t = shutdownTimerRef.current;
     summary.shutdownTimer = {
       active: t.active,
@@ -774,13 +783,9 @@ export default function NovaOutputPage() {
         rawScenesManifestRef.current = manifestData;
         // Mark assetsReady = true automatically so Live 3D VRM mode works out-of-the-box without requiring MP4 file selection!
         if (!engineStateRef.current.assetsReady) {
-          const liveManifest = {
-            ...DEFAULT_NOVA_MANIFEST,
-            countdownSyncEnabled: false,
-          };
           const readyRes = setAssetsAndAudioReady(engineStateRef.current, {
             assetsReady: true,
-            manifest: liveManifest,
+            manifest: DEFAULT_NOVA_MANIFEST,
             nowMs: Date.now(),
           });
           engineStateRef.current = readyRes.state;
@@ -886,7 +891,8 @@ export default function NovaOutputPage() {
           activePlan.cueId === "Q05_COUNTDOWN" &&
           !tState.autoStoppedInQ05
         ) {
-          const fireStart = activePlan.sceneData.chunks[3]?.start ?? 2.98;
+          const fireStart =
+            activePlan.sceneData.chunks.find((c) => c.monitor_stage === "TRANSMIT_FIRE")?.start ?? 3.43;
           if (activePlan.elapsedSec >= fireStart) {
             tState.autoStoppedInQ05 = true;
             tState.running = false;
@@ -992,6 +998,54 @@ export default function NovaOutputPage() {
     [broadcastState, executeEffects, handleTimerControlAction]
   );
 
+  // 停止波を予約したら、「送信」の声が開始時刻に重なるようにカウントダウンを喋る
+  const stopWaveStartedAt = engineState.snapshot?.stopWaveEffectStartedAt ?? null;
+  useEffect(() => {
+    if (!stopWaveStartedAt) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const tick = () => {
+      timer = null;
+      const current = engineStateRef.current;
+      if (!selectedSessionRef.current || current.run.sessionId !== selectedSessionRef.current) return;
+      const plan = planStopWaveCountdown(current, novaServerNow(
+        current.snapshot?.serverClock, performance.timeOrigin + performance.now(), Date.now(),
+      ));
+      if (plan.kind === "NONE" || countdownTriedKeyRef.current === plan.reservationKey) return;
+      if (plan.kind === "WAIT") {
+        timer = setTimeout(tick, plan.delayMs);
+        return;
+      }
+      countdownTriedKeyRef.current = plan.reservationKey;
+      if (plan.kind === "SKIP") {
+        countdownSkipRef.current = { reservationKey: plan.reservationKey, reason: plan.reason };
+        broadcastState(current);
+        return;
+      }
+      const res = requestCue(current, {
+        cueId: "Q05_COUNTDOWN",
+        cause: "SYNC",
+        nowMs: Date.now(),
+        startPositionSec: plan.startPositionSec > 0 ? plan.startPositionSec : undefined,
+      });
+      if (!res.accepted) {
+        countdownSkipRef.current = {
+          reservationKey: plan.reservationKey,
+          reason: res.reason ?? "カウントダウンを始められませんでした",
+        };
+        broadcastState(current);
+        return;
+      }
+      engineStateRef.current = res.state;
+      setEngineState(res.state);
+      executeEffects(res.effects, res.state);
+      broadcastState(res.state);
+    };
+    tick();
+    return () => {
+      if (timer) clearTimeout(timer);
+    };
+  }, [stopWaveStartedAt, selectedSessionId, broadcastState, executeEffects]);
+
   // Initialize single-instance lock and connect BroadcastChannel
   useEffect(() => {
     let lockRelease: (() => void) | null = null;
@@ -1021,19 +1075,15 @@ export default function NovaOutputPage() {
 
       const lastSessionId = loadLastActiveSessionId() ?? "local-manual-session";
       const existingRun = loadNovaRunForSession(lastSessionId);
-      const liveManifest = {
-        ...DEFAULT_NOVA_MANIFEST,
-        countdownSyncEnabled: false,
-      };
       let hydrated = createInitialEngineState({
         sessionId: lastSessionId,
-        manifest: liveManifest,
+        manifest: DEFAULT_NOVA_MANIFEST,
         existingRun,
       });
       if (rawScenesManifestRef.current) {
         hydrated = setAssetsAndAudioReady(hydrated, {
           assetsReady: true,
-          manifest: liveManifest,
+          manifest: DEFAULT_NOVA_MANIFEST,
           nowMs: Date.now(),
         }).state;
       }
@@ -1392,14 +1442,10 @@ export default function NovaOutputPage() {
     setUsingLive3dStudio(true);
     usingLive3dStudioRef.current = true;
 
-    const liveManifest = {
-      ...DEFAULT_NOVA_MANIFEST,
-      countdownSyncEnabled: false,
-    };
     const readyRes = setAssetsAndAudioReady(engineStateRef.current, {
       assetsReady: true,
       audioUnlocked: chime.ok,
-      manifest: liveManifest,
+      manifest: DEFAULT_NOVA_MANIFEST,
       nowMs: Date.now(),
     });
     engineStateRef.current = readyRes.state;

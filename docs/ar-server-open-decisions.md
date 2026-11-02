@@ -13,7 +13,7 @@
 | D-2 | GAME_CLEAREDと正式session終了を分け、次sessionへの切替操作に旧sessionの正式終了を組み込む。API・状態遷移・途中失敗からの復旧詳細は未確定 | 暫定の切替強行オプションを外す前 | Web BE、Server、AR |
 | D-3 | 同じsession・teamへの単独端末交換を採用。交換API・復旧の詳細を決める | 端末交換の実装前 | 運営、Server、AR |
 | D-4 | 定義は#29を採用済み。旧要求・旧通知との競合を実装時に確認 | チームリセット実装・試験時 | Web BE、Server、AR、protocol |
-| D-5 | 全クライアント共通の15秒演出、試験用準備猶予2秒、終了時は全team共通でCLEARED。許容差・本番運用値は実機調整 | 本番停止波試験前 | 演出、運営、Server、AR、Web、Hardware |
+| D-5 | 全クライアント共通の15秒演出、準備猶予5秒（Novaのカウントダウンに合わせる）、終了時は全team共通でCLEARED。許容差・本番運用値は実機調整 | 本番停止波試験前 | 演出、運営、Server、AR、Web、Hardware |
 | D-6 | 解析開始でARは動作不要と決定。AR専用eventは追加しない | Web BEの解析開始契約は別途定義 | ゲーム進行担当、Server |
 | D-7 | 追加の演出状況報告・監視画面は実装しない。現場目視で確認 | 方針決定済み | 運営、Server、AR |
 
@@ -111,7 +111,7 @@ AR側の受信・画面切替・復元の実装は[Issue #39](https://github.com
 
 ### D-5. 停止波の運用値・team結果
 
-**現在地**: 開始予約eventの`STOP_WAVE_EFFECT_STARTED`（startedAt／endsAt）と、Web向けクリアeventの`GAME_CLEARED`は定義済み。本ブランチにServerの開始予約・保存・Alarm終了・再同期を実装した。演出時間15秒と試験用準備猶予2秒は[game-timing.ts](../apps/game-server/src/config/game-timing.ts)で変更できる。終了時はreadyに関係なく全teamをCLEAREDとし、画面・後日談もteamの進捗で区別しない。許容開始差・本番の準備猶予は実機測定後に調整する。全クライアント向けの独立した停止波終了eventはなく、AR・Hardwareは開始通知のendsAtを使う。Hardwareの終了後の具体的出力・再接続復元は別途仕様を詰める。
+**現在地**: 開始予約eventの`STOP_WAVE_EFFECT_STARTED`（startedAt／endsAt）と、Web向けクリアeventの`GAME_CLEARED`は定義済み。本ブランチにServerの開始予約・保存・Alarm終了・再同期を実装した。演出時間15秒と準備猶予5秒は[game-timing.ts](../apps/game-server/src/config/game-timing.ts)で変更できる。終了時はreadyに関係なく全teamをCLEAREDとし、画面・後日談もteamの進捗で区別しない。許容開始差・本番の準備猶予は実機測定後に調整する。全クライアント向けの独立した停止波終了eventはなく、AR・Hardwareは開始通知のendsAtを使う。Hardwareの終了後の具体的出力・再接続復元は別途仕様を詰める。
 
 **準備猶予の意味**: Serverが開始予約を配信してから共通startedAtまでの余裕。各クライアントの描画・音声等の準備時間に加え、通信遅延とスケジュール処理の余裕を含む。クライアントごとに準備完了から別々に開始したり、全端末の準備完了報告を待つ方式ではない。初期演出時間15秒は実測後に設定値を変更できるようにし、各クライアントへ秒数を重複して固定しない。既に予約した演出のendsAtは設定変更で動かさない。
 

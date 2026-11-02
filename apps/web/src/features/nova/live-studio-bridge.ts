@@ -352,7 +352,8 @@ export function buildLiveCuePlayPlan(
     case "Q05_COUNTDOWN": {
       const s = findManifestScene(rawManifest, "Q05_2_transmit");
       if (!s) return null;
-      const splitSec = s.chunks[2]?.start ?? 10.286;
+      // Q05_SEND_GUIDE の終わりと同じ無音から始める（「3」の声の頭を切らない）
+      const splitSec = silenceSplitSec(s, 2, 9.836);
       const sliced = sliceSceneData(
         s,
         "Q05_COUNTDOWN",

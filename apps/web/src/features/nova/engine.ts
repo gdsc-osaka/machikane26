@@ -181,6 +181,7 @@ export function createInitialEngineState(params?: {
       endsAtMs: null,
       phase: "NONE",
       seekOffsetSec: 0,
+      countdownStartAtMs: null,
       countdownSuppressedReason: null,
     },
     run,
@@ -538,6 +539,51 @@ export function maybeTriggerAutoCue(
   }
 
   return { state, effects: [] };
+}
+
+/** 始める時刻をこれ以上過ぎていたら喋らない。カウントダウンの「3」の声の頭まで約0.47秒の無音がある */
+export const STOP_WAVE_COUNTDOWN_LATE_TOLERANCE_MS = 400;
+
+export type NovaStopWaveCountdownPlan =
+  | { kind: "NONE" }
+  | { kind: "WAIT"; reservationKey: string; delayMs: number }
+  | { kind: "START"; reservationKey: string; startPositionSec: number }
+  | { kind: "SKIP"; reservationKey: string; reason: string };
+
+/**
+ * 停止波の予約に合わせて Q05_COUNTDOWN を始めるかを決める。「送信」の声が startedAt に重なる時刻に始め、
+ * 少し遅れたときはその分だけ先から流す。serverNowMs は Server の時計に合わせた現在時刻。
+ */
+export function planStopWaveCountdown(
+  state: NovaEngineState,
+  serverNowMs: number
+): NovaStopWaveCountdownPlan {
+  if (!state.manifest.countdownSyncEnabled) return { kind: "NONE" };
+  const sync = evaluateStopWaveSync(state.snapshot, state.manifest, serverNowMs);
+  if (sync.phase !== "WAITING" || !sync.reservationKey || sync.countdownStartAtMs === null) {
+    return { kind: "NONE" };
+  }
+  const reservationKey = sync.reservationKey;
+  const lateMs = serverNowMs - sync.countdownStartAtMs;
+  if (lateMs < 0) return { kind: "WAIT", reservationKey, delayMs: -lateMs };
+  if (lateMs > STOP_WAVE_COUNTDOWN_LATE_TOLERANCE_MS) {
+    return {
+      kind: "SKIP",
+      reservationKey,
+      reason: `停止波の予約を受け取るのが遅れたため、カウントダウンは喋りません（${Math.round(lateMs)}ms 遅れ）`,
+    };
+  }
+  if (state.autoHoldReasons.includes("SESSION_SWITCH_PENDING")) {
+    return { kind: "SKIP", reservationKey, reason: "上映画面のセッションが一致しないため、カウントダウンは喋りません" };
+  }
+  if (state.mediaState !== "IDLE") {
+    return {
+      kind: "SKIP",
+      reservationKey,
+      reason: `${state.activeCueId ?? "別の台詞"} の再生中（${state.mediaState}）のため、カウントダウンは喋りません`,
+    };
+  }
+  return { kind: "START", reservationKey, startPositionSec: lateMs / 1000 };
 }
 
 export function handleCommandEnvelope(

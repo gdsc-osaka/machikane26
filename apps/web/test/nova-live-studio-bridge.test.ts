@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { DEFAULT_NOVA_MANIFEST } from "../src/features/nova/cue-manifest.ts";
 import {
   buildLiveCuePlayPlan,
   Q03_WARNING_START_DELAY_MS,
@@ -92,4 +93,16 @@ test("Q03_REPAIR は Q03_alert の後半のまま変わらない", () => {
   assert.match(captions(plan)[0], /データベースから/);
   assert.equal(plan.secondSegment, undefined);
   assert.ok(Math.abs(plan.audioStartSec - Q03_SPLIT) < 0.001);
+});
+
+test("Q05_COUNTDOWN は送信案内の終わりから始まり、「送信」の声の頭が sendMarkerMs にある", () => {
+  const guide = buildLiveCuePlayPlan(scenes, "Q05_SEND_GUIDE");
+  const plan = buildLiveCuePlayPlan(scenes, "Q05_COUNTDOWN");
+  assert.ok(guide && plan);
+  assert.ok(Math.abs(plan.audioStartSec - guide.audioEndSec) < 0.001);
+  assert.match(captions(plan)[0], /^「?3」?$/);
+  const fire = plan.sceneData.chunks.find((c) => c.monitor_stage === "TRANSMIT_FIRE");
+  assert.ok(fire);
+  const sendMarkerMs = DEFAULT_NOVA_MANIFEST.cues.find((c) => c.cueId === "Q05_COUNTDOWN")?.sendMarkerMs;
+  assert.ok(sendMarkerMs && Math.abs(fire.start * 1000 - sendMarkerMs) < 10, `${fire.start} と ${sendMarkerMs}`);
 });

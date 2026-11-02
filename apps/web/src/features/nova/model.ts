@@ -142,7 +142,8 @@ export type NovaEntryStatus =
   | "INTERRUPTED"
   | "FAILED";
 
-export type NovaPlayCause = "MANUAL" | "AUTO" | "REPLAY";
+/** SYNC: 停止波の予約に合わせて始めたカウントダウン */
+export type NovaPlayCause = "MANUAL" | "AUTO" | "REPLAY" | "SYNC";
 
 export type NovaRunEntry = {
   cueId: NovaCueId;
@@ -235,6 +236,8 @@ export type NovaStopWaveSyncState = {
   endsAtMs: number | null;
   phase: "NONE" | "WAITING" | "ACTIVE" | "ENDED";
   seekOffsetSec: number;
+  /** Q05_COUNTDOWN を始める Server 時刻。「送信」の声が startedAt に重なる */
+  countdownStartAtMs: number | null;
   countdownSuppressedReason: string | null;
 };
 
