@@ -277,6 +277,7 @@ private struct ProductionSetupView: View {
 /// Observes tracking directly so diagnostics remain live while the setup sheet pauses presentation.
 private struct ProductionTrackingControls: View {
     @ObservedObject var tracking: GameState
+    @ObservedObject private var lifecycle = ARLifecycleMonitor.shared
     let rescan: () -> Void
     var body: some View {
         Section("運営用 AR診断") {
@@ -285,6 +286,14 @@ private struct ProductionTrackingControls: View {
             Text("十字は床面の固定確認用です。補正OFFでは設置時の位置へ戻し、画像マーカーからの追従補正を止めます。")
                 .font(.caption).foregroundStyle(.secondary)
             Text(tracking.floorDiagnostics.summary).font(.caption.monospaced()).textSelection(.enabled)
+            DisclosureGroup("アクセスガイド・カメラ停止の診断") {
+                Text("このアプリの実行中だけ記録。画像・端末ID・URL・認証情報は記録しません。")
+                    .font(.caption).foregroundStyle(.secondary)
+                TimelineView(.periodic(from: .now, by: 1)) { timeline in
+                    Text(lifecycle.summary(now: timeline.date))
+                        .font(.caption.monospaced()).textSelection(.enabled)
+                }
+            }
             Button("ARをリセット（床マーカーを再認識）", action: rescan)
             Text("通信・チーム・解析進捗は保持します。閉じてから床を再捕捉してください。")
                 .font(.caption).foregroundStyle(.secondary)

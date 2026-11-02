@@ -1,0 +1,30 @@
+import Foundation
+
+func expect(_ value: @autoclosure () -> Bool, _ message: String) {
+    guard value() else { print("FAIL: \(message)"); exit(1) }
+    print("PASS: \(message)")
+}
+let t0 = Date(timeIntervalSince1970: 1_700_000_000)
+var trace = ARLifecycleTrace(capacity: 3)
+trace.record(.attached, at: t0, app: .active, guided: false, phase: "idle")
+trace.record(.guidedOn, at: t0.addingTimeInterval(1), app: .active, guided: true, phase: "running")
+trace.frame(at: t0.addingTimeInterval(2), timestamp: 12.25, phase: "running", accepted: false)
+trace.frame(at: t0.addingTimeInterval(2), timestamp: 12.25, phase: "running", accepted: true)
+trace.record(.appWillResign, at: t0.addingTimeInterval(3), app: .inactive, guided: true, phase: "running")
+trace.record(.pauseInactive, at: t0.addingTimeInterval(4), app: .inactive, guided: true, phase: "paused")
+expect(trace.entries.count == 3, "bounded event ring")
+expect(trace.entries.first?.event == .guidedOn, "oldest event evicted")
+expect(trace.frameCount == 1 && trace.acceptedFrameCount == 1, "callback and accepted frame counts kept separately")
+expect(trace.lastFrameAt == t0.addingTimeInterval(2) && trace.lastAcceptedAt == trace.lastFrameAt, "frame dates stored")
+expect(trace.lastFrameTimestamp == 12.25, "only scalar frame timestamp retained")
+expect(trace.latestPhase == "paused", "pause phase visible without needing another frame")
+let frozen = trace.summary(now: t0.addingTimeInterval(12), app: .active, guided: true)
+expect(frozen.contains("10.0秒前"), "frame age grows when no frames arrive")
+expect(frozen.contains("willResignActive") && frozen.contains("pause"), "ordered diagnostic events readable")
+trace.record(.runReturned, at: t0.addingTimeInterval(13), app: .active, guided: true, phase: "running")
+expect(trace.latestPhase == "running", "run return updates gate phase before next frame")
+trace.frame(at: t0.addingTimeInterval(14), timestamp: 13.0, phase: "running", accepted: false)
+expect(trace.frameCount == 2 && trace.acceptedFrameCount == 1, "ignored frames remain distinguishable")
+expect(trace.summary(now: t0.addingTimeInterval(15), app: .active, guided: true).contains("1.0秒前"), "resumed callback updates age")
+trace.record(.sessionError(-5), at: t0.addingTimeInterval(16), app: .active, guided: true, phase: "paused")
+expect(trace.summary(now: t0.addingTimeInterval(16), app: .active, guided: true).contains("code=-5"), "only numeric AR error code displayed")

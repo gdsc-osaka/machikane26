@@ -61,6 +61,8 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
         guard self.arView == nil else { return }
         self.arView = arView
         startGate.attach()
+        trace(.attached)
+        trace(UIAccessibility.isGuidedAccessEnabled ? .guidedOn : .guidedOff)
         arView.automaticallyConfigureSession = false
         arView.session.delegateQueue = DispatchQueue.main
         arView.session.delegate = self
@@ -72,10 +74,13 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
     func detach() {
         if let view=arView { offlineInterference?.detach(view:view) };offlineInterference=nil
         startGate.detach()
+        trace(.detached)
         lifecycleObservers.forEach(NotificationCenter.default.removeObserver)
         lifecycleObservers.removeAll()
         clearFloorPortal()
+        trace(.pauseOther)
         arView?.session.pause()
+        trace(.pauseReturned)
         arView?.session.delegate = nil
         arView = nil
     }
@@ -101,6 +106,7 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
             object: nil,
             queue: .main
         ) { [weak self] _ in
+            self?.trace(.appDidBecomeActive)
             self?.requestCameraAndStartIfNeeded()
         })
         lifecycleObservers.append(center.addObserver(
@@ -108,16 +114,29 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
             object: nil,
             queue: .main
         ) { [weak self] _ in
+            self?.trace(.appWillResign)
             self?.pauseSession("TRACKING PAUSED")
+        })
+        lifecycleObservers.append(center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.trace(.appDidEnterBackground)
+        })
+        lifecycleObservers.append(center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.trace(.appWillEnterForeground)
+        })
+        lifecycleObservers.append(center.addObserver(forName: UIAccessibility.guidedAccessStatusDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.trace(UIAccessibility.isGuidedAccessEnabled ? .guidedOn : .guidedOff)
         })
     }
 
     private func requestCameraAndStartIfNeeded() {
+        trace(.cameraStartRequested)
         guard arView != nil, startGate.phase != .detached else { return }
         switch AVCaptureDevice.authorizationStatus(for: .video) {
         case .authorized:
+            trace(.cameraAuthorized)
             startSessionWhenReady()
         case .notDetermined:
+            trace(.cameraUndetermined)
             guard !cameraRequestPending else { return }
             cameraRequestPending = true
             updateState { state in
@@ -133,14 +152,17 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
                 }
             }
         case .denied, .restricted:
+            trace(.cameraDenied)
             fail("カメラの使用が許可されていません。設定でカメラを許可してください。")
         @unknown default:
+            trace(.cameraDenied)
             fail("カメラの権限状態を確認できません。")
         }
     }
 
     private func startSessionWhenReady() {
-        guard let token = startGate.request() else { return }
+        trace(.startRequested)
+        guard let token = startGate.request() else { trace(.startIgnored); return }
         startRetryCount = 0
         attemptStart(token)
     }
@@ -149,8 +171,10 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
         guard startGate.permits(token) else { return }
         guard let arView else { return }
         guard UIApplication.shared.applicationState == .active, arView.window != nil else {
+            if startRetryCount == 0 { trace(.startWait) }
             guard startRetryCount < 30 else {
                 startGate.failed(token)
+                trace(.startTimedOut)
                 fail("ARビューの起動待機がタイムアウトしました。もう一度実行してください。")
                 return
             }
@@ -185,8 +209,10 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
                 let configuration = ARWorldTrackingConfiguration()
                 configuration.planeDetection = [.horizontal]
                 minimumFrameTimestamp = arView.session.currentFrame?.timestamp ?? 0
+                trace(.runRequested)
                 arView.session.run(configuration, options: [.resetTracking, .removeExistingAnchors])
                 startGate.started(token)
+                trace(.runReturned)
                 updateState { $0.setDebugStatus("床マーカーの印刷実寸と地点を設定してください") }
                 return
             }
@@ -203,8 +229,10 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
             configuration.planeDetection = [.horizontal]
 
             minimumFrameTimestamp = arView.session.currentFrame?.timestamp ?? 0
+            trace(.runRequested)
             arView.session.run(configuration, options: [.resetTracking, .removeExistingAnchors])
             startGate.started(token)
+            trace(.runReturned)
             updateState { state in
                 state.setDebugStatus("TRACKING STARTING")
                 state.setTrackingNormal(false)
@@ -219,9 +247,19 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
 
     private func pauseSession(_ status: String) {
         guard startGate.phase != .detached else { return }
+        let event: ARLifecycleTrace.Event
+        switch status {
+        case "TRACKING PAUSED": event = .pauseInactive
+        case "TRACKING INTERRUPTED": event = .pauseInterruption
+        case "TRACKING RESET": event = .pauseReset
+        case "TRACKING ERROR": event = .pauseError
+        default: event = .pauseOther
+        }
+        trace(event)
         startGate.pause()
         trackingStatus = status
         arView?.session.pause()
+        trace(.pauseReturned)
         clearFloorPortal()
         trackedImageIDs.removeAll()
         updateState { state in
@@ -235,9 +273,11 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
     // MARK: - ARSessionDelegate
 
     func session(_ session: ARSession, didUpdate frame: ARFrame) {
+        ARLifecycleMonitor.shared.frame(timestamp: frame.timestamp, phase: startGate.phase.rawValue, accepted: false)
         guard startGate.phase == .running else { return }
         if checkResetGeneration(gameState.resetGeneration) { return }
         guard frame.timestamp > minimumFrameTimestamp else { return }
+        ARLifecycleMonitor.shared.frame(timestamp: frame.timestamp, phase: startGate.phase.rawValue, accepted: true)
         minimumFrameTimestamp = frame.timestamp
 
         let observedAt = Date()
@@ -718,6 +758,14 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
             status = "TRACKING UNKNOWN"
             isNormal = false
         }
+        if status != trackingStatus {
+            switch camera.trackingState {
+            case .normal: trace(.trackingNormal)
+            case .limited: trace(.trackingLimited)
+            case .notAvailable: trace(.trackingUnavailable)
+            @unknown default: trace(.trackingUnknown)
+            }
+        }
         updateState { state in
             state.setDebugStatus(status)
             state.setTrackingNormal(isNormal)
@@ -731,6 +779,7 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
 
     func session(_ session: ARSession, didFailWithError error: Error) {
         guard startGate.phase != .detached else { return }
+        trace(.sessionError((error as NSError).code))
         pauseSession("TRACKING ERROR")
         updateState { state in
             state.setTrackingNormal(false)
@@ -740,11 +789,17 @@ final class ARSessionCoordinator: NSObject, ARSessionDelegate {
     }
 
     func sessionWasInterrupted(_ session: ARSession) {
+        trace(.interrupted)
         pauseSession("TRACKING INTERRUPTED")
     }
 
     func sessionInterruptionEnded(_ session: ARSession) {
+        trace(.interruptionEnded)
         DispatchQueue.main.async { [weak self] in self?.startSessionWhenReady() }
+    }
+
+    private func trace(_ event: ARLifecycleTrace.Event) {
+        ARLifecycleMonitor.shared.event(event, phase: startGate.phase.rawValue)
     }
 
     private func updateState(_ update: @escaping (GameState) -> Void) {
