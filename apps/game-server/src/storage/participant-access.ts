@@ -48,6 +48,11 @@ interface AccessRow {
 const MAX_JOIN_CODE_LENGTH = 128;
 /** A join code is usable right away and expires after 25 minutes even if unused (protocol-design 3.2). */
 export const JOIN_CODE_LIFETIME_MS = 25 * 60 * 1000;
+/**
+ * A rescue code is shown on a Staff screen to a participant standing next to Staff, so it is
+ * scanned at once; a short lifetime keeps a photographed screen from being useful later.
+ */
+export const RESCUE_JOIN_CODE_LIFETIME_MS = 5 * 60 * 1000;
 
 export type IssueJoinCodeResult =
 	| { readonly ok: true; readonly joinCode: string; readonly expiresAt: string }
@@ -58,11 +63,13 @@ export type IssueJoinCodeResult =
  * revoked in the same D1 batch, so only the newest QR works. Only the hash is stored; the raw code
  * is returned once for the QR and is not kept anywhere on the Server.
  */
-export async function issueJoinCode(db: D1Database, sessionId: string, teamId: TeamId, now = Date.now()): Promise<IssueJoinCodeResult> {
+export async function issueJoinCode(
+	db: D1Database, sessionId: string, teamId: TeamId, now = Date.now(), lifetimeMs = JOIN_CODE_LIFETIME_MS,
+): Promise<IssueJoinCodeResult> {
 	const team = await db.prepare("SELECT 1 FROM session_teams WHERE session_id = ? AND team_id = ?").bind(sessionId, teamId).first();
 	if (team === null) return { ok: false, reason: "TEAM_NOT_FOUND" };
 	const issuedAt = new Date(now).toISOString();
-	const expiresAt = new Date(now + JOIN_CODE_LIFETIME_MS).toISOString();
+	const expiresAt = new Date(now + lifetimeMs).toISOString();
 	const joinCode = randomToken(18);
 	await db.batch([
 		db.prepare(
@@ -75,6 +82,17 @@ export async function issueJoinCode(db: D1Database, sessionId: string, teamId: T
 		).bind(await sha256Hex(joinCode), sessionId, teamId, issuedAt, expiresAt),
 	]);
 	return { ok: true, joinCode, expiresAt };
+}
+
+/**
+ * Whether the team has registered a Participant Web in this session at least once (revoked or
+ * expired Accesses count). The Staff rescue QR re-registers a team; a team that never joined
+ * gets its first QR on the AR through the preparation flow instead.
+ */
+export async function hasParticipantJoined(db: D1Database, sessionId: string, teamId: TeamId): Promise<boolean> {
+	const row = await db.prepare("SELECT 1 FROM participant_accesses WHERE session_id = ? AND team_id = ? LIMIT 1")
+		.bind(sessionId, teamId).first();
+	return row !== null;
 }
 
 function joinCodeFailure(row: JoinCodeRow | null, now: number): JoinFailure | null {
