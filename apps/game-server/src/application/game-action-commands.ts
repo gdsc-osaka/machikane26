@@ -17,6 +17,7 @@ export type StaffGameActionMessage = Extract<
 		| "INTERFERENCE_CLEAR_OVERRIDE_REQUESTED"
 		| "TEAM_READY_OVERRIDE_REQUESTED"
 		| "FINAL_PUZZLE_STEP_OVERRIDE_REQUESTED"
+		| "INTERFERENCE_DEADLINE_ADJUST_REQUESTED"
 	}
 >;
 
@@ -58,6 +59,14 @@ export function createStaffGameAction(message: StaffGameActionMessage, identity:
 				sessionId,
 				teamId: message.payload.teamId,
 				targetStep: message.payload.targetStep,
+				actor,
+			};
+		case "INTERFERENCE_DEADLINE_ADJUST_REQUESTED":
+			return {
+				kind: "adjustInterferenceDeadline",
+				requestId: message.requestId,
+				sessionId,
+				deltaSec: message.payload.deltaSec,
 				actor,
 			};
 	}

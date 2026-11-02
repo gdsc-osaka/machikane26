@@ -121,6 +121,10 @@ export function createWsGameApi(opts: {
     async startInterference() {
       await request(commands.startInterference(opts.sessionId), "未知信号の発生");
     },
+    async adjustInterferenceDeadline(deltaSec) {
+      const label = deltaSec > 0 ? `制限時間の延長（+${deltaSec}秒）` : `制限時間の短縮（${deltaSec}秒）`;
+      await request(commands.adjustInterferenceDeadline(opts.sessionId, { deltaSec }), label);
+    },
     async requestFinalTransmission() {
       await request(commands.requestFinalTransmission(opts.sessionId), "停止波ボタンの表示");
     },

@@ -69,7 +69,8 @@ export async function requestFingerprint(action: GameAction): Promise<string> {
 		action.kind,
 		action.sessionId,
 		"teamId" in action ? action.teamId : null,
-		action.kind === "setFinalPuzzleStep" ? { targetStep: action.targetStep } : {},
+		action.kind === "setFinalPuzzleStep" ? { targetStep: action.targetStep }
+			: action.kind === "adjustInterferenceDeadline" ? { deltaSec: action.deltaSec } : {},
 		actorFingerprint(action),
 	]);
 	return sha256Fingerprint(canonicalRequest);
@@ -144,6 +145,13 @@ export async function executeGameAction(
 			await transaction.put(SESSION_STATE_KEY, plan.session);
 			if (action.kind === "startStopWaveEffect") {
 				const deadline = Date.parse(plan.session.stopWaveEffectEndsAt!);
+				const alarm = await transaction.getAlarm();
+				if (alarm === null || deadline < alarm) await transaction.setAlarm(deadline);
+			}
+			// A shortened limit must not wait for the old, later Alarm. A later Alarm after an extension
+			// is re-armed by the deadline reconciliation when it fires early (or right after this request).
+			if (action.kind === "adjustInterferenceDeadline") {
+				const deadline = Date.parse(plan.session.interferenceEndsAt!);
 				const alarm = await transaction.getAlarm();
 				if (alarm === null || deadline < alarm) await transaction.setAlarm(deadline);
 			}

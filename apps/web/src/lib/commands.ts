@@ -17,6 +17,7 @@ import type {
 } from "@machikane/ts-contracts";
 import type {
   FinalPuzzleTeamOverridePayload,
+  InterferenceDeadlineAdjustPayload,
   InterferenceTeamOverridePayload,
   ParticipantJoinQrRequestedPayload,
 } from "@machikane26/ts-contracts";
@@ -76,6 +77,13 @@ export const commands = {
   /** 未知信号を発生させる。フェーズが INTERFERENCE へ進む */
   startInterference: (sessionId: string) =>
     buildEnvelope("INTERFERENCE_START_REQUESTED", {}, { sessionId, withRequestId: true }),
+
+  /**
+   * 制限時間（interferenceEndsAt）を秒単位で延長（正）・短縮（負）する。
+   * 1回で±600秒まで。同じ requestId の再送は二重に足し引きされない。
+   */
+  adjustInterferenceDeadline: (sessionId: string, payload: InterferenceDeadlineAdjustPayload) =>
+    buildEnvelope("INTERFERENCE_DEADLINE_ADJUST_REQUESTED", payload, { sessionId, withRequestId: true }),
 
   /** 参加者の画面を停止波ボタンへ切り替える。音はまだ鳴らない */
   requestFinalTransmission: (sessionId: string) =>
