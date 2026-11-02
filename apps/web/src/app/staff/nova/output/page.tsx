@@ -73,6 +73,25 @@ declare global {
   }
 }
 
+/** 検証用の倍速再生で受け付ける倍率。ブラウザが音を出せる範囲に収める。 */
+const MIN_PLAYBACK_RATE = 0.25;
+const MAX_PLAYBACK_RATE = 4;
+const PLAYBACK_RATE_PRESETS = [1, 1.5, 2, 3] as const;
+
+function parsePlaybackRate(text: string): number | null {
+  const value = Number(text.trim());
+  if (!Number.isFinite(value)) return null;
+  if (value < MIN_PLAYBACK_RATE || value > MAX_PLAYBACK_RATE) return null;
+  return value;
+}
+
+/** src を入れ替えると playbackRate は defaultPlaybackRate に戻るので、両方そろえる。 */
+function applyPlaybackRate(media: HTMLMediaElement | null, rate: number) {
+  if (!media) return;
+  media.defaultPlaybackRate = rate;
+  media.playbackRate = rate;
+}
+
 /** NOVAの18分タイマーを数える基準のServer時刻。Controlから届いたTIME_SYNCの推定を使う */
 function timerServerNow(state: NovaEngineState): number {
   return novaServerNow(state.snapshot?.serverClock, performance.timeOrigin + performance.now(), Date.now());
@@ -96,6 +115,10 @@ export default function NovaOutputPage() {
   const [peerConnected, setPeerConnected] = useState(false);
   const [statusNote, setStatusNote] = useState<string | null>(null);
   const [stopWaveDismissSignal, setStopWaveDismissSignal] = useState(0);
+  // 検証用の倍速再生。リロードすると 1 倍に戻る（本番で倍速のまま残さないため保存しない）。
+  const [playbackRate, setPlaybackRate] = useState(1);
+  const [playbackRateInput, setPlaybackRateInput] = useState("1");
+  const playbackRateRef = useRef(1);
 
   // 18分タイマー。残り時間はServerの締切（snapshot.interferenceEndsAt）から毎フレーム出す。
   // ここで持つのは「映すか」「送信！で止めたか」だけ（features/nova/shutdown-timer.ts）。
@@ -173,6 +196,20 @@ export default function NovaOutputPage() {
   useEffect(() => {
     activeVideoSlotRef.current = activeVideoSlot;
   }, [activeVideoSlot]);
+
+  // 再生中に倍率を変えたら、鳴っている音声・動画にもすぐ反映する
+  useEffect(() => {
+    playbackRateRef.current = playbackRate;
+    applyPlaybackRate(liveAudioRef.current, playbackRate);
+    applyPlaybackRate(videoARef.current, playbackRate);
+    applyPlaybackRate(videoBRef.current, playbackRate);
+  }, [playbackRate]);
+
+  const commitPlaybackRateInput = useCallback((text: string) => {
+    const parsed = parsePlaybackRate(text);
+    if (parsed === null) return;
+    setPlaybackRate(parsed);
+  }, []);
 
   // Keep 1920x1080 stage scaled cleanly to window
   useEffect(() => {
@@ -379,7 +416,10 @@ export default function NovaOutputPage() {
               if (live.mediaState === "PAUSED") {
                 return;
               }
-              elapsed = Math.min(totalDurationSec, elapsed + 0.25);
+              elapsed = Math.min(
+                totalDurationSec,
+                elapsed + 0.25 * playbackRateRef.current
+              );
               if (liveActivePlanRef.current) {
                 liveActivePlanRef.current.elapsedSec = elapsed;
               }
@@ -450,6 +490,7 @@ export default function NovaOutputPage() {
                     audio.src = plan.audioUrl;
                     audio.currentTime = plan.audioStartSec + startOffset;
                   }
+                  applyPlaybackRate(audio, playbackRateRef.current);
                   audio
                     .play()
                     .then(() => {
@@ -488,7 +529,10 @@ export default function NovaOutputPage() {
               // Q03_WARNING は警告音を先に鳴らすため、喋り出しを遅らせる。待つ間は PREPARING のまま
               // 最初のフレームを映すので、背景は先に赤くなる。最初の字幕だけは喋り出すまで隠す。
               // 待つ間に止められたり別の台詞に替わったりしたら何もしない。
-              const startDelayMs = startOffset === 0 ? plan.startDelayMs ?? 0 : 0;
+              const startDelayMs =
+                startOffset === 0
+                  ? (plan.startDelayMs ?? 0) / playbackRateRef.current
+                  : 0;
               if (startDelayMs > 0) {
                 liveActivePlanRef.current.holdSceneData = {
                   ...plan.sceneData,
@@ -533,6 +577,7 @@ export default function NovaOutputPage() {
           targetVideo.muted = false;
           targetVideo.src = objUrl;
           targetVideo.currentTime = eff.startPositionSec ?? 0;
+          applyPlaybackRate(targetVideo, playbackRateRef.current);
 
           targetVideo.onplaying = () => {
             const commitSwitch = () => {
@@ -677,6 +722,7 @@ export default function NovaOutputPage() {
           targetVideo.loop = true;
           targetVideo.muted = true; // Idle loops are silent
           targetVideo.src = idleUrl;
+          applyPlaybackRate(targetVideo, playbackRateRef.current);
           targetVideo
             .play()
             .then(() => {
@@ -798,7 +844,7 @@ export default function NovaOutputPage() {
         } else {
           activePlan.elapsedSec = Math.min(
             activePlan.durationSec,
-            activePlan.elapsedSec + dt
+            activePlan.elapsedSec + dt * playbackRateRef.current
           );
         }
 
@@ -812,6 +858,7 @@ export default function NovaOutputPage() {
           if (audio) {
             audio.src = activePlan.secondSegment.audioUrl;
             audio.currentTime = 0;
+            applyPlaybackRate(audio, playbackRateRef.current);
             audio.play().catch(() => {});
           }
         }
@@ -835,12 +882,14 @@ export default function NovaOutputPage() {
           }
         }
 
-        // Auto-stop 18:00 countdown timer when Q05_COUNTDOWN reaches TRANSMIT_FIRE ("送信！")
+        // Auto-stop 18:00 countdown timer when the countdown reaches TRANSMIT_FIRE ("送信！")
         if (
-          activePlan.cueId === "Q05_COUNTDOWN" &&
+          (activePlan.cueId === "Q05_SEND_GUIDE" || activePlan.cueId === "Q05_COUNTDOWN") &&
           !tState.autoStoppedInQ05
         ) {
-          const fireStart = activePlan.sceneData.chunks[3]?.start ?? 2.98;
+          const fireStart =
+            activePlan.sceneData.chunks.find((c) => c.monitor_stage === "TRANSMIT_FIRE")?.start ??
+            Number.POSITIVE_INFINITY;
           if (activePlan.elapsedSec >= fireStart) {
             shutdownTimerRef.current = {
               ...freezeNovaShutdownTimer(tState, liveEngine.snapshot, timerServerNow(liveEngine)),
@@ -1448,6 +1497,16 @@ export default function NovaOutputPage() {
         </div>
       )}
 
+      {/* 検証用の倍速再生中は、等倍に戻し忘れないよう画面上に出しておく */}
+      {playbackRate !== 1 && (
+        <div
+          className="pointer-events-none absolute bottom-4 right-4 z-30 rounded border border-fuchsia-400/60 bg-fuchsia-950/80 px-3 py-1 font-mono text-xs text-fuchsia-200"
+          data-testid="output-playback-rate-badge"
+        >
+          [検証用 倍速再生 ×{playbackRate}]
+        </div>
+      )}
+
       {/* Layer 2: Dual <video> elements when local MP4 overrides are loaded */}
       <video
         ref={videoARef}
@@ -1612,6 +1671,62 @@ export default function NovaOutputPage() {
                   )}
                 </span>
               </div>
+            </div>
+
+            {/* 3.5 検証用の倍速再生 */}
+            <div className="rounded-lg border border-fuchsia-500/40 bg-fuchsia-950/20 p-4">
+              <div className="font-semibold text-fuchsia-300">
+                検証用 倍速再生
+              </div>
+              <p className="mt-1 text-xs text-slate-400">
+                Novaの台詞・字幕・動画をまとめて倍速で再生します（{MIN_PLAYBACK_RATE}〜{MAX_PLAYBACK_RATE}倍）。再生中に変えてもすぐ反映されます。18分遮断タイマーは実時間のまま進みます。リロードすると1倍に戻ります。
+              </p>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <label className="flex items-center gap-2 text-xs">
+                  倍率
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    min={MIN_PLAYBACK_RATE}
+                    max={MAX_PLAYBACK_RATE}
+                    step={0.05}
+                    value={playbackRateInput}
+                    onChange={(e) => {
+                      setPlaybackRateInput(e.target.value);
+                      commitPlaybackRateInput(e.target.value);
+                    }}
+                    onBlur={() => setPlaybackRateInput(String(playbackRate))}
+                    data-testid="output-playback-rate-input"
+                    className="w-20 rounded border border-slate-600 bg-slate-800 px-2 py-1 font-mono text-xs text-white"
+                  />
+                  倍
+                </label>
+                {PLAYBACK_RATE_PRESETS.map((rate) => (
+                  <button
+                    key={rate}
+                    type="button"
+                    onClick={() => {
+                      setPlaybackRate(rate);
+                      setPlaybackRateInput(String(rate));
+                    }}
+                    className={`rounded border px-2.5 py-1 font-mono text-xs ${
+                      playbackRate === rate
+                        ? "border-fuchsia-400 bg-fuchsia-600 text-white"
+                        : "border-slate-600 bg-slate-800 text-slate-200 hover:bg-slate-700"
+                    }`}
+                  >
+                    ×{rate}
+                  </button>
+                ))}
+                <span className="font-mono text-xs text-slate-300">
+                  現在: ×{playbackRate}
+                </span>
+              </div>
+              {parsePlaybackRate(playbackRateInput) === null && (
+                <p className="mt-2 text-xs text-amber-300">
+                  {MIN_PLAYBACK_RATE}〜{MAX_PLAYBACK_RATE} の数値を入力してください（現在の倍率 ×{playbackRate} のまま）。
+                </p>
+              )}
             </div>
 
             {/* 4. Asset Inspection Report */}
