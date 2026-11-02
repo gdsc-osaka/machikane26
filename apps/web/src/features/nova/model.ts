@@ -32,6 +32,7 @@ export const NOVA_IDLE_IDS = [
 export type NovaIdleId = (typeof NOVA_IDLE_IDS)[number];
 
 export const NOVA_AUTO_CUE_IDS = [
+  "Q01_INTRO",
   "Q02_ANALYSIS",
   "Q03_WARNING",
   "Q03_REPAIR",
@@ -104,7 +105,6 @@ export type NovaCandidateStatus = "BLOCKED" | "ELIGIBLE" | "EXPIRED" | "CONSUMED
 export type NovaLocalGateKey =
   | "q03WarningOutputConfirmed"
   | "q05TimeLimitRescueConfirmed"
-  | "q05SuccessDeviceStableConfirmed"
   | "q05ManualSuccessWithoutServerConfirmed";
 
 export type NovaLocalGates = Record<NovaLocalGateKey, boolean>;

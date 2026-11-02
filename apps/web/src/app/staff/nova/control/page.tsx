@@ -59,8 +59,6 @@ import { novaServerNow } from "@/features/nova/stop-wave";
 const LOCAL_GATE_LABELS: Partial<Record<NovaLocalGateKey, string>> = {
   q05TimeLimitRescueConfirmed:
     "【Q05_SOURCE時間救済】制限時間による救済進行としてスタッフが確認済み",
-  q05SuccessDeviceStableConfirmed:
-    "【Q05_SUCCESS必須】AR・Hardware・会場照明の正常復帰を確認済み",
   q05ManualSuccessWithoutServerConfirmed:
     "【通信断時のみ】Serverの gameClearedAt 未確認だが現場判断で Q05_SUCCESS を手動再生する",
 };
@@ -1165,7 +1163,7 @@ export default function NovaControlPage() {
               6. 台詞キュー一覧（Q01〜Q06）＆ 自動進行設定（マスターONで条件成立時に自動再生）
             </h2>
             <span className="text-xs text-slate-400">
-              ※Q1は手動（参加者操作待ち）、Q2〜Q6対象キューは個別AUTO:ON初期値、Q5は会場・正常復帰ゲート確認後に自動進行
+              ※Q1導入はゲーム開始で自動、Q1観測案内は手動（参加者操作待ち）、対象キューは個別AUTO:ON初期値
             </span>
           </div>
 

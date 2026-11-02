@@ -86,7 +86,6 @@ export function createInitialLocalGates(): NovaLocalGates {
   return {
     q03WarningOutputConfirmed: false,
     q05TimeLimitRescueConfirmed: false,
-    q05SuccessDeviceStableConfirmed: false,
     q05ManualSuccessWithoutServerConfirmed: false,
   };
 }

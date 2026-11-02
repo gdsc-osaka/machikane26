@@ -325,9 +325,20 @@ export function evaluateAllCues(params: {
     let waitingDetail = "";
 
     if (cueId === "Q01_INTRO") {
-      condition = "TRUE";
-      reason = "スタッフ手動操作で開始可能（接続・歩行スペース確認後）";
-      waitingDetail = "会場準備・接続・歩行スペースをスタッフ確認";
+      // 進行の「ゲーム開始」と同時に流す。手動再生は条件を見ないので、リハーサルや通信断でも押せる
+      if (!snapshot) {
+        condition = "UNKNOWN";
+        reason = "Server未接続（手動再生は可能）";
+        waitingDetail = "進行の「ゲーム開始」待ち（Server未接続）";
+      } else if (snapshot.sessionStatus === "ACTIVE" && snapshot.phase === "OBSERVATION") {
+        condition = "TRUE";
+        reason = "ゲーム開始（sessionStatus=ACTIVE）を検出";
+        waitingDetail = "条件成立（再生可能）";
+      } else {
+        condition = "FALSE";
+        reason = `sessionStatus=${snapshot.sessionStatus}（ゲーム開始待ち）`;
+        waitingDetail = "進行の「ゲーム開始」待ち";
+      }
     } else if (cueId === "Q01_FILTER") {
       condition = prereqMet ? "TRUE" : "FALSE";
       reason = prereqMet ? "Q01導入完了・手動再生可能" : "Q01_INTRO の完了待ち";
@@ -486,33 +497,30 @@ export function evaluateAllCues(params: {
         waitingDetail = "停止波演出の開始時刻（startedAt/endsAt）待ち";
       }
     } else if (cueId === "Q05_SUCCESS") {
+      // 停止波の演出が終わると Server が gameClearedAt を確定する。そこで続けて流す
       if (!snapshot) {
         condition = "UNKNOWN";
         reason = localGates.q05ManualSuccessWithoutServerConfirmed
           ? "Server未確認・スタッフ現場確認による手動再生許可済み"
           : "Server未接続（gameClearedAt 未確認）";
-        waitingDetail = "gameClearedAt 確定 ＋ スタッフの機器安定確認待ち";
+        waitingDetail = "Serverの gameClearedAt 確定待ち";
       } else if (snapshot.gameClearedAt !== null) {
         condition = "TRUE";
-        reason = gateSatisfied
-          ? `gameClearedAt 確認済み (${snapshot.gameClearedAt}) かつ 機器安定確認済み`
-          : `gameClearedAt 確認済み（スタッフによるAR/Hardware安定確認待ち）`;
-        waitingDetail = gateSatisfied
-          ? "条件成立（再生可能）"
-          : "【要確認】AR・Hardware・会場照明の安定を確認してチェックしてください";
+        reason = `gameClearedAt 確認済み (${snapshot.gameClearedAt})`;
+        waitingDetail = "条件成立（再生可能）";
       } else {
         condition = "FALSE";
         reason = "gameClearedAt がまだ null です（動画終了や endsAt だけでは再生しません）";
-        waitingDetail = "Serverの gameClearedAt 確定 ＋ 機器安定確認待ち";
+        waitingDetail = "停止波演出の終了（Serverの gameClearedAt 確定）待ち";
       }
     } else if (cueId === "Q06_ENDING") {
       const q05SuccessDone = isCueConsumedInRun(run, "Q05_SUCCESS", manifest);
       condition = q05SuccessDone ? "TRUE" : "FALSE";
       reason = q05SuccessDone
-        ? "Q05_SUCCESS 完了・スタッフ操作で退出案内を開始可能"
+        ? "Q05_SUCCESS 完了・続けて退出案内を再生可能"
         : "Q05_SUCCESS（ミッション完了台詞）の完了待ち";
       waitingDetail = q05SuccessDone
-        ? "会場の様子を見てスタッフがクリックで再生"
+        ? "条件成立（再生可能）"
         : "Q05_SUCCESS の完了待ち";
     }
 

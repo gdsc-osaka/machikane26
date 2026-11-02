@@ -27,7 +27,7 @@ export const DEFAULT_NOVA_MANIFEST: NovaManifest = {
       afterIdleId: "IDLE_NORMAL",
       validPhases: ["OBSERVATION"],
       prerequisiteCueId: null,
-      supportsAutoToggle: false,
+      supportsAutoToggle: true,
       requiresStaffConfirmation: null,
     },
     {
@@ -209,7 +209,7 @@ export const DEFAULT_NOVA_MANIFEST: NovaManifest = {
       validPhases: ["FINAL_TRANSMISSION", "FINISHED"],
       prerequisiteCueId: "Q05_SEND_GUIDE",
       supportsAutoToggle: true,
-      requiresStaffConfirmation: "q05SuccessDeviceStableConfirmed",
+      requiresStaffConfirmation: null,
     },
     {
       cueId: "Q06_ENDING",
