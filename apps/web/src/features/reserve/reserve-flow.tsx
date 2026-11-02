@@ -398,7 +398,7 @@ export function ReserveFlow() {
             >
               <span className="text-body font-bold text-text-strong">
                 {DIFFICULTY_LABEL[level]}
-                <span className="ml-2 text-caption font-normal tracking-[0.12em] text-accent">{level}</span>
+                <span className="ml-2 text-caption font-normal tracking-[0.12em] text-accent">{level === "HARD" ? "very very hard" : level}</span>
               </span>
               <span className="text-caption text-text-muted">{DIFFICULTY_NOTE[level]}</span>
             </button>
