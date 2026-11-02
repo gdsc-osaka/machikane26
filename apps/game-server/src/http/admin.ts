@@ -8,7 +8,7 @@ import { deviceManager } from "../durable-objects/device-manager-stub";
 import { isId, isTeamId } from "../domain/ids";
 import type { RuntimeEnv } from "../env";
 import { validateRequestId } from "../protocol/generated/validator.cjs";
-import { findArDevice, listActiveArDevices, registerArDevice, revokeArDevice, type ArDevice } from "../storage/devices";
+import { listActiveArDevices } from "../storage/devices";
 import { prepareGameSession } from "../application/session-preparation";
 import type { PrepareNextSessionResult } from "../application/next-session";
 import { hasAllowedOrigin, json, readJsonObject } from "./common";
@@ -136,42 +136,15 @@ async function registerDevice(request: Request, env: RuntimeEnv): Promise<Respon
 	if (body === null || !isId(body.clientId) || !isTeamId(body.teamSlot) || Object.keys(body).length !== 2) {
 		return json({ error: "INVALID_REQUEST" }, 400);
 	}
-	const affected = [await findArDevice(env.game_server_db, body.clientId),
-		...(await listActiveArDevices(env.game_server_db)).filter((device) => device.teamSlot === body.teamSlot)];
-	const { credential, revokedClientIds } = await registerArDevice(env.game_server_db, body.clientId, body.teamSlot);
-	await closeAffectedSockets(env, [body.clientId, ...revokedClientIds], affected);
+	const { credential, revokedClientIds } = await deviceManager(env).registerLegacyArDevice(body.clientId, body.teamSlot);
 	// The credential is shown once; the device sends it as CLIENT_HELLO deviceToken.
 	return json({ clientId: body.clientId, teamSlot: body.teamSlot, credential, revokedClientIds });
 }
 
 async function revokeDevice(clientId: string, env: RuntimeEnv): Promise<Response> {
 	if (!isId(clientId)) return json({ error: "INVALID_REQUEST" }, 400);
-	const device = await findArDevice(env.game_server_db, clientId);
-	if (device === null) return json({ error: "NOT_FOUND" }, 404);
-	await revokeArDevice(env.game_server_db, clientId);
-	await closeAffectedSockets(env, [clientId], [device]);
+	if (!await deviceManager(env).revokeLegacyArDevice(clientId)) return json({ error: "NOT_FOUND" }, 404);
 	return json({ clientId, revoked: true });
-}
-
-async function closeAffectedGameSockets(env: RuntimeEnv, devices: readonly (ArDevice | null)[]): Promise<void> {
-	const bySession = new Map<string, Set<string>>();
-	for (const device of devices) {
-		if (device?.assignment === null || device?.assignment === undefined) continue;
-		const ids = bySession.get(device.assignment.sessionId) ?? new Set<string>();
-		ids.add(device.clientId);
-		bySession.set(device.assignment.sessionId, ids);
-	}
-	for (const [sessionId, ids] of bySession) {
-		await env.GAME_STATE.getByName(sessionId).closeDeviceSockets([...ids]);
-	}
-}
-
-async function closeAffectedSockets(env: RuntimeEnv, clientIds: readonly string[], devices: readonly (ArDevice | null)[]): Promise<void> {
-	const outcomes = await Promise.allSettled([
-		deviceManager(env).closeManagementSockets(clientIds),
-		closeAffectedGameSockets(env, devices),
-	]);
-	if (outcomes.some((outcome) => outcome.status === "rejected")) throw new Error("Could not close revoked AR sockets");
 }
 
 async function startSwitch(request: Request, env: RuntimeEnv): Promise<Response> {

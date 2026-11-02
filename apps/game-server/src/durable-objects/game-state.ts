@@ -17,8 +17,7 @@ import { sendTimeSyncResult } from "../protocol/time-sync";
 import { parseMessage, PROTOCOL_VERSION, requestIdOf, safeClose, sendJson, type ErrorCode, type WebSocketMessage } from "../protocol/transport";
 import type { StaffStateSyncPayload } from "../protocol/generated/messages";
 import { issueJoinCode, isParticipantAccessCurrent } from "../storage/participant-access";
-import { authenticateArDevice, findArDevice, isArConnectionCurrent } from "../storage/devices";
-import { sha256Hex } from "../auth/tokens";
+import { arCredentialHash, authenticateArDevice, findArDevice, isArConnectionCurrent } from "../storage/devices";
 import type { GameConnectionNotice } from "./device-manager";
 import { deviceManager } from "./device-manager-stub";
 import { handleParticipantRequest, type ParticipantRequest } from "../application/participant-requests";
@@ -706,10 +705,10 @@ export class GameState extends DurableObject<RuntimeEnv> {
 				return reject("The device is not assigned to this session and team.");
 			}
 			device = { assignmentVersion: assigned.assignmentVersion, switchId: assigned.switchId,
-				credentialHash: await sha256Hex(payload.deviceToken), connectionId: crypto.randomUUID() };
+				credentialHash: await arCredentialHash(payload.clientId, payload.deviceToken), connectionId: crypto.randomUUID() };
 		} else {
 			const expectedToken = role === "AR" ? this.env.AR_DEVICE_TOKEN : this.env.HARDWARE_DEVICE_TOKEN;
-			if (expectedToken === undefined || payload.deviceToken !== expectedToken) return reject("The device token is not accepted.");
+			if (!expectedToken || payload.deviceToken !== expectedToken) return reject("The device token is not accepted.");
 		}
 
 		const identity: DeviceIdentity = role === "AR" ? {
@@ -788,6 +787,19 @@ export class GameState extends DurableObject<RuntimeEnv> {
 		for (const socket of this.ctx.getWebSockets()) {
 			const identity = getAttachment(socket)?.identity;
 			if (identity?.role === "AR" && clientIds.includes(identity.clientId)) safeClose(socket, ASSIGNMENT_CHANGED_CLOSE_CODE, "Assignment changed");
+		}
+	}
+
+	/** A delayed close must not tear down a newer connection by the same device. */
+	async closeDeviceAssignments(assignments: readonly { clientId: string; assignmentVersion: number; switchId: string }[]): Promise<void> {
+		for (const socket of this.ctx.getWebSockets()) {
+			const attachment = getAttachment(socket);
+			if (attachment?.identity?.role !== "AR" || attachment.device === undefined) continue;
+			const { clientId } = attachment.identity;
+			const { assignmentVersion, switchId } = attachment.device;
+			if (assignments.some(item => item.clientId === clientId &&
+				item.assignmentVersion === assignmentVersion && item.switchId === switchId))
+				safeClose(socket, ASSIGNMENT_CHANGED_CLOSE_CODE, "Assignment changed");
 		}
 	}
 

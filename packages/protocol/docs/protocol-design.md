@@ -36,13 +36,13 @@ ARは大謎の途中Stepをローカルで確定します。大謎の完了受�
 
 ## 3. identityと認証
 
-Serverは、クライアントがmessageへ書いたrole・sessionId・teamIdだけを信用しません。Cookieまたは端末credentialから確定したidentityと、messageの内容が一致することを検証します。
+Serverは、Webと従来のcredential端末について認証済みidentityとmessageのrole・sessionId・teamIdを照合します。匿名ARは例外で、端末IDは識別子にすぎず認証ではありません。Serverの現在の割当とメッセージのsession・teamは照合しますが、ID偽装は防げません。
 
 | client | 認証方法 | session・teamの確定方法 |
 |---|---|---|
 | Participant Web | QRから発行する参加者セッションCookie | join codeに紐づく値をServerが確定 |
 | Staff Web | Staffログイン後のセッションCookie | Staffが操作対象sessionを選択 |
-| AR | Staff画面で発行するdevice credential | Staff画面で現在のsession・teamを割り当て |
+| AR | 新方式は `anon_` + ローカルUUIDと空deviceToken（無認証）。従来credentialも継続 | 新方式は端末から枠を取得、既存端末はStaff画面で割当 |
 | Hardware | Staff画面で発行するdevice credential | session・teamへ割り当てない |
 
 ### 3.1 Staff Web
@@ -68,7 +68,7 @@ Serverは、クライアントがmessageへ書いたrole・sessionId・teamIdだ
 
 ### 3.3 AR / Hardware
 
-- WebSocket接続・再接続直後に `CLIENT_HELLO` で端末identityを確認する。
+- WebSocket接続・再接続直後に `CLIENT_HELLO` で端末identityを確認する。匿名ARのIDは認証されない。
 - ARの登録、team割り当て、端末交換はStaff画面から行う。
 - ARのsession・team割り当てを変更するだけなら、接続中の端末が `CLIENT_HELLO` を送り直す必要はない。
 - [採用したsession切替フロー](../../../docs/qr-session-ar-spec.md)では管理接続を維持し、ゲーム用WebSocketは新sessionへ接続し直す。新しいゲーム接続では `CLIENT_HELLO` と初回 `STATE_SYNC` が必要。上の規則は同じ接続を維持した割当変更についてのものであり、新規接続の認証を省略する意味ではない。管理messageのSchemaは確定済みで、管理DO・公開入口は後続実装。

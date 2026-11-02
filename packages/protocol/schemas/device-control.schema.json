@@ -5,7 +5,8 @@
   "description": "session非依存のAR管理接続で使用する割当指示・切替状況・受理RESULT。ゲーム用/wsには流さない。",
   "x-transport": "device-control",
   "x-client-message-types": [
-    "AR_SESSION_SWITCH_STATUS"
+    "AR_SESSION_SWITCH_STATUS",
+    "AR_TEAM_CLAIM_REQUESTED"
   ],
   "type": "object",
   "required": [
@@ -107,6 +108,50 @@
           }
         }
       }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "AR_TEAM_CLAIM_REQUESTED"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "required": [
+          "requestId"
+        ],
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/arTeamClaimRequestPayload"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "AR_TEAM_CLAIM_RESULT"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "required": [
+          "requestId"
+        ],
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/arTeamClaimResultPayload"
+          }
+        }
+      }
     }
   ],
   "additionalProperties": false,
@@ -116,7 +161,9 @@
       "enum": [
         "AR_SESSION_ASSIGNMENT_SET",
         "AR_SESSION_SWITCH_STATUS",
-        "AR_SESSION_SWITCH_STATUS_RESULT"
+        "AR_SESSION_SWITCH_STATUS_RESULT",
+        "AR_TEAM_CLAIM_REQUESTED",
+        "AR_TEAM_CLAIM_RESULT"
       ]
     },
     "assignmentVersion": {
@@ -352,6 +399,101 @@
         },
         "assignmentVersion": {
           "$ref": "#/$defs/assignmentVersion"
+        }
+      },
+      "additionalProperties": false
+    },
+    "arTeamClaimRequestPayload": {
+      "type": "object",
+      "required": [
+        "teamId",
+        "takeover",
+        "expectedOccupantId",
+        "expectedAssignmentVersion"
+      ],
+      "properties": {
+        "teamId": {
+          "$ref": "./common.schema.json#/$defs/teamId"
+        },
+        "takeover": {
+          "type": "boolean"
+        },
+        "expectedOccupantId": {
+          "oneOf": [
+            {
+              "$ref": "./common.schema.json#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "expectedAssignmentVersion": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "arTeamClaimResultPayload": {
+      "type": "object",
+      "required": [
+        "status",
+        "teamId",
+        "sessionId",
+        "occupantId",
+        "assignmentVersion"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "CLAIMED",
+            "TEAM_IN_USE",
+            "STALE"
+          ]
+        },
+        "teamId": {
+          "$ref": "./common.schema.json#/$defs/teamId"
+        },
+        "sessionId": {
+          "oneOf": [
+            {
+              "$ref": "./common.schema.json#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "occupantId": {
+          "oneOf": [
+            {
+              "$ref": "./common.schema.json#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "assignmentVersion": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false

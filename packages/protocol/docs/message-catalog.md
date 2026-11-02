@@ -426,6 +426,37 @@ READYの受理・FAILEDの受理・4端末の準備完了・ゲーム開始を�
 
 JSON形式は[device-control.schema.json](../schemas/device-control.schema.json)、認証・再接続・再送は[protocol-design.md](./protocol-design.md)を参照。通信例は他の信号と同じく本カタログへ置き、テストも本カタログのJSONを検証する。
 
+### 2.6.1 AR_TEAM_CLAIM_REQUESTED / AR_TEAM_CLAIM_RESULT
+
+匿名ARが管理WebSocket上でチームを確保する。競合した場合は占有端末IDと割当世代を返し、明示確認後にその両方を指定して上書きする。端末IDは認証情報ではない。
+
+```json
+{
+  "type": "AR_TEAM_CLAIM_REQUESTED",
+  "payload": {
+    "teamId": "A",
+    "takeover": false,
+    "expectedOccupantId": null,
+    "expectedAssignmentVersion": null
+  }
+}
+```
+
+```json
+{
+  "type": "AR_TEAM_CLAIM_RESULT",
+  "payload": {
+    "status": "CLAIMED",
+    "teamId": "A",
+    "sessionId": "session-02",
+    "occupantId": "anon_12345678-1234-1234-1234-123456789abc",
+    "assignmentVersion": 12
+  }
+}
+```
+
+管理messageのsessionId・teamIdはnullで、両messageはrequestIdを持つ。statusは `CLAIMED`、`TEAM_IN_USE`、`STALE`。予約だけでセッションがない場合、結果payloadのsessionIdはnullとなる。成功後に既存の割当指示を通知する。管理・ゲーム両HELLOの `deviceToken` は匿名ARに限り空文字を受け付け、従来のcredential端末とHardwareの認証は維持する。
+
 ### 2.7 TIME_SYNC_REQUEST / TIME_SYNC_RESULT
 
 `effectAt`・`startedAt`・`endsAt` など演出の時刻は、すべてServerの時計で決まります。各端末はこのmessageでServerの時計との差を測り、演出の開始・終了をServerの時計に合わせた時刻で判断します。端末のOSの時刻同期には頼りません。会場の回線でNTP（UDP 123）が通るとは限らず、iOS・ブラウザでは同期先も同期できているかも分からず、Windowsの既定の同期は数日おきのためです。

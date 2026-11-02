@@ -6,6 +6,7 @@ import { isDeviceControlMessage, type ClientMessage, type ErrorCode, type WebSoc
 export const CLIENT_ROLES = {
 	CLIENT_HELLO: ["AR", "HARDWARE"],
 	AR_SESSION_SWITCH_STATUS: ["AR"],
+	AR_TEAM_CLAIM_REQUESTED: ["AR"],
 	STATE_SYNC_REQUESTED: ["PARTICIPANT_WEB", "STAFF_WEB", "AR", "HARDWARE"],
 	TIME_SYNC_REQUEST: ["PARTICIPANT_WEB", "STAFF_WEB", "AR", "HARDWARE"],
 	OBSERVATION_SUBMITTED: ["PARTICIPANT_WEB"],
@@ -67,5 +68,5 @@ export function authorizeDeviceControlMessage(
 	if (isIdentityExpired(identity, now)) return "UNAUTHENTICATED";
 	if (identity.role !== "AR") return "FORBIDDEN";
 	if (message.type === "CLIENT_HELLO") return "INVALID_STATE";
-	return message.type === "AR_SESSION_SWITCH_STATUS" ? null : "FORBIDDEN";
+	return message.type === "AR_SESSION_SWITCH_STATUS" || message.type === "AR_TEAM_CLAIM_REQUESTED" ? null : "FORBIDDEN";
 }
