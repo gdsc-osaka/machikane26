@@ -151,8 +151,10 @@ public final class ProductionSession: ObservableObject {
               token == removalToken,
               token.isCurrent(generation: communication.presentationGeneration,
                 sessionId: communication.assignedSessionId, teamId: communication.assignedTeamId) else { return }
-        guard visualCue == .removal, tracking.isTrackingNormal, tracking.isObservationPoseValid, let rendered=tracking.offlineLastMaterialDate,
-              rendered.timeIntervalSince(visualCueStartedAt)>=4 else { return }
+        // Do not require the floor marker to be tracked (docs/effects/INVENTORY.md E14). Participants
+        // enter Mission 2 on their phones and often set the iPad down; with a tracking gate the
+        // notice was never sent, so the Server never unlocked the final puzzle and the Web waited forever.
+        guard visualCue == .removal else { return }
         connection.finishNoisePresentation()
     }
     public func tick(_ date: Date) {
