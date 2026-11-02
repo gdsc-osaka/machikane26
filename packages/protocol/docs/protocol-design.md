@@ -64,7 +64,7 @@ Serverは、Webと従来のcredential端末について認証済みidentityとme
 - QRの再登録でteamの参加者セッションを発行し直したときは、旧セッションの接続をclose code `4001`（Participant access was reissued）で閉じる。旧Cookieは失効しているので、clientは再接続せず、QRの読み取り直しを案内する。
 - Cookieを失った場合は、Staffが古い参加者セッションを失効させて再発行する。
 - 別ブラウザやシークレットモードは別端末として扱う。
-- session終了後も、2026年12月31日末までは後日談を閲覧できる。
+- 後日談は参加者Cookieなしで、URLを知っている人なら誰でも2026年12月31日末まで閲覧できる（session終了後も同じ）。Cookieを失った参加者も、URLを保存・共有しておけば読める。検索エンジンには載せない（noindex）。
 
 ### 3.3 AR / Hardware
 

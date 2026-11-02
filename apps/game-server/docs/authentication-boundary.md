@@ -86,6 +86,10 @@ GET /api/auth/participant/session   (Participant Cookie)
 
 Cookieの持ち主が知っている値だけを返す読み取り専用のHTTPで、CORSを付けないため他サイトからは読めない。
 
+## 後日談（認証の対象外）
+
+後日談（`/after-story` 以下）は参加者Cookieで守らない公開ページで、URLを知っている人なら誰でも閲覧期限（2026年12月31日末）まで読める。統合Worker（`cloudflare/router.ts`）は期限だけを見て、期限後は `410` を返す。Game Serverに後日談専用の認証HTTPはない（旧 `GET /api/auth/participant/after-story` は廃止）。Participant Cookieの期限（`game_sessions.after_story_available_until`）は残るが、後日談の閲覧可否には使わない。詳細は [Webの後日談の閲覧条件](../../web/docs/after-story-access.md)。
+
 ## 重複接続
 
 同じParticipant Cookie（同じ `participantAccessId`）で新しいWebSocketが接続したとき、またはQRの再登録で同じteamのAccessが発行し直されたときは、古い接続を閉じます（protocol-design 3.2）。同じCookieの新しい接続に置き換えたときは `4000`、QRの再登録で旧Accessを失効させたときは `4001` です。Participant Webはどちらでも自動で再接続せず、`4000` では「この画面で続ける」を選んだときだけ、`4001` ではQRの読み取り直しを案内します。
