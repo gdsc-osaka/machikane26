@@ -15,7 +15,7 @@ final class ServiceFixture {
     init(client: String = "fixture-ipad", service: ServerConnectionService? = nil) {
         self.client = client
         self.service = service ?? ServerConnectionService()
-        service.fixtureSend = { [weak self] data in
+        self.service.fixtureSend = { [weak self] data in
             guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
                 fatalError("Fixture received invalid outgoing JSON")
             }
