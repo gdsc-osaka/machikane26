@@ -9,11 +9,11 @@ PR #90 / #91のServer時刻同期を前提とする。最新mainから作成し�
 ## 通常の流れ
 
 1. 同じPC・ブラウザプロファイルで `/staff/nova/control` と `/staff/nova/output` を開き、両方を同じ現在sessionに合わせる。操作窓は上映中も維持する。
-2. 最終送信の段階で素材を先読みする。従来のStaff進行操作で停止波を予約する。
+2. 最終送信の段階で素材を先読みする。従来のStaff進行操作で停止波を予約する。Serverは押してから7秒後を開始時刻にする。その間にNovaがカウントダウン（Q05_COUNTDOWN）を喋り、「送信！」を開始時刻に合わせる（[自動進行](../../../docs/nova-automatic-progression.md)）。
 3. Controlが既存のStaff STATE_SYNCから開始・終了時刻を受け取り、BroadcastChannelでOutputへ渡す。予約通知だけでは発射しない。
 4. startedAtに停止波をNova画面上の水平HUDウィンドウへ表示する。シアンの枠が中央から素早く開き、背後のNova映像は継続する。発話AUTOのON/OFF、ローカルMP4の有無には依存しない。開始のためにQ05_EFFECTを手動再生する必要はない。
 5. endsAtでHUDウィンドウを閉じる。長い予約でも元映像の15秒を引き伸ばさず、短い予約なら指定終了時刻で止める。
-6. Q05_SUCCESS・エンディングは従来どおりServerのgameClearedAtと会場確認ゲートに従う。映像の終了からゲームクリアや次の台詞を勝手に確定しない。
+6. Q05_SUCCESS・エンディングはServerのgameClearedAtに従う。映像の終了からゲームクリアや次の台詞を勝手に確定しない。
 
 映像は無音。音響PCのSE・BGM、Novaの発話、会場確認のルールを変更しない。
 

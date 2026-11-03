@@ -1,17 +1,18 @@
 import { INTERFERENCE_DEADLINE_MAX_ADJUST_SEC, INTERFERENCE_DURATION_MS } from "../config/game";
 import type { GameActionEvent, GameActionPlan } from "./game-actions";
-import type { GameSessionState, TeamState } from "./game-state";
+import type { FinalTransmissionReason, GameSessionState, TeamState } from "./game-state";
+import { TEAM_IDS, type TeamId } from "./ids";
 
 /**
- * Move INTERFERENCE to FINAL_TRANSMISSION. Shared by the Staff/operator request and the time limit,
- * so whichever commits first wins and the other is a no-op. Staff/operator authorization and the
- * session identity are checked by planGameAction.
+ * Move INTERFERENCE to FINAL_TRANSMISSION. Shared by the Staff/operator request, the time limit and
+ * every team becoming READY, so whichever commits first wins and the others are no-ops.
+ * Staff/operator authorization and the session identity are checked by planGameAction.
  */
 export function planFinalTransmissionStart(
 	session: GameSessionState,
 	teams: readonly TeamState[],
 	timestamp: string,
-	reason: "STAFF" | "TIMEOUT" = "STAFF",
+	reason: FinalTransmissionReason = "STAFF",
 ): GameActionPlan {
 	const unchanged = { session, teams, events: [], changed: false } as const;
 	if (session.status !== "ACTIVE" || session.gameClearedAt !== undefined) {
@@ -44,6 +45,25 @@ export function planInterferenceTimeout(
 	const deadline = interferenceDeadline(session);
 	if (deadline === null || Date.parse(timestamp) < deadline) return null;
 	const plan = planFinalTransmissionStart(session, [], timestamp, "TIMEOUT");
+	return plan.changed ? { session: plan.session, events: plan.events } : null;
+}
+
+/**
+ * Once every judged team has entered its coordinates (ready), show the stop-wave button without
+ * waiting for Staff. Teams that never joined through the QR do not hold the session back; when nobody
+ * joined (an integration run driven by Staff), all four teams are judged, as for the all-teams dim.
+ * Staff can still move on earlier with the normal request. Returns null when there is nothing to do.
+ */
+export function planAllTeamsReady(
+	session: GameSessionState,
+	teams: readonly TeamState[],
+	participatingTeamIds: readonly TeamId[],
+	timestamp: string,
+): { session: GameSessionState; events: readonly GameActionEvent[] } | null {
+	if (session.status !== "ACTIVE" || session.phase !== "INTERFERENCE") return null;
+	const judged = participatingTeamIds.length > 0 ? participatingTeamIds : TEAM_IDS;
+	if (!judged.every((teamId) => teams.some((team) => team.teamId === teamId && team.ready))) return null;
+	const plan = planFinalTransmissionStart(session, teams, timestamp, "ALL_READY");
 	return plan.changed ? { session: plan.session, events: plan.events } : null;
 }
 

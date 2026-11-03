@@ -39,6 +39,7 @@ export const NOVA_AUTO_CUE_IDS = [
   "Q04_TRACE",
   "Q05_SOURCE",
   "Q05_SEND_GUIDE",
+  "Q05_COUNTDOWN",
   "Q05_SUCCESS",
   "Q06_ENDING",
 ] as const;
@@ -82,8 +83,8 @@ export type NovaSnapshot = {
    * 空配列（誰も入場していない）と null（分からない）を区別する。
    */
   participatingTeamIds: TeamId[] | null;
-  /** Serverが確定した最終送信への遷移理由。旧Serverは未送信。 */
-  finalTransmissionReason?: "STAFF" | "TIMEOUT" | null;
+  /** Serverが確定した最終送信への遷移理由（ALL_READY は全チームの座標入力で自動）。旧Serverは未送信。 */
+  finalTransmissionReason?: "STAFF" | "TIMEOUT" | "ALL_READY" | null;
   stopWaveEffectStarted: boolean;
   stopWaveEffectStartedAt: string | null;
   stopWaveEffectEndsAt: string | null;

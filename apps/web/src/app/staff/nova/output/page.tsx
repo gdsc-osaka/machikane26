@@ -21,6 +21,7 @@ import {
   type NovaMediaEffect,
 } from "@/features/nova/engine";
 import {
+  alignCountdownToStopWave,
   buildLiveCuePlayPlan,
   buildLiveIdleSceneData,
   type LiveStudioSceneData,
@@ -494,7 +495,32 @@ export default function NovaOutputPage() {
               eff.cueId
             );
             if (plan) {
-              const startOffset = eff.startPositionSec ?? 0;
+              let startOffset = eff.startPositionSec ?? 0;
+              // Q03_WARNING は警告音を先に鳴らすため、喋り出しを遅らせる。途中から再生し直すときは待たない
+              let startDelayMs =
+                startOffset === 0
+                  ? (plan.startDelayMs ?? 0) / playbackRateRef.current
+                  : 0;
+              // Q05_COUNTDOWN は「送信！」を停止波の開始時刻に重ねる。開始時刻は Server 時刻なので、
+              // 端末の時計ではなく Server 時刻の推定で残りを数える
+              const stopWaveStartMs = Date.parse(currentState.snapshot?.stopWaveEffectStartedAt ?? "");
+              if (
+                eff.cueId === "Q05_COUNTDOWN" &&
+                startOffset === 0 &&
+                currentState.snapshot?.stopWaveEffectStarted &&
+                !Number.isNaN(stopWaveStartMs)
+              ) {
+                const fireSec =
+                  plan.sceneData.chunks.find((c) => c.monitor_stage === "TRANSMIT_FIRE")?.start ??
+                  (findCueManifestItem(currentState.manifest, "Q05_COUNTDOWN")?.sendMarkerMs ?? 0) / 1000;
+                const aligned = alignCountdownToStopWave(
+                  plan.sceneData,
+                  fireSec,
+                  stopWaveStartMs - timerServerNow(currentState)
+                );
+                startOffset = aligned.startPositionSec;
+                startDelayMs = aligned.startDelayMs;
+              }
               liveActivePlanRef.current = {
                 playerEpoch: eff.playerEpoch,
                 playbackId: eff.playbackId,
@@ -562,18 +588,15 @@ export default function NovaOutputPage() {
                 }
               };
 
-              // Q03_WARNING は警告音を先に鳴らすため、喋り出しを遅らせる。待つ間は PREPARING のまま
-              // 最初のフレームを映すので、背景は先に赤くなる。最初の字幕だけは喋り出すまで隠す。
+              // 喋り出しを待つ間は PREPARING のまま最初のフレームを映すので、Q03_WARNING の背景は
+              // 先に赤くなる。最初に喋る字幕だけは喋り出すまで隠す。
               // 待つ間に止められたり別の台詞に替わったりしたら何もしない。
-              const startDelayMs =
-                startOffset === 0
-                  ? (plan.startDelayMs ?? 0) / playbackRateRef.current
-                  : 0;
               if (startDelayMs > 0) {
+                const firstSpoken = plan.sceneData.chunks.findIndex((chunk) => chunk.end > startOffset);
                 liveActivePlanRef.current.holdSceneData = {
                   ...plan.sceneData,
                   chunks: plan.sceneData.chunks.map((chunk, i) =>
-                    i === 0 ? { ...chunk, caption: "" } : chunk
+                    i === firstSpoken ? { ...chunk, caption: "" } : chunk
                   ),
                 };
                 const playbackId = eff.playbackId;
@@ -818,13 +841,9 @@ export default function NovaOutputPage() {
         rawScenesManifestRef.current = manifestData;
         // Mark assetsReady = true automatically so Live 3D VRM mode works out-of-the-box without requiring MP4 file selection!
         if (!engineStateRef.current.assetsReady) {
-          const liveManifest = {
-            ...DEFAULT_NOVA_MANIFEST,
-            countdownSyncEnabled: false,
-          };
           const readyRes = setAssetsAndAudioReady(engineStateRef.current, {
             assetsReady: true,
-            manifest: liveManifest,
+            manifest: DEFAULT_NOVA_MANIFEST,
             nowMs: Date.now(),
           });
           engineStateRef.current = readyRes.state;
@@ -1064,10 +1083,7 @@ export default function NovaOutputPage() {
 
       const lastSessionId = loadLastActiveSessionId() ?? "local-manual-session";
       const existingRun = loadNovaRunForSession(lastSessionId);
-      const liveManifest = {
-        ...DEFAULT_NOVA_MANIFEST,
-        countdownSyncEnabled: false,
-      };
+      const liveManifest = DEFAULT_NOVA_MANIFEST;
       let hydrated = createInitialEngineState({
         sessionId: lastSessionId,
         manifest: liveManifest,
@@ -1434,10 +1450,7 @@ export default function NovaOutputPage() {
     setUsingLive3dStudio(true);
     usingLive3dStudioRef.current = true;
 
-    const liveManifest = {
-      ...DEFAULT_NOVA_MANIFEST,
-      countdownSyncEnabled: false,
-    };
+    const liveManifest = DEFAULT_NOVA_MANIFEST;
     const readyRes = setAssetsAndAudioReady(engineStateRef.current, {
       assetsReady: true,
       audioUnlocked: chime.ok,

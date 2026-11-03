@@ -58,10 +58,11 @@ function cueList(session: GameSession, management: StaffSessionManagement | null
       label: "解析開始",
       // 押す条件にはしないが、観測と正解の件数は見えるようにする。Q02を始めて
       // よいかの判断材料で、揃っていなくても会場を見てStaffが決める
+      // 全チーム正解なら NOVA の Q02 と一緒に自動で進む（NOVA操作のAUTOマスターがONのとき）
       detail:
         correct === null
-          ? "回答状況を確認して、スタッフ操作で解析へ進みます"
-          : `観測 ${observed === null ? "—" : `${observed.done} / ${observed.total}`}、正解 ${correct.done} / ${correct.total}。スタッフ操作で解析へ進みます`,
+          ? "回答状況を確認して、解析へ進めます。NOVAのAUTOがONなら、Q02の開始で自動で進みます"
+          : `観測 ${observed === null ? "—" : `${observed.done} / ${observed.total}`}、正解 ${correct.done} / ${correct.total}。全チーム正解ならNOVAのQ02と一緒に自動で進みます`,
       ready: started && canStartAnalysis(session),
       waiting: started ? "観測フェーズではありません" : "ゲーム開始の実行待ち",
       done: phase !== "OBSERVATION",
@@ -70,7 +71,7 @@ function cueList(session: GameSession, management: StaffSessionManagement | null
     {
       id: "interference",
       label: "未知信号",
-      detail: "音とLEDが鳴る。ここから中謎・大謎が始まる",
+      detail: "音とLEDが鳴る。ここから中謎・大謎が始まる。NOVAのAUTOがONなら、Q02の終わりで自動で送る",
       ready: canStartInterference(session),
       waiting: "Analysisの実行待ち",
       done: phase !== "OBSERVATION" && phase !== "ANALYSIS",
@@ -81,7 +82,7 @@ function cueList(session: GameSession, management: StaffSessionManagement | null
       // READYは押す条件ではないが、何チーム終わったかは出すタイミングの判断材料になる。
       // 押せるようになったあとも見えるよう、detail 側にも出す
       label: "停止波ボタン表示",
-      detail: `READY ${ready.length} / ${session.teams.length}。参加者の画面を切り替える。まだ音は鳴らない`,
+      detail: `READY ${ready.length} / ${session.teams.length}。参加チームが全てREADYになると自動で切り替わる。まだ音は鳴らない`,
       ready: canRequestFinalTransmission(session),
       waiting: `未知信号の発生待ち（READY ${ready.length} / ${session.teams.length}）`,
       done: phase === "FINAL_TRANSMISSION" || phase === "FINISHED",
@@ -90,7 +91,8 @@ function cueList(session: GameSession, management: StaffSessionManagement | null
     {
       id: "stopwave",
       label: "停止波演出",
-      detail: "音とLED。終わるとゲームクリア",
+      // 押してから開始まで7秒。その間に NOVA が「停止波の送信を開始します。3、2、1……送信！」と数える
+      detail: "参加者がスマホを開いたら押す。NOVAが数えて「送信！」の瞬間に音とLED。終わるとゲームクリア",
       ready: canStartStopWaveEffect(session),
       waiting: "停止波ボタンの表示待ち",
       done: phase === "FINISHED",

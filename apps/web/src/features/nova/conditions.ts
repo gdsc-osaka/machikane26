@@ -16,6 +16,7 @@ import {
   type NovaStopWaveSyncState,
   type NovaTeamSnapshot,
 } from "./model.ts";
+import { novaServerNow } from "./stop-wave.ts";
 
 const CANONICAL_TEAMS: readonly TeamId[] = ["A", "B", "C", "D"] as const;
 
@@ -197,6 +198,7 @@ function isPhaseExpiredForCue(cueId: NovaCueId, currentPhase: Phase): boolean {
     case "Q04_TRACE":
       return pOrder > PHASE_ORDER.INTERFERENCE;
     case "Q05_SOURCE":
+    case "Q05_COUNTDOWN":
       return pOrder > PHASE_ORDER.FINAL_TRANSMISSION;
     default:
       return false;
@@ -222,7 +224,7 @@ export function evaluateStopWaveSync(
       seekOffsetSec: 0,
       countdownSuppressedReason: manifest.countdownSyncEnabled
         ? null
-        : "カウントダウン同期は方針確定前のため無効（§10）",
+        : "カウントダウン同期はこのマニフェストでは無効",
     };
   }
 
@@ -246,11 +248,11 @@ export function evaluateStopWaveSync(
 
   let countdownSuppressedReason: string | null = null;
   if (!manifest.countdownSyncEnabled) {
-    countdownSuppressedReason = "カウントダウン同期は方針確定前のため無効（§10）";
+    countdownSuppressedReason = "カウントダウン同期はこのマニフェストでは無効";
   } else if (nowMs > startedAtMs - sendMarkerMs - prepMarginMs) {
-    countdownSuppressedReason = `開始猶予不足のためカウントダウン自動発話を抑止（残り猶予 ${Math.round(
+    countdownSuppressedReason = `開始までの猶予が短いため、カウントダウンを途中の台詞から流して「送信！」を開始時刻に合わせます（残り猶予 ${Math.round(
       startedAtMs - nowMs
-    )}ms < 必要 ${sendMarkerMs + prepMarginMs}ms）`;
+    )}ms < 頭から流すのに必要な ${sendMarkerMs + prepMarginMs}ms）`;
   }
 
   if (nowMs < startedAtMs) {
@@ -293,6 +295,8 @@ export function evaluateAllCues(params: {
   masterAutoArmed: boolean;
   cueAutoEnabled: Record<NovaAutoAllowedCueId, boolean>;
   autoHoldReasons: NovaAutoHoldReason[];
+  /** 端末の現在時刻。停止波がもう始まったか（Q05_COUNTDOWN）を Server 時刻に直して見る。省略時は見ない */
+  nowMs?: number;
 }): {
   evaluations: Record<NovaCueId, NovaCueEvaluation>;
   nextCandidateCueId: NovaCueId | null;
@@ -305,6 +309,7 @@ export function evaluateAllCues(params: {
     masterAutoArmed,
     cueAutoEnabled,
     autoHoldReasons,
+    nowMs,
   } = params;
 
   const evaluations = {} as Record<NovaCueId, NovaCueEvaluation>;
@@ -316,7 +321,9 @@ export function evaluateAllCues(params: {
     const consumed = isCueConsumedInRun(run, cueId, manifest);
     const prereqId = cueDef?.prerequisiteCueId ?? null;
     const timeoutQ05 = cueId === "Q05_SOURCE" && isFinalTransmissionTimeout(snapshot);
-    const prereqMet = timeoutQ05 || !prereqId || isCueConsumedInRun(run, prereqId, manifest);
+    // 進行で「解析開始」を押したら、残りの観測案内を待たずに Q02 へ進む
+    const analysisStarted = cueId === "Q02_ANALYSIS" && snapshot?.sessionStatus === "ACTIVE" && snapshot.phase === "ANALYSIS";
+    const prereqMet = timeoutQ05 || analysisStarted || !prereqId || isCueConsumedInRun(run, prereqId, manifest);
     const reqGate: NovaLocalGateKey | null = cueDef?.requiresStaffConfirmation ?? null;
     const gateSatisfied = reqGate ? Boolean(localGates[reqGate]) : true;
 
@@ -364,6 +371,11 @@ export function evaluateAllCues(params: {
         condition = "FALSE";
         reason = `対象外フェーズ (${snapshot.phase})`;
         waitingDetail = "OBSERVATION / ANALYSIS フェーズ対象";
+      } else if (snapshot.phase === "ANALYSIS") {
+        // 揃わないまま進行で「解析開始」を押したときも、解析の台詞を流す
+        condition = "TRUE";
+        reason = "phase=ANALYSIS（解析開始）を検出";
+        waitingDetail = "条件成立（再生可能）";
       } else if (obsSummary.state === "UNKNOWN") {
         condition = "UNKNOWN";
         reason = obsSummary.detail;
@@ -483,9 +495,30 @@ export function evaluateAllCues(params: {
         waitingDetail = "進行での「停止波ボタン表示 (FINAL_TRANSMISSION)」実行待ち";
       }
     } else if (cueId === "Q05_COUNTDOWN") {
-      condition = manifest.countdownSyncEnabled ? "FALSE" : "UNKNOWN";
-      reason = "停止波カウントダウンは準備猶予2秒の同期課題合意前のため無効（§10）";
-      waitingDetail = "同期方針確定前は無効（スタッフが会場で合図するか説明のみ使用）";
+      // 進行の「停止波演出」で Server が開始時刻を予約したら流す。「送信！」を開始時刻に重ねるのは上映画面
+      const startedAtMs = Date.parse(snapshot?.stopWaveEffectStartedAt ?? "");
+      const serverNowMs = nowMs === undefined ? null : novaServerNow(snapshot?.serverClock, nowMs, nowMs);
+      if (!manifest.countdownSyncEnabled) {
+        condition = "UNKNOWN";
+        reason = "停止波カウントダウンはこのマニフェストでは無効";
+        waitingDetail = "無効（送信案内のあと、スタッフが会場で合図する）";
+      } else if (!snapshot) {
+        condition = "UNKNOWN";
+        reason = "Server未接続（手動再生は可能）";
+        waitingDetail = "進行の「停止波演出」待ち（Server未接続）";
+      } else if (!snapshot.stopWaveEffectStarted || Number.isNaN(startedAtMs)) {
+        condition = "FALSE";
+        reason = "停止波演出（STOP_WAVE_EFFECT_STARTED）が未予約です";
+        waitingDetail = "進行の「停止波演出」待ち（押すと「送信！」を停止波の開始時刻に合わせて喋る）";
+      } else if (serverNowMs !== null && serverNowMs >= startedAtMs) {
+        condition = "FALSE";
+        reason = `停止波はすでに始まっています（${snapshot.stopWaveEffectStartedAt}）。遅れて自動では流しません`;
+        waitingDetail = "停止波の開始後（カウントダウンは自動で流さない）";
+      } else {
+        condition = "TRUE";
+        reason = `停止波の開始時刻（${snapshot.stopWaveEffectStartedAt}）に「送信！」を合わせて再生`;
+        waitingDetail = prereqMet ? "条件成立（再生可能）" : "送信案内（前半）の完了後に再生";
+      }
     } else if (cueId === "Q05_EFFECT") {
       if (snapshot?.stopWaveEffectStarted && snapshot.stopWaveEffectStartedAt && snapshot.stopWaveEffectEndsAt) {
         condition = "TRUE";

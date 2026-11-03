@@ -106,6 +106,7 @@ export function toNovaSnapshot(params: {
     participatingTeamIds: toParticipatingTeamIds(payload.participatingTeamIds),
     finalTransmissionReason:
       payload.finalTransmissionReason === "STAFF" || payload.finalTransmissionReason === "TIMEOUT"
+        || payload.finalTransmissionReason === "ALL_READY"
         ? payload.finalTransmissionReason
         : null,
     stopWaveEffectStarted: Boolean(payload.stopWaveEffectStarted),

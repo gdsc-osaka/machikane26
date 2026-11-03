@@ -55,6 +55,7 @@ import {
   timeLimitRemainingSec,
 } from "@/features/staff/time-limit";
 import { novaServerNow } from "@/features/nova/stop-wave";
+import { pendingAutoServerAction } from "@/features/nova/auto-progression";
 
 const LOCAL_GATE_LABELS: Partial<Record<NovaLocalGateKey, string>> = {
   q05TimeLimitRescueConfirmed:
@@ -373,6 +374,29 @@ export default function NovaControlPage() {
       : "--:--";
   const serverTimeLimitAdjustable = timeLimitNow !== null
     && timeLimitAdjustable(phase ?? "", interferenceEndsAt, timeLimitNow);
+
+  // Q02 の開始で「解析開始」、終了で「未知信号」を Server へ送る（auto-progression.ts）。
+  // 同じ再生について送るのは1回だけ。失敗したら表示して、進行タブからの手動に任せる
+  const autoServerAction = useMemo(
+    () => pendingAutoServerAction(playerSummary, selectedSessionId),
+    [playerSummary, selectedSessionId]
+  );
+  const sentAutoServerActionsRef = useRef<Set<string>>(new Set());
+  const [autoServerDispatch, setAutoServerDispatch] =
+    useState<{ label: string; at: string; error: string | null } | null>(null);
+  useEffect(() => {
+    if (!autoServerAction || sentAutoServerActionsRef.current.has(autoServerAction.key)) return;
+    sentAutoServerActionsRef.current.add(autoServerAction.key);
+    const { kind, label } = autoServerAction;
+    const send = kind === "startAnalysis" ? api.startAnalysis : api.startInterference;
+    const at = () => new Date().toLocaleTimeString("ja-JP");
+    send().then(
+      () => setAutoServerDispatch({ label, at: at(), error: null }),
+      (error: unknown) => setAutoServerDispatch({
+        label, at: at(), error: error instanceof Error ? error.message : String(error),
+      })
+    );
+  }, [autoServerAction]);
   useEffect(() => {
     const shouldPoll = shouldPollForQ04Unlock({
       socketOpen: socketStatus === "open",
@@ -1034,7 +1058,17 @@ export default function NovaControlPage() {
                   </button>
                 </div>
               </div>
-              <p className="mt-2 text-xs text-slate-400">自動再生にはAUTOマスターと対象台詞の個別AUTOの両方をONにし、通信条件・素材準備・再生順序を満たす必要があります。</p>
+              <p className="mt-2 text-xs text-slate-400">自動再生にはAUTOマスターと対象台詞の個別AUTOの両方をONにし、通信条件・素材準備・再生順序を満たす必要があります。Q02の個別AUTOがONなら、Q02の開始で「解析開始」、終了で「未知信号」も自動で送ります。</p>
+              {autoServerDispatch && (
+                <p
+                  className={`mt-1 font-mono text-xs ${autoServerDispatch.error ? "text-red-300" : "text-emerald-300"}`}
+                  data-testid="auto-server-dispatch"
+                >
+                  {autoServerDispatch.error
+                    ? `自動進行: 「${autoServerDispatch.label}」を送れませんでした（${autoServerDispatch.error}）。進行タブから押してください（${autoServerDispatch.at}）`
+                    : `自動進行: 「${autoServerDispatch.label}」を送りました（${autoServerDispatch.at}）`}
+                </p>
+              )}
             </div>
           </section>
         </div>
@@ -1163,7 +1197,7 @@ export default function NovaControlPage() {
               6. 台詞キュー一覧（Q01〜Q06）＆ 自動進行設定（マスターONで条件成立時に自動再生）
             </h2>
             <span className="text-xs text-slate-400">
-              ※Q1導入はゲーム開始で自動、Q1観測案内は手動（参加者操作待ち）、対象キューは個別AUTO:ON初期値
+              ※Q1導入はゲーム開始で自動、Q1観測案内は手動（参加者操作待ち）、Q5カウントダウンは進行の「停止波演出」で自動、対象キューは個別AUTO:ON初期値
             </span>
           </div>
 

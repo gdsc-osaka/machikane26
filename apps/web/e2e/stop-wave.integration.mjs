@@ -158,9 +158,10 @@ try {
     await until(() => participant.observed.frames.some(m => m.type === "STOP_WAVE_EFFECT_STARTED"), "stop-wave reservation event");
     const event = participant.observed.frames.find(m => m.type === "STOP_WAVE_EFFECT_STARTED");
     assert.equal(event.payload.startedAt, startedAt); assert.equal(event.payload.endsAt, endsAt);
-    await participant.page.locator('section[aria-label="停止波送信演出"] p').getByText("停止波の発射を待っています。", { exact: true }).waitFor();
+    // Until startedAt the stop-signal screen stays: NOVA counts down and participants swipe on "送信！".
+    await participant.page.getByText("操作済み・結果待ち", { exact: true }).waitFor();
     assert.ok(Date.now() < Date.parse(startedAt), "No playback before scheduled start");
-    assert.equal(await participant.page.locator('section[aria-label="停止波送信演出"] canvas').count(), 0);
+    assert.equal(await participant.page.locator('section[aria-label="停止波送信演出"]').count(), 0);
   }
   const repeated = await send(staff, message("STOP_WAVE_EFFECT_REQUESTED"));
   assert.equal(repeated.payload.startedAt, startedAt);

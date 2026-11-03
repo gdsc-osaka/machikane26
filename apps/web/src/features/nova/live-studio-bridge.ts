@@ -80,6 +80,34 @@ function silenceSplitSec(source: LiveStudioSceneData, nextChunkIndex: number, fa
   return prev ? prev.speech_end + 0.1 : fallbackSec;
 }
 
+/** Q05_2_transmit の「…送信ボタンを押してください。」の声が終わった直後。素材が欠けたとき用 */
+const Q05_TRANSMIT_SPLIT_FALLBACK_SEC = 7.37;
+
+/**
+ * 「送信！」を停止波の開始時刻（startedAt）に重ねる Q05_COUNTDOWN の流し方。
+ *
+ * leadMs は今から startedAt までの残り（Server 時刻）。足りれば頭から流し、余った分だけ待つ。
+ * 足りなければ、間に合う台詞のうち最初のものから流す。言葉の途中からは喋らせないので、
+ * 「停止波の送信を開始します。」や「3」を飛ばすことがある。startedAt を過ぎていれば「送信！」だけ流す。
+ */
+export function alignCountdownToStopWave(
+  sceneData: LiveStudioSceneData,
+  sendMarkerSec: number,
+  leadMs: number
+): { startPositionSec: number; startDelayMs: number } {
+  const leadSec = Math.max(0, leadMs / 1000);
+  if (leadSec >= sendMarkerSec) {
+    return { startPositionSec: 0, startDelayMs: Math.round((leadSec - sendMarkerSec) * 1000) };
+  }
+  const earliestSec = sendMarkerSec - leadSec;
+  const chunk = sceneData.chunks.find((c) => c.start >= earliestSec - 0.001) ?? sceneData.chunks.at(-1);
+  const startPositionSec = Math.min(chunk?.start ?? sendMarkerSec, sendMarkerSec);
+  return {
+    startPositionSec,
+    startDelayMs: Math.max(0, Math.round((leadSec - (sendMarkerSec - startPositionSec)) * 1000)),
+  };
+}
+
 /**
  * Shift chunk timestamps when slicing a sub-range [sliceStart, sliceEnd] out of a combined scene (e.g. Q03_alert or Q05_2_transmit).
  */
@@ -331,28 +359,30 @@ export function buildLiveCuePlayPlan(
     case "Q05_SEND_GUIDE": {
       const s = findManifestScene(rawManifest, "Q05_2_transmit");
       if (!s) return null;
-      // 停止波の開始時刻とは同期させず、送信案内の続きで「3、2、1……送信！」まで喋る。
-      // スタッフは「送信！」を聞いてから停止波を送信する。
+      // 「停止波の送信を開始します。」の手前で止め、参加者がスマホを開くのを待つ。
+      // 続きは進行の「停止波演出」で Q05_COUNTDOWN として流す
+      const splitSec = silenceSplitSec(s, 1, Q05_TRANSMIT_SPLIT_FALLBACK_SEC);
+      const sliced = sliceSceneData(s, "Q05_SEND_GUIDE", "停止波送信の案内", 0, splitSec, [0]);
       return {
-        sceneData: { ...s, id: "Q05_SEND_GUIDE", title: "停止波送信の案内・カウントダウン" },
+        sceneData: sliced,
         audioUrl: `/nova/${s.audio}`,
         audioStartSec: 0,
-        audioEndSec: s.duration,
-        durationSec: s.duration,
+        audioEndSec: splitSec,
+        durationSec: sliced.duration,
       };
     }
 
     case "Q05_COUNTDOWN": {
       const s = findManifestScene(rawManifest, "Q05_2_transmit");
       if (!s) return null;
-      const splitSec = s.chunks[2]?.start ?? 10.286;
+      const splitSec = silenceSplitSec(s, 1, Q05_TRANSMIT_SPLIT_FALLBACK_SEC);
       const sliced = sliceSceneData(
         s,
         "Q05_COUNTDOWN",
-        "停止波同時送信カウントダウン",
+        "停止波送信のカウントダウン",
         splitSec,
         s.duration,
-        [2, 3, 4, 5]
+        [1, 2, 3, 4, 5]
       );
       return {
         sceneData: sliced,

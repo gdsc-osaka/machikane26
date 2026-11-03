@@ -184,7 +184,7 @@ Staff Web向け:
 
 `participatingTeamIds` はQRから入場したチーム。完了判定や演出の自動進行を、参加していないチームに引きずられないようにするために使う。
 
-`finalTransmissionReason` は最終送信へ移行した理由。`STAFF` はスタッフ・運営操作、`TIMEOUT` はServerの制限時間切れで、未遷移・旧保存データは `null`。旧Serverとの互換性のため省略可能。Staff/NOVA向けにのみ送り、AR・Hardwareのpayloadは変更しない。時間切れの移行後にスタッフが同じ操作を再送しても、理由は `TIMEOUT` のまま維持する。NOVAはこれを使い、大謎やQ04の完了を待たずQ05へ進める。
+`finalTransmissionReason` は最終送信へ移行した理由。`STAFF` はスタッフ・運営操作、`TIMEOUT` はServerの制限時間切れ、`ALL_READY` は参加チーム（QRで入場したチーム。誰も入場していなければA〜D）が全て座標を入力し終えたことによるServerの自動遷移で、未遷移・旧保存データは `null`。旧Serverとの互換性のため省略可能。Staff/NOVA向けにのみ送り、AR・Hardwareのpayloadは変更しない。時間切れの移行後にスタッフが同じ操作を再送しても、理由は `TIMEOUT` のまま維持する。NOVAはこれを使い、大謎やQ04の完了を待たずQ05へ進める。
 
 割り当て済みAR向け:
 
@@ -1090,7 +1090,7 @@ Server → 対象sessionの全Participant Web / 対象sessionのStaff Web / 対�
 
 Staffが運営上よいタイミングで全体演出を開始するときに送ります。参加者ボタンの押下状態は開始条件にしません。
 
-認証済みStaffからの`ACTIVE / FINAL_TRANSMISSION`に対する最初の要求で予約します。Serverの初期設定は準備猶予2秒・演出15秒で、実機測定後に変更可能です。同じrequestIdは保存済みRESULTを返し、別requestIdでも予約済みなら元のstartedAt／endsAtを返すだけで再配信・再予約しません。演出終了後も予約済み時刻を返せますが、正式終了済みのsessionに対する新規要求は拒否します。
+認証済みStaffからの`ACTIVE / FINAL_TRANSMISSION`に対する最初の要求で予約します。Serverの初期設定は準備猶予7秒・演出15秒で、実機測定後に変更可能です。準備猶予は、NOVAが押下後に「停止波の送信を開始します。3、2、1……送信！」を喋り、「送信！」を開始時刻に合わせるためです。同じrequestIdは保存済みRESULTを返し、別requestIdでも予約済みなら元のstartedAt／endsAtを返すだけで再配信・再予約しません。演出終了後も予約済み時刻を返せますが、正式終了済みのsessionに対する新規要求は拒否します。
 
 演出終了時はreadyに関係なく全teamをCLEAREDとします。演出・クリア画面・後日談は全team共通です。readyは各teamの座標正解の進捗として保持します。
 

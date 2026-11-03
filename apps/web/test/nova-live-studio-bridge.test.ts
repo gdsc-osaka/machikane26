@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { DEFAULT_NOVA_MANIFEST } from "../src/features/nova/cue-manifest.ts";
 import {
+  alignCountdownToStopWave,
   buildLiveCuePlayPlan,
   Q03_WARNING_START_DELAY_MS,
   type LiveStudioSceneData,
@@ -24,9 +26,10 @@ function scene(id: string) {
 /** 前の台詞の声が終わってから 0.1 秒後。次の台詞の声の頭より十分手前 */
 const Q02_SPLIT = scene("Q02_analysis").chunks[1].speech_end + 0.1;
 const Q03_SPLIT = scene("Q03_alert").chunks[6].speech_end + 0.1;
+const Q05_SPLIT = scene("Q05_2_transmit").chunks[0].speech_end + 0.1;
 
 test("音声を分ける切れ目は、次の台詞の声の頭より 0.3 秒以上手前の無音にある", () => {
-  for (const [id, next] of [["Q02_analysis", 2], ["Q03_alert", 7]] as const) {
+  for (const [id, next] of [["Q02_analysis", 2], ["Q03_alert", 7], ["Q05_2_transmit", 1]] as const) {
     const c = scene(id).chunks;
     const split = c[next - 1].speech_end + 0.1;
     assert.ok(c[next].start - split >= 0.3, `${id} の切れ目 ${split} が次の声 ${c[next].start} に近い`);
@@ -44,16 +47,59 @@ test("Q02_ANALYSIS は「外から届く信号に反応しているようです�
   assert.ok(plan.sceneData.chunks.every((c) => c.end <= plan.durationSec));
 });
 
-test("Q05_SEND_GUIDE は送信案内のあと「3、2、1……送信！」まで喋る", () => {
-  const plan = buildLiveCuePlayPlan(scenes, "Q05_SEND_GUIDE");
-  assert.ok(plan);
+test("Q05_SEND_GUIDE は「送信ボタンを押してください。」で止まり、続きは Q05_COUNTDOWN で喋る", () => {
+  const guide = buildLiveCuePlayPlan(scenes, "Q05_SEND_GUIDE");
+  assert.ok(guide);
+  assert.equal(guide.audioStartSec, 0);
+  assert.ok(Math.abs(guide.audioEndSec - Q05_SPLIT) < 0.001);
+  assert.deepEqual(guide.sceneData.chunks.map((c) => c.monitor_stage), ["TRANSMIT_STANDBY"]);
+  assert.match(captions(guide)[0], /送信ボタンを押してください。/);
+
+  const countdown = buildLiveCuePlayPlan(scenes, "Q05_COUNTDOWN");
+  assert.ok(countdown);
   const s = scene("Q05_2_transmit");
-  assert.equal(plan.audioStartSec, 0);
-  assert.equal(plan.audioEndSec, s.duration);
-  assert.equal(plan.durationSec, s.duration);
-  const stages = plan.sceneData.chunks.map((c) => c.monitor_stage);
-  assert.deepEqual(stages, ["TRANSMIT_STANDBY", "TRANSMIT_READY", "COUNT_3", "COUNT_2", "COUNT_1", "TRANSMIT_FIRE"]);
-  assert.match(captions(plan).at(-1) ?? "", /送信！/);
+  assert.ok(Math.abs(countdown.audioStartSec - Q05_SPLIT) < 0.001);
+  assert.equal(countdown.audioEndSec, s.duration);
+  const stages = countdown.sceneData.chunks.map((c) => c.monitor_stage);
+  assert.deepEqual(stages, ["TRANSMIT_READY", "COUNT_3", "COUNT_2", "COUNT_1", "TRANSMIT_FIRE"]);
+  assert.match(captions(countdown)[0], /停止波の送信を開始します。/);
+  assert.match(captions(countdown).at(-1) ?? "", /送信！/);
+
+  // マニフェストの sendMarkerMs は、後半の頭から「送信！」までと一致させる
+  const fire = countdown.sceneData.chunks.at(-1)!;
+  const marker = DEFAULT_NOVA_MANIFEST.cues.find((c) => c.cueId === "Q05_COUNTDOWN")?.sendMarkerMs ?? 0;
+  assert.ok(Math.abs(fire.start * 1000 - marker) < 5, `sendMarkerMs ${marker} と「送信！」${fire.start}s がずれている`);
+  // Server は押してから7秒後に開始する。頭から流して余裕が残る長さか
+  assert.ok(marker + 400 < 7_000);
+});
+
+test("「送信！」が停止波の開始時刻に重なるよう、カウントダウンの待ち時間と流し始めを決める", () => {
+  const plan = buildLiveCuePlayPlan(scenes, "Q05_COUNTDOWN");
+  assert.ok(plan);
+  const chunks = plan.sceneData.chunks;
+  const fire = chunks.at(-1)!.start;
+  const landing = (aligned: { startPositionSec: number; startDelayMs: number }) =>
+    aligned.startDelayMs / 1000 + (fire - aligned.startPositionSec);
+
+  // 押してから7秒後の開始に、200ms 遅れて届いた: 頭から流し、余りを待つ
+  const normal = alignCountdownToStopWave(plan.sceneData, fire, 6_800);
+  assert.equal(normal.startPositionSec, 0);
+  assert.ok(normal.startDelayMs > 0);
+  assert.ok(Math.abs(landing(normal) - 6.8) < 0.002);
+
+  // 猶予が足りないときは、間に合う台詞の頭から流す（言葉の途中からは喋らない）
+  for (const leadMs of [5_000, 3_000, 1_500, 500]) {
+    const late = alignCountdownToStopWave(plan.sceneData, fire, leadMs);
+    assert.ok(chunks.some((c) => Math.abs(c.start - late.startPositionSec) < 0.001), `${leadMs}ms`);
+    assert.ok(late.startDelayMs >= 0);
+    assert.ok(Math.abs(landing(late) - leadMs / 1000) < 0.002, `${leadMs}ms で「送信！」がずれる`);
+  }
+  assert.ok(alignCountdownToStopWave(plan.sceneData, fire, 5_000).startPositionSec > 0, "「停止波の送信を開始します。」を飛ばす");
+
+  // 開始時刻を過ぎていれば「送信！」だけ
+  const past = alignCountdownToStopWave(plan.sceneData, fire, -300);
+  assert.ok(Math.abs(past.startPositionSec - fire) < 0.001);
+  assert.equal(past.startDelayMs, 0);
 });
 
 test("Q03_WARNING は無言3秒のあと「新しい信号を検出しました。」から喋る", () => {

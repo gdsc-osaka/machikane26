@@ -126,8 +126,8 @@ export type StaffStateSyncPayload = {
   interferenceStartedAt?: NullableTimestamp;
   /** 未知信号の警告からの制限時間が切れる時刻。参加者のSTATE_SYNCと同じ値で、NOVAの残り時間表示もこれを使う。干渉開始前はnull。旧Serverとの互換性のため省略可能。 */
   interferenceEndsAt?: NullableTimestamp;
-  /** 最終送信への遷移理由。STAFFはスタッフ・運営操作、TIMEOUTはServerの制限時間切れ。未遷移・旧保存データはnull。再送で変更しない。NOVAはTIMEOUTのとき大謎の完了を待たずQ05へ進む。旧Serverとの互換性のため省略可能。 */
-  finalTransmissionReason?: "STAFF" | "TIMEOUT" | null;
+  /** 最終送信への遷移理由。STAFFはスタッフ・運営操作、TIMEOUTはServerの制限時間切れ、ALL_READYは参加チームが全て座標を入力し終えたことによるServerの自動遷移。未遷移・旧保存データはnull。再送で変更しない。NOVAはTIMEOUTのとき大謎の完了を待たずQ05へ進む。旧Serverとの互換性のため省略可能。 */
+  finalTransmissionReason?: "STAFF" | "TIMEOUT" | "ALL_READY" | null;
 };
 
 export type AssignedArStateSyncPayload = {

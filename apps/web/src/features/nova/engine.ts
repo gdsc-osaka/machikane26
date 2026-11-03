@@ -99,6 +99,7 @@ function recomputeDerivedState(state: NovaEngineState, nowMs: number): NovaEngin
     masterAutoArmed: state.masterAutoArmed,
     cueAutoEnabled: state.cueAutoEnabled,
     autoHoldReasons: state.autoHoldReasons,
+    nowMs,
   });
 
   const stopWaveSync = evaluateStopWaveSync(state.snapshot, state.manifest, nowMs);
@@ -336,7 +337,7 @@ export function requestCue(
     return {
       state,
       accepted: false,
-      reason: "停止波カウントダウン（Q05_COUNTDOWN）は同期方針確定前のため無効化されています（§10）。",
+      reason: "停止波カウントダウン（Q05_COUNTDOWN）はこのマニフェストでは無効です。",
       playbackId: null,
       effects: [],
     };

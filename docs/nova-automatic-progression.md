@@ -2,23 +2,26 @@
 
 運営スタッフ向けの手順は[操作ガイド](nova-operation-guide.md)を参照。この文書はStaff Webへの組み込み担当向けに、自動進行条件と通信の対応を記載する。
 
-スタッフが自動進行マスターを有効にすると、Serverの状態と台詞の完了に応じて次へ進む。参加者の操作待ちや会場確認の必要な場所では待機する。NOVAからゲームの進行要求は送らない。
+スタッフが自動進行マスターを有効にすると、Serverの状態と台詞の完了に応じて次へ進む。参加者の操作待ちや会場確認の必要な場所では待機する。NOVAからServerへ送る進行要求は、Q02に合わせた「解析開始」と「未知信号」の2つだけ（下の「NOVAから送る進行要求」）。
 
 | 台詞 | 開始条件 | 操作 |
 |---|---|---|
 | Q01_INTRO | ServerがACTIVE・OBSERVATION（進行の「ゲーム開始」） | 自動 |
 | Q01_FILTER / POSITION / REPORT | フィルター選択、移動、回答の案内 | 各台詞を手動開始 |
-| Q02_ANALYSIS | Q1完了、全4チームの最新観測が正解 | 自動 |
-| Q03_WARNING | Q2完了、ServerがINTERFERENCE | 自動 |
+| Q02_ANALYSIS | Q1完了、全4チームの最新観測が正解。またはServerがANALYSIS（進行の「解析開始」。Q1の残りは待たない） | 自動。流し始めると「解析開始」を送る |
+| Q03_WARNING | Q2完了、ServerがINTERFERENCE | 自動。Q2を流し終えると「未知信号」を送る |
 | Q03_REPAIR | Q3警告の再生完了 | 自動で連続再生 |
 | Q04_TRACE | Q3復旧案内完了、1チーム以上のfinalPuzzleUnlocked | 自動 |
 | Q05_SOURCE | Q4完了、全4チームのcoordinatesRevealed | 自動。座標READYとは区別 |
-| Q05_SEND_GUIDE | 信号源の説明完了、FINAL_TRANSMISSION | 自動。「3、2、1……送信！」まで含む |
+| Q05_SEND_GUIDE | 信号源の説明完了、FINAL_TRANSMISSION（全チームREADYで自動、または進行の「停止波ボタン表示」） | 自動。「送信ボタンを押してください。」で止まる |
+| Q05_COUNTDOWN | 送信案内完了、Serverが停止波を予約（進行の「停止波演出」）、開始時刻の前 | 自動。「停止波の送信を開始します。3、2、1……送信！」の「送信！」を開始時刻に合わせる |
 | Q05_EFFECT | ServerのstartedAt～endsAt | 既存の時刻同期。無言 |
 | Q05_SUCCESS | 送信案内完了、ServerのgameClearedAt（停止波演出の終了） | 自動 |
 | Q06_ENDING | 完了台詞の再生完了 | 自動で連続再生 |
 
-Q05_COUNTDOWNは同期方針が確定するまで無効。今回、自動発話の対象には加えない。カウントダウンの台詞はQ05_SEND_GUIDEの続きで喋る。停止波の開始時刻とは同期しないので、スタッフは「送信！」を聞いてから停止波を送信する。
+送信案内（Q05_2_transmit）は「…送信ボタンを押してください。」の直後（7.37秒）で2つに分ける。前半のQ05_SEND_GUIDEのあとNOVAは待機し、参加者がスマホを開くのを待つ。スタッフが進行の「停止波演出」を押すと、Serverは7秒後の開始時刻（`STOP_WAVE_EFFECT_START_DELAY_MS`）を予約する。上映画面はServer時刻で残りを数え、後半Q05_COUNTDOWNの「送信！」（後半の頭から5.895秒、マニフェストの`sendMarkerMs`）が開始時刻に重なるよう、余りの時間だけ待ってから喋り出す。届くのが遅れて頭から流すと間に合わないときは、間に合う台詞（「3」など）の頭から流す。言葉の途中からは喋らせない。予約を受け取った時点で開始時刻を過ぎていれば、カウントダウンは自動では流さない。
+
+参加者のスマホは、開始時刻までは停止波の送信画面のまま操作できる。参加者は「送信！」に合わせてスワイプし、開始時刻から停止波の演出が画面を覆う。
 
 停止波の実映像は [Nova上映画面の停止波](../apps/web/docs/nova-stop-wave.md) に従う。既存の参加者Web素材の横長fixtureをOutputへ重ね、開始・終了は補正したServer時刻で判断する。発話AUTOとは独立した無音レーンで、終了後の成功発話ゲートは維持する。
 
@@ -27,7 +30,9 @@ Q05_COUNTDOWNは同期方針が確定するまで無効。今回、自動発話�
 1. 上映画面で実NOVAの3D・音声を準備する。
 2. ゲーム開始の前に自動進行マスターを有効にする。対象の個別AUTOは初期値ON。必要な台詞だけ個別OFFにもできる。
 3. 進行の「ゲーム開始」でQ1導入が自動で始まる。フィルター選択・移動・登録の案内は、参加者の様子を見てスタッフが進める。
-4. 送信案内は、進行の「停止波ボタン表示」でスタッフが最終送信へ進めた時点で自動開始する。停止波演出が終わると、確認なしで完了台詞→エンディングへ続く。
+4. Q2を流し始めると「解析開始」、流し終えると「未知信号」をNOVA操作がServerへ送る。進行タブで先に押した場合も、そのまま追従する。
+5. 全チームが座標を入力すると、Serverが最終送信へ進め、送信案内（前半）が自動で始まる。揃わないときは進行の「停止波ボタン表示」で進める。
+6. 送信案内のあと、参加者がスマホを開いたのを確かめて進行の「停止波演出」を押す。カウントダウン→停止波→完了台詞→エンディングまで自動で続く。
 
 一時停止中は次の台詞へ進まない。停止・Escは自動進行も解除する。手動再生・再演・スキップは引き続き利用できる。
 
@@ -35,7 +40,22 @@ Q05_COUNTDOWNは同期方針が確定するまで無効。今回、自動発話�
 
 同じsnapshotや完了通知が重複しても消化済みの台詞を再生しない。再演はスタッフの明示操作で行う。再生中に次の条件が成立しても割り込まず、現在の台詞の終了後に判断する。
 
-Serverの干渉開始や最終送信への移行は、従来のスタッフ操作が担当する。Q3やQ5を手動で喋らせただけではServerのphaseは変わらない。
+最終送信への移行と停止波は、Serverの自動遷移かスタッフの進行操作が担当する。Q3やQ5を手動で喋らせただけではServerのphaseは変わらない。
+
+### NOVAから送る進行要求
+
+NOVA操作画面は、上映画面から届く再生状態を見て、次の2つだけをStaff WebSocketでServerへ送る（`features/nova/auto-progression.ts`）。
+
+| 再生状態 | Serverのphase | 送る要求 |
+|---|---|---|
+| Q02_ANALYSISの最後の再生が再生中または完了 | OBSERVATION | `ANALYSIS_START_REQUESTED`（解析開始） |
+| Q02_ANALYSISの最後の再生が完了 | ANALYSIS | `INTERFERENCE_START_REQUESTED`（未知信号） |
+
+送るのは、AUTOマスターとQ02の個別AUTOがONで、AUTO保留が無く、対象セッションが一致するときだけ。手動でQ02を流したときも送る。SKIP・中断・失敗したQ02では送らない。同じ再生について送るのは1回だけで、失敗すると操作画面に表示する。そのときは進行タブから押す。Serverの要求は再送しても1回分しか効かず、phaseが進んでいれば何も送らない。Q02の自動進行だけを止めたいときは、Q02の個別AUTOをOFFにする。
+
+### 全チームREADYでの最終送信
+
+Serverは、参加しているチーム（QRで入場したチーム。誰も入場していなければA〜Dの4チーム）が全て座標を入力し終えると（`ready`）、干渉中のセッションを最終送信へ進める。理由は`finalTransmissionReason: "ALL_READY"`として残る。最後の座標入力・スタッフの「正解扱い」の直後と、次のAlarm・要求の処理で判定する（`storage/game-deadlines.ts`）。揃う前でも、進行の「停止波ボタン表示」で進められる。
 
 ## 通信・内部イベントと自動再生の対応
 
@@ -43,14 +63,16 @@ NOVAは原則として **Staff向け`STATE_SYNC`を正本として判定する**
 
 | 起点となる通信・出来事 | NOVAが見る状態/イベント | 自動開始する台詞 | 追加の条件 |
 |---|---|---|---|
-| 参加者→Server: `OBSERVATION_SUBMITTED` | Staff `STATE_SYNC`の`teams[].observation.correct`がA〜Dすべてtrue | `Q02_ANALYSIS` | sessionStatus=ACTIVE、phase=OBSERVATION/ANALYSIS、Q1完了 |
+| 参加者→Server: `OBSERVATION_SUBMITTED` | Staff `STATE_SYNC`の`teams[].observation.correct`がA〜Dすべてtrue | `Q02_ANALYSIS` | sessionStatus=ACTIVE、phase=OBSERVATION、Q1完了 |
+| Staff→Server: `ANALYSIS_START_REQUESTED`（進行の「解析開始」） | Staff `STATE_SYNC.phase === "ANALYSIS"` | `Q02_ANALYSIS` | Q1の残りと全チーム正解は待たない |
 | Staff→Server: `GAME_START_REQUESTED`。Serverがゲームを開始 | Staff `STATE_SYNC.sessionStatus === "ACTIVE"` かつ `phase === "OBSERVATION"` | `Q01_INTRO` | 開始前（WAITING）は流さない。手動再生は条件を見ない |
-| Staff→Server: `INTERFERENCE_START_REQUESTED`。Serverが干渉開始（`INTERFERENCE_STARTED`） | Staff `STATE_SYNC.phase === "INTERFERENCE"` | `Q03_WARNING` | Q2完了。旧Q3警告確認チェックは不要 |
+| Staff→Server: `INTERFERENCE_START_REQUESTED`（Q2の終了でNOVA操作が送る、または進行の「未知信号」）。Serverが干渉開始（`INTERFERENCE_STARTED`） | Staff `STATE_SYNC.phase === "INTERFERENCE"` | `Q03_WARNING` | Q2完了。旧Q3警告確認チェックは不要 |
 | Q3警告の再生終了 | 上映画面内部の`MEDIA_ENDED` | `Q03_REPAIR` | Q3警告完了。追加のServerイベント不要 |
 | 参加者の`INTERFERENCE_SETTINGS_SUBMITTED`後、AR→Server: `INTERFERENCE_REMOVAL_PRESENTED` | Staff `STATE_SYNC.teams[]`に`finalPuzzleUnlocked === true`が1チーム以上 | `Q04_TRACE` | phase=INTERFERENCE、Q3復旧案内完了。設定正解・`INTERFERENCE_CLEARED`だけでは不足 |
 | AR→Server: 各チームの`FINAL_PUZZLE_COMPLETED` | Staff `STATE_SYNC.teams[]`でA〜D全4チームの`coordinatesRevealed === true` | `Q05_SOURCE` | phase=INTERFERENCE/FINAL_TRANSMISSION、Q4完了。`ready`の件数で代用しない |
-| Staff→Server: `FINAL_TRANSMISSION_REQUESTED`。Serverが最終送信へ移行 | Staff `STATE_SYNC.phase === "FINAL_TRANSMISSION"` | `Q05_SEND_GUIDE` | 信号源説明完了。会場確認用のチェックは不要（スタッフの「停止波ボタン表示」操作が確認を兼ねる） |
-| Staff→Server: `STOP_WAVE_EFFECT_REQUESTED`。Serverが`STOP_WAVE_EFFECT_STARTED`を通知 | Staff `STATE_SYNC`の`stopWaveEffectStartedAt` / `stopWaveEffectEndsAt` | 停止波の時刻追従（無言） | 通常の発話AUTOとは別枠。受信した瞬間から15秒を数え直さない |
+| 全チームの`COORDINATES_SUBMITTED`（正解）または Staff→Server: `FINAL_TRANSMISSION_REQUESTED`。Serverが最終送信へ移行 | Staff `STATE_SYNC.phase === "FINAL_TRANSMISSION"` | `Q05_SEND_GUIDE` | 信号源説明完了。会場確認用のチェックは不要 |
+| Staff→Server: `STOP_WAVE_EFFECT_REQUESTED`。Serverが`STOP_WAVE_EFFECT_STARTED`を通知 | Staff `STATE_SYNC`の`stopWaveEffectStarted` / `stopWaveEffectStartedAt` | `Q05_COUNTDOWN` | 送信案内完了、Server時刻で開始時刻の前。「送信！」を開始時刻に合わせる |
+| 同上 | Staff `STATE_SYNC`の`stopWaveEffectStartedAt` / `stopWaveEffectEndsAt` | 停止波の時刻追従（無言） | 通常の発話AUTOとは別枠。受信した瞬間から15秒を数え直さない |
 | Serverが停止波完了を確定（`GAME_CLEARED`） | Staff `STATE_SYNC.gameClearedAt !== null` | `Q05_SUCCESS` | 送信案内完了。会場の確認チェックは不要。ローカルタイマー終了や`endsAt`到達だけでは開始せず、Serverの確定を待つ |
 | 完了台詞の再生終了 | 上映画面内部の`MEDIA_ENDED` | `Q06_ENDING` | 完了台詞終了。追加のServerイベント不要 |
 
@@ -93,10 +115,10 @@ AUTO保留は2種類ある（`features/nova/engine.ts` の `CONFIRMATION_HOLD_RE
 | セッション | 管理APIの現在sessionIdを接続URLへ上書きし、NOVA Runも同じIDへ切り替える。保存済み履歴を優先して復元する | 「新規Run」はNOVAの再生履歴のみ作り直す。Serverはリセットしない |
 | 上映画面との連携 | 同一origin・ブラウザプロファイルの`BroadcastChannel`。Web Locksで各画面の重複操作を抑止 | 同じPCの専用タブ/別窓で運用。別PCへの遠隔操作は今回の構成に含めない |
 | 操作画面の寿命 | ControlがStaff WebSocketを保持する | 上映中は操作タブを維持し、進行は別タブで開く |
-| ゲーム進行 | NOVAは`STATE_SYNC_REQUESTED`のみ送信 | 干渉開始・最終送信・停止波は既存の進行操作を使う。統合する場合も再生処理とServerへの進行要求を分離 |
+| ゲーム進行 | NOVAは`STATE_SYNC_REQUESTED`と、Q02に合わせた解析開始・干渉開始を送信 | 最終送信・停止波は進行操作（最終送信は全チームREADYでServerが自動）。進行要求は操作画面だけが送り、上映画面の再生処理とは分離 |
 | ヘルプ | 「操作方法」から`/staff/nova/guide`を開く。AUTO条件と待機理由を操作画面に表示 | [操作ガイド](nova-operation-guide.md)も参照 |
 
-Q1観測案内の手動待ち、カウントダウン無効、停止・再読み込み・セッション切替時のAUTO解除、二重再生抑止を維持する。
+Q1観測案内の手動待ち、停止・再読み込み・セッション切替時のAUTO解除、二重再生抑止を維持する。
 
 参照実装: [条件判定](../apps/web/src/features/nova/conditions.ts)、[再生エンジン](../apps/web/src/features/nova/engine.ts)、[Staff通信アダプタ](../apps/web/src/features/nova/server-adapter.ts)、[操作画面](../apps/web/src/app/staff/nova/control/page.tsx)、[上映画面](../apps/web/src/app/staff/nova/output/page.tsx)。
 
@@ -110,5 +132,6 @@ Issue #68の組み込み後には、ローカル統合WorkerのStaff Cookie・�
 - ServerのgameClearedAt確定後も正常復帰未確認ならIDLEに止まることを実NOVAで確認。（送信案内の「会場準備」チェックは2026-11-02に廃止。最終送信への移行で自動開始する。）
 - 正常復帰の確認操作後、実NOVAがQ05_SUCCESSを自動再生し、その終了後にQ06_ENDINGへ自動でつながることを確認した。（正常復帰チェックは2026-11-03に廃止。gameClearedAtの確定で自動開始する。Q01_INTROもゲーム開始で自動開始するよう変更した。いずれも実NOVAでは未確認。）
 - Serverは `d21266c4e3201b410323b6dba28a3743c5cad110`。Serverコード・共通protocol・時間設定は変更していない。
+- 2026-11-03: Q02に合わせた解析開始・未知信号の自動送信、全チームREADYでの最終送信（`ALL_READY`）、送信案内の分割と「送信！」の開始時刻合わせ、停止波の開始猶予7秒を追加した。自動テストとブラウザ試験で確認。実NOVAの3D・音声、会場の音響・LED・ARとの「送信！」のずれは未確認。
 
 会場確認ゲートはローカル試験操作として通過させた。iPad/Hardware/会場照明の実機確認を意味しない。物理スピーカーの聞こえ方や会場での投影は別途確認する。

@@ -220,8 +220,8 @@ test("T01: 通信なし（Server未接続）でも Q01_INTRO〜Q06_ENDING をス
     ).state;
   }
 
-  // Play all sequential cues manually (excluding disabled Q05_COUNTDOWN)
-  const manualSequence = NOVA_CUE_IDS.filter((id) => id !== "Q05_COUNTDOWN");
+  // Play all cues manually, the stop-wave countdown included
+  const manualSequence = NOVA_CUE_IDS;
   let clock = 20_000;
 
   for (const cueId of manualSequence) {
@@ -910,16 +910,16 @@ test("T13: セッション切替時、旧sessionの再生中台詞を INTERRUPTE
   assert.equal(lateEv.accepted, false);
 });
 
-test("T14 & T15: 停止波カウントダウン無効化と startedAt〜endsAt 共通時刻追従、および Q05_SUCCESS の gameClearedAt 待ち", () => {
+test("T14 & T15: 停止波カウントダウンの有効・無効と startedAt〜endsAt 共通時刻追従、および Q05_SUCCESS の gameClearedAt 待ち", () => {
   let state = createReadyState(10_000);
 
-  // Q05_COUNTDOWN is rejected while countdownSyncEnabled is false
-  const cdAttempt = requestCue(state, {
-    cueId: "Q05_COUNTDOWN",
-    cause: "MANUAL",
-    nowMs: 10_000,
-  });
-  assert.equal(cdAttempt.accepted, false);
+  // Q05_COUNTDOWN is rejected only by a manifest that disables countdownSyncEnabled
+  assert.equal(DEFAULT_NOVA_MANIFEST.countdownSyncEnabled, true);
+  const disabled = setAssetsAndAudioReady(state, {
+    assetsReady: true, manifest: { ...DEFAULT_NOVA_MANIFEST, countdownSyncEnabled: false }, nowMs: 10_000,
+  }).state;
+  assert.equal(requestCue(disabled, { cueId: "Q05_COUNTDOWN", cause: "MANUAL", nowMs: 10_000 }).accepted, false);
+  assert.equal(requestCue(state, { cueId: "Q05_COUNTDOWN", cause: "MANUAL", nowMs: 10_000 }).accepted, true);
 
   // Common clock tracking for Q05_EFFECT
   const snapWave = buildFixtureSnapshot({
@@ -1119,7 +1119,7 @@ test("T21: NOVA自動進行拡張 — Q03_WARNING自動開始（実機確認gate
   assert.equal(state.run.entries.filter(e => e.cueId === "Q03_REPAIR").length, 1);
 });
 
-test("T22: NOVA自動進行拡張 — Q05_SEND_GUIDE と、停止波の終了（gameClearedAt）から Q05_SUCCESS → Q06_ENDING の自動連鎖", () => {
+test("T22: NOVA自動進行拡張 — Q05_SEND_GUIDE、停止波の予約で Q05_COUNTDOWN、停止波の終了（gameClearedAt）から Q05_SUCCESS → Q06_ENDING の自動連鎖", () => {
   let state = createReadyState(10_000);
   for (const q of [
     "Q01_INTRO",
@@ -1185,17 +1185,38 @@ test("T22: NOVA自動進行拡張 — Q05_SEND_GUIDE と、停止波の終了（
     nowMs: 30_600,
   }).state;
 
-  // 2. 停止波の演出が終わり、Server が gameClearedAt を確定 -> スタッフの確認なしで Q05_SUCCESS が始まる
+  // 送信案内（前半）は「送信ボタンを押してください。」で止まり、進行の「停止波演出」を待つ
+  assert.equal(state.activeCueId, null);
+  assert.equal(state.nextCandidateCueId, "Q05_COUNTDOWN");
+  assert.equal(state.evaluations.Q05_COUNTDOWN.condition, "FALSE");
+
+  // 2. 停止波を予約すると（開始は7秒後）、カウントダウン（後半）が始まる
+  const snapReserved = {
+    ...snapFinal, receivedSeq: 2, stateVersion: 16, stopWaveEffectStarted: true,
+    stopWaveEffectStartedAt: new Date(38_000).toISOString(), stopWaveEffectEndsAt: new Date(53_000).toISOString(),
+  };
+  state = applyServerSnapshot(state, snapReserved, { nowMs: 31_000 }).state;
+  assert.equal(state.activeCueId, "Q05_COUNTDOWN");
+  const countdownPb = state.activePlaybackId!;
+  state = handleMediaLifecycleEvent(state, {
+    kind: "MEDIA_PLAYING", playerEpoch: state.playerEpoch, playbackId: countdownPb, durationSec: 7.7, nowMs: 31_100,
+  }).state;
+  state = handleMediaLifecycleEvent(state, {
+    kind: "MEDIA_ENDED", playerEpoch: state.playerEpoch, playbackId: countdownPb, nowMs: 39_000,
+  }).state;
+  assert.equal(state.activeCueId, null, "the effect itself runs on the Server-time lane, not as a spoken cue");
+
+  // 3. 停止波の演出が終わり、Server が gameClearedAt を確定 -> スタッフの確認なしで Q05_SUCCESS が始まる
   const snapCleared = buildFixtureSnapshot({
     presetId: "GAME_CLEARED_FINISHED",
     sessionId: "s-test-01",
     connectionEpoch: "ep-1",
-    receivedSeq: 2,
-    stateVersion: 16,
-    nowMs: 31_000,
+    receivedSeq: 3,
+    stateVersion: 17,
+    nowMs: 58_000,
   });
   state = applyServerSnapshot(state, snapCleared, {
-    nowMs: 32_000,
+    nowMs: 58_500,
   }).state;
   assert.equal(state.activeCueId, "Q05_SUCCESS");
 
@@ -1206,14 +1227,14 @@ test("T22: NOVA自動進行拡張 — Q05_SEND_GUIDE と、停止波の終了（
     playerEpoch: state.playerEpoch,
     playbackId: successPb,
     durationSec: 16.0,
-    nowMs: 32_100,
+    nowMs: 58_600,
   }).state;
 
   const endingRes = handleMediaLifecycleEvent(state, {
     kind: "MEDIA_ENDED",
     playerEpoch: state.playerEpoch,
     playbackId: successPb,
-    nowMs: 48_100,
+    nowMs: 74_600,
   });
   state = endingRes.state;
   assert.equal(
@@ -1223,7 +1244,7 @@ test("T22: NOVA自動進行拡張 — Q05_SEND_GUIDE と、停止波の終了（
   );
 });
 
-test("T23: Q01の観測案内3つおよび Q05_COUNTDOWN / Q05_EFFECT は通常AUTOキューから除外される", () => {
+test("T23: Q01の観測案内3つと Q05_EFFECT は通常AUTOキューから除外され、Q05_COUNTDOWN は停止波の予約まで流れない", () => {
   let state = createReadyState(10_000);
   assert(NOVA_AUTO_CUE_IDS.every(id => state.cueAutoEnabled[id]));
   state = handleCommandEnvelope(state, {
@@ -1477,4 +1498,66 @@ test("参加チームだけで小謎の正解を判定する。参加してい�
   // 更新前のビルドで開いたままの出力画面は、フィールド自体を持たない snapshot を送ってくる
   const stale = summarizeObservations(base as unknown as Parameters<typeof summarizeObservations>[0]);
   assert.equal(stale.state, "INCOMPLETE", "フィールドが無くても落ちずに4チーム基準で見る");
+});
+
+test("停止波がすでに始まっていたら、カウントダウンは遅れて自動では流さず、終了後は完了台詞へ進む", () => {
+  let state = createReadyState(10_000);
+  for (const q of NOVA_CUE_IDS.slice(0, NOVA_CUE_IDS.indexOf("Q05_SEND_GUIDE") + 1)) {
+    state = handleCommandEnvelope(state, {
+      commandId: `skip-${q}`, expectedRevision: state.run.revision, intent: { kind: "SKIP", cueId: q },
+    }, 11_000).state;
+  }
+  state = handleCommandEnvelope(state, {
+    commandId: "arm-late", expectedRevision: state.run.revision, intent: { kind: "SET_MASTER_AUTO", armed: true },
+  }, 12_000).state;
+
+  // 通信が戻ったときには停止波がもう流れている
+  const playing = buildFixtureSnapshot({
+    presetId: "STOP_WAVE_ACTIVE_NOW", sessionId: "s-test-01", connectionEpoch: "ep-late",
+    receivedSeq: 1, stateVersion: 16, nowMs: 50_000,
+  });
+  state = applyServerSnapshot(state, playing, { nowMs: 50_000 }).state;
+  assert.equal(state.activeCueId, null);
+  assert.equal(state.evaluations.Q05_COUNTDOWN.condition, "FALSE");
+  assert.equal(state.evaluations.Q05_COUNTDOWN.canAutoPlay, false);
+
+  // 同じ予約でも、開始前に届けば流す
+  const early = applyServerSnapshot(state, { ...playing, receivedSeq: 2, stateVersion: 17 }, { nowMs: 47_000 }).state;
+  assert.equal(early.activeCueId, "Q05_COUNTDOWN");
+
+  const cleared = buildFixtureSnapshot({
+    presetId: "GAME_CLEARED_FINISHED", sessionId: "s-test-01", connectionEpoch: "ep-late",
+    receivedSeq: 3, stateVersion: 18, nowMs: 70_000,
+  });
+  state = applyServerSnapshot(state, cleared, { nowMs: 70_000 }).state;
+  assert.equal(state.evaluations.Q05_COUNTDOWN.candidateStatus, "EXPIRED");
+  assert.equal(state.activeCueId, "Q05_SUCCESS");
+});
+
+test("進行で「解析開始」を押したら、全チーム正解や観測案内の完了を待たずに Q02 を流す", () => {
+  let state = createReadyState(10_000);
+  state = handleCommandEnvelope(state, {
+    commandId: "arm-analysis", expectedRevision: state.run.revision, intent: { kind: "SET_MASTER_AUTO", armed: true },
+  }, 10_100).state;
+  const partial = buildFixtureSnapshot({
+    presetId: "OBSERVATION_PARTIAL_2_OF_4", sessionId: "s-test-01",
+    connectionEpoch: "ep-1", receivedSeq: 1, stateVersion: 3,
+  });
+  // 観測中・2/4正解のあいだは Q02 を流さない（Q01 導入はゲーム開始で流れる）
+  state = applyServerSnapshot(state, partial, { nowMs: 11_000 }).state;
+  assert.equal(state.activeCueId, "Q01_INTRO");
+  const introPb = state.activePlaybackId!;
+  state = handleMediaLifecycleEvent(state, {
+    kind: "MEDIA_PLAYING", playerEpoch: state.playerEpoch, playbackId: introPb, durationSec: 47.9, nowMs: 11_100,
+  }).state;
+  state = handleMediaLifecycleEvent(state, {
+    kind: "MEDIA_ENDED", playerEpoch: state.playerEpoch, playbackId: introPb, nowMs: 11_500,
+  }).state;
+  assert.equal(state.activeCueId, null);
+  assert.equal(state.evaluations.Q02_ANALYSIS.condition, "FALSE");
+
+  const analysis = { ...partial, phase: "ANALYSIS" as const, receivedSeq: 2, stateVersion: 4 };
+  state = applyServerSnapshot(state, analysis, { nowMs: 12_000 }).state;
+  assert.equal(state.evaluations.Q02_ANALYSIS.condition, "TRUE");
+  assert.equal(state.activeCueId, "Q02_ANALYSIS", "the remaining Q01 guides do not hold Q02 back once analysis started");
 });
