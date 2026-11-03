@@ -166,6 +166,54 @@ struct QRVisibilityFixture {
         guard control.qrIssueId == thirdIssue, countError("QR_RENDER_FAILED") == beforeClockFailure + 1 else {
             fatalError("Reissue must discard a deferred render failure for the previous QR")
         }
+        // A participant opening the current QR hides it as used, not as a failure.
+        control.qrRendered(issue: thirdIssue, succeeded: true)
+        guard defaults.bool(forKey: "deviceControl.qrShown") else {
+            fatalError("A successfully rendered issue must be recorded before participant join")
+        }
+        let failuresBeforeJoin = count("FAILED")
+        receive(["protocolVersion": "0.1", "type": "PARTICIPANT_JOINED", "sessionId": "fixture-session",
+                 "teamId": "A", "timestamp": stamp, "stateVersion": 4, "payload": [:]])
+        for _ in 0..<100 {
+            if game.progress.joinedQRIssueId == thirdIssue && control.qrIssueId == nil { break }
+            try? await Task.sleep(nanoseconds: 20_000_000)
+        }
+        guard game.progress.joinedQRIssueId == thirdIssue, game.progress.participantJoinQR == nil,
+              control.qrIssueId == nil, !defaults.bool(forKey: "deviceControl.qrShown") else {
+            fatalError("Participant join must consume the current QR and clear persisted visibility")
+        }
+        // The disappearing view's onDisappear may arrive after the used issue is consumed.
+        control.qrHidden(issue: thirdIssue)
+        guard count("FAILED") == failuresBeforeJoin else {
+            fatalError("Consuming a QR and its late disappearance must not report FAILED")
+        }
+
+        // At an unchanged gameplay version, a reissued QR can be consumed by the next participant.
+        let fourthIssue = UUID().uuidString
+        receive(["protocolVersion": "0.1", "type": "PARTICIPANT_JOIN_QR_SET", "sessionId": "fixture-session",
+                 "teamId": "A", "timestamp": stamp, "stateVersion": 4,
+                 "payload": ["issueRequestId": fourthIssue, "joinUrl": "https://example.test/join-fourth",
+                             "expiresAt": ProtocolDateFormatter.string(from: Date().addingTimeInterval(60))]])
+        for _ in 0..<100 {
+            if control.qrIssueId == fourthIssue { break }
+            try? await Task.sleep(nanoseconds: 20_000_000)
+        }
+        guard control.qrIssueId == fourthIssue else { fatalError("New QR must appear after a participant joined") }
+        control.qrHidden(issue: thirdIssue)
+        guard control.qrIssueId == fourthIssue, count("FAILED") == failuresBeforeJoin else {
+            fatalError("A stale hidden callback must not affect the newly issued QR")
+        }
+        receive(["protocolVersion": "0.1", "type": "PARTICIPANT_JOINED", "sessionId": "fixture-session",
+                 "teamId": "A", "timestamp": stamp, "stateVersion": 4, "payload": [:]])
+        for _ in 0..<100 {
+            if game.progress.joinedQRIssueId == fourthIssue && control.qrIssueId == nil { break }
+            try? await Task.sleep(nanoseconds: 20_000_000)
+        }
+        guard game.progress.joinedQRIssueId == fourthIssue, control.qrIssueId == nil,
+              count("FAILED") == failuresBeforeJoin else {
+            fatalError("The next participant must consume the reissued QR without FAILED")
+        }
+
         control.stop(clearGame: true); game.fixtureSend = nil; control.fixtureControlSend = nil
         print("PASS: delayed CONNECTED, QR visibility and same-issue redisplay")
     }
