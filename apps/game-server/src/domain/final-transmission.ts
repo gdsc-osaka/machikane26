@@ -1,17 +1,17 @@
 import { INTERFERENCE_DEADLINE_MAX_ADJUST_SEC, INTERFERENCE_DURATION_MS } from "../config/game";
-import type { GameActionEvent, GameActionPlan } from "./game-actions";
+import type { GameActionPlan } from "./game-actions";
 import type { GameSessionState, TeamState } from "./game-state";
 
 /**
- * Move INTERFERENCE to FINAL_TRANSMISSION. Shared by the Staff/operator request and the time limit,
- * so whichever commits first wins and the other is a no-op. Staff/operator authorization and the
- * session identity are checked by planGameAction.
+ * Move INTERFERENCE to FINAL_TRANSMISSION. Only the Staff/operator request starts it: the time limit
+ * reaching zero never moves the session on its own. Staff/operator authorization and the session
+ * identity are checked by planGameAction. The "TIMEOUT" reason is kept only for sessions saved
+ * before the automatic transition was removed.
  */
 export function planFinalTransmissionStart(
 	session: GameSessionState,
 	teams: readonly TeamState[],
 	timestamp: string,
-	reason: "STAFF" | "TIMEOUT" = "STAFF",
 ): GameActionPlan {
 	const unchanged = { session, teams, events: [], changed: false } as const;
 	if (session.status !== "ACTIVE" || session.gameClearedAt !== undefined) {
@@ -22,7 +22,7 @@ export function planFinalTransmissionStart(
 		return { ...unchanged, response: { ok: false, stateVersion: session.stateVersion, code: "INVALID_STATE" } };
 	}
 	const next: GameSessionState = {
-		...session, phase: "FINAL_TRANSMISSION", finalTransmissionReason: reason,
+		...session, phase: "FINAL_TRANSMISSION", finalTransmissionReason: "STAFF",
 		stateVersion: session.stateVersion + 1, updatedAt: timestamp,
 	};
 	return {
@@ -32,22 +32,7 @@ export function planFinalTransmissionStart(
 	};
 }
 
-/**
- * The persisted interferenceEndsAt is the only clock: when it has passed, every team moves to the
- * stop-wave transmission screen regardless of its progress or readiness, so team state is left as is.
- * It never starts the stop-wave effect or clears the game. Returns null when there is nothing to do.
- */
-export function planInterferenceTimeout(
-	session: GameSessionState,
-	timestamp: string,
-): { session: GameSessionState; events: readonly GameActionEvent[] } | null {
-	const deadline = interferenceDeadline(session);
-	if (deadline === null || Date.parse(timestamp) < deadline) return null;
-	const plan = planFinalTransmissionStart(session, [], timestamp, "TIMEOUT");
-	return plan.changed ? { session: plan.session, events: plan.events } : null;
-}
-
-/** The Alarm time for the time limit, or null when it can no longer move the session. */
+/** The time limit while it can still be adjusted (ACTIVE / INTERFERENCE), or null. */
 export function interferenceDeadline(session: GameSessionState): number | null {
 	if (session.status !== "ACTIVE" || session.phase !== "INTERFERENCE"
 		|| session.gameClearedAt !== undefined || session.interferenceEndsAt === undefined) return null;
@@ -66,10 +51,10 @@ export function interferenceStartedAt(session: GameSessionState): string | null 
 
 /**
  * Staff extends (deltaSec > 0) or shortens (deltaSec < 0) the time limit. The persisted
- * interferenceEndsAt stays the only clock: Participant screens, NOVA and the timeout Alarm all read
- * it. Accepted only while the limit can still move the session (ACTIVE / INTERFERENCE, not yet
- * passed). A shortening that would land in the past ends the limit now, so the next deadline
- * reconciliation moves every team to FINAL_TRANSMISSION as a normal TIMEOUT.
+ * interferenceEndsAt stays the only clock: Participant screens and NOVA both read it. Accepted only
+ * while the limit is still running (ACTIVE / INTERFERENCE, not yet passed). A shortening that would
+ * land in the past ends the limit now. Reaching zero only stops the countdown; the session stays in
+ * INTERFERENCE until Staff shows the stop-wave button.
  */
 export function planInterferenceDeadlineAdjust(
 	session: GameSessionState,

@@ -1,12 +1,12 @@
 import type { GameActionEvent } from "../domain/game-actions";
 import type { GameSessionState, TeamState } from "../domain/game-state";
 import { TEAM_IDS } from "../domain/ids";
-import { interferenceDeadline, planInterferenceTimeout } from "../domain/final-transmission";
 import { planStopWaveCompletion } from "../domain/stop-wave";
 
 /**
- * Apply due game deadlines (the interference time limit, then the stop-wave end) and restore the
- * earliest persisted game/connection deadline atomically.
+ * Apply the due stop-wave end and restore the earliest persisted game/connection deadline atomically.
+ * The interference time limit is not a deadline here: reaching zero never moves the session to
+ * FINAL_TRANSMISSION, Staff does that with the stop-wave button operation.
  */
 export async function reconcileGameDeadlines(
 	storage: DurableObjectStorage,
@@ -16,12 +16,6 @@ export async function reconcileGameDeadlines(
 	return storage.transaction(async (transaction) => {
 		let session = await transaction.get<GameSessionState>("game_session_state");
 		let events: readonly GameActionEvent[] = [];
-		const timeout = session === undefined ? null : planInterferenceTimeout(session, timestamp);
-		if (timeout !== null) {
-			session = timeout.session;
-			await transaction.put("game_session_state", session);
-			events = timeout.events;
-		}
 		if (session?.stopWaveEffectEndsAt !== undefined && session.gameClearedAt === undefined) {
 			const teams = await Promise.all(TEAM_IDS.map((teamId) => transaction.get<TeamState>(`team_state:${teamId}`)));
 			const completion = planStopWaveCompletion(session, teams.filter((team): team is TeamState => team !== undefined), timestamp);
@@ -33,8 +27,6 @@ export async function reconcileGameDeadlines(
 			}
 		}
 		const deadlines = [...helloDeadlines];
-		const timeLimit = session === undefined ? null : interferenceDeadline(session);
-		if (timeLimit !== null) deadlines.push(timeLimit);
 		if (session?.status === "ACTIVE" && session.phase === "FINAL_TRANSMISSION"
 			&& session.gameClearedAt === undefined && session.stopWaveEffectEndsAt !== undefined) {
 			deadlines.push(Date.parse(session.stopWaveEffectEndsAt));

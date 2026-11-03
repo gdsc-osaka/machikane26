@@ -347,8 +347,6 @@ export class GameState extends DurableObject<RuntimeEnv> {
 		}));
 		const started = execution.events.find((event) => event.kind === "interferenceStarted");
 		if (started !== undefined) await this.fixInterferenceDeadline(started.occurredAt);
-		// Re-arm the Alarm for the moved limit now; a shortening into the past times out right here.
-		if (execution.changed && action.kind === "adjustInterferenceDeadline") await this.recoverGameDeadlines();
 		if (mayEnqueueHardwareEvent) {
 			try { await this.scheduleHelloAlarm(); }
 			catch { console.error("Could not schedule the Hardware relay retry alarm"); }
@@ -463,8 +461,8 @@ export class GameState extends DurableObject<RuntimeEnv> {
 
 	/**
 	 * The Participant time limit counts from the interference start, once per session: a resend or a
-	 * later start never moves it (Participant STATE_SYNC `interferenceEndsAt`). The Alarm is armed in the
-	 * same transaction, so the Server moves to FINAL_TRANSMISSION at the deadline even with no client open.
+	 * later start never moves it (Participant STATE_SYNC `interferenceEndsAt`). It is only a countdown:
+	 * reaching zero never moves the session to FINAL_TRANSMISSION, Staff shows the stop-wave button.
 	 */
 	private async fixInterferenceDeadline(startedAt: string): Promise<void> {
 		await this.ctx.storage.transaction(async (transaction) => {
@@ -472,9 +470,6 @@ export class GameState extends DurableObject<RuntimeEnv> {
 			if (session === undefined || session.interferenceEndsAt !== undefined) return;
 			const interferenceEndsAt = new Date(Date.parse(startedAt) + INTERFERENCE_DURATION_MS).toISOString();
 			await transaction.put("game_session_state", { ...session, interferenceStartedAt: startedAt, interferenceEndsAt });
-			const deadline = Date.parse(interferenceEndsAt);
-			const existing = await transaction.getAlarm();
-			if (existing === null || deadline < existing) await transaction.setAlarm(deadline);
 		});
 	}
 

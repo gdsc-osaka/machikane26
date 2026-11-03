@@ -848,7 +848,7 @@ export default function NovaControlPage() {
                 </button>
               </div>
               <p className="mt-1.5 text-[11px] text-slate-400">
-                延長・短縮はServerの締切を動かします。参加者のスマホ・時間切れの判定も同時に変わります（一時停止はありません）。
+                延長・短縮はServerの締切を動かします。参加者のスマホも同時に変わります（一時停止はありません）。0 になっても自動では進みません。
               </p>
               {timeLimitAction.error && (
                 <p role="alert" className="mt-1 text-[11px] text-rose-300">

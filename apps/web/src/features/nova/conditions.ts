@@ -528,7 +528,7 @@ export function evaluateAllCues(params: {
           waitingDetail = prereqMet ? "条件成立（再生可能）" : "Q04_TRACE 完了待ち";
         } else {
           condition = "FALSE";
-          reason = `大謎完了(coordinatesRevealed) ${revealedTeams.length}/${total}（READY ${readyTeams.length}/${total} と区別。Serverの時間切れ通知でもQ05へ進みます）`;
+          reason = `大謎完了(coordinatesRevealed) ${revealedTeams.length}/${total}（READY ${readyTeams.length}/${total} と区別。時間切れでも自動では進まないので、必要なら時間救済確認で再生します）`;
           waitingDetail = localGates.q05TimeLimitRescueConfirmed
             ? `時間救済確認済み（大謎完了 ${revealedTeams.length}/${total}・スタッフ手動判断で再生可能）`
             : `${scope}の coordinatesRevealed 待ち（現在 ${revealedTeams.length}/${total}）`;
