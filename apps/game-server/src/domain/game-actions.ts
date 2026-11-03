@@ -280,6 +280,7 @@ export function planGameAction(
 			return accepted(versionedSession, teams, [stepSet], true);
 		}
 		team.coordinatesRevealed = true;
+		team.coordinatesRevealedAt = timestamp;
 		team.updatedAt = timestamp;
 		return accepted(versionedSession, mutableTeams, [
 			{ ...stepSet, stateVersion: versionedSession.stateVersion },
@@ -303,6 +304,7 @@ export function planGameAction(
 	if (team.coordinatesRevealed) return accepted(session, teams, [], false);
 	if (!team.finalPuzzleUnlocked) return rejected(session, teams);
 	team.coordinatesRevealed = true;
+	team.coordinatesRevealedAt = timestamp;
 	team.updatedAt = timestamp;
 	return accepted(versionedSession, mutableTeams, [{
 		kind: "finalPuzzleCompletionConfirmed", sessionId: action.sessionId, teamId: action.teamId,

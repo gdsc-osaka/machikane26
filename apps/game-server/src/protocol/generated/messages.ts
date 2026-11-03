@@ -791,6 +791,10 @@ export interface StaffTeamState {
   interferenceCleared: boolean;
   finalPuzzleUnlocked: boolean;
   coordinatesRevealed: boolean;
+  /**
+   * 干渉開始から逆探知完了をServerが受理するまでの経過ミリ秒。旧記録や時刻不明はnull。Staff救済を含む。
+   */
+  reverseTraceElapsedMs?: number | null;
   ready: boolean;
   result: ("CLEARED" | "NOT_CLEARED") | null;
   /**

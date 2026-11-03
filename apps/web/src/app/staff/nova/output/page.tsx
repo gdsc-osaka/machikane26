@@ -52,6 +52,8 @@ import {
 } from "@/features/nova/window-channel";
 import { useNovaTargetSession } from "@/features/nova/use-nova-target-session";
 import { NovaStopWaveProjection } from "@/features/nova/stop-wave-projection";
+import { NovaAchievementResultsProjection } from "@/features/nova/achievement-results-projection";
+import { isFreshAchievementSnapshot } from "@/features/nova/achievement-results";
 import { novaServerNow } from "@/features/nova/stop-wave";
 import { evaluateStopWaveSync } from "@/features/nova/conditions";
 import {
@@ -121,6 +123,9 @@ export default function NovaOutputPage() {
   const [peerConnected, setPeerConnected] = useState(false);
   const [statusNote, setStatusNote] = useState<string | null>(null);
   const [stopWaveDismissSignal, setStopWaveDismissSignal] = useState(0);
+  const [achievementFresh, setAchievementFresh] = useState(false);
+  const [achievementLive3d, setAchievementLive3d] = useState(false);
+  const invalidatedAchievementSnapshot = useRef<{ sessionId: string; connectionEpoch: string; receivedSeq: number } | null>(null);
   // 検証用の倍速再生。リロードすると 1 倍に戻る（本番で倍速のまま残さないため保存しない）。
   const [playbackRate, setPlaybackRate] = useState(1);
   const [playbackRateInput, setPlaybackRateInput] = useState("1");
@@ -424,6 +429,7 @@ export default function NovaOutputPage() {
                 { previousCueId: lastCompletedCueIdRef.current }
               );
               if (plan) {
+                setAchievementLive3d(true);
                 liveActivePlanRef.current = {
                   playerEpoch: eff.playerEpoch,
                   playbackId: eff.playbackId,
@@ -504,6 +510,7 @@ export default function NovaOutputPage() {
               { previousCueId: lastCompletedCueIdRef.current }
             );
             if (plan) {
+              setAchievementLive3d(true);
               const startOffset = eff.startPositionSec ?? 0;
               liveActivePlanRef.current = {
                 playerEpoch: eff.playerEpoch,
@@ -599,6 +606,7 @@ export default function NovaOutputPage() {
           }
 
           // 3. Real local MP4 playback on standby <video> element
+          setAchievementLive3d(false);
           const objUrl = objectUrlsRef.current.get(eff.filename);
           if (!objUrl && isTimeLeftCue(eff.cueId)) {
             // 残り時間のお知らせには MP4 が無い。3D を使っていないときは喋らずに済ませ、進行を止めない
@@ -1130,6 +1138,8 @@ export default function NovaOutputPage() {
         onPeerPresenceChange: (connected) => {
           setPeerConnected(connected);
           if (!connected) {
+            invalidatedAchievementSnapshot.current = engineStateRef.current.snapshot;
+            setAchievementFresh(false);
             const next = updateHoldReason(
               engineStateRef.current,
               "CONTROLLER_MISSING",
@@ -1180,6 +1190,12 @@ export default function NovaOutputPage() {
             const snapRes = applyServerSnapshot(current, msg.snapshot, {
               nowMs: Date.now(),
             });
+            const invalidated = invalidatedAchievementSnapshot.current;
+            const newlyReceived = isFreshAchievementSnapshot(invalidated, msg.snapshot);
+            if (!snapRes.sessionMismatchDetected && newlyReceived) {
+              setAchievementFresh(true);
+              invalidatedAchievementSnapshot.current = null;
+            }
             engineStateRef.current = snapRes.state;
             setEngineState(snapRes.state);
             executeEffectsRef.current(snapRes.effects, snapRes.state);
@@ -1188,6 +1204,10 @@ export default function NovaOutputPage() {
           }
 
           if (msg.type === "SERVER_HOLD_UPDATE") {
+            if (msg.active && ["DISCONNECTED", "SYNC_TIMEOUT", "AUTH_EXPIRED", "CONTROLLER_MISSING", "SESSION_SWITCH_PENDING"].includes(msg.reason)) {
+              invalidatedAchievementSnapshot.current = current.snapshot;
+              setAchievementFresh(false);
+            }
             const held = applyHoldReason(
               current,
               msg.reason,
@@ -1617,6 +1637,14 @@ export default function NovaOutputPage() {
       {/* The shared landscape film sits above both VRM and local MP4, below staff controls. */}
       <div className="pointer-events-none absolute left-1/2 top-1/2 z-20"
         style={{ width: 1920, height: 1080, transform: `translate(-50%, -50%) scale(${stageScale})` }}>
+        <NovaAchievementResultsProjection
+          cueId={achievementLive3d ? engineState.activeCueId : null}
+          playbackTimeSec={engineState.currentTimeSec}
+          snapshot={achievementFresh && peerConnected && !engineState.autoHoldReasons.some((reason) =>
+            ["DISCONNECTED", "SYNC_TIMEOUT", "AUTH_EXPIRED", "CONTROLLER_MISSING", "SESSION_SWITCH_PENDING"].includes(reason)
+          ) ? engineState.snapshot : null}
+          sessionId={engineState.run.sessionId === selectedSessionId ? selectedSessionId : null}
+        />
         <NovaStopWaveProjection key={selectedSessionId ?? "none"} snapshot={engineState.snapshot}
           sessionId={engineState.run.sessionId === selectedSessionId ? selectedSessionId : null} dismissSignal={stopWaveDismissSignal} />
       </div>

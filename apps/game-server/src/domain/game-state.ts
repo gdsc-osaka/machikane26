@@ -55,9 +55,20 @@ export interface TeamState {
 	interferenceCleared: boolean;
 	finalPuzzleUnlocked: boolean;
 	coordinatesRevealed: boolean;
+	/** Server acceptance time for the first successful reverse trace; absent in older sessions. */
+	coordinatesRevealedAt?: string;
 	ready: boolean;
 	result: TeamResult;
 	updatedAt: string;
+}
+
+/** Never infer a historical completion or an absent interference start. */
+export function reverseTraceElapsedMs(session: GameSessionState, team: TeamState): number | null {
+	if (!team.coordinatesRevealed || !session.interferenceStartedAt || !team.coordinatesRevealedAt) return null;
+	const start = Date.parse(session.interferenceStartedAt);
+	const end = Date.parse(team.coordinatesRevealedAt);
+	const elapsed = end - start;
+	return Number.isSafeInteger(elapsed) && elapsed >= 0 ? elapsed : null;
 }
 
 export function createInitialTeamState(teamId: TeamId, updatedAt: string): TeamState {

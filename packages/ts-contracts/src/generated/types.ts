@@ -180,6 +180,8 @@ export type StaffTeamState = {
   result: TeamResult;
   observation: LastObservation;
   coordinatesSubmission: LastCoordinatesSubmission;
+  /** 干渉開始から逆探知完了をServerが受理するまでの経過ミリ秒。旧記録や時刻不明はnull。Staff救済を含む。 */
+  reverseTraceElapsedMs?: number | null;
 };
 
 /** このteamが最後に送った小謎の観測と、その正誤。未送信はnull。他teamの観測は含めない。 */

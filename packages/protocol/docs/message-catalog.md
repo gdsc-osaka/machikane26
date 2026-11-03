@@ -159,6 +159,7 @@ Staff Web向け:
         "interferenceCleared": false,
         "finalPuzzleUnlocked": false,
         "coordinatesRevealed": false,
+        "reverseTraceElapsedMs": null,
         "ready": false,
         "result": null,
         "observation": { "yaw": 210, "correct": true },
@@ -183,6 +184,8 @@ Staff Web向け:
 `interferenceStartedAt`・`interferenceEndsAt` はParticipant Web向けと同じ制限時間。NOVAの18分タイマーはこの締切とServer時刻から残り時間を出す。干渉開始前は `null`。旧Serverとの互換性のため省略可能。
 
 `participatingTeamIds` はQRから入場したチーム。完了判定や演出の自動進行を、参加していないチームに引きずられないようにするために使う。
+
+各teamの `reverseTraceElapsedMs` は干渉開始から逆探知完了をServerが最初に受理するまでのミリ秒。StaffのStep 3救済は救済の受理時刻を使う。未完了・旧記録など時刻を確定できない場合は `null`、旧Serverでは省略される。再送では時刻を更新せず、チームリセットで消す。旧StaffクライアントのSchemaは未知項目を拒否する場合があるため、Serverと受信側の展開を合わせる。
 
 `finalTransmissionReason` は最終送信へ移行した理由。`STAFF` はスタッフ・運営操作、`TIMEOUT` はServerの制限時間切れで、未遷移・旧保存データは `null`。旧Serverとの互換性のため省略可能。Staff/NOVA向けにのみ送り、AR・Hardwareのpayloadは変更しない。時間切れの移行後にスタッフが同じ操作を再送しても、理由は `TIMEOUT` のまま維持する。NOVAはこれを使い、大謎やQ04の完了を待たずQ05へ進める。
 

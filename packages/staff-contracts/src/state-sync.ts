@@ -19,6 +19,8 @@ export interface StaffTeamState {
   interferenceCleared: boolean;
   finalPuzzleUnlocked: boolean;
   coordinatesRevealed: boolean;
+  /** 干渉開始から逆探知完了のServer受理まで。旧Serverや時刻不明は未送信またはnull。 */
+  reverseTraceElapsedMs?: number | null;
   ready: boolean;
   result: TeamResult;
   /** 参加者が最後に送った小謎の観測と正誤。未送信は null */

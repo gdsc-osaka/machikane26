@@ -122,6 +122,35 @@ const arIdentity = { role: "AR", clientId: "ar-01", assignment: { sessionId: "se
 const staff = { role: "STAFF_WEB", staffSessionId: "staff-01", expiresAt: "2099-01-01T00:00:00Z" };
 const hardware = { role: "HARDWARE", clientId: "hardware-01", expiresAt: null };
 
+test("Staff STATE_SYNC restores each team's reverse-trace duration without exposing internal timestamps", async () => {
+  const { state, socket, values, ctx, sockets } = setup(staff);
+  const start = "2026-10-24T00:00:00.000Z";
+  values.set("game_session_state", { sessionId: "session-01", status: "ACTIVE", phase: "INTERFERENCE",
+    stateVersion: 4, updatedAt: start, interferenceStartedAt: start });
+  for (const id of ["A", "B", "C", "D"]) await state.initializeTeam(id);
+  values.set("team_state:A", { ...values.get("team_state:A"), coordinatesRevealed: true, coordinatesRevealedAt: "2026-10-24T00:03:12.000Z" });
+  values.set("team_state:B", { ...values.get("team_state:B"), coordinatesRevealed: true, coordinatesRevealedAt: "2026-10-24T00:04:30.000Z" });
+  values.set("team_state:C", { ...values.get("team_state:C"), coordinatesRevealed: true }); // legacy completed team
+  const sync = async (instance, target) => {
+    await instance.webSocketMessage(target, JSON.stringify(message("STATE_SYNC_REQUESTED", { sessionId: "session-01", teamId: null, payload: {} })));
+    const sent = target.sent.at(-1);
+    assert.equal(sent.type, "STATE_SYNC");
+    assert.equal(isMessage(sent), true);
+    assert.equal(target.closed.length, 0);
+    return sent.payload.teams;
+  };
+  const assertTeams = (teams) => {
+    assert.deepEqual(teams.map(({ teamId, reverseTraceElapsedMs }) => [teamId, reverseTraceElapsedMs]),
+      [["A", 192000], ["B", 270000], ["C", null], ["D", null]]);
+    for (const team of teams) assert.equal(Object.hasOwn(team, "coordinatesRevealedAt"), false);
+  };
+  assertTeams(await sync(state, socket));
+  const reconnected = makeSocket(staff); sockets.push(reconnected);
+  assertTeams(await sync(new GameState(ctx, state.env), reconnected));
+  delete values.get("game_session_state").interferenceStartedAt;
+  assert.deepEqual((await sync(state, socket)).map(({ reverseTraceElapsedMs }) => reverseTraceElapsedMs), [null, null, null, null]);
+});
+
 function startEnvironment(ready = true) {
   let source = null;
   let calls = 0;
