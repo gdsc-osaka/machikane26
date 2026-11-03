@@ -1,28 +1,73 @@
 import SwiftUI
 import CoreImage.CIFilterBuiltins
 
-/// Operator-facing configuration for a registered physical iPad. The credential is stored in Keychain.
+/// Simple anonymous device setup, with the legacy credential flow available for existing installations.
 struct DeviceControlSetupSection: View {
     @ObservedObject var control: DeviceControlService
+    @State private var anonymousURL = ""
+    @State private var anonymousSlot = "A"
+    @State private var showTakeover = false
+    @StateObject private var networkDiagnostic = LocalNetworkDiagnostic()
     @State private var url = ""
     @State private var clientId = ""
     @State private var slot = "A"
     @State private var credential = ""
     var body: some View {
-        Section("端末の管理接続") {
+        Section("AR端末の接続") {
             Text(control.status)
-            TextField("wss://…/ws/device-control", text: $url).textInputAutocapitalization(.never).autocorrectionDisabled()
-            TextField("登録済み端末clientId", text: $clientId).textInputAutocapitalization(.never).autocorrectionDisabled()
-            Picker("固定チーム", selection: $slot) { ForEach(["A", "B", "C", "D"], id: \.self) { Text($0) } }
-            SecureField(control.hasCredential ? "credential（変更時のみ入力）" : "登録時に発行されたcredential", text: $credential)
-            Text("認証情報はこの端末のKeychainに保存します。sessionとQRはサーバーの割当を使用します。")
+            if let diagnostic = control.lastTransportFailure {
+                Text("通信診断: \(diagnostic)")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            TextField("Serverのリンク（https://…）", text: $anonymousURL).textInputAutocapitalization(.never).autocorrectionDisabled()
+            Picker("チーム", selection: $anonymousSlot) { ForEach(["A", "B", "C", "D"], id: \.self) { Text($0) } }
+            Button(control.usesAnonymousDevice && control.isEnabled ? "チームを変更" : "リンクを使って接続") {
+                control.configureAnonymous(urlString: anonymousURL, slot: anonymousSlot)
+            }.disabled(control.isClaimPending)
+            Text("チームが使用中の場合は上書きの確認が表示されます。")
                 .font(.caption).foregroundStyle(.secondary)
-            Button("管理接続を開始") {
-                control.configure(urlString: url, clientId: clientId, slot: slot, token: credential)
-                credential = ""
+            DisclosureGroup("ローカル通信の確認") {
+                Text("入力したローカルIPv4にTCPとHTTPSで接続します。ゲームの指示や認証情報は送りません。")
+                    .font(.caption).foregroundStyle(.secondary)
+                Button("ローカル通信を確認") { networkDiagnostic.start(anonymousURL) }
+                    .disabled(networkDiagnostic.isRunning)
+                if !networkDiagnostic.tcpResult.isEmpty { Text(networkDiagnostic.tcpResult).font(.caption) }
+                if !networkDiagnostic.httpsResult.isEmpty { Text(networkDiagnostic.httpsResult).font(.caption) }
+            }
+            DisclosureGroup("高度な設定（登録済み端末）") {
+                TextField("wss://…/ws/device-control", text: $url).textInputAutocapitalization(.never).autocorrectionDisabled()
+                TextField("登録済み端末clientId", text: $clientId).textInputAutocapitalization(.never).autocorrectionDisabled()
+                Picker("固定チーム", selection: $slot) { ForEach(["A", "B", "C", "D"], id: \.self) { Text($0) } }
+                SecureField(control.hasCredential ? "credential（変更時のみ入力）" : "登録時に発行されたcredential", text: $credential)
+                Text("登録済み端末の認証情報はKeychainに保存します。")
+                    .font(.caption).foregroundStyle(.secondary)
+                Button("登録済み端末として接続") {
+                    control.configure(urlString: url, clientId: clientId, slot: slot, token: credential)
+                    credential = ""
+                }
             }
             Button("管理接続とゲーム接続を停止") { control.stop(clearGame: true) }
-        }.onAppear { url = control.savedURL; clientId = control.savedClientId; slot = control.savedSlot }
+        }
+        .onAppear {
+            anonymousURL = control.anonymousSavedURL
+            anonymousSlot = control.usesAnonymousDevice ? control.selectedAnonymousTeam : control.anonymousSavedSlot
+            url = control.savedURL; clientId = control.savedClientId; slot = control.savedSlot
+            showTakeover = control.teamConflict != nil
+        }
+        .onDisappear { networkDiagnostic.cancel() }
+        .onChange(of: control.teamConflict) { conflict in showTakeover = conflict != nil }
+        .onChange(of: control.selectedAnonymousTeam) { team in anonymousSlot = team }
+        .onChange(of: control.isClaimPending) { pending in
+            if !pending && control.teamConflict == nil { anonymousSlot = control.selectedAnonymousTeam }
+        }
+        .alert("このチームはすでに使用されています", isPresented: $showTakeover) {
+            Button("キャンセル", role: .cancel) {
+                control.cancelTeamTakeover(); anonymousSlot = control.anonymousSavedSlot
+            }
+            Button("上書きする", role: .destructive) { control.confirmTeamTakeover() }
+        } message: {
+            Text("チーム\(control.teamConflict?.team ?? anonymousSlot)をこのiPadに切り替えますか？ ほかの端末は切断されます。")
+        }
     }
 }
 
@@ -33,8 +78,10 @@ struct DeviceJoinQRView: View {
     let issue: String
     let team: String
     let image: UIImage?
-    init(control: DeviceControlService, issue: String, team: String, url: String) {
+    let openSettings: () -> Void
+    init(control: DeviceControlService, issue: String, team: String, url: String, openSettings: @escaping () -> Void) {
         self.control = control; self.issue = issue; self.team = team
+        self.openSettings = openSettings
         let filter = CIFilter.qrCodeGenerator(); filter.message = Data(url.utf8); filter.correctionLevel = "M"
         if let output = filter.outputImage, let cg = CIContext().createCGImage(output, from: output.extent) {
             image = UIImage(cgImage: cg)
@@ -65,6 +112,10 @@ struct DeviceJoinQRView: View {
                 .multilineTextAlignment(.center)
             Button("観測モードに移行") { control.enterExperience() }
                 .buttonStyle(.borderedProminent)
+            if !control.managementOnline {
+                Button("運営・端末設定", action: openSettings)
+                    .buttonStyle(.bordered)
+            }
         }.padding(24).background(.black.opacity(0.88), in: RoundedRectangle(cornerRadius: 12))
             .onDisappear { isVisible = false; control.qrHidden(issue: issue) }
     }

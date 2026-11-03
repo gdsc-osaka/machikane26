@@ -125,6 +125,7 @@ Participant Web向け:
     "gameClearedAt": null,
     "result": null,
     "afterStoryAvailableUntil": "2027-01-01T00:00:00+09:00",
+    "interferenceStartedAt": "2026-10-05T10:02:00.000Z",
     "interferenceEndsAt": "2026-10-05T10:20:00.000Z",
     "observation": {
       "yaw": 210,
@@ -135,7 +136,8 @@ Participant Web向け:
 }
 ```
 
-- `interferenceEndsAt`: 未知信号の警告からの制限時間が切れる時刻です。Serverが干渉開始時に1回だけ確定し、再接続・遅れて参加・再読み込みでも変わりません。干渉開始前は `null`。Participant Webは `INTERFERENCE_STARTED` を受け取ったら `STATE_SYNC_REQUESTED` で取り直します。
+- `interferenceEndsAt`: 未知信号の警告からの制限時間が切れる時刻です。Serverが干渉開始時に確定し、再接続・遅れて参加・再読み込みでは変わりません。Staffの `INTERFERENCE_DEADLINE_ADJUST_REQUESTED`（4.7）でだけ動き、そのときServerが `STATE_SYNC` を送り直します。干渉開始前は `null`。Participant Webは `INTERFERENCE_STARTED` を受け取ったら `STATE_SYNC_REQUESTED` で取り直します。
+- `interferenceStartedAt`: 制限時間の数え始め（干渉開始時刻）です。締切を調整しても動きません。クリアタイムと残り時間の割合はここから数えます。干渉開始前は `null`。旧Serverとの互換性のため省略可能。
 - `observation`: このteamが最後に送った小謎の観測と正誤です。未送信は `null`。
 - `coordinatesSubmission`: このteamが最後に送った座標と、RA・DECそれぞれの正誤です。未送信は `null`。正解の値は含めません。
 - 停止波・クリア（`stopWaveEffect*`・`gameClearedAt`）と `result` は保存済みの状態から組み立てます。
@@ -171,10 +173,14 @@ Staff Web向け:
     "stopWaveEffectStartedAt": null,
     "stopWaveEffectEndsAt": null,
     "gameClearedAt": null,
+    "interferenceStartedAt": "2026-10-05T10:02:00.000Z",
+    "interferenceEndsAt": "2026-10-05T10:20:00.000Z",
     "participatingTeamIds": ["A"]
   }
 }
 ```
+
+`interferenceStartedAt`・`interferenceEndsAt` はParticipant Web向けと同じ制限時間。NOVAの18分タイマーはこの締切とServer時刻から残り時間を出す。干渉開始前は `null`。旧Serverとの互換性のため省略可能。
 
 `participatingTeamIds` はQRから入場したチーム。完了判定や演出の自動進行を、参加していないチームに引きずられないようにするために使う。
 
@@ -425,6 +431,37 @@ Serverの接続確認とAR報告の到着順は固定しない。実接続情報
 READYの受理・FAILEDの受理・4端末の準備完了・ゲーム開始を区別する。4/4は現在の条件を満たす端末数であり、ACK受信数ではない。Schema・identityチェックだけで業務上の受理条件を満たしたとは扱わない。
 
 JSON形式は[device-control.schema.json](../schemas/device-control.schema.json)、認証・再接続・再送は[protocol-design.md](./protocol-design.md)を参照。通信例は他の信号と同じく本カタログへ置き、テストも本カタログのJSONを検証する。
+
+### 2.6.1 AR_TEAM_CLAIM_REQUESTED / AR_TEAM_CLAIM_RESULT
+
+匿名ARが管理WebSocket上でチームを確保する。競合した場合は占有端末IDと割当世代を返し、明示確認後にその両方を指定して上書きする。端末IDは認証情報ではない。
+
+```json
+{
+  "type": "AR_TEAM_CLAIM_REQUESTED",
+  "payload": {
+    "teamId": "A",
+    "takeover": false,
+    "expectedOccupantId": null,
+    "expectedAssignmentVersion": null
+  }
+}
+```
+
+```json
+{
+  "type": "AR_TEAM_CLAIM_RESULT",
+  "payload": {
+    "status": "CLAIMED",
+    "teamId": "A",
+    "sessionId": "session-02",
+    "occupantId": "anon_12345678-1234-1234-1234-123456789abc",
+    "assignmentVersion": 12
+  }
+}
+```
+
+管理messageのsessionId・teamIdはnullで、両messageはrequestIdを持つ。statusは `CLAIMED`、`TEAM_IN_USE`、`STALE`。予約だけでセッションがない場合、結果payloadのsessionIdはnullとなる。成功後に既存の割当指示を通知する。管理・ゲーム両HELLOの `deviceToken` は匿名ARに限り空文字を受け付け、従来のcredential端末とHardwareの認証は維持する。
 
 ### 2.7 TIME_SYNC_REQUEST / TIME_SYNC_RESULT
 
@@ -767,6 +804,43 @@ Server → 送信元Staff Web:
 }
 ```
 
+### 4.7 INTERFERENCE_DEADLINE_ADJUST_REQUESTED / RESULT
+
+未知信号の警告からの制限時間（`interferenceEndsAt`）を、Staffが手動で延長・短縮します。`deltaSec` は秒単位の増減で、正なら延長、負なら短縮です。1回で±600秒まで、0は送りません。一時停止はありません。
+
+制限時間の正本は Server の `interferenceEndsAt` だけです。Participant Webの残り時間、NOVAの18分タイマー、Serverの時間切れ（`FINAL_TRANSMISSION_STARTED`、`finalTransmissionReason: "TIMEOUT"`）はすべてこの値を読むので、調整はすべてに同時に効きます。
+
+- 受け付けるのは `ACTIVE / INTERFERENCE` で、まだ締切を過ぎていないときだけです。干渉開始前、最終送信以降、ゲームクリア後は `INVALID_STATE` です。
+- 短縮で現在時刻より前になる場合は現在時刻に丸め、その場で時間切れとして最終送信へ進めます。
+- 数え始め（`interferenceStartedAt`）は動かしません。クリアタイムや残り時間の割合はこの時刻から数えます。
+- 同じrequestIdの再送は保存済みの結果を返し、二重に足し引きしません。
+
+保存後、`INTERFERENCE_DEADLINE_ADJUST_REQUESTED_RESULT` を送信元Staff Webへ返し、同じsessionのParticipant WebとStaff Webへ `STATE_SYNC` を送り直します。
+
+Staff Web → Server:
+
+```json
+{
+  "type": "INTERFERENCE_DEADLINE_ADJUST_REQUESTED",
+  "payload": {
+    "deltaSec": 60
+  }
+}
+```
+
+Server → 送信元Staff Web:
+
+```json
+{
+  "type": "INTERFERENCE_DEADLINE_ADJUST_REQUESTED_RESULT",
+  "payload": {
+    "ok": true,
+    "interferenceStartedAt": "2026-11-02T10:00:00.000Z",
+    "interferenceEndsAt": "2026-11-02T10:19:00.000Z"
+  }
+}
+```
+
 ## 5. 大謎
 
 ### 5.1 FINAL_PUZZLE_COMPLETED / RESULT
@@ -1016,7 +1090,7 @@ Server → 対象sessionの全Participant Web / 対象sessionのStaff Web / 対�
 
 Staffが運営上よいタイミングで全体演出を開始するときに送ります。参加者ボタンの押下状態は開始条件にしません。
 
-認証済みStaffからの`ACTIVE / FINAL_TRANSMISSION`に対する最初の要求で予約します。Serverの初期設定は準備猶予4秒・演出15秒です。NOVAは「送信！」の2.909秒前からカウントダウン音声を再生します。既存の予約時刻は設定変更後も維持します。同じrequestIdは保存済みRESULTを返し、別requestIdでも予約済みなら元のstartedAt／endsAtを返すだけで再配信・再予約しません。演出終了後も予約済み時刻を返せますが、正式終了済みのsessionに対する新規要求は拒否します。
+認証済みStaffからの`ACTIVE / FINAL_TRANSMISSION`に対する最初の要求で予約します。Serverの初期設定は準備猶予2秒・演出15秒で、実機測定後に変更可能です。同じrequestIdは保存済みRESULTを返し、別requestIdでも予約済みなら元のstartedAt／endsAtを返すだけで再配信・再予約しません。演出終了後も予約済み時刻を返せますが、正式終了済みのsessionに対する新規要求は拒否します。
 
 演出終了時はreadyに関係なく全teamをCLEAREDとします。演出・クリア画面・後日談は全team共通です。readyは各teamの座標正解の進捗として保持します。
 
@@ -1150,6 +1224,19 @@ ARは `joinUrl` の中身を解釈せず、そのままQRコードにして表�
 ```
 
 `joinUrl` の origin は、本番は `https://machi26.gdgoc-osaka.jp`、ローカル開発は `http://localhost:3000`（Serverの `DEV_ALLOWED_ORIGINS` があればその先頭）です。
+
+### 7.3 PARTICIPANT_JOINED
+
+join codeを引き換えて新しく発行されたParticipant Accessが、初めてゲーム接続（`STATE_SYNC` 送信まで）したときに、Serverからそのteamの接続中のARへ一度送ります。join codeは1回しか使えないため、表示中のQRはもう使えません。ARは表示中の参加用QRを消します。QRの表示失敗として `FAILED` は報告しません。
+
+同じAccessの再接続や、それより前に発行されたAccess（端末交代前のスマホなど）の接続では送りません。ARが受け取り損ねても、再接続時の `STATE_SYNC` にはQRが含まれないため、QRが再び表示されることはありません。Staffの端末切替進捗では、そのteamの端末を「参加済み」（`JOINED`）として表示します。
+
+```json
+{
+  "type": "PARTICIPANT_JOINED",
+  "payload": {}
+}
+```
 
 ## 8. 進行の復旧
 

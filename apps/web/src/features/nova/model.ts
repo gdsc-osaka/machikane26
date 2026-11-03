@@ -87,6 +87,14 @@ export type NovaSnapshot = {
   stopWaveEffectStartedAt: string | null;
   stopWaveEffectEndsAt: string | null;
   gameClearedAt: string | null;
+  /**
+   * 未知信号の警告からの制限時間（Serverの正本）。18分タイマーはこの締切とServer時刻から出す。
+   * Staffの延長・短縮で終わりだけ動く。干渉開始前・旧Serverは null / 未送信。
+   */
+  interferenceStartedAt?: string | null;
+  interferenceEndsAt?: string | null;
+  /** Control's TIME_SYNC estimate, anchored to performance.timeOrigin + performance.now(). Local channel only. */
+  serverClock?: { serverTimeMs: number; browserTimeMs: number };
 };
 
 export type NovaConditionValue = "TRUE" | "FALSE" | "UNKNOWN";
@@ -96,7 +104,6 @@ export type NovaCandidateStatus = "BLOCKED" | "ELIGIBLE" | "EXPIRED" | "CONSUMED
 export type NovaLocalGateKey =
   | "q03WarningOutputConfirmed"
   | "q05TimeLimitRescueConfirmed"
-  | "q05VenueReadyConfirmed"
   | "q05SuccessDeviceStableConfirmed"
   | "q05ManualSuccessWithoutServerConfirmed";
 
@@ -140,7 +147,7 @@ export type NovaEntryStatus =
   | "INTERRUPTED"
   | "FAILED";
 
-export type NovaPlayCause = "MANUAL" | "AUTO" | "REPLAY" | "SYNC";
+export type NovaPlayCause = "MANUAL" | "AUTO" | "REPLAY";
 
 export type NovaRunEntry = {
   cueId: NovaCueId;
@@ -252,13 +259,18 @@ export type NovaIntentPayload =
   | { kind: "SWITCH_SESSION"; sessionId: string; mode: "NEW_RUN" | "RESTORE_EXISTING" }
   | { kind: "CLEAR_BLOCKED" }
   | { kind: "MARK_SHOW_STARTED"; startedAt: number }
-  | { kind: "TIMER_CONTROL"; action: "TOGGLE" | "START" | "PAUSE" | "ADJUST" | "RESET" | "HIDE"; deltaSec?: number };
+  // 18分タイマーを映すか隠すかだけ。残り時間はServerの締切が正本で、延長・短縮はStaff操作でServerへ送る。
+  | { kind: "TIMER_CONTROL"; action: "SHOW" | "HIDE" };
 
 export type NovaShutdownTimerState = {
+  /** 上映画面に映しているか */
   active: boolean;
+  /** 数え進めているか（映していて、止めておらず、残りがある） */
   running: boolean;
   remainingSec: number;
   formatted: string;
+  /** Serverの締切（interferenceEndsAt）で数えているか。false はServer未接続時の仮の18分 */
+  serverSynced?: boolean;
 };
 
 export type NovaCommandEnvelope = {

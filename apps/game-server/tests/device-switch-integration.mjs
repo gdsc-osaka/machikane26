@@ -179,6 +179,21 @@ try {
 	});
 	assert.deepEqual(await join.json(), { sessionId, teamId: "A" });
 	const participantCookie = join.headers.get("set-cookie").split(";")[0];
+	// Its first connection tells only the team's AR to hide the used QR; Staff sees the team as joined.
+	const phone = await client("role=PARTICIPANT_WEB", { Origin: origin, Cookie: participantCookie });
+	await phone.wait("STATE_SYNC");
+	const joined = await devices.A.game.wait("PARTICIPANT_JOINED");
+	assert.deepEqual([joined.sessionId, joined.teamId, joined.payload], [sessionId, "A", {}]);
+	view = await progress();
+	assert.equal(view.devices.find((device) => device.teamId === "A").status, "JOINED");
+	assert.equal(view.readyCount, 4);
+	// A late QR failure from the AR does not mark the joined team as failed.
+	await status("A", { status: "FAILED", issueRequestId: issues.A.issueRequestId, errorCode: "QR_UNAVAILABLE", retryable: true });
+	assert.equal((await progress()).devices.find((device) => device.teamId === "A").status, "JOINED");
+	// A reconnect of the same phone announces nothing again.
+	await (await client("role=PARTICIPANT_WEB", { Origin: origin, Cookie: participantCookie })).wait("STATE_SYNC");
+	await delay(150);
+	for (const team of teams) assert.equal(devices[team].game.queue.some((value) => value.type === "PARTICIPANT_JOINED"), false, team);
 
 	// A valid QR cannot be replaced by another Staff tab's stale initial request.
 	const duplicate = await request(staff, envelope("PARTICIPANT_JOIN_QR_REQUESTED", sessionId, null, { teamId: "B" }));

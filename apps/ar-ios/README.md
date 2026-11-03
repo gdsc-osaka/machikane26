@@ -85,7 +85,7 @@ cd apps/ar-ios
 ```
 
 > [!NOTE]
-> 上記のコマンドは移譲先でまだ実行していません（移譲後CIは未検証）。ビルドと純粋ロジックはCIを先に使い、実空間との一致・カード認識・描画・復帰・性能は実機で確認する方針です。今回CI workflowは追加しません。全体repoのCI導入は担当者と別途相談します。ローカルのmacOS検証には `bash scripts/ci/test-ar-logic.sh` と `bash scripts/ci/build-ios.sh` を使えます。
+> 上記のコマンドは移譲先でまだ実行していません（移譲後CIは未検証）。ビルドと純粋ロジックはCIを先に使い、実空間との一致・カード認識・描画・復帰・性能は実機で確認する方針です。全体repoでは手動実行専用のworkflow（`.github/workflows/ar-ios-build.yml`）でテスト・unsigned build・iPad用ZIP作成ができます（[手順](docs/AR_CI_DEVELOPMENT.md)）。ローカルのmacOS検証には `bash scripts/ci/test-ar-logic.sh` と `bash scripts/ci/build-ios.sh` を使えます。
 
 ## 引き継ぐ通信設計（目標と現状）
 

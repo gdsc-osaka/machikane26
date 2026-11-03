@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import type { ReactNode } from "react";
 
 /**
  * 進行担当と復旧担当は別の端末・別タブでこの画面と /staff/cue を開く。
@@ -9,6 +10,6 @@ export const metadata: Metadata = {
   description: "宇宙観測ゲーム チームの進行と復旧操作",
 };
 
-export default function StaffTeamsLayout({ children }: LayoutProps<"/staff/teams">) {
+export default function StaffTeamsLayout({ children }: { children: ReactNode }) {
   return children;
 }

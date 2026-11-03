@@ -11,7 +11,8 @@ export interface DeviceSwitchDeviceView {
   clientId: string;
   teamId: "A" | "B" | "C" | "D";
   assignmentVersion: number;
-  status: "PENDING" | "CONNECTED" | "READY" | "FAILED";
+  // JOINED: a participant joined with the latest QR, so the AR no longer shows it.
+  status: "PENDING" | "CONNECTED" | "READY" | "JOINED" | "FAILED";
   assigned: boolean;
   managementOnline: boolean;
   gameConnected: boolean;

@@ -8,7 +8,7 @@ import { hasAllowedOrigin, json, readJsonObject } from "./common";
 // 予約の公開APIとスタッフAPI。
 //
 //   GET  /api/reserve/availability?size=&difficulty=
-//   POST /api/reserve/book            { slotId, partySize, difficulty }
+//   POST /api/reserve/book            { slotId, partySize, difficulty, replaces?: { reservationId, cancelToken } }
 //   POST /api/reserve/lookup          { reservationId, cancelToken }
 //   POST /api/reserve/cancel          { reservationId, cancelToken }
 //   GET  /api/reserve/staff/day?date=
@@ -35,12 +35,28 @@ function readPartySize(value: unknown): number | null {
 	return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= TEAM_CAPACITY ? value : null;
 }
 
+interface Ticket {
+	reservationId: string;
+	cancelToken: string;
+}
+
 function readBookBody(
 	body: Record<string, unknown>,
-): { slotId: string; partySize: number; difficulty: Difficulty } | null {
+): { slotId: string; partySize: number; difficulty: Difficulty; replaces?: Ticket } | null {
 	const partySize = readPartySize(body.partySize);
 	if (typeof body.slotId !== "string" || partySize === null || !isDifficulty(body.difficulty)) return null;
-	return { slotId: body.slotId, partySize, difficulty: body.difficulty };
+	const input = { slotId: body.slotId, partySize, difficulty: body.difficulty };
+	if (body.replaces === undefined) return input;
+	const replaces = readTicket(body.replaces);
+	return replaces === null ? null : { ...input, replaces };
+}
+
+function readTicket(value: unknown): Ticket | null {
+	if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+	const record = value as Record<string, unknown>;
+	const reservationId = readReservationId(record);
+	const cancelToken = readCancelToken(record);
+	return reservationId === null || cancelToken === null ? null : { reservationId, cancelToken };
 }
 
 function readReservationId(body: Record<string, unknown>): string | null {
@@ -143,7 +159,11 @@ async function routeReserveRequest(
 		}
 		const input = readBookBody(body);
 		if (input === null) return badRequest();
-		const result = await desk.book({ ...input, nowMs: Date.now(), ignoreCutoff: isStaff });
+		// 端末ごと1件の判定は来場者の予約だけにかける。スタッフの代理予約は端末と結びつかない。
+		const { replaces, ...slotInput } = input;
+		const result = await desk.book({
+			...slotInput, nowMs: Date.now(), ignoreCutoff: isStaff, ...(isStaff || replaces === undefined ? {} : { replaces }),
+		});
 		if (!result.ok) return json({ reason: result.reason }, 409);
 		return json(result);
 	}
@@ -153,7 +173,8 @@ async function routeReserveRequest(
 		const cancelToken = readCancelToken(body);
 		if (reservationId === null || cancelToken === null) return badRequest();
 		if (path.endsWith("/lookup")) {
-			const found = await desk.lookup(reservationId, cancelToken);
+			// 期限切れの判定はサーバーの時刻で行い、端末の時計を信用しない。
+			const found = await desk.lookup(reservationId, cancelToken, Date.now());
 			// 予約の存在自体を漏らさないため、トークン不一致も404にする。
 			return found === null ? json({ error: "NOT_FOUND" }, 404) : json(found);
 		}

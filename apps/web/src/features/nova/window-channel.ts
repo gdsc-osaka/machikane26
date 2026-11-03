@@ -22,7 +22,6 @@ export type NovaOutgoingChannelMessage =
       type: "SERVER_SNAPSHOT";
       role: "CONTROLLER";
       snapshot: NovaSnapshot;
-      isInitialOrReconnectedSync: boolean;
     }
   | {
       type: "SERVER_HOLD_UPDATE";
@@ -71,7 +70,6 @@ export type NovaChannelMessage =
       senderId: string;
       role: "CONTROLLER";
       snapshot: NovaSnapshot;
-      isInitialOrReconnectedSync: boolean;
       sentAt: number;
     }
   | {

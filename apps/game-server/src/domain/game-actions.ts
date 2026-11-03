@@ -1,7 +1,7 @@
 import { TEAM_IDS, type TeamId } from "./ids";
 import { createInitialTeamState, type GameSessionState, type StopWaveSchedule, type TeamState } from "./game-state";
 import { planStopWaveStart, type StopWaveTiming } from "./stop-wave";
-import { planFinalTransmissionStart } from "./final-transmission";
+import { planFinalTransmissionStart, planInterferenceDeadlineAdjust } from "./final-transmission";
 
 export type GameActionActor = {
 	kind: "staff" | "operator" | "ar";
@@ -48,6 +48,8 @@ export type GameAction =
 	| (GameActionBase & { kind: "interferenceRemovalPresented"; teamId: TeamId })
 	| (GameActionBase & { kind: "finalPuzzleCompleted"; teamId: TeamId })
 	| (GameActionBase & { kind: "markTeamReady"; teamId: TeamId })
+	// 制限時間（interferenceEndsAt）を秒単位で延長（正）・短縮（負）する。Staffだけが送る。
+	| (GameActionBase & { kind: "adjustInterferenceDeadline"; deltaSec: number })
 	// targetStep は完了済みStep数。schemaは整数の1〜3しか通さないが、段階の数を決めているのは
 	// ここなので、範囲の確認もここで行う（型を絞って境界で落とすと、理由がINTERNAL_ERRORになる）。
 	| (GameActionBase & { kind: "setFinalPuzzleStep"; teamId: TeamId; targetStep: number });
@@ -70,8 +72,13 @@ export type GameActionEvent =
 
 export type GameActionFailureCode = "FORBIDDEN" | "SESSION_NOT_FOUND" | "INVALID_STATE";
 
+export interface InterferenceTimeLimit {
+	startedAt: string;
+	endsAt: string;
+}
+
 export type GameActionResponse =
-	| { ok: true; stateVersion: number; stopWave?: StopWaveSchedule }
+	| { ok: true; stateVersion: number; stopWave?: StopWaveSchedule; interference?: InterferenceTimeLimit }
 	| { ok: false; stateVersion: number; code: GameActionFailureCode };
 
 export interface GameActionPlan {
@@ -146,6 +153,7 @@ function actionAllowed(action: GameAction): boolean {
 	}
 	// 座標の正解扱い（TEAM_READY_OVERRIDE_REQUESTED）。Staffだけが送り、対象teamはactionのteamId。
 	if (action.kind === "markTeamReady") return action.actor.kind === "staff" && action.actor.teamId === null;
+	if (action.kind === "adjustInterferenceDeadline") return action.actor.kind === "staff" && action.actor.teamId === null;
 	// The operator HTTP gateway limits these actions to the configured integration session.
 	if (action.kind === "startFinalTransmission" || action.kind === "startStopWaveEffect") return (action.actor.kind === "staff" || action.actor.kind === "operator") && action.actor.teamId === null;
 	return action.actor.kind === "ar" && action.actor.teamId === action.teamId;
@@ -207,6 +215,10 @@ export function planGameAction(
 			kind: "interferenceStarted", sessionId: action.sessionId,
 			stateVersion: versionedSession.stateVersion, occurredAt: timestamp,
 		}], true);
+	}
+
+	if (action.kind === "adjustInterferenceDeadline") {
+		return planInterferenceDeadlineAdjust(session, teams, action.deltaSec, timestamp);
 	}
 
 	const team = mutableTeams.find((entry) => entry.teamId === action.teamId)!;

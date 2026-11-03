@@ -222,7 +222,7 @@ export function evaluateStopWaveSync(
       seekOffsetSec: 0,
       countdownSuppressedReason: manifest.countdownSyncEnabled
         ? null
-        : "カウントダウン同期はマニフェストで無効です",
+        : "カウントダウン同期は方針確定前のため無効（§10）",
     };
   }
 
@@ -241,12 +241,12 @@ export function evaluateStopWaveSync(
 
   const reservationKey = `${snapshot.sessionId}:${snapshot.stopWaveEffectStartedAt}:${snapshot.stopWaveEffectEndsAt}`;
   const countdownItem = manifest.cues.find((c) => c.cueId === "Q05_COUNTDOWN");
-  const sendMarkerMs = countdownItem?.sendMarkerMs ?? 2909;
+  const sendMarkerMs = countdownItem?.sendMarkerMs ?? 6500;
   const prepMarginMs = 400;
 
   let countdownSuppressedReason: string | null = null;
   if (!manifest.countdownSyncEnabled) {
-    countdownSuppressedReason = "カウントダウン同期はマニフェストで無効です";
+    countdownSuppressedReason = "カウントダウン同期は方針確定前のため無効（§10）";
   } else if (nowMs > startedAtMs - sendMarkerMs - prepMarginMs) {
     countdownSuppressedReason = `開始猶予不足のためカウントダウン自動発話を抑止（残り猶予 ${Math.round(
       startedAtMs - nowMs
@@ -461,26 +461,20 @@ export function evaluateAllCues(params: {
       if (!snapshot) {
         condition = "UNKNOWN";
         reason = "Server未接続";
-        waitingDetail = "phase=FINAL_TRANSMISSION ＋ 会場準備確認待ち";
+        waitingDetail = "phase=FINAL_TRANSMISSION 待ち";
       } else if (snapshot.phase === "FINAL_TRANSMISSION") {
         condition = "TRUE";
-        reason = gateSatisfied
-          ? "phase=FINAL_TRANSMISSION かつ 会場準備・座標入力確認済み"
-          : "phase=FINAL_TRANSMISSION（スタッフの会場準備・座標入力確認待ち）";
-        waitingDetail = gateSatisfied
-          ? "条件成立（再生可能）"
-          : "【要確認】全チームの準備・停止波ボタン表示を確認してチェックしてください";
+        reason = "phase=FINAL_TRANSMISSION";
+        waitingDetail = "条件成立（再生可能）";
       } else {
         condition = "FALSE";
         reason = `現在 phase=${snapshot.phase}（FINAL_TRANSMISSION 待ち）`;
         waitingDetail = "進行での「停止波ボタン表示 (FINAL_TRANSMISSION)」実行待ち";
       }
     } else if (cueId === "Q05_COUNTDOWN") {
-      condition = manifest.countdownSyncEnabled && snapshot?.stopWaveEffectStarted ? "TRUE" : "FALSE";
-      reason = manifest.countdownSyncEnabled
-        ? "停止波演出の予約時刻に同期して再生（通常のAUTO連鎖とは別）"
-        : "カウントダウン同期は無効です";
-      waitingDetail = "進行画面で「停止波演出」を操作すると共通開始時刻に合わせて再生";
+      condition = manifest.countdownSyncEnabled ? "FALSE" : "UNKNOWN";
+      reason = "停止波カウントダウンは準備猶予2秒の同期課題合意前のため無効（§10）";
+      waitingDetail = "同期方針確定前は無効（スタッフが会場で合図するか説明のみ使用）";
     } else if (cueId === "Q05_EFFECT") {
       if (snapshot?.stopWaveEffectStarted && snapshot.stopWaveEffectStartedAt && snapshot.stopWaveEffectEndsAt) {
         condition = "TRUE";
@@ -570,10 +564,10 @@ export function evaluateAllCues(params: {
     };
   }
 
-  // Countdown and effect belong to the server's timing lane, not sequential AUTO.
+  // Determine the next primary sequential cue candidate (excluding Q05_COUNTDOWN when disabled and Q05_EFFECT which is on the sync lane)
   let nextCandidateCueId: NovaCueId | null = null;
   for (const cueId of NOVA_CUE_IDS) {
-    if (cueId === "Q05_COUNTDOWN") continue;
+    if (cueId === "Q05_COUNTDOWN" && !manifest.countdownSyncEnabled) continue;
     if (cueId === "Q05_EFFECT") continue;
     if (manifest.combinedQ03WarningAndRepair && cueId === "Q03_REPAIR") continue;
 

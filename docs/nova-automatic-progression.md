@@ -12,23 +12,25 @@
 | Q03_REPAIR | Q3警告の再生完了 | 自動で連続再生 |
 | Q04_TRACE | Q3復旧案内完了、1チーム以上のfinalPuzzleUnlocked | 自動 |
 | Q05_SOURCE | Q4完了、全4チームのcoordinatesRevealed | 自動。座標READYとは区別 |
-| Q05_SEND_GUIDE | 信号源の説明完了、FINAL_TRANSMISSION、会場準備の確認 | 確認後に自動 |
+| Q05_SEND_GUIDE | 信号源の説明完了、FINAL_TRANSMISSION | 自動。「3、2、1……送信！」まで含む |
 | Q05_EFFECT | ServerのstartedAt～endsAt | 既存の時刻同期。無言 |
 | Q05_SUCCESS | 送信案内完了、ServerのgameClearedAt、正常復帰の確認 | 確認後に自動 |
 | Q06_ENDING | 完了台詞の再生完了 | 自動で連続再生 |
 
-Q05_COUNTDOWNは通常のAUTO連鎖とは別の共通時刻レーンで再生する。進行画面の停止波演出操作でServerが4秒後の開始時刻を予約し、その2.909秒前から音声を再生する。AUTOマスターOFFでも停止波の明示操作には追従する。送信案内の終了だけでは開始しない。初回接続・再接続、開始猶予不足、同じRunでの再通知では自動再演しない。
+Q05_COUNTDOWNは同期方針が確定するまで無効。今回、自動発話の対象には加えない。カウントダウンの台詞はQ05_SEND_GUIDEの続きで喋る。停止波の開始時刻とは同期しないので、スタッフは「送信！」を聞いてから停止波を送信する。
+
+停止波の実映像は [Nova上映画面の停止波](../apps/web/docs/nova-stop-wave.md) に従う。既存の参加者Web素材の横長fixtureをOutputへ重ね、開始・終了は補正したServer時刻で判断する。発話AUTOとは独立した無音レーンで、終了後の成功発話ゲートは維持する。
 
 ## 操作
 
 1. 上映画面で実NOVAの3D・音声を準備する。
 2. Q1はスタッフが各台詞を進める。
 3. 自動進行マスターを有効にする。対象の個別AUTOは初期値ON。必要な台詞だけ個別OFFにもできる。
-4. Q5の会場準備・正常復帰はスタッフが確認する。通信条件だけでは通過しない。
+4. Q5の正常復帰はスタッフが確認する。通信条件だけでは通過しない。送信案内は、進行の「停止波ボタン表示」でスタッフが最終送信へ進めた時点で自動開始する。
 
 一時停止中は次の台詞へ進まない。停止・Escは自動進行も解除する。手動再生・再演・スキップは引き続き利用できる。
 
-起動・再読み込み・通信再接続・セッション切替ではマスターをOFFにする。最新のServer状態を取得しても、その操作だけで過去の台詞をまとめて再生しない。進行を確認し、必要ならスキップしてから有効にする。
+起動・再読み込み・セッション切替ではマスターをOFFにする。最新のServer状態を取得しても、その操作だけで過去の台詞をまとめて再生しない。進行を確認し、必要ならスキップしてから有効にする。通信の切断・再接続ではOFFにしない（下の「AUTO保留」）。
 
 同じsnapshotや完了通知が重複しても消化済みの台詞を再生しない。再演はスタッフの明示操作で行う。再生中に次の条件が成立しても割り込まず、現在の台詞の終了後に判断する。
 
@@ -45,20 +47,39 @@ NOVAは原則として **Staff向け`STATE_SYNC`を正本として判定する**
 | Q3警告の再生終了 | 上映画面内部の`MEDIA_ENDED` | `Q03_REPAIR` | Q3警告完了。追加のServerイベント不要 |
 | 参加者の`INTERFERENCE_SETTINGS_SUBMITTED`後、AR→Server: `INTERFERENCE_REMOVAL_PRESENTED` | Staff `STATE_SYNC.teams[]`に`finalPuzzleUnlocked === true`が1チーム以上 | `Q04_TRACE` | phase=INTERFERENCE、Q3復旧案内完了。設定正解・`INTERFERENCE_CLEARED`だけでは不足 |
 | AR→Server: 各チームの`FINAL_PUZZLE_COMPLETED` | Staff `STATE_SYNC.teams[]`でA〜D全4チームの`coordinatesRevealed === true` | `Q05_SOURCE` | phase=INTERFERENCE/FINAL_TRANSMISSION、Q4完了。`ready`の件数で代用しない |
-| Staff→Server: `FINAL_TRANSMISSION_REQUESTED`。Serverが最終送信へ移行 | Staff `STATE_SYNC.phase === "FINAL_TRANSMISSION"` | `Q05_SEND_GUIDE` | 信号源説明完了、`q05VenueReadyConfirmed === true` |
+| Staff→Server: `FINAL_TRANSMISSION_REQUESTED`。Serverが最終送信へ移行 | Staff `STATE_SYNC.phase === "FINAL_TRANSMISSION"` | `Q05_SEND_GUIDE` | 信号源説明完了。会場確認用のチェックは不要（スタッフの「停止波ボタン表示」操作が確認を兼ねる） |
 | Staff→Server: `STOP_WAVE_EFFECT_REQUESTED`。Serverが`STOP_WAVE_EFFECT_STARTED`を通知 | Staff `STATE_SYNC`の`stopWaveEffectStartedAt` / `stopWaveEffectEndsAt` | 停止波の時刻追従（無言） | 通常の発話AUTOとは別枠。受信した瞬間から15秒を数え直さない |
 | Serverが停止波完了を確定（`GAME_CLEARED`） | Staff `STATE_SYNC.gameClearedAt !== null` | `Q05_SUCCESS` | 送信案内完了、`q05SuccessDeviceStableConfirmed === true`。ローカルタイマー終了や`endsAt`到達だけでは開始しない |
 | 完了台詞の再生終了 | 上映画面内部の`MEDIA_ENDED` | `Q06_ENDING` | 完了台詞終了。追加のServerイベント不要 |
 
 通常の自動発話は、上記に加えてマスターARMED、対象の個別AUTO:ON、素材準備、AUTO保留なし、次の候補、未消化/未中断が必要。直前の台詞は完了またはスタッフによるSKIPを確認する。通常は再生中・一時停止中に割り込まない。
 
-例外として、Serverが18分の時間切れで `FINAL_TRANSMISSION` へ移り、Staff `STATE_SYNC.finalTransmissionReason` が `TIMEOUT` になったときは、大謎・Q04の完了を待たず `Q05_SOURCE` を開始する。Q01〜Q04を再生・準備中なら、その再生を中断してQ05へ進む。AUTOマスター・Q05_SOURCEの個別AUTOがOFFの場合、一時停止中、再接続直後などの保留中は勝手に開始しない。Q05を既に完了・SKIP・中断している場合も自動再演しない。以降の送信案内は引き続き会場準備確認を待つ。停止波演出やカウントダウンは時間切れだけでは開始しない。
+例外として、Serverが18分の時間切れで `FINAL_TRANSMISSION` へ移り、Staff `STATE_SYNC.finalTransmissionReason` が `TIMEOUT` になったときは、大謎・Q04の完了を待たず `Q05_SOURCE` を開始する。Q01〜Q04を再生・準備中なら、その再生を中断してQ05へ進む。AUTOマスター・Q05_SOURCEの個別AUTOがOFFの場合、一時停止中、通信断などの保留中は勝手に開始しない。Q05を既に完了・SKIP・中断している場合も自動再演しない。時間切れ後は、Q05_SOURCEの終了後に送信案内（Q05_SEND_GUIDE）へ自動でつながる。会場の状況によって案内を止めたい場合は、Q05_SEND_GUIDEの個別AUTOをOFFにするか、AUTOマスターを解除する。停止波演出やカウントダウンは時間切れだけでは開始しない。
 
 受信したbroadcast eventは再同期のきっかけにし、`STATE_SYNC_REQUESTED`で取り直した状態から判定する。Q2の回答更新はstateVersionが同じでも内容が変わるため、同一versionを破棄しない。
 
 Q4待機中は、Staff接続OPEN・phase=INTERFERENCE・Q4未消化・再生IDLEに限り、2秒間隔で`STATE_SYNC_REQUESTED`を送る。ARの除去完了通知がNOVAへ直接届くことには依存しない。取得要求は重複させない。
 
-初回接続・再接続・Output再接続では最新snapshotを取得するが、マスターを解除して一括発話を防ぐ。再同期は状態復旧であり、再生開始の許可ではない。
+初回接続・再接続・Output再接続では最新snapshotを取得し、通常の同期と同じに判定する。
+
+Staff WebSocketが切れたら、認証切れ（close code 1008 / 4401 / 4403）でない限り張り直し続ける（`features/nova/server-adapter.ts`）。間隔は1秒から倍にしていき、最長5秒。次の接続も切れたものとみなして捨て、張り直す。
+
+- 5秒以内に開かない試行。通信が途切れている間に始めた試行は、パケットが落ちると開きも閉じもしないまま残る（Chromiumは最大240秒待つ）。その間は通信が戻っても張り直さないため、瞬断のあと `DISCONNECTED` のまま4分ほどAUTOが止まっていた。
+- 状態の要求に5秒以内に応答しない接続。ブラウザが切断に気づいていない接続を見つけるため、20秒なにも受信しなければ状態を取り直す。
+
+ブラウザが通信の復帰（`online`）や画面の再表示を知らせたときは、待たずにすぐ張り直す。開いている接続は状態を取り直して確かめる。瞬断なら、通信が戻ってから10秒以内に `DISCONNECTED` が外れて自動発話が再開する。ブラウザでの確認は `node apps/web/e2e/nova-network-blip.browser.mjs`（Next devを `NEXT_PUBLIC_GAME_SERVER_WS_URL=ws://127.0.0.1:8798/ws` 付きで `127.0.0.1:8797` に起動しておく。テストが8798番でつなぎ先のproxyを立て、切断・無応答を再現する）。
+
+AUTO保留は2種類ある（`features/nova/engine.ts` の `CONFIRMATION_HOLD_REASONS`）。
+
+| 種類 | 保留理由 | 付くとき | マスター | 外れるとき |
+|---|---|---|---|---|
+| 確認が要る保留 | `INITIAL_OR_RECONNECTED` | 上映画面の読み込み・セッション切替 | OFFにする | マスターを手でONにしたとき |
+| 確認が要る保留 | `MANIFEST_CHANGED` | 素材の版が再生履歴と違う | OFFにする | マスターを手でONにしたとき |
+| 一時的な保留 | `DISCONNECTED` / `SYNC_TIMEOUT` / `AUTH_EXPIRED` / `CONTROLLER_MISSING` / `STORAGE_ERROR` / `SESSION_SWITCH_PENDING` | 通信断・同期の時間切れ・認証切れ・操作画面不在・保存失敗・対象セッション不一致 | ARMEDのまま | 原因が解消したとき（`STORAGE_ERROR` は上映画面を開き直すまで外れない） |
+
+一時的な保留の間は自動発話を止めるだけで、解消すると次のServer同期を待たずに再開する（`applyHoldReason`）。止まっている間に条件が揃った台詞は、その時点で次の候補から1つずつ順に再生する。過ぎたフェーズの台詞は `EXPIRED` になり再生しない。一時的な保留でマスターをOFFにすると、通信の瞬断のたびにスタッフが再度ONにする必要があり、気づかないまま自動進行が止まるためである。
+
+両画面は、Staff Webが2秒ごとに取得する `/api/admin/session-management` の現在sessionIdを対象にする。取得が一時的に失敗しても、最後に確認したsessionIdを最大30秒保つ（`features/nova/target-session.ts`）。対象を外すと上映画面が `SESSION_SWITCH_PENDING` を付けて自動発話を止め、操作画面もStaff WebSocketを張り直すためである。ログアウトしたとき・Serverが別の回や対象なしを返したときはすぐに、確認できない状態が30秒を超えたときはその時点で対象を外す。対象を外してもマスターはOFFにせず、同じ回を再び確認できれば自動発話を再開する。ブラウザでの確認は `node apps/web/e2e/nova-master-auto.browser.mjs`（Next devを `127.0.0.1:8796` で起動しておく）。
 
 ## Staff Webへの組み込み（Issue #68）
 
@@ -73,7 +94,7 @@ Q4待機中は、Staff接続OPEN・phase=INTERFERENCE・Q4未消化・再生IDLE
 | ゲーム進行 | NOVAは`STATE_SYNC_REQUESTED`のみ送信 | 干渉開始・最終送信・停止波は既存の進行操作を使う。統合する場合も再生処理とServerへの進行要求を分離 |
 | ヘルプ | 「操作方法」から`/staff/nova/guide`を開く。AUTO条件と待機理由を操作画面に表示 | [操作ガイド](nova-operation-guide.md)も参照 |
 
-Q1の手動待ち、Q5の確認ゲート、停止/再接続時AUTO解除、二重再生抑止を維持する。カウントダウンの同期予約は待機戻しで中止できるが、一時停止はできない。中止はNOVAの音声のみを止め、Serverの停止波予約は取り消さない。
+Q1の手動待ち、Q5の確認ゲート、カウントダウン無効、停止・再読み込み・セッション切替時のAUTO解除、二重再生抑止を維持する。
 
 参照実装: [条件判定](../apps/web/src/features/nova/conditions.ts)、[再生エンジン](../apps/web/src/features/nova/engine.ts)、[Staff通信アダプタ](../apps/web/src/features/nova/server-adapter.ts)、[操作画面](../apps/web/src/app/staff/nova/control/page.tsx)、[上映画面](../apps/web/src/app/staff/nova/output/page.tsx)。
 
@@ -84,7 +105,7 @@ Issue #68の組み込み後には、ローカル統合WorkerのStaff Cookie・�
 - Web自動テスト41件、typecheck、lint、本番buildが成功。
 - ローカル実Serverとの通し試験13項目成功。新規セッションで実Staffログイン・参加者4チームのQR認証を行い、回答・AR除去完了・大謎完了・停止波は実際のWebSocketメッセージを送信した。再生には既存の高速試験素材を使用。Q3連続再生、一時停止、Q5の確認待ち、Q6連続再生、重複通知、再接続時AUTO解除を確認。
 - Edgeで実NOVAの3D・音声モードも検証。セッション `nova-auto-live-20261030` でQ2→Q3警告→Q3復旧案内→Q4→Q5信号源の再生状態を確認。Q4/Q5の条件が先に成立しても現在の台詞に割り込まない。
-- 会場準備未確認でIDLEに止まり、確認操作後に送信案内を自動開始。ServerのgameClearedAt確定後も正常復帰未確認ならIDLEに止まることを実NOVAで確認。
+- ServerのgameClearedAt確定後も正常復帰未確認ならIDLEに止まることを実NOVAで確認。（送信案内の「会場準備」チェックは2026-11-02に廃止。最終送信への移行で自動開始する。）
 - 正常復帰の確認操作後、実NOVAがQ05_SUCCESSを自動再生し、その終了後にQ06_ENDINGへ自動でつながることを確認した。
 - Serverは `d21266c4e3201b410323b6dba28a3743c5cad110`。Serverコード・共通protocol・時間設定は変更していない。
 

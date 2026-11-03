@@ -13,7 +13,9 @@
 
 ## 音PC（Machikane26Sound）
 
-実行ファイルと同じ階層の `.env` で設定します。
+- **GitHub Actions によるビルド**: Actions タブの **"Sound app build (manual)"**（手動実行専用）から Windows 向け ZIP を作成できます（非公開リポジトリの実行時間を節約するため、push や PR での自動起動は行いません）。
+- **詳細手順**: [Machikane26Sound/README.md](./Machikane26Sound/README.md) を参照してください。
+- 実行ファイルと同じ階層の `.env` で設定します（`Machikane26Sound/.env.example` をコピーして作成）。
 
 | 変数 | 内容 |
 |---|---|
@@ -22,6 +24,7 @@
 | `SOUND_OUTPUT_OFFSET_MS` | 任意。出力デバイスの先（Bluetooth・外部ミキサーなど）で音が遅れる分をms単位で足す。実機でARやLEDとそろえるときの調整用。既定は0 |
 
 - 音はServerが決めた時刻（警告音は `INTERFERENCE_STARTED` の `effectAt`、停止波は `startedAt` / `endsAt`）に鳴らします。受信した瞬間には鳴らしません。過ぎてから受け取ったときは、その時刻からの経過位置から鳴らします。
+- 停止波の音は、`startedAt` から `stopwave1.wav` を鳴らして `endsAt` で切り、`endsAt`（ゲームクリアの時刻）から `success.wav` を1回最後まで鳴らします。`success.wav` は `endsAt` では切りません。`endsAt` より前に STOP_WAVE のない `STATE_SYNC` が届いたときは取り消しとして両方止めます。音量は `Program.cs` の `StopWaveIntroVolume`（`stopwave1.wav`、既定100）と `StopWaveSuccessVolume`（`success.wav`、既定25）で別々に変えます。
 - 出力デバイスは起動時に1回だけ開き、音源も起動時にメモリへ読み込みます。鳴らすたびにデバイスを開き直さないので、続けて鳴らしても隙間やずれが積み重なりません。
 - 再生中も受信を続けます。切断したときは2秒ごとに再接続し、最初の `STATE_SYNC` で停止波の予約・途中状態に合わせます。同じ予約を何度受け取っても、最初から鳴らし直しません。
 - 時刻はServerの時計に合わせて判断します。接続（HELLO）直後に `TIME_SYNC_REQUEST` を100ms間隔で8回、その後は30秒ごとに3回送り、PCの時計とServerの差を測ります。差は `Clock: this PC is -120 ms off the Server (±8 ms)` のようにコンソールへ出ます（5ms以上変わったときだけ）。測定が返るまでと、Serverが応答しないときはPCの時計を使います。
@@ -37,7 +40,7 @@
 | 警告音の開始（`INTERFERENCE_STARTED` の `effectAt`） | `bgm_normal.wav` を止める（警告音の間はBGMなし） |
 | 警告音が鳴り終わったとき | `bgm_warning.wav` を頭からループ |
 | 全チーム完了（`INTERFERENCE_ALL_TEAMS_COMPLETED` の `effectAt`） | `bgm_normal.wav` に戻す |
-| 停止波トラックの `success.wav` の開始から、停止波の終わり（`endsAt`）まで | BGMなし。終わったら `bgm_normal.wav` に戻す |
+| 停止波の終わり（`endsAt`）から `success.wav` が鳴り終わるまで | BGMなし。鳴り終わったら `bgm_normal.wav` に戻す |
 
 - 止めていたBGMは、また流すときに頭から再生します。
 - 再接続時は `STATE_SYNC` の `INTERFERENCE_WARNING_LIGHT` で合わせます。警告点灯中なら受信した時点から `bgm_warning.wav`、点灯していなければ `bgm_normal.wav` です（過ぎた警告音は鳴らし直しません）。

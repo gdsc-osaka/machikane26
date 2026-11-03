@@ -8,6 +8,7 @@ import {
   validateManifestJson,
 } from "@/features/nova/cue-manifest";
 import {
+  applyHoldReason,
   applyServerSnapshot,
   createInitialEngineState,
   handleCommandEnvelope,
@@ -47,10 +48,21 @@ import {
   acquireNovaRoleLock,
   createNovaBroadcastEndpoint,
 } from "@/features/nova/window-channel";
-import { useStaffSession } from "@/features/staff/session-management/StaffSessionProvider";
+import { useNovaTargetSession } from "@/features/nova/use-nova-target-session";
+import { NovaStopWaveProjection } from "@/features/nova/stop-wave-projection";
+import { novaServerNow } from "@/features/nova/stop-wave";
+import { evaluateStopWaveSync } from "@/features/nova/conditions";
+import {
+  freezeNovaShutdownTimer,
+  initialNovaShutdownTimer,
+  novaTimerDeadline,
+  showNovaShutdownTimer,
+  toNovaShutdownTimerState,
+  type NovaDirectDeadline,
+  type NovaShutdownTimerLocal,
+} from "@/features/nova/shutdown-timer";
+import { api, isConnected } from "@/lib/api";
 import { LiveNovaAudio } from "@/features/nova/live-audio";
-import { ScheduledNovaAudio } from "@/features/nova/scheduled-audio";
-import { serverClock } from "@/lib/game-server/server-clock";
 
 declare global {
   interface Window {
@@ -66,18 +78,32 @@ declare global {
   }
 }
 
-const INITIAL_TIMER_SEC = 18 * 60;
+/** 検証用の倍速再生で受け付ける倍率。ブラウザが音を出せる範囲に収める。 */
+const MIN_PLAYBACK_RATE = 0.25;
+const MAX_PLAYBACK_RATE = 4;
+const PLAYBACK_RATE_PRESETS = [1, 1.5, 2, 3] as const;
 
-function formatTimerMMSS(sec: number): string {
-  const clamped = Math.max(0, Math.ceil(sec));
-  const m = Math.floor(clamped / 60);
-  const s = clamped % 60;
-  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+function parsePlaybackRate(text: string): number | null {
+  const value = Number(text.trim());
+  if (!Number.isFinite(value)) return null;
+  if (value < MIN_PLAYBACK_RATE || value > MAX_PLAYBACK_RATE) return null;
+  return value;
+}
+
+/** src を入れ替えると playbackRate は defaultPlaybackRate に戻るので、両方そろえる。 */
+function applyPlaybackRate(media: HTMLMediaElement | null, rate: number) {
+  if (!media) return;
+  media.defaultPlaybackRate = rate;
+  media.playbackRate = rate;
+}
+
+/** NOVAの18分タイマーを数える基準のServer時刻。Controlから届いたTIME_SYNCの推定を使う */
+function timerServerNow(state: NovaEngineState): number {
+  return novaServerNow(state.snapshot?.serverClock, performance.timeOrigin + performance.now(), Date.now());
 }
 
 export default function NovaOutputPage() {
-  const { management, fresh, busy } = useStaffSession();
-  const selectedSessionId = fresh && !busy ? management?.currentSession?.sessionId ?? null : null;
+  const { sessionId: selectedSessionId } = useNovaTargetSession();
   const selectedSessionRef = useRef<string | null>(selectedSessionId);
   useEffect(() => { selectedSessionRef.current = selectedSessionId; }, [selectedSessionId]);
   const [lockDenied, setLockDenied] = useState(false);
@@ -92,27 +118,52 @@ export default function NovaOutputPage() {
     useState<NovaAssetInspectionReport | null>(null);
   const [peerConnected, setPeerConnected] = useState(false);
   const [statusNote, setStatusNote] = useState<string | null>(null);
+  const [stopWaveDismissSignal, setStopWaveDismissSignal] = useState(0);
+  // 検証用の倍速再生。リロードすると 1 倍に戻る（本番で倍速のまま残さないため保存しない）。
+  const [playbackRate, setPlaybackRate] = useState(1);
+  const [playbackRateInput, setPlaybackRateInput] = useState("1");
+  const playbackRateRef = useRef(1);
 
-  const [shutdownTimer, setShutdownTimer] = useState<NovaShutdownTimerState>({
-    active: false,
-    running: false,
-    remainingSec: INITIAL_TIMER_SEC,
-    formatted: "18:00",
-  });
-
-  const shutdownTimerRef = useRef<
-    NovaShutdownTimerState & {
-      autoTriggeredInQ03: boolean;
-      autoStoppedInQ05: boolean;
-    }
-  >({
-    active: false,
-    running: false,
-    remainingSec: INITIAL_TIMER_SEC,
-    formatted: "18:00",
-    autoTriggeredInQ03: false,
-    autoStoppedInQ05: false,
-  });
+  // 18分タイマー。残り時間はServerの締切（snapshot.interferenceEndsAt）から毎フレーム出す。
+  // ここで持つのは「映すか」「送信！で止めたか」だけ（features/nova/shutdown-timer.ts）。
+  const [shutdownTimer, setShutdownTimer] = useState<NovaShutdownTimerState>(() =>
+    toNovaShutdownTimerState(initialNovaShutdownTimer(), null, 0)
+  );
+  const shutdownTimerRef = useRef<NovaShutdownTimerLocal>(initialNovaShutdownTimer());
+  const publishedShutdownTimerRef = useRef<NovaShutdownTimerState | null>(null);
+  // 上映画面自身の Staff 接続で受け取った締切。NOVA操作画面を閉じたり、同じタブで「進行」へ
+  // 移ったりしても、進行画面での延長・短縮がここへ直接届く。
+  const directDeadlineRef = useRef<NovaDirectDeadline | null>(null);
+  useEffect(() => {
+    let disposed = false;
+    const unsubscribe = api.subscribe(() => {
+      // 接続先の session が決まる前は同期的に投げ、STATE_SYNC 前は reject する。
+      // どちらも NOVA操作画面からの snapshot で数え続ける。
+      let pending: ReturnType<typeof api.getSnapshot>;
+      try {
+        pending = api.getSnapshot();
+      } catch {
+        return;
+      }
+      pending.then((session) => {
+        if (disposed) return;
+        directDeadlineRef.current = {
+          sessionId: session.global.sessionId,
+          interferenceEndsAt: session.global.interferenceEndsAt,
+        };
+      }, () => {});
+    });
+    return () => {
+      disposed = true;
+      unsubscribe();
+    };
+  }, []);
+  /** タイマーが読む締切。上映画面自身の Staff 接続を先に、なければ NOVA操作画面からの snapshot */
+  const timerDeadline = useCallback(
+    (state: NovaEngineState) =>
+      novaTimerDeadline(directDeadlineRef.current, isConnected(), selectedSessionRef.current, state.snapshot),
+    []
+  );
 
   const [engineState, setEngineState] = useState<NovaEngineState>(() =>
     createInitialEngineState({
@@ -140,7 +191,6 @@ export default function NovaOutputPage() {
   const rawScenesManifestRef = useRef<LiveStudioSceneData[] | null>(null);
   const liveAudioRef = useRef<HTMLAudioElement | null>(null);
   const [liveAudio] = useState(() => new LiveNovaAudio());
-  const [scheduledAudio] = useState(() => new ScheduledNovaAudio({ now: () => serverClock.now() }));
   const liveActivePlanRef = useRef<{
     playerEpoch: string;
     playbackId: string;
@@ -153,7 +203,6 @@ export default function NovaOutputPage() {
     secondSegmentTriggered: boolean;
     secondSegment?: { audioUrl: string; switchAtSec: number };
     elapsedSec: number;
-    scheduledStartAtMs?: number;
     /** Scene held during the warning sound, before the first spoken subtitle. */
     holdSceneData?: LiveStudioSceneData;
   } | null>(null);
@@ -187,6 +236,20 @@ export default function NovaOutputPage() {
     activeVideoSlotRef.current = activeVideoSlot;
   }, [activeVideoSlot]);
 
+  // 再生中に倍率を変えたら、鳴っている音声・動画にもすぐ反映する
+  useEffect(() => {
+    playbackRateRef.current = playbackRate;
+    applyPlaybackRate(liveAudioRef.current, playbackRate);
+    applyPlaybackRate(videoARef.current, playbackRate);
+    applyPlaybackRate(videoBRef.current, playbackRate);
+  }, [playbackRate]);
+
+  const commitPlaybackRateInput = useCallback((text: string) => {
+    const parsed = parsePlaybackRate(text);
+    if (parsed === null) return;
+    setPlaybackRate(parsed);
+  }, []);
+
   // Keep 1920x1080 stage scaled cleanly to window
   useEffect(() => {
     const updateScale = () => {
@@ -199,33 +262,37 @@ export default function NovaOutputPage() {
     return () => window.removeEventListener("resize", updateScale);
   }, []);
 
+  /**
+   * 今の残り時間を HUD（window.liveTimerState）と画面へ出す。毎フレーム呼ぶ。
+   * 表示が変わったとき（秒の切り替わり、表示・停止の切り替え）だけ React の state を更新する。
+   */
   const syncShutdownTimerToWindow = useCallback(() => {
-    const t = shutdownTimerRef.current;
-    t.formatted = formatTimerMMSS(t.remainingSec);
-    const snapshot: NovaShutdownTimerState = {
-      active: t.active,
-      running: t.running,
-      remainingSec: t.remainingSec,
-      formatted: t.formatted,
-    };
+    const engine = engineStateRef.current;
+    const next = toNovaShutdownTimerState(shutdownTimerRef.current, timerDeadline(engine), timerServerNow(engine));
     if (typeof window !== "undefined") {
-      window.liveTimerState = snapshot;
+      window.liveTimerState = next;
     }
-    setShutdownTimer(snapshot);
-  }, []);
+    const prev = publishedShutdownTimerRef.current;
+    if (prev && prev.formatted === next.formatted && prev.active === next.active
+      && prev.running === next.running && prev.serverSynced === next.serverSynced) return;
+    publishedShutdownTimerRef.current = next;
+    setShutdownTimer(next);
+  }, [timerDeadline]);
 
   const objectUrlsRef = useRef<Map<string, string>>(new Map());
   const fixtureTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const executeEffectsRef = useRef<
+    (effects: NovaMediaEffect[], currentState: NovaEngineState) => void
+  >(() => {});
 
   const broadcastState = useCallback((nextState: NovaEngineState) => {
     const summary = toPlayerRuntimeSummary(nextState);
-    const t = shutdownTimerRef.current;
-    summary.shutdownTimer = {
-      active: t.active,
-      running: t.running,
-      remainingSec: t.remainingSec,
-      formatted: t.formatted,
-    };
+    summary.stopWaveSync = evaluateStopWaveSync(nextState.snapshot, nextState.manifest, novaServerNow(
+      nextState.snapshot?.serverClock, performance.timeOrigin + performance.now(), Date.now(),
+    ));
+    summary.shutdownTimer = toNovaShutdownTimerState(
+      shutdownTimerRef.current, timerDeadline(nextState), timerServerNow(nextState)
+    );
     summary.live3dReady = Boolean(
       usingLive3dStudioRef.current && rawScenesManifestRef.current
     );
@@ -234,50 +301,29 @@ export default function NovaOutputPage() {
       role: "PLAYER",
       state: summary,
     });
-  }, []);
+  }, [timerDeadline]);
 
   useEffect(() => {
     const current = engineStateRef.current;
-    const next = updateHoldReason(
+    const next = applyHoldReason(
       current,
       "SESSION_SWITCH_PENDING",
       !selectedSessionId || current.run.sessionId !== selectedSessionId,
       Date.now()
     );
-    engineStateRef.current = next;
-    setEngineState(next);
-    broadcastState(next);
+    engineStateRef.current = next.state;
+    setEngineState(next.state);
+    executeEffectsRef.current(next.effects, next.state);
+    broadcastState(next.state);
   }, [selectedSessionId, engineState.run.sessionId, broadcastState]);
 
+  // 映す・隠すだけ。残り時間の延長・短縮は Staff 操作で Server の締切を動かす（管理画面・進行画面）。
   const handleTimerControlAction = useCallback(
-    (
-      action: "TOGGLE" | "START" | "PAUSE" | "ADJUST" | "RESET" | "HIDE",
-      deltaSec?: number
-    ) => {
+    (action: "SHOW" | "HIDE") => {
       const t = shutdownTimerRef.current;
-      if (action === "TOGGLE") {
-        if (!t.active) {
-          t.active = true;
-          t.running = true;
-        } else {
-          t.running = !t.running;
-        }
-      } else if (action === "START") {
-        t.active = true;
-        t.running = true;
-      } else if (action === "PAUSE") {
-        t.running = false;
-      } else if (action === "ADJUST") {
-        t.active = true;
-        t.remainingSec = Math.max(0, t.remainingSec + (deltaSec ?? 0));
-      } else if (action === "RESET") {
-        t.remainingSec = INITIAL_TIMER_SEC;
-        t.autoTriggeredInQ03 = false;
-        t.autoStoppedInQ05 = false;
-      } else if (action === "HIDE") {
-        t.active = false;
-        t.running = false;
-      }
+      shutdownTimerRef.current = action === "SHOW"
+        ? showNovaShutdownTimer(t, timerServerNow(engineStateRef.current))
+        : { ...t, active: false };
       syncShutdownTimerToWindow();
       broadcastState(engineStateRef.current);
     },
@@ -292,25 +338,9 @@ export default function NovaOutputPage() {
   }, []);
 
   const stopLiveAudio = useCallback(() => {
-    scheduledAudio.stop();
     liveAudio.stop();
     liveActivePlanRef.current = null;
-  }, [scheduledAudio, liveAudio]);
-
-  useEffect(() => {
-    const unlock = () => { void scheduledAudio.unlock().catch(() => {}); };
-    window.addEventListener("pointerdown", unlock, { passive: true });
-    window.addEventListener("keydown", unlock);
-    return () => {
-      window.removeEventListener("pointerdown", unlock);
-      window.removeEventListener("keydown", unlock);
-      scheduledAudio.dispose();
-    };
-  }, [scheduledAudio]);
-
-  const executeEffectsRef = useRef<
-    (effects: NovaMediaEffect[], currentState: NovaEngineState) => void
-  >(() => {});
+  }, [liveAudio]);
 
   const dispatchMediaEvent = useCallback(
     (ev: Parameters<typeof handleMediaLifecycleEvent>[1]) => {
@@ -340,6 +370,7 @@ export default function NovaOutputPage() {
       const audio = liveAudioRef.current ?? new Audio();
       liveAudioRef.current = audio;
       audio.preload = "auto";
+      applyPlaybackRate(audio, playbackRateRef.current);
       liveAudio.play({ audio, url: segmentUrl, startSec: offset,
         onStarted: () => {
           if (!isCurrent() || engineStateRef.current.mediaState !== "PREPARING") return;
@@ -389,8 +420,8 @@ export default function NovaOutputPage() {
           clearFixtureTimer();
           stopLiveAudio();
 
-          // Manage 18:00 timer auto-reset / auto-stop across phases
-          const t = shutdownTimerRef.current;
+          // 18分タイマー: Q01・Q02（新しい回）で初期状態へ戻し、停止波の演出以降は止めて見せる。
+          // Server の締切そのものはここでは動かさない。
           if (
             eff.cueId === "Q01_INTRO" ||
             eff.cueId === "Q01_FILTER" ||
@@ -398,20 +429,17 @@ export default function NovaOutputPage() {
             eff.cueId === "Q01_REPORT" ||
             eff.cueId === "Q02_ANALYSIS"
           ) {
-            t.active = false;
-            t.running = false;
-            t.autoTriggeredInQ03 = false;
-            t.autoStoppedInQ05 = false;
+            shutdownTimerRef.current = initialNovaShutdownTimer();
             syncShutdownTimerToWindow();
           } else if (
             eff.cueId === "Q05_EFFECT" ||
             eff.cueId === "Q05_SUCCESS" ||
             eff.cueId === "Q06_ENDING"
           ) {
-            t.running = false;
-            if (eff.cueId === "Q05_SUCCESS" || eff.cueId === "Q06_ENDING") {
-              t.active = false;
-            }
+            const frozen = freezeNovaShutdownTimer(
+              shutdownTimerRef.current, timerDeadline(currentState), timerServerNow(currentState)
+            );
+            shutdownTimerRef.current = eff.cueId === "Q05_EFFECT" ? frozen : { ...frozen, active: false };
             syncShutdownTimerToWindow();
           }
 
@@ -468,7 +496,10 @@ export default function NovaOutputPage() {
               if (live.mediaState === "PAUSED") {
                 return;
               }
-              elapsed = Math.min(totalDurationSec, elapsed + 0.25);
+              elapsed = Math.min(
+                totalDurationSec,
+                elapsed + 0.25 * playbackRateRef.current
+              );
               if (liveActivePlanRef.current) {
                 liveActivePlanRef.current.elapsedSec = elapsed;
               }
@@ -498,8 +529,8 @@ export default function NovaOutputPage() {
           // 2. Built-in Live 3D VRM Studio Mode (when local MP4 override is not used)
           const hasLocalMp4 = objectUrlsRef.current.has(eff.filename);
           if (
-            (!hasLocalMp4 || eff.scheduledStartAtMs !== undefined) &&
-            (usingLive3dStudioRef.current || eff.scheduledStartAtMs !== undefined) &&
+            !hasLocalMp4 &&
+            usingLive3dStudioRef.current &&
             rawScenesManifestRef.current
           ) {
             const plan = buildLiveCuePlayPlan(
@@ -520,41 +551,7 @@ export default function NovaOutputPage() {
                 secondSegmentTriggered: false,
                 secondSegment: plan.secondSegment,
                 elapsedSec: startOffset,
-                scheduledStartAtMs: eff.scheduledStartAtMs,
               };
-
-              if (plan.audioUrl && eff.scheduledStartAtMs !== undefined) {
-                const isCurrent = () => engineStateRef.current.playerEpoch === eff.playerEpoch &&
-                  engineStateRef.current.activePlaybackId === eff.playbackId;
-                void scheduledAudio.play({
-                  url: plan.audioUrl, startAtMs: eff.scheduledStartAtMs,
-                  audioStartSec: plan.audioStartSec, durationSec: plan.durationSec,
-                  onInterrupted: (reason) => {
-                    if (!isCurrent()) return;
-                    stopLiveAudio();
-                    dispatchMediaEvent({ kind: "MEDIA_BLOCKED", playerEpoch: eff.playerEpoch,
-                      playbackId: eff.playbackId, reason, nowMs: serverClock.now() });
-                  },
-                  onEnded: () => {
-                    if (!isCurrent()) return;
-                    lastCompletedCueIdRef.current = eff.cueId;
-                    liveActivePlanRef.current = null;
-                    dispatchMediaEvent({ kind: "MEDIA_ENDED", playerEpoch: eff.playerEpoch,
-                      playbackId: eff.playbackId, nowMs: serverClock.now() });
-                  },
-                }).then((started) => {
-                  if (!started || !isCurrent()) return;
-                  dispatchMediaEvent({ kind: "MEDIA_PLAYING", playerEpoch: eff.playerEpoch,
-                    playbackId: eff.playbackId, durationSec: plan.durationSec, nowMs: serverClock.now() });
-                }).catch((error: unknown) => {
-                  if (!isCurrent()) return;
-                  stopLiveAudio();
-                  dispatchMediaEvent({ kind: "MEDIA_BLOCKED", playerEpoch: eff.playerEpoch,
-                    playbackId: eff.playbackId, reason: error instanceof Error ? error.message : "カウントダウン音声を再生できません。",
-                    nowMs: serverClock.now() });
-                });
-                continue;
-              }
 
               const activePlan = liveActivePlanRef.current;
               if (!activePlan) continue;
@@ -581,9 +578,14 @@ export default function NovaOutputPage() {
                   }, 20);
                 }
               };
-              // Preserve main's warning sound lead-in without allowing a stopped
-              // or replaced preparation to start speaking later.
-              const startDelayMs = startOffset === 0 ? plan.startDelayMs ?? 0 : 0;
+
+              // Q03_WARNING は警告音を先に鳴らすため、喋り出しを遅らせる。待つ間は PREPARING のまま
+              // 最初のフレームを映すので、背景は先に赤くなる。最初の字幕だけは喋り出すまで隠す。
+              // 待つ間に止められたり別の台詞に替わったりしたら何もしない。
+              const startDelayMs =
+                startOffset === 0
+                  ? (plan.startDelayMs ?? 0) / playbackRateRef.current
+                  : 0;
               if (startDelayMs > 0) {
                 activePlan.holdSceneData = {
                   ...plan.sceneData,
@@ -600,12 +602,6 @@ export default function NovaOutputPage() {
           }
 
           // 3. Real local MP4 playback on standby <video> element
-          if (eff.scheduledStartAtMs !== undefined) {
-            dispatchMediaEvent({ kind: "MEDIA_BLOCKED", playerEpoch: eff.playerEpoch,
-              playbackId: eff.playbackId, reason: "同期カウントダウンの音声素材が未準備です。停止波はServerの予約時刻に従います。",
-              nowMs: serverClock.now() });
-            continue;
-          }
           const objUrl = objectUrlsRef.current.get(eff.filename);
           if (!objUrl) {
             dispatchMediaEvent({
@@ -630,6 +626,7 @@ export default function NovaOutputPage() {
           targetVideo.muted = false;
           targetVideo.src = objUrl;
           targetVideo.currentTime = eff.startPositionSec ?? 0;
+          applyPlaybackRate(targetVideo, playbackRateRef.current);
 
           targetVideo.onplaying = () => {
             const commitSwitch = () => {
@@ -771,6 +768,7 @@ export default function NovaOutputPage() {
           targetVideo.loop = true;
           targetVideo.muted = true; // Idle loops are silent
           targetVideo.src = idleUrl;
+          applyPlaybackRate(targetVideo, playbackRateRef.current);
           targetVideo
             .play()
             .then(() => {
@@ -785,10 +783,10 @@ export default function NovaOutputPage() {
       clearFixtureTimer,
       dispatchMediaEvent,
       stopLiveAudio,
-      scheduledAudio,
       liveAudio,
       startLiveAudio,
       syncShutdownTimerToWindow,
+      timerDeadline,
     ]
   );
 
@@ -830,13 +828,11 @@ export default function NovaOutputPage() {
       .then((manifestData: LiveStudioSceneData[]) => {
         if (cancelled) return;
         rawScenesManifestRef.current = manifestData;
-        const countdown = buildLiveCuePlayPlan(manifestData, "Q05_COUNTDOWN");
-        if (countdown?.audioUrl) void scheduledAudio.preload(countdown.audioUrl).catch(() => {});
         // Mark assetsReady = true automatically so Live 3D VRM mode works out-of-the-box without requiring MP4 file selection!
         if (!engineStateRef.current.assetsReady) {
           const liveManifest = {
             ...DEFAULT_NOVA_MANIFEST,
-            countdownSyncEnabled: true,
+            countdownSyncEnabled: false,
           };
           const readyRes = setAssetsAndAudioReady(engineStateRef.current, {
             assetsReady: true,
@@ -860,18 +856,9 @@ export default function NovaOutputPage() {
       const dt = Math.max(0, (now - lastTickTime) / 1000);
       lastTickTime = now;
 
-      // 1. Update 18-minute auto-shutdown countdown timer
+      // 1. 18分タイマー。Serverの締切とServer時刻から残りを出す（自前では数えない）
+      syncShutdownTimerToWindow();
       const tState = shutdownTimerRef.current;
-      if (tState.running && tState.remainingSec > 0) {
-        const prevFmt = tState.formatted;
-        tState.remainingSec = Math.max(0, tState.remainingSec - dt);
-        const nextFmt = formatTimerMMSS(tState.remainingSec);
-        if (nextFmt !== prevFmt) {
-          syncShutdownTimerToWindow();
-        } else if (window.liveTimerState) {
-          window.liveTimerState.remainingSec = tState.remainingSec;
-        }
-      }
 
       // 2. Drive active Live 3D cue playback timeline + audio slice + auto-timer triggers
       const activePlan = liveActivePlanRef.current;
@@ -883,9 +870,7 @@ export default function NovaOutputPage() {
         liveEngine.mediaState === "PLAYING"
       ) {
         const audio = liveAudioRef.current;
-        if (activePlan.scheduledStartAtMs !== undefined) {
-          activePlan.elapsedSec = scheduledAudio.positionSec() ?? activePlan.elapsedSec;
-        } else if (activePlan.audioUrl) {
+        if (activePlan.audioUrl) {
           // Loading, seeking and blocked playback must never advance a silent timeline.
           if (!audio || !liveAudio.ready || audio.paused || audio.seeking) return;
           if (
@@ -903,7 +888,7 @@ export default function NovaOutputPage() {
         } else {
           activePlan.elapsedSec = Math.min(
             activePlan.durationSec,
-            activePlan.elapsedSec + dt
+            activePlan.elapsedSec + dt * playbackRateRef.current
           );
         }
 
@@ -918,29 +903,38 @@ export default function NovaOutputPage() {
           startLiveAudio(activePlan, activePlan.secondSegment.audioUrl, 0);
         }
 
-        // Auto-start 18:00 countdown timer when Q03_WARNING reaches chunk 4 ("保護機構が作動しました。18分後...")
+        // Auto-start 18:00 countdown timer when Q03_WARNING reaches "保護機構が作動しました。18分後..."
         if (
           activePlan.cueId === "Q03_WARNING" &&
           !tState.autoTriggeredInQ03
         ) {
-          const ch4Start = activePlan.sceneData.chunks[4]?.start ?? 20.25;
-          if (activePlan.elapsedSec >= ch4Start) {
-            tState.autoTriggeredInQ03 = true;
-            tState.active = true;
-            tState.running = true;
+          const timerStart =
+            activePlan.sceneData.chunks.find(
+              (c) => c.monitor_stage === "PRISM_SHUTDOWN_TIMER_18M"
+            )?.start ?? 24.0;
+          if (activePlan.elapsedSec >= timerStart) {
+            // 映すだけ。残り時間は Server の締切なので、警告の開始から少し減った値で出る
+            shutdownTimerRef.current = {
+              ...showNovaShutdownTimer(tState, timerServerNow(liveEngine)),
+              autoTriggeredInQ03: true,
+            };
             syncShutdownTimerToWindow();
           }
         }
 
-        // Auto-stop 18:00 countdown timer when Q05_COUNTDOWN reaches TRANSMIT_FIRE ("送信！")
+        // Auto-stop 18:00 countdown timer when the countdown reaches TRANSMIT_FIRE ("送信！")
         if (
-          activePlan.cueId === "Q05_COUNTDOWN" &&
+          (activePlan.cueId === "Q05_SEND_GUIDE" || activePlan.cueId === "Q05_COUNTDOWN") &&
           !tState.autoStoppedInQ05
         ) {
-          const fireStart = activePlan.sceneData.chunks[3]?.start ?? 2.98;
+          const fireStart =
+            activePlan.sceneData.chunks.find((c) => c.monitor_stage === "TRANSMIT_FIRE")?.start ??
+            Number.POSITIVE_INFINITY;
           if (activePlan.elapsedSec >= fireStart) {
-            tState.autoStoppedInQ05 = true;
-            tState.running = false;
+            shutdownTimerRef.current = {
+              ...freezeNovaShutdownTimer(tState, timerDeadline(liveEngine), timerServerNow(liveEngine)),
+              autoStoppedInQ05: true,
+            };
             syncShutdownTimerToWindow();
           }
         }
@@ -1011,8 +1005,8 @@ export default function NovaOutputPage() {
     dispatchMediaEvent,
     stopLiveAudio,
     syncShutdownTimerToWindow,
+    timerDeadline,
     vrmLoaded,
-    scheduledAudio,
     liveAudio,
     startLiveAudio,
     finishLiveCue,
@@ -1026,7 +1020,7 @@ export default function NovaOutputPage() {
         return;
       }
       if (intent.kind === "TIMER_CONTROL") {
-        handleTimerControlAction(intent.action, intent.deltaSec);
+        handleTimerControlAction(intent.action);
         return;
       }
       const current = engineStateRef.current;
@@ -1038,6 +1032,8 @@ export default function NovaOutputPage() {
       const res = handleCommandEnvelope(current, env, Date.now(), {
         bypassExpectedRevision: true,
       });
+      if (res.result.accepted && (intent.kind === "STOP_TO_IDLE" || intent.kind === "EMERGENCY_ESC"))
+        setStopWaveDismissSignal(value => value + 1);
       engineStateRef.current = res.state;
       setEngineState(res.state);
       executeEffects(res.effects, res.state);
@@ -1082,7 +1078,7 @@ export default function NovaOutputPage() {
       const existingRun = loadNovaRunForSession(lastSessionId);
       const liveManifest = {
         ...DEFAULT_NOVA_MANIFEST,
-        countdownSyncEnabled: true,
+        countdownSyncEnabled: false,
       };
       let hydrated = createInitialEngineState({
         sessionId: lastSessionId,
@@ -1114,14 +1110,16 @@ export default function NovaOutputPage() {
             engineStateRef.current = next;
             setEngineState(next);
           } else {
-            const next = updateHoldReason(
+            const next = applyHoldReason(
               engineStateRef.current,
               "CONTROLLER_MISSING",
               false,
               Date.now()
             );
-            engineStateRef.current = next;
-            setEngineState(next);
+            engineStateRef.current = next.state;
+            setEngineState(next.state);
+            executeEffectsRef.current(next.effects, next.state);
+            broadcastState(next.state);
           }
         },
         onMessage: (msg) => {
@@ -1151,8 +1149,7 @@ export default function NovaOutputPage() {
               return;
             }
             const snapRes = applyServerSnapshot(current, msg.snapshot, {
-              isInitialOrReconnectedSync: msg.isInitialOrReconnectedSync,
-              nowMs: serverClock.now(),
+              nowMs: Date.now(),
             });
             engineStateRef.current = snapRes.state;
             setEngineState(snapRes.state);
@@ -1162,7 +1159,7 @@ export default function NovaOutputPage() {
           }
 
           if (msg.type === "SERVER_HOLD_UPDATE") {
-            const held = updateHoldReason(
+            const held = applyHoldReason(
               current,
               msg.reason,
               msg.reason === "SESSION_SWITCH_PENDING"
@@ -1170,9 +1167,10 @@ export default function NovaOutputPage() {
                 : msg.active,
               Date.now()
             );
-            engineStateRef.current = held;
-            setEngineState(held);
-            broadcastState(held);
+            engineStateRef.current = held.state;
+            setEngineState(held.state);
+            executeEffectsRef.current(held.effects, held.state);
+            broadcastState(held.state);
             return;
           }
 
@@ -1195,10 +1193,7 @@ export default function NovaOutputPage() {
               return;
             }
             if (msg.envelope.intent.kind === "TIMER_CONTROL") {
-              handleTimerControlAction(
-                msg.envelope.intent.action,
-                msg.envelope.intent.deltaSec
-              );
+              handleTimerControlAction(msg.envelope.intent.action);
               endpointRef.current?.send({
                 type: "COMMAND_RESULT",
                 role: "PLAYER",
@@ -1275,6 +1270,8 @@ export default function NovaOutputPage() {
               msg.envelope,
               Date.now()
             );
+            if (cmdRes.result.accepted && (msg.envelope.intent.kind === "STOP_TO_IDLE" || msg.envelope.intent.kind === "EMERGENCY_ESC"))
+              setStopWaveDismissSignal(value => value + 1);
             engineStateRef.current = cmdRes.state;
             setEngineState(cmdRes.state);
             executeEffectsRef.current(cmdRes.effects, cmdRes.state);
@@ -1451,7 +1448,7 @@ export default function NovaOutputPage() {
 
     const liveManifest = {
       ...DEFAULT_NOVA_MANIFEST,
-      countdownSyncEnabled: true,
+      countdownSyncEnabled: false,
     };
     const readyRes = setAssetsAndAudioReady(engineStateRef.current, {
       assetsReady: true,
@@ -1534,7 +1531,7 @@ export default function NovaOutputPage() {
       {/* When running in synthetic Test-Fixture Mode, show clear non-production badge & script caption for test verification */}
       {usingTestFixtures && (
         <div
-          className="pointer-events-none absolute top-4 left-1/2 z-20 -translate-x-1/2 text-center"
+          className="pointer-events-none absolute top-4 left-1/2 z-30 -translate-x-1/2 text-center"
           data-testid="output-test-fixture-overlay"
         >
           <div className="inline-block rounded border border-amber-400/60 bg-amber-950/80 px-3 py-1 font-mono text-xs text-amber-200">
@@ -1549,6 +1546,16 @@ export default function NovaOutputPage() {
               待機ループ表示中: {engineState.activeIdleId}
             </div>
           )}
+        </div>
+      )}
+
+      {/* 検証用の倍速再生中は、等倍に戻し忘れないよう画面上に出しておく */}
+      {playbackRate !== 1 && (
+        <div
+          className="pointer-events-none absolute bottom-4 right-4 z-30 rounded border border-fuchsia-400/60 bg-fuchsia-950/80 px-3 py-1 font-mono text-xs text-fuchsia-200"
+          data-testid="output-playback-rate-badge"
+        >
+          [検証用 倍速再生 ×{playbackRate}]
         </div>
       )}
 
@@ -1578,7 +1585,14 @@ export default function NovaOutputPage() {
         }`}
       />
 
-      {/* Corner discrete staff trigger hotspot (invisible to audience unless hovered, or opened before show via Shift+S) */}
+      {/* The shared landscape film sits above both VRM and local MP4, below staff controls. */}
+      <div className="pointer-events-none absolute left-1/2 top-1/2 z-20"
+        style={{ width: 1920, height: 1080, transform: `translate(-50%, -50%) scale(${stageScale})` }}>
+        <NovaStopWaveProjection key={selectedSessionId ?? "none"} snapshot={engineState.snapshot}
+          sessionId={engineState.run.sessionId === selectedSessionId ? selectedSessionId : null} dismissSignal={stopWaveDismissSignal} />
+      </div>
+
+      {/* Discrete staff controls stay accessible during the film. */}
       <div className="group absolute top-2 right-2 z-30 flex gap-2 opacity-0 transition-opacity hover:opacity-100 focus-within:opacity-100">
         <button
           type="button"
@@ -1709,6 +1723,62 @@ export default function NovaOutputPage() {
                   )}
                 </span>
               </div>
+            </div>
+
+            {/* 3.5 検証用の倍速再生 */}
+            <div className="rounded-lg border border-fuchsia-500/40 bg-fuchsia-950/20 p-4">
+              <div className="font-semibold text-fuchsia-300">
+                検証用 倍速再生
+              </div>
+              <p className="mt-1 text-xs text-slate-400">
+                Novaの台詞・字幕・動画をまとめて倍速で再生します（{MIN_PLAYBACK_RATE}〜{MAX_PLAYBACK_RATE}倍）。再生中に変えてもすぐ反映されます。18分遮断タイマーは実時間のまま進みます。リロードすると1倍に戻ります。
+              </p>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <label className="flex items-center gap-2 text-xs">
+                  倍率
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    min={MIN_PLAYBACK_RATE}
+                    max={MAX_PLAYBACK_RATE}
+                    step={0.05}
+                    value={playbackRateInput}
+                    onChange={(e) => {
+                      setPlaybackRateInput(e.target.value);
+                      commitPlaybackRateInput(e.target.value);
+                    }}
+                    onBlur={() => setPlaybackRateInput(String(playbackRate))}
+                    data-testid="output-playback-rate-input"
+                    className="w-20 rounded border border-slate-600 bg-slate-800 px-2 py-1 font-mono text-xs text-white"
+                  />
+                  倍
+                </label>
+                {PLAYBACK_RATE_PRESETS.map((rate) => (
+                  <button
+                    key={rate}
+                    type="button"
+                    onClick={() => {
+                      setPlaybackRate(rate);
+                      setPlaybackRateInput(String(rate));
+                    }}
+                    className={`rounded border px-2.5 py-1 font-mono text-xs ${
+                      playbackRate === rate
+                        ? "border-fuchsia-400 bg-fuchsia-600 text-white"
+                        : "border-slate-600 bg-slate-800 text-slate-200 hover:bg-slate-700"
+                    }`}
+                  >
+                    ×{rate}
+                  </button>
+                ))}
+                <span className="font-mono text-xs text-slate-300">
+                  現在: ×{playbackRate}
+                </span>
+              </div>
+              {parsePlaybackRate(playbackRateInput) === null && (
+                <p className="mt-2 text-xs text-amber-300">
+                  {MIN_PLAYBACK_RATE}〜{MAX_PLAYBACK_RATE} の数値を入力してください（現在の倍率 ×{playbackRate} のまま）。
+                </p>
+              )}
             </div>
 
             {/* 4. Asset Inspection Report */}
@@ -1859,12 +1929,12 @@ export default function NovaOutputPage() {
               onClick={() =>
                 dispatchLocalIntent({
                   kind: "TIMER_CONTROL",
-                  action: "TOGGLE",
+                  action: shutdownTimer.active ? "HIDE" : "SHOW",
                 })
               }
               className="rounded border border-rose-500/60 bg-rose-950/70 px-2.5 py-1 text-rose-200"
             >
-              18分タイマー開始/停止
+              18分タイマー{shutdownTimer.active ? "を隠す" : "を表示"}
             </button>
           </div>
         </div>

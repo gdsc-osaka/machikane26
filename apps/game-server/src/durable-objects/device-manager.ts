@@ -4,7 +4,7 @@ import { sha256Hex } from "../auth/tokens";
 import { TRANSPORT_POLICY } from "../config/transport";
 import {
 	applyStatusReport, connectionVerified, deriveDeviceStatus, planDeviceAssignments, qrIssueAllowed, qrIssueNeeded, readyCount,
-	recordGameConnection, recordGameDisconnection, recordQrDeliveryFailure, recordQrIssue,
+	recordGameConnection, recordGameDisconnection, recordParticipantJoined, recordQrDeliveryFailure, recordQrIssue,
 	type DeviceSwitch, type DeviceSwitchRecord, type StatusReport,
 } from "../domain/device-switch";
 import { isId, type TeamId } from "../domain/ids";
@@ -12,7 +12,7 @@ import type { RuntimeEnv } from "../env";
 import { createEnvelope } from "../protocol/envelope";
 import { authorizeDeviceControlMessage } from "../protocol/permissions";
 import { parseMessage, requestIdOf, safeClose, sendJson, type ErrorCode, type WebSocketMessage } from "../protocol/transport";
-import { applyAssignments, authenticateArDevice, isArCredentialCurrent, listActiveArDevices } from "../storage/devices";
+import { applyAssignments, arCredentialHash, authenticateArDevice, claimAnonymousArDevice, findArDevice, isAnonymousArId, isArCredentialCurrent, listActiveArDevices, registerArDevice, revokeArDevice, type ArDevice } from "../storage/devices";
 import { findPreparedSession } from "../storage/sessions";
 import { REPLACED_CONNECTION_CLOSE_CODE } from "../websocket/connection";
 import { DEVICE_CONTROL_PATH } from "./device-manager-stub";
@@ -33,6 +33,8 @@ function gameState(env: RuntimeEnv, sessionId: string): DurableObjectStub<GameSt
 interface ManagementAttachment {
 	readonly clientId: string | null;
 	readonly credentialHash?: string;
+	readonly anonymous?: boolean;
+	readonly assignmentVersion?: number;
 	readonly helloDeadline?: number;
 }
 
@@ -41,6 +43,19 @@ interface SavedReport {
 	readonly clientId: string;
 	readonly switchId: string;
 	readonly assignmentVersion: number;
+}
+
+interface PendingClaim {
+	readonly clientId: string; readonly teamId: TeamId; readonly sessionId: string | null;
+	readonly switchId: string | null; readonly version: number;
+	readonly victim: ArDevice | null; readonly prior: ArDevice | null;
+	readonly requestId: string; readonly requestHash: string;
+}
+
+const PENDING_CLAIM_KEY = "pending_anonymous_claim";
+
+function claimAffectsTeam(pending: PendingClaim | undefined, teamId: TeamId): boolean {
+	return pending !== undefined && (pending.teamId === teamId || pending.prior?.teamSlot === teamId || pending.victim?.teamSlot === teamId);
 }
 
 export type StartSwitchResult =
@@ -105,14 +120,58 @@ export class DeviceManager extends DurableObject<RuntimeEnv> {
 	/** Serializes venue preparation, switching and management snapshots across external I/O. */
 	private switchLock: Promise<unknown> = Promise.resolve();
 
+	/** Serialize the old Staff credential API with anonymous claim and recovery. */
+	async registerLegacyArDevice(clientId: string, teamSlot: TeamId) {
+		const run = this.switchLock.then(async () => {
+			await this.recoverPendingClaim();
+			const affected = [await findArDevice(this.env.game_server_db, clientId),
+				...(await listActiveArDevices(this.env.game_server_db)).filter(device => device.teamSlot === teamSlot)];
+			const result = await registerArDevice(this.env.game_server_db, clientId, teamSlot);
+			await this.reconcileCurrentSwitch();
+			await this.closeLegacySockets([clientId, ...result.revokedClientIds], affected);
+			return result;
+		});
+		this.switchLock = run.catch(() => undefined);
+		return run;
+	}
+
+	async revokeLegacyArDevice(clientId: string): Promise<boolean> {
+		const run = this.switchLock.then(async () => {
+			await this.recoverPendingClaim();
+			const device = await findArDevice(this.env.game_server_db, clientId);
+			if (device === null) return false;
+			await revokeArDevice(this.env.game_server_db, clientId);
+			await this.reconcileCurrentSwitch();
+			await this.closeLegacySockets([clientId], [device]);
+			return true;
+		});
+		this.switchLock = run.catch(() => undefined);
+		return run;
+	}
+
+	private async closeLegacySockets(clientIds: readonly string[], devices: readonly (ArDevice | null)[]): Promise<void> {
+		const bySession = new Map<string, Set<string>>();
+		for (const device of devices) {
+			if (!device?.assignment) continue;
+			const ids = bySession.get(device.assignment.sessionId) ?? new Set<string>();
+			ids.add(device.clientId); bySession.set(device.assignment.sessionId, ids);
+		}
+		const outcomes = await Promise.allSettled([
+			this.closeManagementSockets(clientIds),
+			...Array.from(bySession, ([session, ids]) => gameState(this.env, session).closeDeviceSockets([...ids])),
+		]);
+		if (outcomes.some(outcome => outcome.status === "rejected")) throw new Error("Could not close revoked AR sockets");
+	}
+
 	async prepareNextSession(requestId: string) {
-		const run = this.switchLock.then(() => prepareNextSession(this.ctx.storage, this.env, requestId));
+		const run = this.switchLock.then(async () => { await this.recoverPendingClaim(); return prepareNextSession(this.ctx.storage, this.env, requestId); });
 		this.switchLock = run.catch(() => undefined);
 		return run;
 	}
 
 	async retrySwitch(switchId: string): Promise<StartSwitchResult> {
 		const run = this.switchLock.then(async (): Promise<StartSwitchResult> => {
+			await this.recoverPendingClaim();
 			const currentId = await this.ctx.storage.get<string>(CURRENT_SWITCH_KEY);
 			const saved = await this.ctx.storage.get<DeviceSwitch>(switchKey(switchId));
 			if (saved === undefined || currentId !== switchId || saved.replacedAt !== null) return { ok: false, code: "CONFLICT" };
@@ -123,7 +182,7 @@ export class DeviceManager extends DurableObject<RuntimeEnv> {
 	}
 
 	async getSessionManagement(): Promise<StaffSessionManagement> {
-		const run = this.switchLock.then(() => this.readSessionManagement());
+		const run = this.switchLock.then(async () => { await this.recoverPendingClaim(); return this.readSessionManagement(); });
 		this.switchLock = run.catch(() => undefined);
 		return run;
 	}
@@ -134,7 +193,7 @@ export class DeviceManager extends DurableObject<RuntimeEnv> {
 		// not override the selected session or create a conflict with the current switch.
 		const sessions = [...new Set(devices.flatMap((device) => device.teamSlot === null || device.assignment === null
 			? [] : [device.assignment.sessionId]))];
-		const deviceSwitch = await this.getSwitch("current");
+		const deviceSwitch = await this.readSwitch("current");
 		// Replacing the four credentials clears their D1 assignments, but must not lose the game being operated.
 		const selected = sessions.length === 1 ? sessions[0]
 			: sessions.length === 0 && deviceSwitch?.devices.every((device) => device.assigned) ? deviceSwitch.targetSessionId : null;
@@ -186,7 +245,12 @@ export class DeviceManager extends DurableObject<RuntimeEnv> {
 		}
 		try {
 			if (message.type === "CLIENT_HELLO") return await this.handleHello(socket, message);
-			if (message.type === "AR_SESSION_SWITCH_STATUS") return await this.handleStatusReport(socket, attachment.clientId!, message);
+			if (message.type === "AR_SESSION_SWITCH_STATUS") {
+				const run = this.switchLock.then(async () => { await this.recoverPendingClaim(); return this.handleStatusReport(socket, attachment.clientId!, message); });
+				this.switchLock = run.catch(() => undefined);
+				return await run;
+			}
+			if (message.type === "AR_TEAM_CLAIM_REQUESTED") return await this.handleTeamClaim(socket, attachment, message);
 		} catch {
 			this.sendError(socket, requestIdOf(message), "INTERNAL_ERROR", "Request processing failed.", true);
 			safeClose(socket, 1011, "Request processing failed");
@@ -221,12 +285,20 @@ export class DeviceManager extends DurableObject<RuntimeEnv> {
 		readonly replaceIncomplete: boolean;
 		readonly expectedCurrentSwitchId?: string | null;
 	}): Promise<StartSwitchResult> {
-		const run = this.switchLock.then(() => this.startSwitchLocked(input));
+		const run = this.switchLock.then(async () => { await this.recoverPendingClaim(); return this.startSwitchLocked(input); });
 		this.switchLock = run.catch(() => undefined);
 		return run;
 	}
 
 	async getSwitch(switchId: string | "current"): Promise<DeviceSwitchView | null> {
+		// GameState may call this while holding its lifecycle lock; never await switchLock here.
+		// A claim in flight is not ready, even if its previous switch snapshot looked ready.
+		if (await this.ctx.storage.get<PendingClaim>(PENDING_CLAIM_KEY) !== undefined) return null;
+		const result = await this.readSwitch(switchId);
+		return await this.ctx.storage.get<PendingClaim>(PENDING_CLAIM_KEY) === undefined ? result : null;
+	}
+
+	private async readSwitch(switchId: string | "current"): Promise<DeviceSwitchView | null> {
 		const id = switchId === "current" ? await this.ctx.storage.get<string>(CURRENT_SWITCH_KEY) : switchId;
 		if (id === undefined || !isId(id)) return null;
 		const deviceSwitch = await this.ctx.storage.get<DeviceSwitch>(switchKey(id));
@@ -246,16 +318,20 @@ export class DeviceManager extends DurableObject<RuntimeEnv> {
 	async gameConnectionOpened(notice: GameConnectionNotice): Promise<void> {
 		await this.updateCurrentDevice(notice, (device) => recordGameConnection(device, {
 			connectionId: notice.connectionId, assignmentVersion: notice.assignmentVersion, connectedAt: now(),
-		}));
+		}), true);
 	}
 
 	async gameConnectionClosed(notice: GameConnectionNotice): Promise<void> {
-		await this.updateCurrentDevice(notice, (device) => recordGameDisconnection(device, notice.connectionId));
+		await this.updateCurrentDevice(notice, (device) => recordGameDisconnection(device, notice.connectionId), true);
 	}
 
 	/** #34 asks before issuing: only a verified CONNECTED device of the current switch gets a QR. */
 	async authorizeQrIssue(notice: GameConnectionNotice): Promise<{ readonly ok: boolean; readonly message: string }> {
+		if (claimAffectsTeam(await this.ctx.storage.get<PendingClaim>(PENDING_CLAIM_KEY), notice.teamId))
+			return { ok: false, message: "An AR assignment is changing." };
 		const found = await this.findCurrentDevice(notice);
+		if (claimAffectsTeam(await this.ctx.storage.get<PendingClaim>(PENDING_CLAIM_KEY), notice.teamId))
+			return { ok: false, message: "An AR assignment is changing." };
 		if (found === null) return { ok: false, message: "The AR is not part of the current device switch." };
 		if (found.device.gameConnection?.connectionId !== notice.connectionId) return { ok: false, message: "The AR game connection is not the verified one." };
 		if (!qrIssueAllowed(found.device)) return { ok: false, message: "The AR has not reported CONNECTED for this assignment." };
@@ -270,36 +346,64 @@ export class DeviceManager extends DurableObject<RuntimeEnv> {
 		return this.updateCurrentDevice(notice, (device) => recordQrIssue(device, { ...issue, issuedAt: now() }));
 	}
 
+	/**
+	 * A Participant joined the team with its QR (GameState saw the new Access's first connection).
+	 * The team's device of the current switch for that session shows JOINED until a new QR is issued.
+	 */
+	async participantJoined(sessionId: string, teamId: TeamId): Promise<boolean> {
+		return this.ctx.storage.transaction(async tx => {
+			const currentId = await tx.get<string>(CURRENT_SWITCH_KEY);
+			if (currentId === undefined) return false;
+			const current = await tx.get<DeviceSwitch>(switchKey(currentId));
+			if (current === undefined || current.replacedAt !== null || current.targetSessionId !== sessionId) return false;
+			const device = current.devices.find(entry => entry.teamId === teamId);
+			if (device === undefined) return false;
+			await tx.put(switchKey(current.switchId), this.withCompletion(this.replaceDevice(current, recordParticipantJoined(device, Date.now()))));
+			return true;
+		});
+	}
+
 	/** The GameState could not send this issue to the AR. Only the matching issue can change. */
 	async recordQrDeliveryFailure(notice: GameConnectionNotice, issueRequestId: string): Promise<boolean> {
-		return this.updateCurrentDevice(notice, (device) => recordQrDeliveryFailure(device, issueRequestId, Date.now()));
+		// If the claim aborts, the old device must still be able to reissue a QR whose
+		// delivery failed while the claim was pending. A successful claim discards this generation.
+		return this.updateCurrentDevice(notice, (device) => recordQrDeliveryFailure(device, issueRequestId, Date.now()), true);
 	}
 
 	// ---------- management socket ----------
 
 	private async handleHello(socket: WebSocket, message: Extract<WebSocketMessage, { type: "CLIENT_HELLO" }>): Promise<void> {
 		const { clientId, deviceToken } = message.payload;
+		const anonymous = isAnonymousArId(clientId) && deviceToken === "";
+		if (anonymous) {
+			const run = this.switchLock.then(() => this.recoverPendingClaim());
+			this.switchLock = run.catch(() => undefined);
+			await run;
+		}
 		const authenticated = await authenticateArDevice(this.env.game_server_db, clientId, deviceToken);
-		if (!authenticated.ok) {
+		if (!authenticated.ok && !(anonymous && (authenticated.reason === "NOT_REGISTERED" || authenticated.reason === "REVOKED"))) {
 			this.sendError(socket, message.requestId, "UNAUTHENTICATED", "The device is not registered or its credential is not accepted.", false);
 			safeClose(socket, 1008, "Unauthenticated device");
 			return;
 		}
-		// One management socket per device: the newer connection wins.
+		const device = authenticated.ok ? authenticated.device : null;
+		const credentialHash = await arCredentialHash(clientId, deviceToken);
+		// Publish the new identity and close older sockets without an intervening await.
+		// Concurrent HELLOs for one ID therefore cannot both leave live management sockets.
+		socket.serializeAttachment({ clientId, credentialHash, anonymous,
+			assignmentVersion: device?.assignmentVersion ?? 0 } satisfies ManagementAttachment);
 		for (const other of this.ctx.getWebSockets()) {
 			if (other !== socket && this.attachmentOf(other)?.clientId === clientId) safeClose(other, REPLACED_CONNECTION_CLOSE_CODE, "Replaced by a newer connection");
 		}
-		socket.serializeAttachment({ clientId, credentialHash: await sha256Hex(deviceToken) } satisfies ManagementAttachment);
-		const { device } = authenticated;
 		sendJson(socket, createEnvelope("CLIENT_HELLO_RESULT", {
 			sessionId: null, teamId: null, requestId: message.requestId,
 			payload: {
 				accepted: true, role: "AR", clientId,
-				assignedSessionId: device.assignment?.sessionId ?? null, assignedTeamId: device.assignment?.teamId ?? null,
+				assignedSessionId: device?.assignment?.sessionId ?? null, assignedTeamId: device?.assignment?.teamId ?? (anonymous ? device?.teamSlot ?? null : null),
 			},
 		}));
 		// On every (re)connection the device gets its latest assignment from D1 (protocol-design 4.1).
-		if (device.assignment !== null && device.switchId !== null && isId(device.switchId) && device.assignmentVersion >= 1) {
+		if (device !== null && device.assignment !== null && device.switchId !== null && isId(device.switchId) && device.assignmentVersion >= 1) {
 			sendJson(socket, createEnvelope("AR_SESSION_ASSIGNMENT_SET", {
 				sessionId: null, teamId: null,
 				payload: {
@@ -308,6 +412,209 @@ export class DeviceManager extends DurableObject<RuntimeEnv> {
 				},
 			}));
 		}
+	}
+
+	private async handleTeamClaim(
+		socket: WebSocket, attachment: ManagementAttachment,
+		message: Extract<WebSocketMessage, { type: "AR_TEAM_CLAIM_REQUESTED" }>,
+	): Promise<void> {
+		if (!attachment.anonymous || attachment.clientId === null) {
+			this.sendError(socket, message.requestId, "FORBIDDEN", "Team selection is available only for token-free AR devices.", false);
+			return;
+		}
+		const clientId = attachment.clientId;
+		const run = this.switchLock.then(async () => {
+			// A claim can wait behind a takeover. Its socket/assignment may have been replaced
+			// during that wait, so the earlier authorization is no longer sufficient.
+			const live = this.attachmentOf(socket);
+			if (socket.readyState !== 1 || live?.clientId !== clientId || !live.anonymous ||
+				live.assignmentVersion !== attachment.assignmentVersion) return;
+			const result = await this.claimTeamLocked(clientId, message);
+			const currentAttachment = this.attachmentOf(socket);
+			if (result.payload.status === "CLAIMED" && currentAttachment !== null && result.payload.assignmentVersion !== null)
+				socket.serializeAttachment({ ...currentAttachment, assignmentVersion: result.payload.assignmentVersion } satisfies ManagementAttachment);
+			sendJson(socket, createEnvelope("AR_TEAM_CLAIM_RESULT", {
+				sessionId: null, teamId: null, requestId: message.requestId, payload: result.payload,
+			}));
+			if (result.deviceSwitch !== null && result.device !== null)
+				await this.sendAssignment(result.deviceSwitch, result.device);
+		});
+		this.switchLock = run.catch(() => undefined);
+		await run;
+	}
+
+	private async claimTeamLocked(clientId: string, message: Extract<WebSocketMessage, { type: "AR_TEAM_CLAIM_REQUESTED" }>) {
+		await this.recoverPendingClaim();
+		const { teamId, takeover, expectedOccupantId, expectedAssignmentVersion } = message.payload;
+		const requestHash = await sha256Hex(JSON.stringify([clientId, teamId, takeover, expectedOccupantId, expectedAssignmentVersion]));
+		const requestKey = `ar_team_claim:${message.requestId}`;
+		const saved = await this.ctx.storage.get<{ clientId: string; teamId: TeamId; version: number; requestHash: string }>(requestKey);
+		const registered = await listActiveArDevices(this.env.game_server_db);
+		const occupant = registered.find(device => device.teamSlot === teamId) ?? null;
+		const currentId = await this.ctx.storage.get<string>(CURRENT_SWITCH_KEY);
+		const current = currentId === undefined ? undefined : await this.ctx.storage.get<DeviceSwitch>(switchKey(currentId));
+		const state = current === undefined || current.replacedAt !== null ? null : await gameState(this.env, current.targetSessionId).getState();
+		const activeSwitch = state !== null && state.status !== "FINISHED" ? current! : null;
+		const sessionId = activeSwitch?.targetSessionId ?? null;
+		const none = { victimId: null, oldSessions: [] as { sessionId: string; assignments: { clientId: string; assignmentVersion: number; switchId: string }[] }[], deviceSwitch: null, device: null };
+		if (saved !== undefined && (saved.requestHash !== requestHash || saved.clientId !== clientId || saved.teamId !== teamId ||
+			occupant?.clientId !== clientId || occupant.assignmentVersion !== saved.version)) return {
+			...none, payload: { status: "STALE" as const, teamId, sessionId, occupantId: occupant?.clientId ?? null, assignmentVersion: occupant?.assignmentVersion ?? null },
+		};
+		if (occupant !== null && occupant.clientId !== clientId && !takeover) return {
+			...none, payload: { status: "TEAM_IN_USE" as const, teamId, sessionId, occupantId: occupant.clientId, assignmentVersion: occupant.assignmentVersion },
+		};
+		if (takeover && occupant?.clientId !== clientId && (occupant === null || occupant.clientId !== expectedOccupantId || occupant.assignmentVersion !== expectedAssignmentVersion)) return {
+			...none, payload: { status: "STALE" as const, teamId, sessionId, occupantId: occupant?.clientId ?? null, assignmentVersion: occupant?.assignmentVersion ?? null },
+		};
+		const prior = await findArDevice(this.env.game_server_db, clientId);
+		const same = prior !== null && !prior.revoked && prior.teamSlot === teamId &&
+			prior.assignment?.sessionId === sessionId && prior.assignment?.teamId === teamId && prior.switchId === (activeSwitch?.switchId ?? null);
+		// With no active session both optional sides are null, rather than undefined.
+		const sameUnassigned = prior !== null && !prior.revoked && prior.teamSlot === teamId && sessionId === null && prior.assignment === null;
+		const already = same || sameUnassigned;
+		const version = already ? prior!.assignmentVersion : (prior?.assignmentVersion ?? 0) + 1;
+		const priorRecord = activeSwitch?.devices.find(device => device.clientId === clientId && device.teamId === teamId && device.assignmentVersion === version);
+		const victim = occupant !== null && occupant.clientId !== clientId ? occupant : null;
+		const oldSlots = [victim, !already ? prior : null].flatMap(old => old?.assignment ? [old.assignment] : []);
+		const pending: PendingClaim = { clientId, teamId, sessionId, switchId: activeSwitch?.switchId ?? null,
+			version, victim, prior: !already ? prior : null, requestId: message.requestId, requestHash };
+		if (!already) await this.ctx.storage.put(PENDING_CLAIM_KEY, pending);
+		if (!already && !await claimAnonymousArDevice(this.env.game_server_db, {
+			clientId, teamId, sessionId, switchId: activeSwitch?.switchId ?? null,
+			assignmentVersion: version, victimId: occupant?.clientId === clientId ? null : occupant?.clientId ?? null,
+			victimVersion: occupant?.clientId === clientId ? null : occupant?.assignmentVersion ?? null,
+			oldSlots,
+		})) {
+			await this.ctx.storage.delete(PENDING_CLAIM_KEY);
+			const latest = (await listActiveArDevices(this.env.game_server_db)).find(entry => entry.teamSlot === teamId) ?? null;
+			return { ...none, payload: { status: "STALE" as const, teamId, sessionId,
+				occupantId: latest?.clientId ?? null, assignmentVersion: latest?.assignmentVersion ?? null } };
+		}
+		if (!already) await this.recoverPendingClaim();
+		let updated = activeSwitch;
+		let device = priorRecord ?? null;
+		if (!already && updated !== null) {
+			updated = (await this.ctx.storage.get<DeviceSwitch>(switchKey(updated.switchId))) ?? updated;
+			device = updated.devices.find(entry => entry.clientId === clientId && entry.assignmentVersion === version) ?? null;
+		}
+		if (updated !== null && device === null) {
+			device = { clientId, teamId, previousVersion: Math.max(0, version - 1), assignmentVersion: version,
+				assigned: true, gameConnection: null, connectedReport: null, latestIssue: null, ready: null, failure: null };
+			updated = { ...updated, completedAt: null,
+				devices: [...updated.devices.filter(entry => entry.clientId !== clientId && entry.teamId !== teamId), device] };
+			await this.ctx.storage.put(switchKey(updated.switchId), updated);
+		}
+		if (already && saved === undefined) await this.ctx.storage.put(requestKey, { clientId, teamId, version, requestHash });
+		return { payload: { status: "CLAIMED" as const, teamId, sessionId, occupantId: clientId, assignmentVersion: version },
+			victimId: null, oldSessions: none.oldSessions,
+			deviceSwitch: updated, device };
+	}
+
+	/** Complete a claim interrupted between D1's transaction and DO state/old-socket cleanup. */
+	private async recoverPendingClaim(): Promise<void> {
+		const pending = await this.ctx.storage.get<PendingClaim>(PENDING_CLAIM_KEY);
+		if (pending === undefined) return;
+		const row = await findArDevice(this.env.game_server_db, pending.clientId);
+		const applied = row !== null && !row.revoked && row.teamSlot === pending.teamId &&
+			row.assignmentVersion === pending.version && row.switchId === pending.switchId &&
+			(row.assignment?.sessionId ?? null) === pending.sessionId &&
+			(row.assignment?.teamId ?? null) === (pending.sessionId === null ? null : pending.teamId);
+		if (!applied) {
+			// A legacy Staff operation can supersede the D1 transaction while this journal is pending.
+			// Reconcile the switch against D1 instead of silently restoring obsolete QR/connection state.
+			await this.reconcileSupersededClaim(pending);
+			await this.ctx.storage.delete(PENDING_CLAIM_KEY);
+			return;
+		}
+		if (pending.switchId !== null) await this.ctx.storage.transaction(async tx => {
+			const currentId = await tx.get<string>(CURRENT_SWITCH_KEY);
+			const current = await tx.get<DeviceSwitch>(switchKey(pending.switchId!));
+			if (currentId !== pending.switchId || current === undefined || current.replacedAt !== null ||
+				current.targetSessionId !== pending.sessionId) throw new Error("Cannot recover anonymous claim for a replaced switch");
+			const existing = current.devices.find(entry => entry.clientId === pending.clientId &&
+				entry.teamId === pending.teamId && entry.assignmentVersion === pending.version);
+			if (existing === undefined) {
+				const device: DeviceSwitchRecord = { clientId: pending.clientId, teamId: pending.teamId,
+					previousVersion: Math.max(0, pending.version - 1), assignmentVersion: pending.version,
+					assigned: true, gameConnection: null, connectedReport: null, latestIssue: null, ready: null, failure: null };
+				await tx.put(switchKey(current.switchId), { ...current, completedAt: null,
+					devices: [...current.devices.filter(entry => entry.clientId !== pending.clientId && entry.teamId !== pending.teamId), device] });
+			}
+		});
+		if (pending.victim !== null) {
+			for (const socket of this.ctx.getWebSockets()) {
+				const attachment = this.attachmentOf(socket);
+				if (socket.readyState === 1 && attachment?.clientId === pending.victim.clientId &&
+					(attachment.assignmentVersion === undefined || attachment.assignmentVersion === pending.victim.assignmentVersion))
+					safeClose(socket, REPLACED_CONNECTION_CLOSE_CODE, "Team claimed by another device");
+			}
+		}
+		const oldSessions = new Map<string, { clientId: string; assignmentVersion: number; switchId: string }[]>();
+		for (const old of [pending.victim, pending.prior]) {
+			if (!old?.assignment || old.switchId === null) continue;
+			const items = oldSessions.get(old.assignment.sessionId) ?? [];
+			items.push({ clientId: old.clientId, assignmentVersion: old.assignmentVersion, switchId: old.switchId });
+			oldSessions.set(old.assignment.sessionId, items);
+		}
+		for (const [sessionId, assignments] of oldSessions) await gameState(this.env, sessionId).closeDeviceAssignments(assignments);
+		await this.ctx.storage.transaction(async tx => {
+			await tx.put(`ar_team_claim:${pending.requestId}`, { clientId: pending.clientId, teamId: pending.teamId,
+				version: pending.version, requestHash: pending.requestHash });
+			await tx.delete(PENDING_CLAIM_KEY);
+		});
+	}
+
+	private async reconcileSupersededClaim(pending: PendingClaim): Promise<void> {
+		const active = await listActiveArDevices(this.env.game_server_db);
+		const activeById = new Map(active.map(device => [device.clientId, device]));
+		const matches = (old: ArDevice) => {
+			const next = activeById.get(old.clientId);
+			return next !== undefined && next.teamSlot === old.teamSlot && next.assignmentVersion === old.assignmentVersion &&
+				next.switchId === old.switchId && next.assignment?.sessionId === old.assignment?.sessionId &&
+				next.assignment?.teamId === old.assignment?.teamId;
+		};
+		const obsolete: ArDevice[] = [pending.victim, pending.prior].filter((old): old is ArDevice => old !== null && !matches(old));
+		await this.reconcileCurrentSwitch(active);
+		for (const old of obsolete) {
+			for (const socket of this.ctx.getWebSockets()) {
+				const attachment = this.attachmentOf(socket);
+				if (socket.readyState === 1 && attachment?.clientId === old.clientId &&
+					(attachment.assignmentVersion === undefined || attachment.assignmentVersion === old.assignmentVersion))
+					safeClose(socket, REPLACED_CONNECTION_CLOSE_CODE, "Device assignment changed");
+			}
+			if (old.assignment !== null && old.switchId !== null)
+				await gameState(this.env, old.assignment.sessionId).closeDeviceAssignments([
+					{ clientId: old.clientId, assignmentVersion: old.assignmentVersion, switchId: old.switchId },
+				]);
+		}
+	}
+
+	private async reconcileCurrentSwitch(active?: ArDevice[]): Promise<void> {
+		active ??= await listActiveArDevices(this.env.game_server_db);
+		const activeById = new Map(active.map(device => [device.clientId, device]));
+		await this.ctx.storage.transaction(async tx => {
+		const currentId = await tx.get<string>(CURRENT_SWITCH_KEY);
+		const current = currentId === undefined ? undefined : await tx.get<DeviceSwitch>(switchKey(currentId));
+		if (current !== undefined && current.replacedAt === null) {
+			const kept = current.devices.filter(entry => {
+				const next = activeById.get(entry.clientId);
+				if (next === undefined || next.teamSlot !== entry.teamId) return false;
+				if (!entry.assigned) return true;
+				return next.switchId === current.switchId && next.assignmentVersion === entry.assignmentVersion &&
+					next.assignment?.sessionId === current.targetSessionId && next.assignment.teamId === entry.teamId;
+			});
+			for (const device of active) {
+				if (device.switchId !== current.switchId || device.assignment?.sessionId !== current.targetSessionId ||
+					device.assignment.teamId !== device.teamSlot || kept.some(entry => entry.clientId === device.clientId)) continue;
+				kept.push({ clientId: device.clientId, teamId: device.assignment.teamId,
+					previousVersion: Math.max(0, device.assignmentVersion - 1), assignmentVersion: device.assignmentVersion,
+					assigned: true, gameConnection: null, connectedReport: null, latestIssue: null, ready: null, failure: null });
+			}
+			if (kept.length !== current.devices.length || kept.some((entry, index) => entry !== current.devices[index]))
+				await tx.put(switchKey(current.switchId), this.withCompletion({ ...current, devices: kept, completedAt: null }));
+		}
+		});
 	}
 
 	private async handleStatusReport(
@@ -445,6 +752,10 @@ export class DeviceManager extends DurableObject<RuntimeEnv> {
 	}
 
 	private async sendAssignment(deviceSwitch: DeviceSwitch, device: DeviceSwitchRecord): Promise<void> {
+		const assigned = await findArDevice(this.env.game_server_db, device.clientId);
+		if (assigned === null || assigned.revoked || assigned.switchId !== deviceSwitch.switchId ||
+			assigned.assignmentVersion !== device.assignmentVersion || assigned.assignment?.sessionId !== deviceSwitch.targetSessionId ||
+			assigned.assignment.teamId !== device.teamId) return;
 		const message = createEnvelope("AR_SESSION_ASSIGNMENT_SET", {
 			sessionId: null, teamId: null,
 			payload: {
@@ -455,12 +766,16 @@ export class DeviceManager extends DurableObject<RuntimeEnv> {
 		for (const socket of this.ctx.getWebSockets()) {
 			const attachment = this.attachmentOf(socket);
 			if (socket.readyState === 1 && attachment?.clientId === device.clientId
-				&& await this.credentialCurrent(socket, attachment)) sendJson(socket, message);
+				&& await this.credentialCurrent(socket, attachment)) {
+				socket.serializeAttachment({ ...attachment, assignmentVersion: device.assignmentVersion } satisfies ManagementAttachment);
+				sendJson(socket, message);
+			}
 		}
 	}
 
 	private async credentialCurrent(socket: WebSocket, attachment: ManagementAttachment): Promise<boolean> {
 		try {
+			if (attachment.anonymous && attachment.clientId !== null && isAnonymousArId(attachment.clientId)) return true;
 			if (attachment.clientId !== null && attachment.credentialHash !== undefined
 				&& await isArCredentialCurrent(this.env.game_server_db, attachment.clientId, attachment.credentialHash)) return true;
 		} catch {
@@ -481,11 +796,23 @@ export class DeviceManager extends DurableObject<RuntimeEnv> {
 	}
 
 	/** Notices for an old switch, session or version are ignored; they cannot change the current state. */
-	private async updateCurrentDevice(notice: GameConnectionNotice, update: (device: DeviceSwitchRecord) => DeviceSwitchRecord): Promise<boolean> {
-		const found = await this.findCurrentDevice(notice);
-		if (found === null) return false;
-		await this.ctx.storage.put(switchKey(found.deviceSwitch.switchId), this.withCompletion(this.replaceDevice(found.deviceSwitch, update(found.device))));
-		return true;
+	private async updateCurrentDevice(notice: GameConnectionNotice, update: (device: DeviceSwitchRecord) => DeviceSwitchRecord,
+		allowConnectionNoticeDuringClaim = false): Promise<boolean> {
+		// GameState calls this under its own lifecycle lock: use an atomic local transaction,
+		// not switchLock, to avoid cyclic RPC waits during session switching or QR issuance.
+		return this.ctx.storage.transaction(async tx => {
+			// Open/close notices update only an already-matching generation: preserve them if a
+			// claim later aborts. QR issuance must wait until the affected assignment is stable.
+			if (!allowConnectionNoticeDuringClaim && claimAffectsTeam(await tx.get<PendingClaim>(PENDING_CLAIM_KEY), notice.teamId)) return false;
+			const currentId = await tx.get<string>(CURRENT_SWITCH_KEY);
+			if (currentId !== notice.switchId) return false;
+			const current = await tx.get<DeviceSwitch>(switchKey(notice.switchId));
+			if (current === undefined || current.replacedAt !== null || current.targetSessionId !== notice.sessionId) return false;
+			const device = current.devices.find(entry => entry.clientId === notice.clientId);
+			if (device === undefined || device.teamId !== notice.teamId || device.assignmentVersion !== notice.assignmentVersion) return false;
+			await tx.put(switchKey(current.switchId), this.withCompletion(this.replaceDevice(current, update(device))));
+			return true;
+		});
 	}
 
 	private replaceDevice(deviceSwitch: DeviceSwitch, device: DeviceSwitchRecord): DeviceSwitch {

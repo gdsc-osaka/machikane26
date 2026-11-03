@@ -19,10 +19,13 @@ try {
 } finally { Module._load = originalLoad; }
 
 function storage(values) {
-  return {
+  const store = {
     get: async (key) => structuredClone(values.get(key)),
     put: async (key, value) => values.set(key, structuredClone(value)),
+    delete: async (key) => values.delete(key),
   };
+  store.transaction = async (callback) => callback(store);
+  return store;
 }
 function socket(identity, device) {
   return {
@@ -114,6 +117,68 @@ test("an AR QR failure permits a replacement, and concurrent replacements still 
   } finally { f.db.close(); }
 });
 
+test("QR issuance interrupted by an aborted team claim can be retried by the original device", async () => {
+  const f = fixture();
+  try {
+    await f.state.webSocketMessage(f.first, f.request());
+    const record = f.managerValues.get("switch:switch-1");
+    record.devices[0].failure = { errorCode: "QR_RENDER_FAILED", retryable: true, issueRequestId: f.ar.sent[0].payload.issueRequestId, at: "now" };
+    const manager = f.env.DEVICE_MANAGER.getByName();
+    const original = manager.recordQrIssue.bind(manager);
+    let interrupt = true;
+    manager.recordQrIssue = async (...args) => {
+      if (!interrupt) return original(...args);
+      interrupt = false;
+      f.managerValues.set("pending_anonymous_claim", { teamId: "A", victim: null, prior: null });
+      const result = await original(...args);
+      f.managerValues.delete("pending_anonymous_claim"); // claim lost CAS, old device remains assigned
+      return result;
+    };
+    await f.state.webSocketMessage(f.second, f.request());
+    assert.equal(f.second.sent.at(-1).type, "ERROR");
+    assert.equal(f.second.sent.at(-1).payload.code, "INVALID_STATE");
+    assert.equal(f.ar.sent.length, 1, "the unrecorded QR is never delivered");
+    await f.state.webSocketMessage(f.second, f.request());
+    assert.equal(f.second.sent.at(-1).type, "PARTICIPANT_JOIN_QR_REQUESTED_RESULT");
+    assert.equal(f.ar.sent.length, 2);
+    assert.equal(f.db.prepare("SELECT COUNT(*) n FROM participant_join_codes WHERE revoked_at IS NULL AND redeemed_at IS NULL").get().n, 1);
+  } finally { f.db.close(); }
+});
+
+test("a QR delivery failure recorded during an aborted claim permits reissue", async () => {
+  const f = fixture();
+  try {
+    const manager = f.env.DEVICE_MANAGER.getByName();
+    const original = manager.recordQrIssue.bind(manager);
+    const send = f.ar.send;
+    manager.recordQrIssue = async (...args) => {
+      const result = await original(...args);
+      f.managerValues.set("pending_anonymous_claim", { teamId: "A", victim: null, prior: null });
+      return result;
+    };
+    f.ar.send = () => { throw Error("injected QR delivery failure"); };
+    await f.state.webSocketMessage(f.first, f.request());
+    const failed = f.managerValues.get("switch:switch-1").devices[0];
+    assert.equal(failed.failure.errorCode, "QR_UNAVAILABLE");
+    f.managerValues.delete("pending_anonymous_claim"); // the competing claim did not commit
+    manager.recordQrIssue = original;
+    f.ar.send = send;
+    await f.state.webSocketClose(f.ar, 1006);
+    f.ar.readyState = 1;
+    const attachment = f.ar.deserializeAttachment();
+    attachment.device.connectionId = "reconnected-after-failed-delivery";
+    await manager.gameConnectionOpened(f.state.deviceNotice(attachment));
+    const switched = f.managerValues.get("switch:switch-1");
+    switched.devices[0] = applyStatusReport(switched, switched.devices[0], {
+      status: "CONNECTED", switchId: "switch-1", assignmentVersion: 1, issueRequestId: null,
+    }, "reconnected", Date.now()).device;
+    await f.state.webSocketMessage(f.second, f.request());
+    assert.equal(f.second.sent.at(-1).type, "PARTICIPANT_JOIN_QR_REQUESTED_RESULT");
+    assert.equal(f.ar.sent.length, 1);
+    assert.equal(f.managerValues.get("switch:switch-1").devices[0].failure, null);
+  } finally { f.db.close(); }
+});
+
 test("an expired QR can be renewed without an AR failure report", async () => {
   const f = fixture();
   try {
@@ -173,3 +238,30 @@ for (const interruption of ["closed-socket", "send-error", "save-error"]) {
     } finally { f.db.close(); }
   });
 }
+
+test("only the first connection of a newly redeemed Access hides the AR's QR and marks the team JOINED", async () => {
+  const f = fixture();
+  try {
+    await f.state.webSocketMessage(f.first, f.request());
+    assert.equal(f.ar.sent.at(-1).type, "PARTICIPANT_JOIN_QR_SET");
+    const joinedDevice = () => f.managerValues.get("switch:switch-1").devices[0];
+    // A connection that was not redeemed just now (a fixture or older Access) announces nothing.
+    await f.state.participantAccessRedeemed("A", "access-new");
+    await f.state.announceParticipantJoined("qr-session", "A", "access-old");
+    assert.equal(f.ar.sent.at(-1).type, "PARTICIPANT_JOIN_QR_SET");
+    assert.equal(joinedDevice().participantJoinedAt ?? null, null);
+
+    await f.state.announceParticipantJoined("qr-session", "A", "access-new");
+    const joined = f.ar.sent.at(-1);
+    assert.deepEqual([joined.type, joined.sessionId, joined.teamId, joined.payload], ["PARTICIPANT_JOINED", "qr-session", "A", {}]);
+    assert.equal(typeof joinedDevice().participantJoinedAt, "string");
+    const sent = f.ar.sent.length;
+    // Its reconnect, even after DO reconstruction, does not announce again.
+    await new GameState(f.ctx, f.env).announceParticipantJoined("qr-session", "A", "access-new");
+    assert.equal(f.ar.sent.length, sent);
+    // The used QR can be replaced for another phone without an AR failure report.
+    await f.state.webSocketMessage(f.first, f.request());
+    assert.equal(f.ar.sent.at(-1).type, "PARTICIPANT_JOIN_QR_SET");
+    assert.equal(joinedDevice().participantJoinedAt, null);
+  } finally { f.db.close(); }
+});

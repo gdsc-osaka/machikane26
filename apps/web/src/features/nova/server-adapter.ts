@@ -12,6 +12,7 @@ import type {
   NovaTeamSnapshot,
 } from "./model.ts";
 import { staffSocketUrl } from "../../lib/staff-connection.ts";
+import { ClockSync, serverClock } from "../../lib/game-server/server-clock.ts";
 
 const CANONICAL_TEAM_IDS: readonly TeamId[] = ["A", "B", "C", "D"];
 
@@ -111,6 +112,8 @@ export function toNovaSnapshot(params: {
     stopWaveEffectStartedAt: payload.stopWaveEffectStartedAt ?? null,
     stopWaveEffectEndsAt: payload.stopWaveEffectEndsAt ?? null,
     gameClearedAt: payload.gameClearedAt ?? null,
+    interferenceStartedAt: payload.interferenceStartedAt ?? null,
+    interferenceEndsAt: payload.interferenceEndsAt ?? null,
   };
 }
 
@@ -153,7 +156,6 @@ export function evaluateIncomingStateSync(
       accepted: true;
       tracker: VersionTrackerState;
       snapshot: NovaSnapshot;
-      isInitialInEpoch: boolean;
     }
   | {
       accepted: false;
@@ -184,7 +186,6 @@ export function evaluateIncomingStateSync(
     };
   }
 
-  const isInitialInEpoch = tracker.lastStateVersion === -1;
   const nextSeq = tracker.receivedSeq + 1;
   const nextTracker: VersionTrackerState = {
     ...tracker,
@@ -205,7 +206,6 @@ export function evaluateIncomingStateSync(
     accepted: true,
     tracker: nextTracker,
     snapshot,
-    isInitialInEpoch,
   };
 }
 
@@ -315,51 +315,174 @@ export function parseIncomingStaffFrame(raw: string):
 export type NovaStaffSocketStatus = "disconnected" | "connecting" | "open" | "auth_expired";
 
 export interface NovaStaffSocketCallbacks {
-  onSnapshot: (snapshot: NovaSnapshot, isInitialOrReconnectedSync: boolean) => void;
+  onSnapshot: (snapshot: NovaSnapshot) => void;
   onStatusChange: (status: NovaStaffSocketStatus, detail?: string) => void;
   onSyncTimeoutChange: (timedOut: boolean) => void;
 }
+
+/**
+ * 接続を試みてから開くまでの上限。
+ * 通信が途切れている間に始めた試行は、パケットが落ちると開きも閉じもしないまま残る
+ * （Chromium は最大240秒待つ）。その間は通信が戻っても張り直さないので、上限を超えた試行は捨てる。
+ */
+export const NOVA_STAFF_CONNECT_TIMEOUT_MS = 5_000;
+/** 張り直す間隔の上限。瞬断のあとに長く待たないよう短く抑える。 */
+export const NOVA_STAFF_MAX_RETRY_MS = 5_000;
+/** この間なにも受信しなければ状態を取り直し、接続が生きているかを確かめる。 */
+export const NOVA_STAFF_IDLE_PROBE_MS = 20_000;
+
+const AUTH_CLOSE_CODES = [4401, 4403, 1008];
 
 /**
  * 操作画面（Control）が保持する Staff WebSocket アダプタ。
  * - 既存の staffSocketUrl と STATE_SYNC_REQUESTED のみを使用する（ゲーム進行の変更要求は一切送らない）。
  * - 再接続時は connectionEpoch を更新し、古い世代の受信を破棄する。
  * - 非重複の限定 STATE_SYNC_REQUESTED 要求と 5秒タイムアウト検知を提供する。
+ * - 通信が途切れたら、認証切れでない限り最長 NOVA_STAFF_MAX_RETRY_MS 間隔で張り直し続ける。
+ *   次の接続も切断とみなして捨て、張り直す。
+ *   - 開くまでに NOVA_STAFF_CONNECT_TIMEOUT_MS を超えた試行
+ *   - 状態の要求に syncTimeoutMs 以内に応答しない接続（切断に気づけていない接続）
+ *   ブラウザが通信の復帰（online）や画面の再表示を知らせたら、待たずにすぐ張り直す。
  */
 export function createNovaStaffSocketAdapter(params: {
   url: string;
   sessionId: string;
   callbacks: NovaStaffSocketCallbacks;
   syncTimeoutMs?: number;
+  connectTimeoutMs?: number;
+  maxRetryMs?: number;
+  idleProbeMs?: number;
 }) {
   const syncTimeoutMs = params.syncTimeoutMs ?? 5000;
+  const connectTimeoutMs = params.connectTimeoutMs ?? NOVA_STAFF_CONNECT_TIMEOUT_MS;
+  const maxRetryMs = params.maxRetryMs ?? NOVA_STAFF_MAX_RETRY_MS;
+  const idleProbeMs = params.idleProbeMs ?? NOVA_STAFF_IDLE_PROBE_MS;
   let currentSessionId = params.sessionId;
   let ws: WebSocket | null = null;
   let closedByUs = false;
+  let authExpired = false;
   let retryMs = 1000;
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  let connectTimer: ReturnType<typeof setTimeout> | null = null;
+  let idleTimer: ReturnType<typeof setInterval> | null = null;
+  let lastReceivedAt = 0;
   let resyncDebounceTimer: ReturnType<typeof setTimeout> | null = null;
   let inFlightSyncTimer: ReturnType<typeof setTimeout> | null = null;
   let inFlightSyncRequest = false;
+  let syncTimedOut = false;
+  let clockSync: ClockSync | null = null;
+  let lastSnapshot: NovaSnapshot | null = null;
+
+  function publishSnapshot(snapshot: NovaSnapshot) {
+    lastSnapshot = snapshot;
+    params.callbacks.onSnapshot({
+      ...snapshot,
+      serverClock: serverClock.estimate() ? {
+        browserTimeMs: performance.timeOrigin + performance.now(),
+        serverTimeMs: serverClock.now(),
+      } : undefined,
+    });
+  }
+
+  const onVisible = () => {
+    if (document.hidden) return;
+    if (ws?.readyState === WebSocket.OPEN) clockSync?.resync();
+    else reconnectNow();
+  };
+  const onOnline = () => reconnectNow();
+  if (typeof document !== "undefined") document.addEventListener("visibilitychange", onVisible);
+  if (typeof window !== "undefined") window.addEventListener("online", onOnline);
 
   let tracker = createVersionTracker(
     currentSessionId,
     `conn-${currentSessionId}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
   );
 
+  function setSyncTimedOut(timedOut: boolean) {
+    if (syncTimedOut === timedOut) return;
+    syncTimedOut = timedOut;
+    params.callbacks.onSyncTimeoutChange(timedOut);
+  }
+
   function clearInFlightTimer() {
     if (inFlightSyncTimer !== null) {
       clearTimeout(inFlightSyncTimer);
       inFlightSyncTimer = null;
     }
-    if (inFlightSyncRequest) {
-      inFlightSyncRequest = false;
-      params.callbacks.onSyncTimeoutChange(false);
+    inFlightSyncRequest = false;
+  }
+
+  /** いまの接続に紐づくタイマーと時刻合わせを止める。 */
+  function stopConnectionWork() {
+    clockSync?.stop();
+    clockSync = null;
+    if (connectTimer !== null) {
+      clearTimeout(connectTimer);
+      connectTimer = null;
+    }
+    if (idleTimer !== null) {
+      clearInterval(idleTimer);
+      idleTimer = null;
+    }
+    clearInFlightTimer();
+  }
+
+  /** 接続を手放す。手放した接続からの通知は受け取らない。 */
+  function discardSocket(socket: WebSocket) {
+    if (ws === socket) ws = null;
+    socket.onopen = null;
+    socket.onmessage = null;
+    socket.onclose = null;
+    socket.onerror = null;
+    try {
+      socket.close();
+    } catch {
+      // Already closed.
     }
   }
 
+  function scheduleReconnect() {
+    if (closedByUs || authExpired) return;
+    if (reconnectTimer !== null) clearTimeout(reconnectTimer);
+    reconnectTimer = setTimeout(() => {
+      reconnectTimer = null;
+      openSocket();
+    }, retryMs);
+    retryMs = Math.min(retryMs * 2, maxRetryMs);
+  }
+
+  /** 接続を失った。認証切れでなければ切断として知らせ、間隔をおいて張り直す。 */
+  function connectionLost(socket: WebSocket) {
+    if (ws !== socket) return;
+    discardSocket(socket);
+    stopConnectionWork();
+    // 認証切れは張り直しても戻らない。表示も auth_expired のまま変えない。
+    if (authExpired) return;
+    params.callbacks.onStatusChange("disconnected");
+    scheduleReconnect();
+  }
+
+  /** 通信が戻ったとき・画面に戻ったとき。張り直しの待ちや応答のない試行を捨てて、すぐ張り直す。 */
+  function reconnectNow() {
+    if (closedByUs || authExpired) return;
+    if (ws?.readyState === WebSocket.OPEN) {
+      // 開いて見えても切れているかもしれない。応答がなければ syncTimeoutMs 後に張り直す。
+      requestStateSyncNow();
+      return;
+    }
+    if (ws) discardSocket(ws);
+    stopConnectionWork();
+    if (reconnectTimer !== null) {
+      clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+    }
+    retryMs = 1000;
+    openSocket();
+  }
+
   function requestStateSyncNow(): boolean {
-    if (!ws || ws.readyState !== WebSocket.OPEN) return false;
+    const socket = ws;
+    if (!socket || authExpired || socket.readyState !== WebSocket.OPEN) return false;
     if (inFlightSyncRequest) return false; // Non-overlapping (Argon #4)
 
     const req = buildStateSyncRequestedEnvelope(currentSessionId);
@@ -367,10 +490,12 @@ export function createNovaStaffSocketAdapter(params: {
     inFlightSyncTimer = setTimeout(() => {
       inFlightSyncRequest = false;
       inFlightSyncTimer = null;
-      params.callbacks.onSyncTimeoutChange(true);
+      setSyncTimedOut(true);
+      // 応答のない接続は、ブラウザが切断に気づいていなくても張り直す。
+      connectionLost(socket);
     }, syncTimeoutMs);
 
-    ws.send(JSON.stringify(req));
+    socket.send(JSON.stringify(req));
     return true;
   }
 
@@ -383,33 +508,68 @@ export function createNovaStaffSocketAdapter(params: {
   }
 
   function openSocket() {
-    if (closedByUs) return;
+    if (closedByUs || authExpired) return;
+    lastSnapshot = null;
     const epoch = `conn-${currentSessionId}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     tracker = createVersionTracker(currentSessionId, epoch);
     params.callbacks.onStatusChange("connecting");
 
     const targetUrl = buildStaffSocketUrl(params.url, currentSessionId);
-    const socket = new WebSocket(targetUrl);
+    let socket: WebSocket;
+    try {
+      socket = new WebSocket(targetUrl);
+    } catch {
+      params.callbacks.onStatusChange("disconnected");
+      scheduleReconnect();
+      return;
+    }
     ws = socket;
+    connectTimer = setTimeout(() => {
+      connectTimer = null;
+      if (socket.readyState !== WebSocket.OPEN) connectionLost(socket);
+    }, connectTimeoutMs);
 
     socket.onopen = () => {
       if (ws !== socket || closedByUs) return;
+      if (connectTimer !== null) {
+        clearTimeout(connectTimer);
+        connectTimer = null;
+      }
       retryMs = 1000;
+      lastReceivedAt = Date.now();
+      idleTimer = setInterval(() => {
+        if (ws === socket && Date.now() - lastReceivedAt >= idleProbeMs) requestStateSyncNow();
+      }, idleProbeMs);
+      clockSync?.stop();
+      clockSync = new ClockSync(serverClock, envelope => {
+        if (ws === socket && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(envelope));
+      });
+      clockSync.start();
       params.callbacks.onStatusChange("open");
     };
 
     socket.onmessage = (event) => {
       if (ws !== socket || closedByUs) return;
+      lastReceivedAt = Date.now();
+      let raw: unknown = null;
+      try { raw = JSON.parse(String(event.data)); } catch { /* Existing parser below handles malformed frames. */ }
+      if (isMessage(raw) && clockSync?.handle(raw, serverClock.monotonic())) {
+        // Publish improved estimates even if no game state changed after the initial sync.
+        if (raw.type === "TIME_SYNC_RESULT" && lastSnapshot) publishSnapshot(lastSnapshot);
+        return;
+      }
       const parsed = parseIncomingStaffFrame(String(event.data));
 
       if (parsed.kind === "AUTH_ERROR") {
-        clearInFlightTimer();
+        // 張り直しを止めるのは、Server が認証切れの close code で閉じたときだけ（onclose）。
+        stopConnectionWork();
         params.callbacks.onStatusChange("auth_expired", `${parsed.code}: ${parsed.message}`);
         return;
       }
 
       if (parsed.kind === "STATE_SYNC") {
         clearInFlightTimer();
+        setSyncTimedOut(false);
         const effectiveSessionId = parsed.sessionId ?? currentSessionId;
         const evalRes = evaluateIncomingStateSync(tracker, {
           sessionId: effectiveSessionId,
@@ -421,7 +581,7 @@ export function createNovaStaffSocketAdapter(params: {
           return;
         }
         tracker = evalRes.tracker;
-        params.callbacks.onSnapshot(evalRes.snapshot, evalRes.isInitialInEpoch);
+        publishSnapshot(evalRes.snapshot);
         return;
       }
 
@@ -432,25 +592,21 @@ export function createNovaStaffSocketAdapter(params: {
 
     socket.onclose = (ev) => {
       if (ws !== socket) return;
-      clearInFlightTimer();
-      if (closedByUs) {
-        params.callbacks.onStatusChange("disconnected");
-        return;
-      }
-      if (ev.code === 4401 || ev.code === 4403 || ev.code === 1008) {
+      if (!authExpired && AUTH_CLOSE_CODES.includes(ev.code)) {
+        authExpired = true;
+        discardSocket(socket);
+        stopConnectionWork();
         params.callbacks.onStatusChange(
           "auth_expired",
           `WebSocket 認証エラーまたはセッション無効 (code=${ev.code})`
         );
         return;
       }
-      params.callbacks.onStatusChange("disconnected");
-      reconnectTimer = setTimeout(openSocket, retryMs);
-      retryMs = Math.min(retryMs * 2, 30_000);
+      connectionLost(socket);
     };
 
     socket.onerror = () => {
-      socket.close();
+      connectionLost(socket);
     };
   }
 
@@ -459,6 +615,7 @@ export function createNovaStaffSocketAdapter(params: {
   return {
     requestStateSync: requestStateSyncNow,
     switchSession(newSessionId: string) {
+      lastSnapshot = null;
       currentSessionId = newSessionId;
       if (reconnectTimer) {
         clearTimeout(reconnectTimer);
@@ -468,25 +625,21 @@ export function createNovaStaffSocketAdapter(params: {
         clearTimeout(resyncDebounceTimer);
         resyncDebounceTimer = null;
       }
-      clearInFlightTimer();
-      if (ws) {
-        const old = ws;
-        ws = null;
-        old.close();
-      }
+      if (ws) discardSocket(ws);
+      stopConnectionWork();
+      setSyncTimedOut(false);
+      authExpired = false;
       retryMs = 1000;
       openSocket();
     },
     close() {
+      if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onVisible);
+      if (typeof window !== "undefined") window.removeEventListener("online", onOnline);
       closedByUs = true;
       if (reconnectTimer) clearTimeout(reconnectTimer);
       if (resyncDebounceTimer) clearTimeout(resyncDebounceTimer);
-      clearInFlightTimer();
-      if (ws) {
-        const old = ws;
-        ws = null;
-        old.close();
-      }
+      if (ws) discardSocket(ws);
+      stopConnectionWork();
     },
   };
 }

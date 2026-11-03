@@ -38,6 +38,8 @@ export interface ReservationDetail {
   partySize: number;
   difficulty: Difficulty;
   status: "booked" | "checked_in" | "cancelled";
+  /** 枠の開始から10分を過ぎた。サーバーの時刻で判定した値で、端末の時計は使わない。 */
+  expired: boolean;
 }
 
 export interface BookSuccess extends Ticket {
@@ -45,13 +47,16 @@ export interface BookSuccess extends Ticket {
   slotId: string;
   partySize: number;
   difficulty: Difficulty;
+  /** 端末に残っていた予約と入れ替えた場合、キャンセルされた前の予約番号。 */
+  replacedReservationId?: string;
 }
 
 /** 枠が埋まった・受付が終わった等、やり直しを促す拒否。 */
 export interface BookRefused {
   ok: false;
   /** RATE_LIMITED は短時間に送りすぎ。時間をおけば同じ操作が通る。 */
-  reason: "PARTY_SIZE" | "FULL" | "CLOSED" | "PAST" | "UNKNOWN_SLOT" | "RATE_LIMITED";
+  /** CHECKED_IN は端末に受付済みで期限内の予約がある。期限が過ぎるまで次の予約を取れない。 */
+  reason: "PARTY_SIZE" | "FULL" | "CLOSED" | "PAST" | "UNKNOWN_SLOT" | "RATE_LIMITED" | "CHECKED_IN";
 }
 
 /** 予約システムそのものに繋がらない。現地受付へ案内する。 */
@@ -95,10 +100,16 @@ export async function fetchAvailability(
   return body.slots;
 }
 
+/**
+ * 予約は端末ごとに期限内1件まで。端末に控えがあれば必ず `replaces` で一緒に送り、
+ * サーバーが入れ替え（前の予約のキャンセル）か拒否かを決める。前の予約のキャンセルと
+ * 新しい予約を別々に送ると、新しい枠が埋まっていたときに両方を失う。
+ */
 export async function book(input: {
   slotId: string;
   partySize: number;
   difficulty: Difficulty;
+  replaces?: Ticket;
 }): Promise<BookSuccess | BookRefused> {
   const response = await postJson("/api/reserve/book", input);
   if (response.status === 409) {

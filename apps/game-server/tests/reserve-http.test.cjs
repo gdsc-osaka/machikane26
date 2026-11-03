@@ -313,3 +313,48 @@ test("a failing reservation desk returns 503, not a bare 500", async () => {
 	);
 	assert.equal(booking.status, 503);
 });
+
+test("public booking forwards the device's current ticket", async () => {
+	const desk = fakeDesk();
+	const replaces = { reservationId: "R9", cancelToken: TOKEN };
+	const response = await handleReserveRequest(
+		post("/api/reserve/book", { slotId: SLOT, partySize: 2, difficulty: "EASY", replaces }), envWith(desk), config, denyStaff,
+	);
+	assert.equal(response.status, 200);
+	assert.deepEqual(desk.calls.find((call) => call[0] === "book")[1].replaces, replaces);
+});
+
+test("a malformed ticket in a booking is a bad request", async () => {
+	const desk = fakeDesk();
+	for (const replaces of ["R9", { reservationId: "R9" }, { reservationId: "R9", cancelToken: "short" }]) {
+		const response = await handleReserveRequest(
+			post("/api/reserve/book", { slotId: SLOT, partySize: 2, difficulty: "EASY", replaces }), envWith(desk), config, denyStaff,
+		);
+		assert.equal(response.status, 400);
+	}
+});
+
+test("staff booking never replaces anything", async () => {
+	const desk = fakeDesk();
+	await handleReserveRequest(
+		post("/api/reserve/staff/book", { slotId: SLOT, partySize: 2, difficulty: "EASY", replaces: { reservationId: "R9", cancelToken: TOKEN } }, { cookie: STAFF_COOKIE }),
+		envWith(desk), config, allowStaff,
+	);
+	assert.equal(desk.calls.find((call) => call[0] === "book")[1].replaces, undefined);
+});
+
+test("lookup passes the server clock to the desk", async () => {
+	const desk = fakeDesk();
+	let seenNow;
+	desk.lookup = async (reservationId, token, nowMs) => {
+		seenNow = nowMs;
+		return { reservationId, slotId: SLOT, partySize: 2, difficulty: "EASY", status: "booked", expired: false };
+	};
+	const before = Date.now();
+	const response = await handleReserveRequest(
+		post("/api/reserve/lookup", { reservationId: "R0", cancelToken: TOKEN }), envWith(desk), config, denyStaff,
+	);
+	assert.equal(response.status, 200);
+	assert.ok(typeof seenNow === "number" && seenNow >= before);
+	assert.equal((await response.json()).expired, false);
+});

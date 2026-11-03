@@ -15,6 +15,7 @@ import { api, isMock } from "@/lib/api";
 import { formatTime } from "@/features/staff/labels";
 import { useWakeLock } from "@/features/staff/hooks/useWakeLock";
 import { CueButton } from "./CueButton";
+import { TimeLimitPanel } from "./TimeLimitPanel";
 import type { StaffSessionManagement } from "@machikane/ts-contracts";
 import { gameStartWaiting } from "@/features/staff/session-management/game-start-readiness";
 
@@ -89,7 +90,7 @@ function cueList(session: GameSession, management: StaffSessionManagement | null
     {
       id: "stopwave",
       label: "停止波演出",
-      detail: "NOVAの「3、2、1……送信！」に合わせて音とLEDを開始。演出が終わるとゲームクリア",
+      detail: "音とLED。終わるとゲームクリア",
       ready: canStartStopWaveEffect(session),
       waiting: "停止波ボタンの表示待ち",
       done: phase === "FINISHED",
@@ -180,6 +181,13 @@ export function CueScreen({
           モックで動いています。合図はどこにも届きません
         </p>
       )}
+
+      {/* 干渉中だけ出る。参加者・NOVA・Server の時間切れが同じ締切を読む */}
+      <TimeLimitPanel
+        phase={session.global.phase}
+        endsAt={session.global.interferenceEndsAt}
+        disabled={stale}
+      />
 
       {/* 画面の中心に1つだけ。親指の位置を覚えれば視線を落とさずに押せる */}
       <main className="flex flex-1 flex-col justify-center px-5 py-8">

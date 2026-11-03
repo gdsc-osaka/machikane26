@@ -19,6 +19,8 @@ const selectors = {
   "failed-qr": report("FAILED", "QR_RENDER_FAILED"),
   "failed-unavailable": report("FAILED", "QR_UNAVAILABLE"),
   "status-result": (value) => value.type === "AR_SESSION_SWITCH_STATUS_RESULT",
+  claim: (value) => value.type === "AR_TEAM_CLAIM_REQUESTED",
+  "claim-result": (value) => value.type === "AR_TEAM_CLAIM_RESULT",
 };
 function example(name) {
   const value = examples.find(selectors[name]);
@@ -109,8 +111,11 @@ test("management RESULT remains server-only despite having requestId and no stat
   const result = example("status-result");
   assert.equal(CLIENT_MESSAGE_TYPES.includes(result.type), false);
   assert.equal(CLIENT_MESSAGE_TYPES.includes("AR_SESSION_SWITCH_STATUS"), true);
+  assert.equal(CLIENT_MESSAGE_TYPES.includes("AR_TEAM_CLAIM_REQUESTED"), true);
+  assert.equal(CLIENT_MESSAGE_TYPES.includes("AR_TEAM_CLAIM_RESULT"), false);
   assert.deepEqual([...DEVICE_CONTROL_MESSAGE_TYPES].sort(), [
     "AR_SESSION_ASSIGNMENT_SET", "AR_SESSION_SWITCH_STATUS", "AR_SESSION_SWITCH_STATUS_RESULT",
+	"AR_TEAM_CLAIM_REQUESTED", "AR_TEAM_CLAIM_RESULT",
   ]);
   assert.equal(isMessage({ ...result, requestId: undefined }), false);
   assert.equal(isMessage(withPayload(result, { ok: false })), false);

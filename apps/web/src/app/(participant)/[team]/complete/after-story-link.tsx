@@ -8,6 +8,7 @@ import { resolveStage, useAfterStoryDeadline, useParticipantState } from "@/feat
 /**
  * 後日談への入口。全 team が CLEARED になってから出す。
  * 停止波の演出中（transmission）はまだクリアが確定していないので出さない。
+ * 後日談のページ自体は参加者Cookieなしで読めるので、URLを残しておけばあとからでも開ける。
  */
 export function AfterStoryLink() {
   const { snapshot } = useParticipantState();
@@ -16,8 +17,13 @@ export function AfterStoryLink() {
   if (resolveStage(snapshot) !== "clear" || deadline !== "valid") return null;
 
   return (
-    <PrimaryButton href={routes.afterStory} icon={<BookIcon className="h-[18px] w-[18px]" />}>
-      後日談を読む
-    </PrimaryButton>
+    <div className="flex flex-col items-center gap-2">
+      <PrimaryButton href={routes.afterStory} icon={<BookIcon className="h-[18px] w-[18px]" />}>
+        後日談を読む
+      </PrimaryButton>
+      <p className="text-caption text-center text-text-muted">
+        後日談のページのURLを保存・共有すれば、あとからでも読めます。
+      </p>
+    </div>
   );
 }

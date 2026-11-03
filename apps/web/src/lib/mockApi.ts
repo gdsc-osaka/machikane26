@@ -57,11 +57,16 @@ function isCorrectObservationYaw(yaw: number): boolean {
   return Math.min(difference, 360 - difference) <= 10;
 }
 
+/** Server の INTERFERENCE_DURATION_MS と同じ。未知信号の警告から18分 */
+const MOCK_INTERFERENCE_DURATION_MS = 18 * 60 * 1000;
+
 let globalState: GlobalState = {
   sessionStatus: "WAITING",
   phase: "OBSERVATION",
   sessionId: uid(),
   sharedObservations: mkInitialObservations(),
+  interferenceStartedAt: null,
+  interferenceEndsAt: null,
 };
 
 let teams: Record<TeamId, Team> = {
@@ -324,8 +329,30 @@ export async function startInterference(): Promise<void> {
     throw new ProtocolRejection("未知信号を発生させられる状態ではありません", false);
   }
   // チームごとの状態は動かさない。中謎に入ったかどうかはフェーズが表す
-  globalState = { ...globalState, phase: "INTERFERENCE" };
+  const startedAt = Date.now();
+  globalState = {
+    ...globalState,
+    phase: "INTERFERENCE",
+    interferenceStartedAt: new Date(startedAt).toISOString(),
+    interferenceEndsAt: new Date(startedAt + MOCK_INTERFERENCE_DURATION_MS).toISOString(),
+  };
   events.push(mkEvent("UNKNOWN_SIGNAL_RECEIVED", null, {}));
+  emitChange();
+}
+
+/**
+ * 制限時間を延長（正）・短縮（負）する。Server と同じく、干渉中で締切前のときだけ受け付け、
+ * 現在より前にはしない。モックは時間切れで自動的に最終送信へは進めない。
+ */
+export async function adjustInterferenceDeadline(deltaSec: number): Promise<void> {
+  const endsAt = globalState.interferenceEndsAt === null ? NaN : Date.parse(globalState.interferenceEndsAt);
+  if (globalState.phase !== "INTERFERENCE" || !Number.isFinite(endsAt) || endsAt <= Date.now()) {
+    throw new ProtocolRejection("制限時間を変更できる状態ではありません", false);
+  }
+  globalState = {
+    ...globalState,
+    interferenceEndsAt: new Date(Math.max(Date.now(), endsAt + deltaSec * 1000)).toISOString(),
+  };
   emitChange();
 }
 
@@ -381,6 +408,8 @@ export async function resetSession(): Promise<void> {
     phase: "OBSERVATION",
     sessionId: globalState.sessionId,
     sharedObservations: [],
+    interferenceStartedAt: null,
+    interferenceEndsAt: null,
   };
   teams = {
     A: mkTeam("A", teams.A.teamName),
@@ -537,6 +566,7 @@ export const mockGameApi: GameApi = {
   joinTeam,
   startAnalysis,
   startInterference,
+  adjustInterferenceDeadline,
   requestFinalTransmission,
   startStopWaveEffect,
   forceClearInterference,

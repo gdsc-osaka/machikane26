@@ -277,31 +277,61 @@
       ]
     },
     "clientHelloPayload": {
-      "type": "object",
-      "required": [
-        "role",
-        "clientId",
-        "clientVersion",
-        "deviceToken"
-      ],
-      "properties": {
-        "role": {
-          "$ref": "./common.schema.json#/$defs/deviceRole"
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "role",
+            "clientId",
+            "clientVersion",
+            "deviceToken"
+          ],
+          "properties": {
+            "role": {
+              "const": "AR"
+            },
+            "clientId": {
+              "$ref": "./common.schema.json#/$defs/id"
+            },
+            "clientVersion": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32
+            },
+            "deviceToken": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
         },
-        "clientId": {
-          "$ref": "./common.schema.json#/$defs/id"
-        },
-        "clientVersion": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 32
-        },
-        "deviceToken": {
-          "type": "string",
-          "minLength": 1
+        {
+          "type": "object",
+          "required": [
+            "role",
+            "clientId",
+            "clientVersion",
+            "deviceToken"
+          ],
+          "properties": {
+            "role": {
+              "const": "HARDWARE"
+            },
+            "clientId": {
+              "$ref": "./common.schema.json#/$defs/id"
+            },
+            "clientVersion": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32
+            },
+            "deviceToken": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "additionalProperties": false
         }
-      },
-      "additionalProperties": false
+      ]
     },
     "clientHelloResultPayload": {
       "type": "object",
@@ -501,8 +531,12 @@
         "afterStoryAvailableUntil": {
           "$ref": "./common.schema.json#/$defs/timestamp"
         },
+        "interferenceStartedAt": {
+          "description": "未知信号の警告の開始時刻（制限時間の数え始め）。干渉開始前はnull。Staffが締切を延長・短縮しても動かないので、クリアタイムや残り時間の割合はこの時刻から数える。旧Serverとの互換性のため省略可能。",
+          "$ref": "./common.schema.json#/$defs/nullableTimestamp"
+        },
         "interferenceEndsAt": {
-          "description": "未知信号の警告からの制限時間が切れる時刻（Serverが干渉開始時に確定）。干渉開始前はnull。",
+          "description": "未知信号の警告からの制限時間が切れる時刻（Serverが干渉開始時に確定し、Staffの延長・短縮で動く）。干渉開始前はnull。",
           "$ref": "./common.schema.json#/$defs/nullableTimestamp"
         },
         "observation": {
@@ -557,9 +591,21 @@
         "gameClearedAt": {
           "$ref": "./common.schema.json#/$defs/nullableTimestamp"
         },
+        "interferenceStartedAt": {
+          "description": "未知信号の警告の開始時刻（制限時間の数え始め）。干渉開始前はnull。Staffが締切を延長・短縮しても動かないので、クリアタイムや残り時間の割合はこの時刻から数える。旧Serverとの互換性のため省略可能。",
+          "$ref": "./common.schema.json#/$defs/nullableTimestamp"
+        },
+        "interferenceEndsAt": {
+          "description": "未知信号の警告からの制限時間が切れる時刻。参加者のSTATE_SYNCと同じ値で、NOVAの残り時間表示もこれを使う。干渉開始前はnull。旧Serverとの互換性のため省略可能。",
+          "$ref": "./common.schema.json#/$defs/nullableTimestamp"
+        },
         "finalTransmissionReason": {
           "description": "最終送信への遷移理由。STAFFはスタッフ・運営操作、TIMEOUTはServerの制限時間切れ。未遷移・旧保存データはnull。再送で変更しない。NOVAはTIMEOUTのとき大謎の完了を待たずQ05へ進む。旧Serverとの互換性のため省略可能。",
-          "enum": ["STAFF", "TIMEOUT", null]
+          "enum": [
+            "STAFF",
+            "TIMEOUT",
+            null
+          ]
         },
         "participatingTeamIds": {
           "description": "QRから入場したチーム。完了判定や演出の条件を、参加していないチームに引きずられないようにする",

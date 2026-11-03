@@ -1,0 +1,158 @@
+name: AR iOS build (manual)
+
+# 手動実行専用（Actions タブ → "AR iOS build (manual)" → Run workflow）。
+# Private repo では macOS runner の実行時間が Linux の10倍で消費されるため、
+# push / pull_request / main へのマージでは起動しない。
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: >-
+          build-and-package: macOS で ARLogic テストと unsigned build を通してから iPad 用 ZIP を作成（macOS 分を消費）。
+          package-only: ビルド検証なしで ZIP だけ作成（Ubuntu・約1分）。
+        type: choice
+        options:
+          - build-and-package
+          - package-only
+        default: build-and-package
+
+run-name: AR iOS ${{ inputs.mode }} @ ${{ github.ref_name }}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ar-ios-build-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+    working-directory: apps/ar-ios
+
+jobs:
+  build:
+    name: Test and unsigned build (macOS)
+    if: inputs.mode == 'build-and-package'
+    runs-on: macos-15
+    timeout-minutes: 15
+    env:
+      # Sources/MetalLibrary の metallib は Xcode 16.4 で生成済み。
+      DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Record toolchain
+        run: |
+          set -euo pipefail
+          mkdir -p .build/ci/logs
+          if [ ! -d "$DEVELOPER_DIR" ]; then
+            echo "::error::Xcode 16.4 is not installed on this runner ($DEVELOPER_DIR)."
+            ls -d /Applications/Xcode*.app || true
+            exit 1
+          fi
+          { sw_vers; xcodebuild -version; xcrun swiftc --version; xcodebuild -showsdks; xcrun --sdk iphoneos --show-sdk-version; } | tee .build/ci/logs/toolchain.log
+      - name: Run ARLogic tests
+        run: bash scripts/ci/test-ar-logic.sh
+      - name: Compile full iOS app without signing
+        run: bash scripts/ci/build-ios.sh
+      - name: Bound diagnostic artifacts
+        if: always()
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          for p in Path('.build/ci/logs').glob('*.log'):
+              data = p.read_bytes()
+              if len(data) > 2_000_000:
+                  p.write_bytes(b'[Artifact trimmed to final 2 MB; full log in Actions]\n' + data[-2_000_000:])
+          PY
+          {
+            echo "## Build logs"
+            echo
+            echo "\`ar-build-logs-*\` は診断ログ（.log）だけです。Swift Playgrounds で開くのは **\`MachikaneAR-iPad-*.zip\`** です。"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ar-build-logs-${{ github.run_id }}-${{ github.run_attempt }}
+          path: apps/ar-ios/.build/ci/logs/*.log
+          retention-days: 3
+          if-no-files-found: warn
+
+  package:
+    name: Package for Swift Playgrounds
+    needs: build
+    # build が成功したとき、または package-only で build を省いたときだけ ZIP を作る。
+    if: ${{ !cancelled() && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Create iPad ZIP from committed files
+        id: package
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/ipad"
+          # フォルダー名にコミットを付け、iPad の「ダウンロード」で旧版と名前が重複しないようにする。
+          node tools/playgrounds/package-ipad.mjs --versioned-root --out "$out"
+          zip=$(find "$out" -maxdepth 1 -name 'MachikaneAR-iPad-*.zip' -print -quit)
+          test -n "$zip"
+          echo "zip=$zip" >> "$GITHUB_OUTPUT"
+          echo "name=$(basename "$zip")" >> "$GITHUB_OUTPUT"
+          echo "root=MachikaneAR-${GITHUB_SHA::7}.swiftpm" >> "$GITHUB_OUTPUT"
+      - name: Verify ZIP layout
+        env:
+          ZIP: ${{ steps.package.outputs.zip }}
+          ROOT: ${{ steps.package.outputs.root }}
+        run: |
+          set -euo pipefail
+          unzip -tq "$ZIP"
+          python3 - "$ZIP" "$ROOT" <<'PY'
+          import sys, zipfile
+          names = zipfile.ZipFile(sys.argv[1]).namelist()
+          root = sys.argv[2] + '/'
+          assert root.endswith('.swiftpm/'), f'Swift Playgrounds needs a .swiftpm folder: {root}'
+          outside = [n for n in names if not n.startswith(root)]
+          assert not outside, f'ZIP root must contain only {root}: {outside[:5]}'
+          for required in ['Package.swift', 'Info.plist', 'Sources/MetalLibrary/adopted-surface.metallib']:
+              assert root + required in names, f'Missing {root}{required}'
+          assert not any(n.endswith('.metal') for n in names), 'Raw .metal is unsupported by iPad Swift Playgrounds'
+          print(f'{len(names)} entries, all under {root}')
+          PY
+      # archive: false で ZIP をそのまま配布する（Actions の ZIP で二重に包まない）。
+      # artifact 名はファイル名（MachikaneAR-iPad-<commit>.zip）になる。
+      - uses: actions/upload-artifact@v7
+        with:
+          path: ${{ steps.package.outputs.zip }}
+          archive: false
+          overwrite: true
+          retention-days: 7
+          if-no-files-found: error
+      - name: Summary
+        env:
+          ZIP: ${{ steps.package.outputs.zip }}
+          NAME: ${{ steps.package.outputs.name }}
+          ROOT: ${{ steps.package.outputs.root }}
+          MODE: ${{ inputs.mode }}
+        run: |
+          set -euo pipefail
+          {
+            echo "## Swift Playgrounds 用 ZIP"
+            echo
+            echo "このページ下部の **Artifacts** から **\`$NAME\`** をダウンロードしてください。"
+            echo "ZIP 直下は \`$ROOT/\` だけです。iPad の「ファイル」で ZIP をタップして展開し、出てきた \`$ROOT\` を Swift Playgrounds で開きます。"
+            echo
+            echo "\`ar-build-logs-*\` は診断ログだけなので、Swift Playgrounds では開けません。"
+            if [ "$MODE" = package-only ]; then
+              echo
+              echo "> [!WARNING]"
+              echo "> package-only で作成したため、この ZIP はテスト・Xcode ビルドを通していません。"
+            fi
+            echo
+            echo '```json'
+            cat "$ZIP.json"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

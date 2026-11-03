@@ -3,8 +3,8 @@
   "platform": "iphoneos",
   "minimumIOS": "16.0",
   "source": "Sources/Resources/adopted-surface.metal.txt",
-  "sourceSHA256": "6f287149ab67b47478f71373eed0e9a059f73efd683edf7b0dcdd13171d1fc2c",
-  "librarySHA256": "69b62c2f51d33d8120261c5b8099eb08d2cf54fed6567325a02754d5eac9cb59",
+  "sourceSHA256": "a4e6b5484619c2c6513b4fbaab7bc9fc3aa6bcd520b53d87c02a345f6b441eee",
+  "librarySHA256": "1dcdd51bc7c4c6e867da53cb052462f90266c3fb52e70726463d3fe87f5c1486",
   "functions": [
     "adopted_surface",
     "adopted_cavity",

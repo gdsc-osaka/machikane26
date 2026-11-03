@@ -36,13 +36,13 @@ ARは大謎の途中Stepをローカルで確定します。大謎の完了受�
 
 ## 3. identityと認証
 
-Serverは、クライアントがmessageへ書いたrole・sessionId・teamIdだけを信用しません。Cookieまたは端末credentialから確定したidentityと、messageの内容が一致することを検証します。
+Serverは、Webと従来のcredential端末について認証済みidentityとmessageのrole・sessionId・teamIdを照合します。匿名ARは例外で、端末IDは識別子にすぎず認証ではありません。Serverの現在の割当とメッセージのsession・teamは照合しますが、ID偽装は防げません。
 
 | client | 認証方法 | session・teamの確定方法 |
 |---|---|---|
 | Participant Web | QRから発行する参加者セッションCookie | join codeに紐づく値をServerが確定 |
 | Staff Web | Staffログイン後のセッションCookie | Staffが操作対象sessionを選択 |
-| AR | Staff画面で発行するdevice credential | Staff画面で現在のsession・teamを割り当て |
+| AR | 新方式は `anon_` + ローカルUUIDと空deviceToken（無認証）。従来credentialも継続 | 新方式は端末から枠を取得、既存端末はStaff画面で割当 |
 | Hardware | Staff画面で発行するdevice credential | session・teamへ割り当てない |
 
 ### 3.1 Staff Web
@@ -61,14 +61,14 @@ Serverは、クライアントがmessageへ書いたrole・sessionId・teamIdだ
 - join codeをHTTPで参加者セッションへ交換し、使用済みにする。
 - 1つのsession・teamにつき有効な参加者セッションは1つとする。
 - 同じCookieから新しいWebSocketが接続した場合は古い接続を閉じ、新しい接続を採用する。古い接続はclose code `4000`（Replaced by a newer connection）で閉じる。閉じられたclientは自動で再接続しない（再接続すると今度は新しい接続を閉じ、互いに閉じ合うため）。参加者が「この画面で続ける」を選んだときだけ接続し直す。
-- QRの再登録でteamの参加者セッションを発行し直したときは、旧セッションの接続をclose code `4001`（Participant access was reissued）で閉じる。旧Cookieは失効しているので、clientは再接続せず、QRの読み取り直しを案内する。
-- Cookieを失った場合は、Staffが古い参加者セッションを失効させて再発行する。
+- QRの再登録でteamの参加者セッションを発行し直したときは、旧セッションの接続をclose code `4001`（Participant access was reissued）で閉じる。旧Cookieは失効しているので、clientは再接続せず、スタッフへの声かけ（再登録QR）を案内する。
+- Cookieを失った場合（シークレットモードのウィンドウを閉じた・端末を替えたなど）は、Staffが再登録用のQRをStaff画面に表示し、参加者がそれを読み取る。交換すると古い参加者セッションは失効する。開始前・進行中のどちらでも使え、ゲームの進行はServerにあるのでそのまま続けられる（`POST /api/admin/sessions/{sessionId}/teams/{teamId}/participant-rescue`。[authentication-boundary](../../../apps/game-server/docs/authentication-boundary.md)）。
 - 別ブラウザやシークレットモードは別端末として扱う。
-- session終了後も、2026年12月31日末までは後日談を閲覧できる。
+- 後日談は参加者Cookieなしで、URLを知っている人なら誰でも2026年12月31日末まで閲覧できる（session終了後も同じ）。Cookieを失った参加者も、URLを保存・共有しておけば読める。検索エンジンには載せない（noindex）。
 
 ### 3.3 AR / Hardware
 
-- WebSocket接続・再接続直後に `CLIENT_HELLO` で端末identityを確認する。
+- WebSocket接続・再接続直後に `CLIENT_HELLO` で端末identityを確認する。匿名ARのIDは認証されない。
 - ARの登録、team割り当て、端末交換はStaff画面から行う。
 - ARのsession・team割り当てを変更するだけなら、接続中の端末が `CLIENT_HELLO` を送り直す必要はない。
 - [採用したsession切替フロー](../../../docs/qr-session-ar-spec.md)では管理接続を維持し、ゲーム用WebSocketは新sessionへ接続し直す。新しいゲーム接続では `CLIENT_HELLO` と初回 `STATE_SYNC` が必要。上の規則は同じ接続を維持した割当変更についてのものであり、新規接続の認証を省略する意味ではない。管理messageのSchemaは確定済みで、管理DO・公開入口は後続実装。
