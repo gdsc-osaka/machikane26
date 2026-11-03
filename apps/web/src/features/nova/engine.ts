@@ -1070,7 +1070,10 @@ export function handleCommandEnvelope(
 /**
  * セッション切替（T13）:
  * 旧sessionの再生中台詞を停止してINTERRUPTEDで確定・保存し、playerEpochを更新して遅延イベントを無効化する。
- * AUTOは必ず解除（INITIAL_OR_RECONNECTED保留）する。
+ * AUTOマスターは切替前の状態を引き継ぐ。
+ * - ONなら ARMED のまま新しいセッションで自動発話を続ける。通信断などの一時的な保留はそのまま残し、
+ *   切替で解消する SESSION_SWITCH_PENDING だけ外す。
+ * - OFFなら OFF のまま INITIAL_OR_RECONNECTED 保留を付ける（従来どおり手動で有効化する）。
  */
 export function switchEngineSession(
   state: NovaEngineState,
@@ -1118,6 +1121,14 @@ export function switchEngineSession(
 
   const unfinished = findUnfinishedEntryOnReload(nextRun);
 
+  const keepMasterArmed = state.masterAutoArmed;
+  const nextHoldReasons: NovaAutoHoldReason[] = keepMasterArmed
+    ? state.autoHoldReasons.filter(
+        (r) =>
+          r !== "SESSION_SWITCH_PENDING" && !CONFIRMATION_HOLD_REASONS.includes(r)
+      )
+    : ["INITIAL_OR_RECONNECTED"];
+
   const nextState = recomputeDerivedState(
     {
       ...state,
@@ -1133,9 +1144,9 @@ export function switchEngineSession(
         : null,
       recoveryCueId: unfinished ? unfinished.cueId : null,
       recoveryLastPositionSec: unfinished?.lastPositionSec ?? 0,
-      masterAutoArmed: false,
+      masterAutoArmed: keepMasterArmed,
       cueAutoEnabled: createDefaultCueAutoEnabled(),
-      autoHoldReasons: ["INITIAL_OR_RECONNECTED"],
+      autoHoldReasons: nextHoldReasons,
       localGates: createInitialLocalGates(),
       run: nextRun,
       snapshot:

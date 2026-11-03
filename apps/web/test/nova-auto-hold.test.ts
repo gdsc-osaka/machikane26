@@ -106,12 +106,13 @@ test("通信が切れてつながり直しても、マスターはOFFになら�
   assert.deepEqual(reconnected.state.autoHoldReasons, []);
 });
 
-test("確認が要る保留（読み込み・セッション切替・素材の版の変更）ではマスターをOFFにする", () => {
+test("確認が要る保留（読み込み・素材の版の変更）ではマスターをOFFにする", () => {
   const loaded = createInitialEngineState({ sessionId, manifest: DEFAULT_NOVA_MANIFEST, nowMs: 1_000 });
   assert.equal(loaded.masterAutoArmed, false);
   assert.deepEqual(loaded.autoHoldReasons, ["INITIAL_OR_RECONNECTED"]);
 
-  const switched = switchEngineSession(armedState(), { newSessionId: "s-hold-next", restoredRun: null, nowMs: 2_000 });
+  const unarmed = setAssetsAndAudioReady(loaded, { assetsReady: true, audioUnlocked: true, nowMs: 1_000 }).state;
+  const switched = switchEngineSession(unarmed, { newSessionId: "s-hold-next", restoredRun: null, nowMs: 2_000 });
   assert.equal(switched.state.masterAutoArmed, false);
   assert.deepEqual(switched.state.autoHoldReasons, ["INITIAL_OR_RECONNECTED"]);
 
@@ -131,4 +132,23 @@ test("確認が要る保留（読み込み・セッション切替・素材の�
   }, 3_000).state;
   assert.equal(rearmed.masterAutoArmed, true);
   assert.deepEqual(rearmed.autoHoldReasons, []);
+});
+
+test("セッション切替ではONのマスターを維持し、一時的な保留だけ引き継ぐ", () => {
+  const switched = switchEngineSession(armedState(), { newSessionId: "s-hold-next", restoredRun: null, nowMs: 2_000 });
+  assert.equal(switched.state.masterAutoArmed, true);
+  assert.deepEqual(switched.state.autoHoldReasons, []);
+
+  let held = updateHoldReason(armedState(), "DISCONNECTED", true, 2_000);
+  held = updateHoldReason(held, "SESSION_SWITCH_PENDING", true, 2_000);
+  const switchedWhileHeld = switchEngineSession(held, { newSessionId: "s-hold-next", restoredRun: null, nowMs: 3_000 });
+  assert.equal(switchedWhileHeld.state.masterAutoArmed, true);
+  assert.deepEqual(switchedWhileHeld.state.autoHoldReasons, ["DISCONNECTED"]);
+
+  // 新しいセッションの同期が届けば、そのまま自動発話を再開できる。
+  const synced = applyServerSnapshot(switched.state, buildFixtureSnapshot({
+    presetId: "OBSERVATION_INITIAL", sessionId: "s-hold-next", connectionEpoch: "ep-next", receivedSeq: 1, stateVersion: 1,
+  }), { nowMs: 4_000 });
+  assert.equal(synced.state.masterAutoArmed, true);
+  assert.deepEqual(synced.state.autoHoldReasons, []);
 });

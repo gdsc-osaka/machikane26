@@ -861,7 +861,7 @@ test("T12: 再読み込み時、STARTED または RESERVED の未確定 entry �
   );
 });
 
-test("T13: セッション切替時、旧sessionの再生中台詞を INTERRUPTED で保存・停止し、playerEpoch を更新してAUTOを解除する", () => {
+test("T13: セッション切替時、旧sessionの再生中台詞を INTERRUPTED で保存・停止し、playerEpoch を更新する（OFFのAUTOマスターはOFFのまま）", () => {
   let state = createReadyState();
   const playRes = requestCue(state, {
     cueId: "Q01_INTRO",

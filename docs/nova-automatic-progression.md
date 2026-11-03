@@ -31,7 +31,7 @@ Q05_COUNTDOWNは同期方針が確定するまで無効。今回、自動発話�
 
 一時停止中は次の台詞へ進まない。停止・Escは自動進行も解除する。手動再生・再演・スキップは引き続き利用できる。
 
-起動・再読み込み・セッション切替ではマスターをOFFにする。最新のServer状態を取得しても、その操作だけで過去の台詞をまとめて再生しない。進行を確認し、必要ならスキップしてから有効にする。通信の切断・再接続ではOFFにしない（下の「AUTO保留」）。
+起動・再読み込みではマスターをOFFにする。セッション切替では切替前の状態を引き継ぐ（ONならONのまま新しいセッションで自動進行を続け、OFFならOFFのまま）。最新のServer状態を取得しても、その操作だけで過去の台詞をまとめて再生しない。進行を確認し、必要ならスキップしてから有効にする。通信の切断・再接続ではOFFにしない（下の「AUTO保留」）。
 
 同じsnapshotや完了通知が重複しても消化済みの台詞を再生しない。再演はスタッフの明示操作で行う。再生中に次の条件が成立しても割り込まず、現在の台詞の終了後に判断する。
 
@@ -97,7 +97,7 @@ AUTO保留は2種類ある（`features/nova/engine.ts` の `CONFIRMATION_HOLD_RE
 | ゲーム進行 | NOVAは`STATE_SYNC_REQUESTED`のみ送信 | 干渉開始・最終送信・停止波は既存の進行操作を使う。統合する場合も再生処理とServerへの進行要求を分離 |
 | ヘルプ | 「操作方法」から`/staff/nova/guide`を開く。AUTO条件と待機理由を操作画面に表示 | [操作ガイド](nova-operation-guide.md)も参照 |
 
-Q1の手動待ち、Q5の確認ゲート、カウントダウン無効、停止・再読み込み・セッション切替時のAUTO解除、二重再生抑止を維持する。
+Q1の手動待ち、Q5の確認ゲート、カウントダウン無効、停止・再読み込み時のAUTO解除（セッション切替ではマスターの状態を維持）、二重再生抑止を維持する。
 
 参照実装: [条件判定](../apps/web/src/features/nova/conditions.ts)、[再生エンジン](../apps/web/src/features/nova/engine.ts)、[Staff通信アダプタ](../apps/web/src/features/nova/server-adapter.ts)、[操作画面](../apps/web/src/app/staff/nova/control/page.tsx)、[上映画面](../apps/web/src/app/staff/nova/output/page.tsx)。
 
