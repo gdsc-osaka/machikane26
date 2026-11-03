@@ -1,5 +1,27 @@
 import Foundation
 
+/// Counts the hidden debug gesture using monotonic timestamps supplied by the UI.
+/// A gap of two seconds or a lifecycle reset starts a new sequence.
+struct PrizmTapSequence {
+    private var count = 0
+    private var previousTap: TimeInterval?
+
+    mutating func reset() {
+        count = 0
+        previousTap = nil
+    }
+
+    mutating func record(at now: TimeInterval) -> Bool {
+        guard now.isFinite else { reset(); return false }
+        if let previousTap, now < previousTap || now - previousTap >= 2 { reset() }
+        previousTap = now
+        count += 1
+        guard count == 7 else { return false }
+        reset()
+        return true
+    }
+}
+
 /// Single start reservation prevents attach/foreground/retry callbacks from restarting a live AR session.
 public struct ARStartGate {
     public enum Phase: String { case detached, idle, waiting, running, paused }
@@ -18,6 +40,37 @@ public struct ARStartGate {
     public mutating func failed(_ token: UUID) { if permits(token) { phase = .idle; reservation = nil } }
     public mutating func pause() { if phase != .detached { phase = .paused }; reservation = nil }
     public mutating func detach() { phase = .detached; reservation = nil }
+}
+
+/// ARKit owns an interruption until its end callback. Never pause or start its session
+/// from an inactivity notification in the middle of that interval.
+public struct ARInterruptionGate {
+    public private(set) var isInterrupted = false
+    public private(set) var hasDeferredReset = false
+    public init() {}
+    @discardableResult public mutating func begin(phase: ARStartGate.Phase) -> Bool {
+        guard phase == .running, !isInterrupted else { return false }
+        isInterrupted = true
+        return true
+    }
+    @discardableResult public mutating func end() -> Bool {
+        guard isInterrupted else { return false }
+        isInterrupted = false
+        return true
+    }
+    /// Returns true when the explicit reset has to wait for interruption end
+    /// or a previously deferred reset is still waiting for foreground.
+    public mutating func deferResetIfInterrupted() -> Bool {
+        guard isInterrupted || hasDeferredReset else { return false }
+        hasDeferredReset = true
+        return true
+    }
+    public mutating func consumeResetIfReady(isActive: Bool) -> Bool {
+        guard !isInterrupted, isActive, hasDeferredReset else { return false }
+        hasDeferredReset = false
+        return true
+    }
+    public mutating func clear() { isInterrupted = false; hasDeferredReset = false }
 }
 
 /// Losing the image stops correction; it does not remove an independently placed world anchor.

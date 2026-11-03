@@ -3,7 +3,7 @@ import Combine
 
 /// ネットワーク層とUIを繋ぐ接続サービス
 @MainActor
-public final class ServerConnectionService: NSObject, ObservableObject, URLSessionWebSocketDelegate {
+public final class ServerConnectionService: NSObject, ObservableObject, URLSessionWebSocketDelegate, DebugNoticeSuspending {
     @Published public private(set) var status: ConnectionStatus = .disconnected(reason: .userInitiated)
     @Published public private(set) var initialSyncCount: Int = 0
     @Published public private(set) var additionalSyncCount: Int = 0
@@ -36,6 +36,8 @@ public final class ServerConnectionService: NSObject, ObservableObject, URLSessi
     private var isBackground = false
     private var noticeDeadlines: [String: (token: UUID, work: DispatchWorkItem)] = [:]
     private var noticesInFlight: Set<String> = []
+    @Published public private(set) var isDebugNoticeSuspended = false
+    private var resumeNoticesAfterSync = false
 
     #if RECONNECT_FIXTURE
     // Fixture traffic still passes through the real connection and gameplay state machines.
@@ -259,9 +261,27 @@ public final class ServerConnectionService: NSObject, ObservableObject, URLSessi
         }
     }
 
+    /// Keep live socket/STATE_SYNC updates, but never send gameplay notices during local preview.
+    public func setDebugNoticeSuspended(_ suspended: Bool) {
+        if suspended {
+            guard !isDebugNoticeSuspended || resumeNoticesAfterSync else { return }
+            isDebugNoticeSuspended = true
+            resumeNoticesAfterSync = false
+            // Results already sent can still arrive; retain reducer state while stopping deadlines.
+            for entry in noticeDeadlines.values { entry.work.cancel() }
+            noticeDeadlines.removeAll()
+            noticesInFlight.removeAll()
+        } else {
+            guard isDebugNoticeSuspended, !resumeNoticesAfterSync else { return }
+            // Until a fresh snapshot arrives, both new notices and retries remain blocked.
+            resumeNoticesAfterSync = true
+            if status == .synced { requestSync() }
+        }
+    }
+
     /// デバッグアクションの実行 (UI用)
     public func performDebugAction(_ action: ARDebugAction) {
-        guard status == .synced, progress.canPerform(action) else {
+        guard !isDebugNoticeSuspended, status == .synced, progress.canPerform(action) else {
             SafeLogger.shared.log(event: "DEBUG_ACTION_BLOCKED", details: "action=\(action.rawValue)")
             return
         }
@@ -271,13 +291,13 @@ public final class ServerConnectionService: NSObject, ObservableObject, URLSessi
 
     /// Only call from the current, completed visual-removal generation.
     public func finishNoisePresentation() {
-        guard status == .synced else { return }
+        guard !isDebugNoticeSuspended, status == .synced else { return }
         executeEffects(progress.finishNoisePresentation())
     }
 
     /// The participant SCAN gate and peel completion are checked by ProductionSession.
     public func commitValidatedScan(step: Int) {
-        guard status == .synced else { return }
+        guard !isDebugNoticeSuspended, status == .synced else { return }
         executeEffects(progress.commitValidatedScan(step: step))
     }
 
@@ -406,6 +426,10 @@ public final class ServerConnectionService: NSObject, ObservableObject, URLSessi
                     self.reconnectAttempt = 0
                     self.progress.setConnectionReady(true)
                     if let syncData = self.latestSyncData {
+                        if self.resumeNoticesAfterSync {
+                            self.resumeNoticesAfterSync = false
+                            self.isDebugNoticeSuspended = false
+                        }
                         let effects = self.progress.applySnapshot(syncData)
                         self.executeEffects(effects)
 
@@ -525,7 +549,7 @@ public final class ServerConnectionService: NSObject, ObservableObject, URLSessi
 
     private func sendNoticeData(_ data: Data, type: String, requestId: String) {
         pruneNoticeDeadlines()
-        guard status == .synced, let socket = webSocketTask,
+        guard !isDebugNoticeSuspended, status == .synced, let socket = webSocketTask,
               let text = String(data: data, encoding: .utf8) else { return }
         guard !noticesInFlight.contains(requestId) else { return }
         let generation = activeGeneration

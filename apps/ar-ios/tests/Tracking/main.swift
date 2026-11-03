@@ -7,6 +7,21 @@ func check(_ condition: @autoclosure () -> Bool, _ label: String) {
 }
 func near(_ a: Float, _ b: Float) -> Bool { abs(a-b) < 0.000001 }
 
+// The production badge uses this same counter and resets it on inactive/background.
+var prizmTaps = PrizmTapSequence()
+for i in 0..<6 { check(!prizmTaps.record(at: Double(i) * 0.1), "first six Prizm taps do not open debug") }
+check(prizmTaps.record(at: 0.6), "seventh Prizm tap opens debug")
+check(!prizmTaps.record(at: 0.7), "opening resets the counter")
+prizmTaps.reset()
+for i in 0..<6 { check(!prizmTaps.record(at: 10 + Double(i) * 0.1), "timeout sequence below threshold") }
+check(!prizmTaps.record(at: 12.5), "two-second gap restarts instead of opening")
+for i in 1...5 { check(!prizmTaps.record(at: 12.5 + Double(i) * 0.1), "restarted sequence below threshold") }
+check(prizmTaps.record(at: 13.1), "new seventh tap opens after timeout")
+for i in 0..<6 { check(!prizmTaps.record(at: 20 + Double(i) * 0.1), "lifecycle sequence below threshold") }
+prizmTaps.reset() // Production view calls this for every non-active scene phase.
+check(!prizmTaps.record(at: 20.6), "inactive reset prevents seventh tap from opening")
+check(!prizmTaps.record(at: .nan), "invalid time resets rather than opening")
+
 // Attach, foreground and delayed retries may overlap; only one may run/reset the AR session.
 var gate = ARStartGate()
 check(gate.request() == nil, "cannot start detached")
@@ -32,6 +47,33 @@ gate.attach()
 let retry = gate.request()!
 gate.failed(retry)
 check(gate.phase == .idle && gate.request() != nil, "failed start is retryable")
+
+// This policy is used by the real coordinator for ARKit interruption callbacks,
+// inactive/foreground notifications and explicit reset (no timer-driven restart).
+var interruption = ARInterruptionGate()
+check(!interruption.begin(phase: .detached), "late detached interruption ignored")
+check(!interruption.begin(phase: .paused), "late paused interruption ignored")
+check(interruption.begin(phase: .running), "running session may be interrupted")
+check(!interruption.begin(phase: .running), "duplicate interruption is idempotent")
+check(interruption.isInterrupted, "inactive and foreground must wait while interrupted")
+check(interruption.deferResetIfInterrupted(), "explicit reset deferred during interruption")
+check(!interruption.consumeResetIfReady(isActive: true), "foreground cannot reset before interruption ends")
+check(interruption.end(), "accepted interruption can end")
+check(!interruption.end(), "duplicate interruption end is ignored")
+check(!interruption.isInterrupted, "ARKit interruption end opens recovery")
+check(!interruption.consumeResetIfReady(isActive: false), "reset waits in background")
+check(interruption.deferResetIfInterrupted(), "additional reset stays deferred until foreground")
+check(interruption.consumeResetIfReady(isActive: true), "one reset is consumed after foreground")
+check(!interruption.consumeResetIfReady(isActive: true), "reset is not duplicated")
+check(!interruption.deferResetIfInterrupted(), "ordinary reset is immediate")
+check(interruption.begin(phase: .running), "second interruption accepted")
+interruption.end()
+check(!interruption.consumeResetIfReady(isActive: true), "ordinary automatic recovery never resets tracking")
+check(interruption.begin(phase: .running), "third interruption accepted")
+check(interruption.deferResetIfInterrupted(), "third interruption queues reset")
+interruption.clear()
+check(!interruption.isInterrupted && !interruption.hasDeferredReset, "detach or fatal error clears pending work")
+check(!interruption.end(), "late end after fatal error cannot request a restart")
 
 let image = UUID(), world = UUID(), unrelated = UUID(), reacquired = UUID()
 var floor = FloorTrackingState()

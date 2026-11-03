@@ -11,6 +11,8 @@ struct ProductionContentView: View {
     }
     @Environment(\.scenePhase) private var scenePhase
     @State private var setup = true
+    @State private var prizmDebugPresented = false
+    @State private var prizmTapSequence = PrizmTapSequence()
     private let clock = Timer.publish(every: 1.0 / 30, on: .main, in: .common).autoconnect()
     var body: some View {
         ZStack {
@@ -52,10 +54,13 @@ struct ProductionContentView: View {
             VStack(spacing: 0) {
                 HStack {
                     Spacer()
+                        .overlay(alignment: .leading) {
+                            ObservationScopeBadge(isPreview: session.isDebugPreviewActive, onTap: registerPrizmTap)
+                        }
                     // Always visible so the team is identifiable at a glance and staff can see where to long-press.
                     // Management online: 2s long press opens settings (no accidental taps while visitors use the iPad).
                     // Management offline: a plain tap opens settings so staff can recover the device.
-                    TeamBadge(teamId: session.communication.assignedTeamId, requiresLongPress: control.managementOnline) { setup = true }
+                    TeamBadge(teamId: session.connection.progress.assignedTeamId, requiresLongPress: control.managementOnline) { setup = true }
                 }.padding(.horizontal, 18).padding(.top, 8)
                 if !control.isEnabled, let qr = session.joinQR { ParticipantQRView(value: qr.joinUrl).padding(.top, 14) }
                 if let error = session.tracking.errorMessage { Text(error).font(.caption).foregroundStyle(.orange).padding(12).background(.black.opacity(0.75)) }
@@ -109,10 +114,32 @@ struct ProductionContentView: View {
         }.preferredColorScheme(.dark)
             .animation(.easeOut(duration: 0.22), value: session.filterPanelOpen)
             .sheet(isPresented: $setup) { ProductionSetupView(session: session, control: control) }
-            .onAppear { control.restore(); session.setPresentationVisible(!setup) }
-            .onChange(of: setup) { session.setPresentationVisible(!$0) }
+            .sheet(isPresented: $prizmDebugPresented) { PrizmDebugMenu(session: session) }
+            .onAppear {
+                traceScenePhase(scenePhase); control.restore(); session.setPresentationVisible(!setup)
+                if prizmDebugPresented { session.setPresentationVisible(false) }
+            }
+            .onChange(of: setup) { session.setPresentationVisible(!$0 && !prizmDebugPresented) }
+            .onChange(of: prizmDebugPresented) { session.setPresentationVisible(!$0 && !setup) }
             .onReceive(clock) { session.tick($0); if let token=session.removalToken { session.noiseRemovalRendered(token) } }
-            .onChange(of: scenePhase) { phase in control.setForeground(phase == .active); session.setForeground(phase == .active) }
+            .onChange(of: scenePhase) { phase in
+                traceScenePhase(phase)
+                if phase != .active { prizmTapSequence.reset() }
+                control.setForeground(phase == .active); session.setForeground(phase == .active)
+            }
+    }
+    private func registerPrizmTap() {
+        if prizmTapSequence.record(at: ProcessInfo.processInfo.systemUptime) {
+            prizmDebugPresented = true
+        }
+    }
+    private func traceScenePhase(_ phase: ScenePhase) {
+        switch phase {
+        case .active: ARLifecycleMonitor.shared.sceneEvent(.sceneActive)
+        case .inactive: ARLifecycleMonitor.shared.sceneEvent(.sceneInactive)
+        case .background: ARLifecycleMonitor.shared.sceneEvent(.sceneBackground)
+        @unknown default: ARLifecycleMonitor.shared.sceneEvent(.sceneUnknown)
+        }
     }
     private var isStopWavePlaying: Bool { switch session.stopWaveClock { case .playing, .ended: return true; default: return false } }
     private var mountsStopWaveHUD: Bool { session.stopWaveClock != .idle || session.communication.phase == "FINAL_TRANSMISSION" }
@@ -144,6 +171,37 @@ private struct TeamBadge: View {
             label.onTapGesture(perform: open)
                 .accessibilityHint("タップすると設定を開きます")
         }
+    }
+}
+
+/// A quiet label whose seven-tap sequence opens the developer menu.
+private struct ObservationScopeBadge: View {
+    let isPreview: Bool
+    let onTap: () -> Void
+    var body: some View {
+        Button(action: onTap) {
+            HStack(spacing: 8) {
+                Text("観測スコープ")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.76))
+                Text("Prizm")
+                    .font(.system(size: 17, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white)
+                if isPreview {
+                    Text("プレビュー")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.cyan)
+                }
+            }
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .background(.black.opacity(0.52), in: RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(.cyan.opacity(0.35), lineWidth: 0.7))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("観測スコープ Prizm")
+        .accessibilityHint("7回タップするとデバッグメニューを開きます")
     }
 }
 
@@ -277,6 +335,7 @@ private struct ProductionSetupView: View {
 /// Observes tracking directly so diagnostics remain live while the setup sheet pauses presentation.
 private struct ProductionTrackingControls: View {
     @ObservedObject var tracking: GameState
+    @ObservedObject private var lifecycle = ARLifecycleMonitor.shared
     let rescan: () -> Void
     var body: some View {
         Section("運営用 AR診断") {
@@ -285,6 +344,14 @@ private struct ProductionTrackingControls: View {
             Text("十字は床面の固定確認用です。補正OFFでは設置時の位置へ戻し、画像マーカーからの追従補正を止めます。")
                 .font(.caption).foregroundStyle(.secondary)
             Text(tracking.floorDiagnostics.summary).font(.caption.monospaced()).textSelection(.enabled)
+            DisclosureGroup("アクセスガイド・カメラ停止の診断") {
+                Text("このアプリの実行中だけ記録。画像・端末ID・URL・認証情報は記録しません。")
+                    .font(.caption).foregroundStyle(.secondary)
+                TimelineView(.periodic(from: .now, by: 1)) { timeline in
+                    Text(lifecycle.summary(now: timeline.date))
+                        .font(.caption.monospaced()).textSelection(.enabled)
+                }
+            }
             Button("ARをリセット（床マーカーを再認識）", action: rescan)
             Text("通信・チーム・解析進捗は保持します。閉じてから床を再捕捉してください。")
                 .font(.caption).foregroundStyle(.secondary)

@@ -5,16 +5,17 @@ import Foundation
 // test URLSession, SwiftUI scenePhase delivery, or a physical iPad.
 @MainActor
 final class ServiceFixture {
-    let service = ServerConnectionService()
+    let service: ServerConnectionService
     var sent: [[String: Any]] = []
     private let session = "fixture-session"
     private let team = "A"
     private let client: String
     private let timestamp = "2026-10-30T05:44:13.000Z"
 
-    init(client: String = "fixture-ipad") {
+    init(client: String = "fixture-ipad", service: ServerConnectionService? = nil) {
         self.client = client
-        service.fixtureSend = { [weak self] data in
+        self.service = service ?? ServerConnectionService()
+        self.service.fixtureSend = { [weak self] data in
             guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
                 fatalError("Fixture received invalid outgoing JSON")
             }
@@ -72,6 +73,137 @@ struct ReconnectServiceTests {
             checks += 1
             if condition() { print("PASS \(name)") }
             else { failures += 1; print("FAIL \(name)") }
+        }
+
+        // Real ProductionSession + real transport with only socket I/O replaced. The iPad can
+        // be put down with no floor pose; a visible foreground removal still finishes after 4 s.
+        do {
+            let session = ProductionSession()
+            let f = ServiceFixture(service: session.connection)
+            session.setPresentationVisible(true)
+            f.connect(); f.synced()
+            check(!session.tracking.isTrackingNormal && !session.tracking.isObservationPoseValid,
+                  "removal fixture has no tracked floor or observation pose")
+            let start = Date()
+            session.tick(start)
+            guard let token = session.removalToken else { fatalError("Expected removal presentation token") }
+            session.tick(start.addingTimeInterval(3.99))
+            session.noiseRemovalRendered(token)
+            check(f.count("INTERFERENCE_REMOVAL_PRESENTED") == 0,
+                  "real session does not report removal before four seconds")
+            session.tick(start.addingTimeInterval(4.01))
+            session.noiseRemovalRendered(token)
+            session.noiseRemovalRendered(token)
+            check(f.count("INTERFERENCE_REMOVAL_PRESENTED") == 1,
+                  "real session reports removal once after four seconds without tracking")
+            f.cleanup()
+        }
+        // A stale presentation token remains invalid after the view is hidden.
+        do {
+            let session = ProductionSession()
+            let f = ServiceFixture(service: session.connection)
+            session.setPresentationVisible(true)
+            f.connect(); f.synced()
+            let start = Date()
+            session.tick(start)
+            guard let token = session.removalToken else { fatalError("Expected stale-test token") }
+            session.setPresentationVisible(false)
+            session.tick(start.addingTimeInterval(5))
+            session.noiseRemovalRendered(token)
+            check(f.count("INTERFERENCE_REMOVAL_PRESENTED") == 0,
+                  "hidden session cannot report a stale removal presentation")
+            f.cleanup()
+        }
+
+        // A TEAM_RESET invalidates the old generation even if the old animation finishes later.
+        do {
+            let session = ProductionSession()
+            let f = ServiceFixture(service: session.connection)
+            session.setPresentationVisible(true)
+            f.connect(); f.synced()
+            let start = Date()
+            session.tick(start)
+            guard let token = session.removalToken else { fatalError("Expected reset-test token") }
+            f.receive(["protocolVersion": "0.1", "type": "TEAM_RESET", "sessionId": "fixture-session",
+                       "teamId": NSNull(), "timestamp": "2026-10-30T05:44:14.000Z", "stateVersion": 2,
+                       "payload": ["teamId": "A"]])
+            session.tick(start.addingTimeInterval(5))
+            session.noiseRemovalRendered(token)
+            check(f.count("INTERFERENCE_REMOVAL_PRESENTED") == 0,
+                  "team reset prevents old removal from notifying current server state")
+            f.cleanup()
+        }
+
+        // The same local model is used by the actual debug menu and never owns a socket.
+        do {
+            var local = PrizmDebugPlayback()
+            let now = Date(timeIntervalSince1970: 1_800_000_000)
+            local.select(.interference, now: now)
+            check(local.state.noiseVisible && !local.state.finalPuzzleUnlocked, "preview interference snapshot")
+            local.select(.removal, now: now)
+            check(local.state.interferenceCleared && !local.state.finalPuzzleUnlocked, "preview removal snapshot")
+            local.finishNoisePresentation(now: now)
+            check(local.state.finalPuzzleUnlocked, "preview removal acknowledges locally")
+            local.select(.step3, now: now)
+            check(local.state.completedSteps == 2, "preview step three begins at 65 percent")
+            local.select(.step1, now: now)
+            check(local.state.completedSteps == 0, "preview can move backward")
+            local.select(.identified, now: now)
+            check(local.state.coordinatesRevealed && local.state.completedSteps == 3, "preview identification snapshot")
+            local.select(.stopWave, now: now)
+            let start = local.state.stopWaveStartedAt.flatMap { ProtocolDateFormatter.date(from: $0) }
+            let end = local.state.stopWaveEndsAt.flatMap { ProtocolDateFormatter.date(from: $0) }
+            check(start != nil && end != nil && abs(end!.timeIntervalSince(start!) - 15) < 0.01, "preview stop wave has 15-second window")
+        }
+
+        // Local preview must never send or recreate a real gameplay notice.
+        do {
+            let f = ServiceFixture(); f.connect(); f.synced()
+            f.service.setDebugNoticeSuspended(true)
+            f.service.finishNoisePresentation()
+            f.service.commitValidatedScan(step: 3)
+            f.service.performDebugAction(.removalPresented)
+            check(f.count("INTERFERENCE_REMOVAL_PRESENTED") == 0, "preview blocks real notice actions")
+            check(f.service.progress.pendingNotices.isEmpty, "preview does not mutate live pending notices")
+            f.service.setDebugNoticeSuspended(false)
+            f.service.finishNoisePresentation()
+            f.service.performDebugAction(.removalPresented)
+            check(f.service.isDebugNoticeSuspended && f.count("INTERFERENCE_REMOVAL_PRESENTED") == 0, "exit remains blocked until fresh sync")
+            f.snapshot(version: 2)
+            check(!f.service.isDebugNoticeSuspended, "fresh sync re-enables normal notice actions")
+            f.service.finishNoisePresentation()
+            check(f.count("INTERFERENCE_REMOVAL_PRESENTED") == 1, "normal live notice works after preview")
+            f.cleanup()
+        }
+        do {
+            let f = ServiceFixture(); f.connect(); f.synced()
+            f.service.finishNoisePresentation()
+            check(f.count("INTERFERENCE_REMOVAL_PRESENTED") == 1, "live notice is pending before preview")
+            f.service.setDebugNoticeSuspended(true)
+            f.service.handleBackgroundTransition(); f.service.handleForegroundTransition()
+            f.helloAccepted(); f.snapshot(version: 2)
+            check(f.count("INTERFERENCE_REMOVAL_PRESENTED") == 1, "reconnect cannot retry notice in preview")
+            f.service.setDebugNoticeSuspended(false)
+            check(f.count("INTERFERENCE_REMOVAL_PRESENTED") == 1, "pending notice awaits exit snapshot")
+            f.snapshot(version: 3)
+            check(f.count("INTERFERENCE_REMOVAL_PRESENTED") == 2, "current pending notice retried after snapshot")
+            f.cleanup()
+        }
+
+        do {
+            let f = ServiceFixture(); f.connect(); f.synced()
+            f.service.finishNoisePresentation()
+            check(f.count("INTERFERENCE_REMOVAL_PRESENTED") == 1, "initial notice sent once")
+            f.service.setDebugNoticeSuspended(true)
+            // Server advanced independently while the preview was on screen.
+            f.snapshot(version: 2, phase: "FINAL_TRANSMISSION", cleared: true, unlocked: true,
+                       coordinates: true, stopWave: true)
+            f.service.setDebugNoticeSuspended(false)
+            f.snapshot(version: 3, phase: "FINAL_TRANSMISSION", cleared: true, unlocked: true,
+                       coordinates: true, stopWave: true)
+            check(f.count("INTERFERENCE_REMOVAL_PRESENTED") == 1, "obsolete pending notice not replayed after server advances")
+            check(f.service.progress.coordinatesRevealed, "live progress continues updating during preview")
+            f.cleanup()
         }
 
         // Anonymous game connections use an empty token and the same background recovery.

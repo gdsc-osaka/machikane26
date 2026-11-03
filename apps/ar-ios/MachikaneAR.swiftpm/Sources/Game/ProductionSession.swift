@@ -15,6 +15,10 @@ public final class ProductionSession: ObservableObject {
     public let connection = ServerConnectionService()
     public let tracking = GameState(serverClient: TrackingOnlyClient())
     @Published public private(set) var communication = ARCommunicationState()
+    @Published public private(set) var isDebugPreviewActive = false
+    @Published public private(set) var debugPreviewCue: PrizmDebugCue = .observation
+    private var debugPlayback = PrizmDebugPlayback()
+    private var debugCueStartedAt = Date()
     @Published public private(set) var selection = OpticalSelection()
     @Published public private(set) var injector = OpticalInjector()
     @Published public private(set) var filterPanelOpen = false
@@ -45,10 +49,79 @@ public final class ProductionSession: ObservableObject {
         floorConfiguration = initialFloor
         tracking.configureProductionFloor(initialFloor)
         notice = "床マーカーをカメラに映し、接続を確認してください"
-        connection.$progress.sink { [weak self] value in self?.apply(value) }.store(in: &cancellables)
+        connection.$progress.sink { [weak self] value in
+            guard let self, !self.isDebugPreviewActive else { return }
+            self.apply(value)
+        }.store(in: &cancellables)
         connection.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }.store(in: &cancellables)
     }
-    public var online: Bool { connection.status == .synced }
+    public var online: Bool { isDebugPreviewActive || (connection.status == .synced && !DebugNoticeSuspension.isSuspended(on: connection)) }
+
+    /// Local-only preview. The real socket keeps receiving state, but never sends
+    /// gameplay notices from this preview. Closing it restores the latest real state.
+    public func startDebugPreview() {
+        guard !isDebugPreviewActive else { return }
+        cancelLocalPresentation()
+        DebugNoticeSuspension.set(true, on: connection)
+        isDebugPreviewActive = true
+        selectDebugPreview(.observation)
+    }
+    public func selectDebugPreview(_ cue: PrizmDebugCue) {
+        guard isDebugPreviewActive else { return }
+        cancelLocalPresentation()
+        debugPreviewCue = cue
+        debugCueStartedAt = Date()
+        debugPlayback.select(cue, now: serverNow)
+        apply(debugPlayback.state)
+        if cue == .observation { tracking.replayProductionOpening() }
+        selection.clear()
+        if [.interference, .removal, .resonance, .identified, .stopWave].contains(cue) {
+            if cue == .identified || cue == .stopWave { selection.toggle(.red) }
+            selection.toggle(.blue)
+        }
+        tracking.setFilter(selection.filter ?? .none)
+        notice = "プレビュー / " + cue.title
+        updateDebugVisuals(Date())
+    }
+    public func previousDebugPreview() { moveDebugPreview(-1) }
+    public func nextDebugPreview() { moveDebugPreview(1) }
+    private func moveDebugPreview(_ offset: Int) {
+        guard isDebugPreviewActive,
+              let i = PrizmDebugCue.allCases.firstIndex(of: debugPreviewCue) else { return }
+        let cues = PrizmDebugCue.allCases
+        selectDebugPreview(cues[max(0, min(cues.count - 1, i + offset))])
+    }
+    public func stopDebugPreview() {
+        guard isDebugPreviewActive else { return }
+        cancelLocalPresentation()
+        isDebugPreviewActive = false
+        // Reapply the latest received state, not the state captured on entry.
+        apply(connection.progress)
+        DebugNoticeSuspension.set(false, on: connection)
+    }
+    private func updateDebugVisuals(_ date: Date) {
+        guard isDebugPreviewActive else { return }
+        let cue = debugPreviewCue
+        if cue != .stopWave && (!tracking.isTrackingNormal ||
+            (cue == .removal && !tracking.isObservationPoseValid) ||
+            (cue != .interference && cue != .removal && !tracking.productionOpeningComplete)) {
+            debugCueStartedAt = date
+        }
+        let elapsed: Double
+        switch stopWaveClock {
+        case .playing(let position, _): elapsed = position
+        case .ended: elapsed = 16
+        default: elapsed = date.timeIntervalSince(debugCueStartedAt)
+        }
+        // Cue names intentionally map to the existing production visual timeline.
+        let timelineCue = OfflineCue(rawValue: cue.rawValue) ?? .observation
+        tracking.offlineSmallPuzzleEnabled = OfflineVisualTimeline.smallPuzzleCueEnabled(cue: timelineCue, completedSteps: communication.completedSteps)
+        var sample = OfflineVisualTimeline.sample(cue: timelineCue, elapsed: elapsed)
+        if peelTicket?.step == 3 && tracking.isTrackingNormal && tracking.isObservationPoseValid {
+            sample.finalScanProgress = OfflineVisualTimeline.finalScanStars(step: 3, progress: displayProgress)
+        }
+        if tracking.offlineVisual != sample { tracking.offlineVisual = sample }
+    }
     public var coordinates: CelestialCoordinates? { communication.coordinatesRevealed ? configuredCoordinates : nil }
     public func setConfiguredCoordinates(_ value: CelestialCoordinates) {
         ProductionCoordinateStore.save(value)
@@ -80,7 +153,7 @@ public final class ProductionSession: ObservableObject {
     }
     /// Recovery is an operator action after inspecting the server error.
     public func retryRejectedNotice() {
-        guard canRetryRejectedNotice else { return }
+        guard !isDebugPreviewActive, canRetryRejectedNotice else { return }
         connection.performDebugAction(.retryPendingNotices)
     }
     public func rescanFloor() {
@@ -102,7 +175,7 @@ public final class ProductionSession: ObservableObject {
         injector.setHeld(channels, at: Date())
     }
     public func openFilters() {
-        guard visualCue != .interference && visualCue != .removal else { return }
+        guard tracking.offlineVisual.mode != 1 && tracking.offlineVisual.mode != 2 else { return }
         guard !isPeeling else { return }
         injector.cancel(); lastFilterInteraction = Date(); filterOpenedAt = lastFilterInteraction; filterPanelOpen = true
     }
@@ -152,6 +225,17 @@ public final class ProductionSession: ObservableObject {
         if !visible { cancelLocalPresentation() }
     }
     public func noiseRemovalRendered(_ token: ProductionPresentationToken) {
+        if isDebugPreviewActive {
+            guard foreground, presentationVisible, removalFraction >= 1, token == removalToken,
+                  debugPreviewCue == .removal, tracking.isTrackingNormal, tracking.isObservationPoseValid,
+                  let rendered = tracking.offlineLastMaterialDate,
+                  rendered.timeIntervalSince(debugCueStartedAt) >= 4 else { return }
+            debugPlayback.finishNoisePresentation(now: serverNow)
+            debugPreviewCue = .resonance
+            debugCueStartedAt = Date()
+            apply(debugPlayback.state)
+            return
+        }
         guard foreground, presentationVisible, online, removalFraction >= 1,
               token == removalToken,
               token.isCurrent(generation: communication.presentationGeneration,
@@ -165,7 +249,8 @@ public final class ProductionSession: ObservableObject {
     public func tick(_ date: Date) {
         let dt = max(0, min(0.1, date.timeIntervalSince(lastTick))); lastTick = date; now = date
         guard foreground, presentationVisible else { return }
-        updateOfflineVisuals(date)
+        if isDebugPreviewActive { updateDebugVisuals(date) }
+        else { updateOfflineVisuals(date) }
         if let applied = injector.tick(at: date) {
             selection = applied
             tracking.setFilter(applied.filter ?? MarkerFilter.none)
@@ -192,7 +277,16 @@ public final class ProductionSession: ObservableObject {
             tracking.setProductionVisuals(step: communication.completedSteps, peelingStep: ticket.step, peel: Float(p))
             if p >= 1 {
                 peelTicket = nil
-                connection.commitValidatedScan(step: ticket.step)
+                if isDebugPreviewActive {
+                    debugPlayback.commitValidatedScan(step: ticket.step, now: serverNow)
+                    if debugPlayback.state.completedSteps >= 3 {
+                        debugPreviewCue = .identified
+                        debugCueStartedAt = date
+                    }
+                    apply(debugPlayback.state)
+                } else {
+                    connection.commitValidatedScan(step: ticket.step)
+                }
             }
         } else {
             let step = communication.completedSteps
@@ -221,7 +315,8 @@ public final class ProductionSession: ObservableObject {
         let changed = old.presentationGeneration != value.presentationGeneration
             || old.assignedSessionId != value.assignedSessionId || old.assignedTeamId != value.assignedTeamId
         communication = value
-        updateOfflineVisuals(Date())
+        if isDebugPreviewActive { updateDebugVisuals(Date()) }
+        else { updateOfflineVisuals(Date()) }
         if peelTicket != nil && (!value.finalPuzzleUnlocked || !ProductionScanGate.phaseAllowsScan(value.phase)) {
             cancelLocalPresentation()
         }
@@ -287,7 +382,11 @@ extension ProductionSession {
             } else { desired = .observation }
         }
         setVisualCue(desired, at: date)
-        if desired != .stopWave && (!tracking.productionOpeningComplete || !tracking.isTrackingNormal) { visualCueStartedAt = date }
+        if desired != .stopWave && (!tracking.isTrackingNormal
+            || (desired == .removal && !tracking.isObservationPoseValid)
+            || (desired != .interference && desired != .removal && !tracking.productionOpeningComplete)) {
+            visualCueStartedAt = date
+        }
         let smallPuzzle = OfflineVisualTimeline.smallPuzzleCueEnabled(cue: desired, completedSteps: communication.completedSteps)
         if tracking.offlineSmallPuzzleEnabled != smallPuzzle { tracking.offlineSmallPuzzleEnabled = smallPuzzle }
         // Follow the server clock during the handover, including a late reconnect:
