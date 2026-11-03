@@ -14,7 +14,7 @@ export const DIFFICULTY_LABEL: Record<Difficulty, string> = {
 export const DIFFICULTY_NOTE: Record<Difficulty, string> = {
   EASY: "謎解きがはじめての方へ",
   NORMAL: "ほどよく歯ごたえのある難易度",
-  HARD: "非常に自身のある方・解ききれなくても良い方へ",
+  HARD: "非常に自信のある方・解ききれなくても良い方へ",
 };
 
 export type AvailabilityState = "open" | "few" | "full" | "closed" | "past";
