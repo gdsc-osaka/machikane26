@@ -1,4 +1,4 @@
-import {collectorsState,collectorPoint,bezier,lockTimes,earthPose} from './collectors-choreography.js';
+import {collectorsState,earthPose} from './collectors-choreography.js';
 export {collectorsState} from './collectors-choreography.js';
 export const durationMs=15000,loopHoldMs=2000;
 export const fixtures=['web-aim-launch','ar-aim-launch','timeline-compare','reduced-motion-check'];
@@ -247,9 +247,7 @@ function compressionCore(c,s,t){
  glow(c,0,0,S*(.014+.028*finalSurge),'#ffffff',1);
  c.restore();
 }
-function envelope(x,tail,head,S){return smooth((x-tail)/(S*.14))*smooth((head-x)/(S*.05));}
 function knot(c,x,y,rx,ry,col,alpha=1){if(rx<=0||ry<=0)return;c.save();c.translate(x,y);c.scale(rx,ry);glow(c,0,0,1,col,alpha);c.restore();}
-function ellipse(c,x,y,rx,ry,color,w=1){if(rx<=0||ry<=0)return;c.beginPath();c.ellipse(x,y,rx,ry,0,0,TAU);c.strokeStyle=color;c.lineWidth=w;c.stroke();}
 function shockVolume(c,x,y,rx,ry,S,p,pink,alpha=1,rotation=0){
  if(rx<=0||ry<=0||alpha<=0)return;c.save();c.translate(x,y);c.rotate(rotation);c.globalCompositeOperation='lighter';c.lineCap='round';
  const color=pink?'#ff1ead':'#00dcff',edge=pink?'#ff66cc':'#3cf4ff',base=c.globalAlpha*alpha;
@@ -309,7 +307,7 @@ function collectors(c,s,t,filter=null){
   }
  }
 }
-function physicalGate(c,s,x,y,ar=false){const t=s.visualTimeMs,u=s.gate.openU,slit=42*u,lock=s.console.locked;c.save();c.translate(x,y);if(ar)c.rotate(Math.PI/2);const col=u>0?'#ff77e9':lock?'#57efff':'#ef8b63';
+function physicalGate(c,s,x,y,ar=false){const u=s.gate.openU,slit=42*u,lock=s.console.locked;c.save();c.translate(x,y);if(ar)c.rotate(Math.PI/2);const col=u>0?'#ff77e9':lock?'#57efff':'#ef8b63';
  for(const sign of [-1,1]){const inner=sign*slit;c.fillStyle='#091324';c.strokeStyle='#2f697a';c.lineWidth=1;c.beginPath();c.rect(sign<0?inner-34:inner,-27,34,54);c.fill();c.stroke();line(c,inner,-26,inner,26,col,u>0?3:1.3);line(c,inner+sign*5,-22,inner+sign*5,22,'#dffaff',.65);for(let j=0;j<3;j++)line(c,inner+sign*(13+j*6),-17,inner+sign*(13+j*6),-6,'#5a7787',1);if(u>0)glow(c,inner,0,22,'#ff38c955',1);}
  if(!u&&lock){c.fillStyle='#aaffff';c.font='18px monospace';c.textAlign='center';if(!ar)c.fillText('【 ◆ 】',0,6);else{c.save();c.rotate(Math.PI/4);c.fillRect(-4,-4,8,8);c.restore();}}c.restore();}
 function statusLines(c,s,lines,y,col='#9be4f0',alpha=1){if(alpha<=.002)return;c.save();c.globalAlpha*=alpha;c.textAlign='center';c.font=`${s.width<240?9.5:s.width<500?10:12}px monospace`;c.fillStyle=col;for(let i=0;i<lines.length;i++)c.fillText(lines[i],s.width/2,y+i*15);c.restore();}
