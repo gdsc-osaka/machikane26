@@ -5,15 +5,16 @@ import Foundation
 // test URLSession, SwiftUI scenePhase delivery, or a physical iPad.
 @MainActor
 final class ServiceFixture {
-    let service = ServerConnectionService()
+    let service: ServerConnectionService
     var sent: [[String: Any]] = []
     private let session = "fixture-session"
     private let team = "A"
     private let client: String
     private let timestamp = "2026-10-30T05:44:13.000Z"
 
-    init(client: String = "fixture-ipad") {
+    init(client: String = "fixture-ipad", service: ServerConnectionService? = nil) {
         self.client = client
+        self.service = service ?? ServerConnectionService()
         service.fixtureSend = { [weak self] data in
             guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
                 fatalError("Fixture received invalid outgoing JSON")
@@ -72,6 +73,65 @@ struct ReconnectServiceTests {
             checks += 1
             if condition() { print("PASS \(name)") }
             else { failures += 1; print("FAIL \(name)") }
+        }
+
+        // Real ProductionSession + real transport with only socket I/O replaced. The iPad can
+        // be put down with no floor pose; a visible foreground removal still finishes after 4 s.
+        do {
+            let session = ProductionSession()
+            let f = ServiceFixture(service: session.connection)
+            session.setPresentationVisible(true)
+            f.connect(); f.synced()
+            check(!session.tracking.isTrackingNormal && !session.tracking.isObservationPoseValid,
+                  "removal fixture has no tracked floor or observation pose")
+            let start = Date()
+            session.tick(start)
+            guard let token = session.removalToken else { fatalError("Expected removal presentation token") }
+            session.tick(start.addingTimeInterval(3.99))
+            session.noiseRemovalRendered(token)
+            check(f.count("INTERFERENCE_REMOVAL_PRESENTED") == 0,
+                  "real session does not report removal before four seconds")
+            session.tick(start.addingTimeInterval(4.01))
+            session.noiseRemovalRendered(token)
+            session.noiseRemovalRendered(token)
+            check(f.count("INTERFERENCE_REMOVAL_PRESENTED") == 1,
+                  "real session reports removal once after four seconds without tracking")
+            f.cleanup()
+        }
+        // A stale presentation token remains invalid after the view is hidden.
+        do {
+            let session = ProductionSession()
+            let f = ServiceFixture(service: session.connection)
+            session.setPresentationVisible(true)
+            f.connect(); f.synced()
+            let start = Date()
+            session.tick(start)
+            guard let token = session.removalToken else { fatalError("Expected stale-test token") }
+            session.setPresentationVisible(false)
+            session.tick(start.addingTimeInterval(5))
+            session.noiseRemovalRendered(token)
+            check(f.count("INTERFERENCE_REMOVAL_PRESENTED") == 0,
+                  "hidden session cannot report a stale removal presentation")
+            f.cleanup()
+        }
+
+        // A TEAM_RESET invalidates the old generation even if the old animation finishes later.
+        do {
+            let session = ProductionSession()
+            let f = ServiceFixture(service: session.connection)
+            session.setPresentationVisible(true)
+            f.connect(); f.synced()
+            let start = Date()
+            session.tick(start)
+            guard let token = session.removalToken else { fatalError("Expected reset-test token") }
+            f.receive(["protocolVersion": "0.1", "type": "TEAM_RESET", "sessionId": "fixture-session",
+                       "teamId": NSNull(), "timestamp": "2026-10-30T05:44:14.000Z", "stateVersion": 2,
+                       "payload": ["teamId": "A"]])
+            session.tick(start.addingTimeInterval(5))
+            session.noiseRemovalRendered(token)
+            check(f.count("INTERFERENCE_REMOVAL_PRESENTED") == 0,
+                  "team reset prevents old removal from notifying current server state")
+            f.cleanup()
         }
 
         // The same local model is used by the actual debug menu and never owns a socket.

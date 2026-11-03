@@ -172,6 +172,9 @@ struct QRVisibilityFixture {
             fatalError("A successfully rendered issue must be recorded before participant join")
         }
         let failuresBeforeJoin = count("FAILED")
+        // Local Prizm preview pauses gameplay notices, not live QR/participant updates.
+        game.setDebugNoticeSuspended(true)
+        guard game.isDebugNoticeSuspended else { fatalError("Prizm preview must suppress gameplay notices") }
         receive(["protocolVersion": "0.1", "type": "PARTICIPANT_JOINED", "sessionId": "fixture-session",
                  "teamId": "A", "timestamp": stamp, "stateVersion": 4, "payload": [:]])
         for _ in 0..<100 {
@@ -212,6 +215,20 @@ struct QRVisibilityFixture {
         guard game.progress.joinedQRIssueId == fourthIssue, control.qrIssueId == nil,
               count("FAILED") == failuresBeforeJoin else {
             fatalError("The next participant must consume the reissued QR without FAILED")
+        }
+
+        game.setDebugNoticeSuspended(false)
+        guard game.isDebugNoticeSuspended else { fatalError("Preview exit must await STATE_SYNC") }
+        receive(["protocolVersion": "0.1", "type": "STATE_SYNC", "sessionId": "fixture-session",
+                 "teamId": "A", "timestamp": stamp, "stateVersion": 4,
+                 "payload": ["role": "AR", "assigned": true, "phase": "OBSERVATION",
+                             "interferenceCleared": false, "finalPuzzleUnlocked": false,
+                             "coordinatesRevealed": false, "stopWaveEffectStarted": false,
+                             "stopWaveEffectStartedAt": NSNull(), "stopWaveEffectEndsAt": NSNull(),
+                             "gameClearedAt": NSNull()]])
+        guard !game.isDebugNoticeSuspended, game.progress.joinedQRIssueId == fourthIssue,
+              control.qrIssueId == nil, count("FAILED") == failuresBeforeJoin else {
+            fatalError("After preview and sync the consumed QR must stay hidden without FAILED")
         }
 
         control.stop(clearGame: true); game.fixtureSend = nil; control.fixtureControlSend = nil
