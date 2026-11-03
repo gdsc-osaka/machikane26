@@ -11,7 +11,7 @@ namespace Machikane26Sound
     /// <param name="WarningSilenceFrom">The warning sound starts: the normal BGM is gone by then.</param>
     /// <param name="WarningFrom">The warning sound has finished: the warning BGM starts.</param>
     /// <param name="WarningUntil">Back to the normal BGM; null while the interference lasts.</param>
-    /// <param name="MuteFrom">Start of a stretch with no BGM at all (the stop wave's success.wav).</param>
+    /// <param name="MuteFrom">Start of a stretch with no BGM at all (the stop wave and its success.wav).</param>
     /// <param name="MuteUntil">End of that stretch.</param>
     internal sealed record BgmSchedule(
         DateTimeOffset? WarningSilenceFrom,
