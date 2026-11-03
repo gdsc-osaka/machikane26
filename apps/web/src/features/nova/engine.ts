@@ -4,6 +4,7 @@ import {
   createDefaultCueAutoEnabled,
   NOVA_AUTO_CUE_IDS,
   NOVA_CUE_IDS,
+  NOVA_TIME_LEFT_CUE_IDS,
   type NovaAutoAllowedCueId,
   type NovaAutoHoldReason,
   type NovaCommandEnvelope,
@@ -80,6 +81,8 @@ export type NovaEngineState = {
   pendingRemoteAttachControllerId: string | null;
   processedCommandResults: Record<string, NovaCommandResult>;
   lastPersistedPositionSec: number;
+  /** 18分タイマーの残り秒数（整数）。上映画面が Server の締切から出して渡す（applyShutdownRemaining） */
+  shutdownRemainingSec: number | null;
 };
 
 export function createInitialLocalGates(): NovaLocalGates {
@@ -100,6 +103,7 @@ function recomputeDerivedState(state: NovaEngineState, nowMs: number): NovaEngin
     masterAutoArmed: state.masterAutoArmed,
     cueAutoEnabled: state.cueAutoEnabled,
     autoHoldReasons: state.autoHoldReasons,
+    shutdownRemainingSec: state.shutdownRemainingSec,
   });
 
   const stopWaveSync = evaluateStopWaveSync(state.snapshot, state.manifest, nowMs);
@@ -188,6 +192,7 @@ export function createInitialEngineState(params?: {
     pendingRemoteAttachControllerId: null,
     processedCommandResults: {},
     lastPersistedPositionSec: 0,
+    shutdownRemainingSec: null,
   };
 
   return recomputeDerivedState(baseState, nowMs);
@@ -547,7 +552,33 @@ export function maybeTriggerAutoCue(
     }
   }
 
+  // 残り時間のお知らせ。決まった順の台詞（Q04_TRACE など）が先で、それが無いときに挟む。
+  // 喋ってよい幅は重ならないので、成立するのは多くても1つ。
+  for (const cueId of NOVA_TIME_LEFT_CUE_IDS) {
+    const ev = state.evaluations[cueId];
+    if (ev?.canAutoPlay && ev.candidateStatus === "ELIGIBLE") {
+      const res = requestCue(state, { cueId, cause: "AUTO", nowMs });
+      if (res.accepted) {
+        return { state: res.state, effects: res.effects };
+      }
+    }
+  }
+
   return { state, effects: [] };
+}
+
+/**
+ * 18分タイマーの残り秒数（整数）を反映し、残り時間のお知らせが来ていれば喋らせる。
+ * 上映画面が Server の締切から出した値を、変わったとき（1秒ごと）に渡す。
+ */
+export function applyShutdownRemaining(
+  state: NovaEngineState,
+  remainingSec: number | null,
+  nowMs: number
+): { state: NovaEngineState; effects: NovaMediaEffect[] } {
+  if (remainingSec === state.shutdownRemainingSec) return { state, effects: [] };
+  const next = recomputeDerivedState({ ...state, shutdownRemainingSec: remainingSec }, nowMs);
+  return maybeTriggerAutoCue(next, nowMs);
 }
 
 export function handleCommandEnvelope(

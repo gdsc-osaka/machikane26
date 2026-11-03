@@ -1,4 +1,5 @@
-import type { NovaCueId, NovaIdleId } from "./model.ts";
+import { DEFAULT_NOVA_MANIFEST, findCueManifestItem } from "./cue-manifest.ts";
+import { isTimeLeftCue, type NovaCueId, type NovaIdleId, type NovaTimeLeftCueId } from "./model.ts";
 
 export type LiveStudioChunk = {
   index: number;
@@ -124,12 +125,86 @@ function sliceSceneData(
   };
 }
 
+/** 残り時間のお知らせの表情・身ぶり。残りが少ないほど強くする */
+export const TIME_LEFT_LOOK: Record<NovaTimeLeftCueId, { emotion: string; gesture: string }> = {
+  TIME_LEFT_10: { emotion: "serious_calm", gesture: "calm_hands" },
+  TIME_LEFT_05: { emotion: "serious_calm", gesture: "urgent_address" },
+  TIME_LEFT_03: { emotion: "determined", gesture: "urgent_address" },
+  TIME_LEFT_01: { emotion: "determined", gesture: "urgent_address" },
+};
+
+/** お知らせの音声（scenes_manifest.json の同名の場面）がまだ無いとき、字幕だけ出す長さ */
+export const TIME_LEFT_CAPTION_ONLY_SEC = 4.5;
+
 /**
- * Build the 3D Live Studio playback plan for each of the 14 canonical `NovaCueId`s.
+ * 残り時間のお知らせ。モニターは直前の台詞の最後（資料の図や手がかり）を映したままにする。
+ * 参加者が見ている手がかりを、お知らせの間だけ消さないため。
+ * 音声がまだ無いときは、字幕だけ出して口は動かさない。
+ */
+function buildTimeLeftPlan(
+  rawManifest: LiveStudioSceneData[],
+  cueId: NovaTimeLeftCueId,
+  previousCueId: NovaCueId | null
+): LiveCuePlayPlan {
+  const prevChunk =
+    previousCueId && !isTimeLeftCue(previousCueId)
+      ? buildLiveCuePlayPlan(rawManifest, previousCueId)?.sceneData.chunks.at(-1) ?? null
+      : null;
+  const monitor = prevChunk
+    ? { monitor_stage: prevChunk.monitor_stage, comm_sub: prevChunk.comm_sub }
+    : { monitor_stage: "PRISM_SHUTDOWN_TIMER_18M", comm_sub: "PROTECTION ACTIVE // AUTO-SHUTDOWN: 18:00" };
+
+  const s = findManifestScene(rawManifest, cueId);
+  if (s) {
+    return {
+      sceneData: { ...s, chunks: s.chunks.map((c) => ({ ...c, ...monitor })) },
+      audioUrl: s.audio ? `/nova/${s.audio}` : null,
+      audioStartSec: 0,
+      audioEndSec: s.duration,
+      durationSec: s.duration,
+    };
+  }
+
+  const item = findCueManifestItem(DEFAULT_NOVA_MANIFEST, cueId);
+  const duration = TIME_LEFT_CAPTION_ONLY_SEC;
+  return {
+    sceneData: {
+      id: cueId,
+      phase: "TIME_LEFT",
+      title: item?.title ?? cueId,
+      audio: null,
+      duration,
+      events: [],
+      chunks: [
+        {
+          index: 0,
+          caption: `「${item?.scriptExcerpt ?? ""}」`,
+          start: 0,
+          raw_start: 0,
+          speech_end: 0,
+          end: duration,
+          ...TIME_LEFT_LOOK[cueId],
+          look: "camera",
+          ...monitor,
+          envelope: [0],
+        },
+      ],
+    },
+    audioUrl: null,
+    audioStartSec: 0,
+    audioEndSec: duration,
+    durationSec: duration,
+  };
+}
+
+/**
+ * Build the 3D Live Studio playback plan for each canonical `NovaCueId`.
+ * `previousCueId` is the last completed cue; the time-left announcements keep its monitor on screen.
  */
 export function buildLiveCuePlayPlan(
   rawManifest: LiveStudioSceneData[],
-  cueId: NovaCueId
+  cueId: NovaCueId,
+  options?: { previousCueId?: NovaCueId | null }
 ): LiveCuePlayPlan | null {
   switch (cueId) {
     case "Q01_INTRO": {
@@ -315,6 +390,12 @@ export function buildLiveCuePlayPlan(
         durationSec: s.duration,
       };
     }
+
+    case "TIME_LEFT_10":
+    case "TIME_LEFT_05":
+    case "TIME_LEFT_03":
+    case "TIME_LEFT_01":
+      return buildTimeLeftPlan(rawManifest, cueId, options?.previousCueId ?? null);
 
     case "Q05_SOURCE": {
       const s = findManifestScene(rawManifest, "Q05_1_discovery");
