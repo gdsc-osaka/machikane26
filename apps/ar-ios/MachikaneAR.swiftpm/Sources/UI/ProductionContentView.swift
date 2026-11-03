@@ -55,12 +55,12 @@ struct ProductionContentView: View {
                 HStack {
                     Spacer()
                         .overlay(alignment: .leading) {
-                            ObservationScopeBadge(onTap: registerPrizmTap)
+                            ObservationScopeBadge(isPreview: session.isDebugPreviewActive, onTap: registerPrizmTap)
                         }
                     // Always visible so the team is identifiable at a glance and staff can see where to long-press.
                     // Management online: 2s long press opens settings (no accidental taps while visitors use the iPad).
                     // Management offline: a plain tap opens settings so staff can recover the device.
-                    TeamBadge(teamId: session.communication.assignedTeamId, requiresLongPress: control.managementOnline) { setup = true }
+                    TeamBadge(teamId: session.connection.progress.assignedTeamId, requiresLongPress: control.managementOnline) { setup = true }
                 }.padding(.horizontal, 18).padding(.top, 8)
                 if !control.isEnabled, let qr = session.joinQR { ParticipantQRView(value: qr.joinUrl).padding(.top, 14) }
                 if let error = session.tracking.errorMessage { Text(error).font(.caption).foregroundStyle(.orange).padding(12).background(.black.opacity(0.75)) }
@@ -176,6 +176,7 @@ private struct TeamBadge: View {
 
 /// A quiet label whose seven-tap sequence opens the developer menu.
 private struct ObservationScopeBadge: View {
+    let isPreview: Bool
     let onTap: () -> Void
     var body: some View {
         Button(action: onTap) {
@@ -186,6 +187,11 @@ private struct ObservationScopeBadge: View {
                 Text("Prizm")
                     .font(.system(size: 17, weight: .semibold, design: .rounded))
                     .foregroundStyle(.white)
+                if isPreview {
+                    Text("プレビュー")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.cyan)
+                }
             }
             .padding(.horizontal, 12).padding(.vertical, 8)
             .background(.black.opacity(0.52), in: RoundedRectangle(cornerRadius: 8))
