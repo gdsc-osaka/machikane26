@@ -94,7 +94,8 @@ export function formatMinutes(totalSeconds: number) {
  * この端末で最初に表示した時点から数える。時間切れのあとも 00:00 のまま数え直さない。
  * スタッフが延長・短縮すると Server が STATE_SYNC を送り直すので、新しい締切でそのまま数え直す。
  * バーの長さは数え始め（interferenceStartedAt）から締切までを満タンとする。
- * 0 秒になっても画面は進めない。停止波送信画面へは Server が締切で送る FINAL_TRANSMISSION_STARTED で移る。
+ * 0 秒になっても画面は進めない。停止波送信画面へは、スタッフの「停止波ボタン表示」で Server が送る
+ * FINAL_TRANSMISSION_STARTED で移る（締切では自動で進まない）。
  * 締切は sessionStorage にも写し、停止波を送るまでにかかった時間（クリアタイム）の計算に使う。
  * `stopped` のときは停止波を送信した時点の残り時間を表示したまま動かさない。
  */

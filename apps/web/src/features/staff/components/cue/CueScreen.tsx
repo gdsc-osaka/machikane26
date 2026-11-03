@@ -182,7 +182,7 @@ export function CueScreen({
         </p>
       )}
 
-      {/* 干渉中だけ出る。参加者・NOVA・Server の時間切れが同じ締切を読む */}
+      {/* 干渉中だけ出る。参加者・NOVA が同じ締切を読む。0 でも自動では進まない */}
       <TimeLimitPanel
         phase={session.global.phase}
         endsAt={session.global.interferenceEndsAt}

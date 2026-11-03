@@ -106,7 +106,6 @@ export class MockParticipantClient implements ParticipantGameClient {
     this.later(() => {
       this.state = { ...this.state, connection: "open" };
       this.sendStateSync(snapshot);
-      this.resumeTimeLimit();
       this.resumeStopWave();
     });
   }
@@ -203,8 +202,7 @@ export class MockParticipantClient implements ParticipantGameClient {
               interferenceStartedAt: new Date(startedAt).toISOString(),
               interferenceEndsAt: new Date(startedAt + MISSION_DURATION_MS).toISOString(),
             }, { record: false });
-            this.resumeTimeLimit();
-          },
+                },
         };
       case "INTERFERENCE":
         if (!snapshot.finalPuzzleUnlocked) {
@@ -285,22 +283,6 @@ export class MockParticipantClient implements ParticipantGameClient {
       endsAt: new Date(now + STOP_WAVE_LEAD_MS + STOP_WAVE_DURATION_MS).toISOString(),
     });
     this.resumeStopWave();
-  }
-
-  /**
-   * 制限時間の締切に、全チーム共通で FINAL_TRANSMISSION_STARTED を送る（Server の Durable Object Alarm の代わり）。
-   * 大謎が解けていなくても停止波送信画面へ進む。届くまでに開発用パネルで先へ進めていたら何もしない。
-   */
-  private resumeTimeLimit() {
-    const snapshot = this.state.snapshot;
-    if (snapshot?.phase !== "INTERFERENCE" || !snapshot.interferenceEndsAt) return;
-    const endsAt = snapshot.interferenceEndsAt;
-    const wait = Math.max(Date.parse(endsAt) - Date.now(), 0);
-    this.later(() => {
-      const current = this.state.snapshot;
-      if (current?.phase !== "INTERFERENCE" || current.interferenceEndsAt !== endsAt) return;
-      this.emit("FINAL_TRANSMISSION_STARTED", { phase: "FINAL_TRANSMISSION" });
-    }, wait);
   }
 
   /** 終了時刻に GAME_CLEARED を送る（Server の Durable Object Alarm の代わり） */

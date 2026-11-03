@@ -57,7 +57,7 @@ NOVAは原則として **Staff向け`STATE_SYNC`を正本として判定する**
 
 通常の自動発話は、上記に加えてマスターARMED、対象の個別AUTO:ON、素材準備、AUTO保留なし、次の候補、未消化/未中断が必要。直前の台詞は完了またはスタッフによるSKIPを確認する。通常は再生中・一時停止中に割り込まない。
 
-例外として、Serverが18分の時間切れで `FINAL_TRANSMISSION` へ移り、Staff `STATE_SYNC.finalTransmissionReason` が `TIMEOUT` になったときは、大謎・Q04の完了を待たず `Q05_SOURCE` を開始する。Q01〜Q04を再生・準備中なら、その再生を中断してQ05へ進む。AUTOマスター・Q05_SOURCEの個別AUTOがOFFの場合、一時停止中、通信断などの保留中は勝手に開始しない。Q05を既に完了・SKIP・中断している場合も自動再演しない。時間切れ後は、Q05_SOURCEの終了後に送信案内（Q05_SEND_GUIDE）へ自動でつながる。会場の状況によって案内を止めたい場合は、Q05_SEND_GUIDEの個別AUTOをOFFにするか、AUTOマスターを解除する。停止波演出やカウントダウンは時間切れだけでは開始しない。
+18分の制限時間が0になってもServerは自動で `FINAL_TRANSMISSION` へ移らない（進行の「停止波ボタン表示」で移る。この場合の理由は `STAFF`）。以下は自動遷移があった時期に保存されたセッション向けの互換動作: Serverが18分の時間切れで `FINAL_TRANSMISSION` へ移り、Staff `STATE_SYNC.finalTransmissionReason` が `TIMEOUT` になったときは、大謎・Q04の完了を待たず `Q05_SOURCE` を開始する。Q01〜Q04を再生・準備中なら、その再生を中断してQ05へ進む。AUTOマスター・Q05_SOURCEの個別AUTOがOFFの場合、一時停止中、通信断などの保留中は勝手に開始しない。Q05を既に完了・SKIP・中断している場合も自動再演しない。時間切れ後は、Q05_SOURCEの終了後に送信案内（Q05_SEND_GUIDE）へ自動でつながる。会場の状況によって案内を止めたい場合は、Q05_SEND_GUIDEの個別AUTOをOFFにするか、AUTOマスターを解除する。停止波演出やカウントダウンは時間切れだけでは開始しない。
 
 受信したbroadcast eventは再同期のきっかけにし、`STATE_SYNC_REQUESTED`で取り直した状態から判定する。Q2の回答更新はstateVersionが同じでも内容が変わるため、同一versionを破棄しない。
 

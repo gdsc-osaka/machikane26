@@ -148,13 +148,6 @@ export async function executeGameAction(
 				const alarm = await transaction.getAlarm();
 				if (alarm === null || deadline < alarm) await transaction.setAlarm(deadline);
 			}
-			// A shortened limit must not wait for the old, later Alarm. A later Alarm after an extension
-			// is re-armed by the deadline reconciliation when it fires early (or right after this request).
-			if (action.kind === "adjustInterferenceDeadline") {
-				const deadline = Date.parse(plan.session.interferenceEndsAt!);
-				const alarm = await transaction.getAlarm();
-				if (alarm === null || deadline < alarm) await transaction.setAlarm(deadline);
-			}
 			if ("teamId" in action) {
 				const changedTeam = plan.teams.find((team) => team.teamId === action.teamId);
 				if (changedTeam !== undefined) await transaction.put(`team_state:${action.teamId}`, changedTeam);
