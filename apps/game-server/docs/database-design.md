@@ -116,6 +116,8 @@ CHECK (phase IN (
 
 ### 3.2 team_states
 
+DOの `TeamState.coordinatesRevealedAt` は、通常完了またはStaff Step 3救済を初めて受理したServer時刻。再送で上書きせず、チームリセット時に消す。旧保存データには存在しない。Staff向け同期には生時刻を含めず、保存済みの干渉開始時刻との差を `reverseTraceElapsedMs` として送る。両時刻を確定できない場合はnullとする。
+
 session内の各teamの実行時状態。
 
 | column | type | constraint / meaning |

@@ -2,6 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
 const { handleStaffTeamReset } = require("../src/application/staff-team-reset.ts");
+const { executeGameAction } = require("../src/storage/processed-requests.ts");
 const { fakeD1, migratedDatabase } = require("./support/fake-d1.cjs");
 
 const staff = { role: "STAFF_WEB", staffSessionId: "staff-01", expiresAt: "2099-01-01T00:00:00Z" };
@@ -44,6 +45,29 @@ const request = (type, payload, requestId = randomUUID()) => ({
 const run = (storage, db, message) => handleStaffTeamReset({
 	storage: storage.api, db: fakeD1(db), identity: staff, sessionId: "s1", now: () => NOW,
 }, message);
+
+test("reset removes the first reverse-trace time; old completion replay cannot restore it and a new completion records a new time", async () => {
+  const db = seededDb();
+  try {
+    const storage = memoryStorage({ game_session_state: session({ phase: "INTERFERENCE" }),
+      "team_state:A": team({ interferenceCleared: true, finalPuzzleUnlocked: true }) });
+    const ar = { kind: "ar", principalId: "ar-A", sessionId: "s1", teamId: "A" };
+    const operator = { kind: "operator", principalId: "operator", sessionId: "s1", teamId: null };
+    const action = (kind, actor = ar) => ({ kind, requestId: randomUUID(), sessionId: "s1", teamId: "A", actor });
+    const first = action("finalPuzzleCompleted");
+    assert.equal((await executeGameAction(storage.api, first, "2026-10-29T10:03:00.000Z")).response.ok, true);
+    assert.equal(storage.values.get("team_state:A").coordinatesRevealedAt, "2026-10-29T10:03:00.000Z");
+    assert.equal((await run(storage, db, request("TEAM_RESET_REQUESTED", { teamId: "A" }))).kind, "result");
+    assert.equal(storage.values.get("team_state:A").coordinatesRevealedAt, undefined);
+    const replay = await executeGameAction(storage.api, first, "2026-10-29T10:04:00.000Z");
+    assert.equal(replay.replayed, true);
+    assert.equal(storage.values.get("team_state:A").coordinatesRevealedAt, undefined);
+    assert.equal((await executeGameAction(storage.api, action("confirmInterferenceCleared", operator), NOW)).response.ok, true);
+    assert.equal((await executeGameAction(storage.api, action("interferenceRemovalPresented"), NOW)).response.ok, true);
+    assert.equal((await executeGameAction(storage.api, action("finalPuzzleCompleted"), "2026-10-29T10:05:00.000Z")).response.ok, true);
+    assert.equal(storage.values.get("team_state:A").coordinatesRevealedAt, "2026-10-29T10:05:00.000Z");
+  } finally { db.close(); }
+});
 
 test("teamリセットは現在の進捗だけを消し、観測履歴と処理済みrequestを残す", async () => {
 	const db = seededDb();

@@ -58,6 +58,24 @@ test("STATE_SYNC は stateVersion が必須", () => {
   assert.equal(validate(envelope("STATE_SYNC", participantSync)), false);
 });
 
+test("Staff reverse trace duration accepts missing, null and nonnegative integers only", () => {
+  const team = { teamId: "A", wavelength: null, sensitivity: null, interferenceCleared: true,
+    finalPuzzleUnlocked: true, coordinatesRevealed: true, ready: false, result: null,
+    observation: null, coordinatesSubmission: null };
+  const staffSync = (entry) => envelope("STATE_SYNC", { role: "STAFF_WEB", sessionStatus: "ACTIVE",
+    phase: "INTERFERENCE", teams: [entry], participatingTeamIds: ["A"], stopWaveEffectStarted: false,
+    stopWaveEffectStartedAt: null, stopWaveEffectEndsAt: null, gameClearedAt: null }, { teamId: null, stateVersion: 1 });
+  assert.equal(validate(staffSync(team)), true, "old server may omit the field");
+  for (const value of [null, 0, 192000, Number.MAX_SAFE_INTEGER]) {
+    assert.equal(validate(staffSync({ ...team, reverseTraceElapsedMs: value })), true, String(value));
+  }
+  for (const value of [-1, 1.5, "192000", Number.MAX_SAFE_INTEGER + 1]) {
+    assert.equal(validate(staffSync({ ...team, reverseTraceElapsedMs: value })), false, String(value));
+  }
+  assert.equal(validate(staffSync({ ...team, coordinatesRevealedAt: "2026-10-29T10:00:00Z" })), false,
+    "internal completion timestamp is not a Staff wire property");
+});
+
 test("OBSERVATION_SUBMITTED は水平角 yaw（0〜360）を受け付ける", () => {
   const ok = envelope("OBSERVATION_SUBMITTED", { pointId: "A-1", yaw: 210 }, { requestId });
   assert.equal(validate(ok), true);

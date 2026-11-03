@@ -8,7 +8,7 @@ import {
 import { connectionConfig, HARDWARE_HUB_INSTANCE_NAME, WEBSOCKET_PATH } from "../config/connection";
 import { isId, isTeamId, TEAM_IDS, type TeamId } from "../domain/ids";
 import type { GameAction, GameActionFacts } from "../domain/game-actions";
-import { createInitialGameSessionState, createInitialTeamState, type GameSessionState, type TeamState } from "../domain/game-state";
+import { createInitialGameSessionState, createInitialTeamState, reverseTraceElapsedMs, type GameSessionState, type TeamState } from "../domain/game-state";
 import type { RuntimeEnv } from "../env";
 import { TRANSPORT_POLICY } from "../config/transport";
 import { createEnvelope } from "../protocol/envelope";
@@ -1106,11 +1106,15 @@ export class GameState extends DurableObject<RuntimeEnv> {
 				// validation also enforces maxItems before sending the snapshot.
 				// The stored field keeps the name `sync` (domain/game-state.ts); the wire field is `sensitivity`.
 				teams: teams.filter((team): team is typeof team & { state: TeamState } => team.state !== null)
-					.map(({ state: { updatedAt: _, sync, ...team }, progress }) => ({
-						...team, sensitivity: sync,
-						observation: progress.observation,
-						coordinatesSubmission: progress.coordinatesSubmission,
-					})) as StaffStateSyncPayload["teams"],
+					.map(({ state: teamState, progress }) => {
+						const { updatedAt: _, sync, coordinatesRevealedAt: _completedAt, ...team } = teamState;
+						return {
+							...team, sensitivity: sync,
+							reverseTraceElapsedMs: reverseTraceElapsedMs(state, teamState),
+							observation: progress.observation,
+							coordinatesSubmission: progress.coordinatesSubmission,
+						};
+					}) as StaffStateSyncPayload["teams"],
 				// QRから入場したチーム。NOVAの自動進行や完了判定が、参加していないチームに
 				// 引きずられないようにするための正本（domain/game-actions.ts も同じ値を使う）。
 				// teams と同じく、4つの固定IDの部分集合しか作れない。送信前のSchema検証でも

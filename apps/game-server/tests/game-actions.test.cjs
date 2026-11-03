@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
 const { executeGameAction, prepareIntegrationSession } = require("../src/storage/processed-requests.ts");
-const { createInitialTeamState } = require("../src/domain/game-state.ts");
+const { createInitialTeamState, reverseTraceElapsedMs } = require("../src/domain/game-state.ts");
 const { TEAM_IDS } = require("../src/domain/ids.ts");
 const { createGameActionEventDelivery, createGameActionResultMessage } = require("../src/application/game-action-messages.ts");
 const { isMessage } = require("../src/protocol/transport.ts");
@@ -99,7 +99,8 @@ test("step overrides save a command version, never an intermediate Step, and rev
     assert.equal(reply.teamId, null);
     assert.deepEqual(reply.payload, { ok: true, teamId: "A", targetStep });
     const savedTeam = storage.snapshot().get("team_state:A");
-    assert.deepEqual(savedTeam, { ...initial.get("team_state:A"), coordinatesRevealed: targetStep === 3 });
+    assert.deepEqual(savedTeam, { ...initial.get("team_state:A"), coordinatesRevealed: targetStep === 3,
+      ...(targetStep === 3 ? { coordinatesRevealedAt: NOW } : {}) });
     assert.equal(result.events.filter(({ kind }) => kind === "finalPuzzleCompletionConfirmed").length, targetStep === 3 ? 1 : 0);
     for (const teamId of ["B", "C", "D"]) assert.deepEqual(storage.snapshot().get(`team_state:${teamId}`), initial.get(`team_state:${teamId}`));
     const audit = createGameActionAuditEntries(request, result);
@@ -107,6 +108,34 @@ test("step overrides save a command version, never an intermediate Step, and rev
     assert.equal(audit.some(({ type }) => type === "FINAL_PUZZLE_STEP_SET"), true);
     assert.equal(JSON.stringify(audit).includes("correct_ra"), false);
   }
+});
+
+test("reverse trace records first completion, preserves it on retries and clears on reset", async () => {
+  for (const rescued of [false, true]) {
+    const storage = memoryStorage(stepSeed());
+    const doneAt = "2026-10-24T00:03:12.000Z";
+    const request = rescued ? stepAction(3) : action("finalPuzzleCompleted");
+    assert.equal((await executeGameAction(storage, request, doneAt, connectedAr)).response.ok, true);
+    const completed = storage.snapshot().get("team_state:A");
+    assert.equal(completed.coordinatesRevealedAt, doneAt);
+    const retry = rescued ? stepAction(3) : action("finalPuzzleCompleted");
+    await executeGameAction(storage, retry, "2026-10-24T00:04:00.000Z", connectedAr);
+    assert.equal(storage.snapshot().get("team_state:A").coordinatesRevealedAt, doneAt);
+    assert.equal(createInitialTeamState("A", NOW).coordinatesRevealedAt, undefined);
+  }
+});
+
+test("reverse trace elapsed requires actual start and valid completion, never clamps to the deadline", () => {
+  const session = { interferenceStartedAt: "2026-10-24T00:00:00.000Z" };
+  const team = { ...createInitialTeamState("A", NOW), coordinatesRevealed: true,
+    coordinatesRevealedAt: "2026-10-24T00:20:15.000Z" };
+  assert.equal(reverseTraceElapsedMs(session, team), 1215000);
+  assert.equal(reverseTraceElapsedMs(session, { ...team, coordinatesRevealedAt: NOW }), 0);
+  assert.equal(reverseTraceElapsedMs({}, team), null);
+  assert.equal(reverseTraceElapsedMs(session, { ...team, coordinatesRevealedAt: undefined }), null);
+  assert.equal(reverseTraceElapsedMs(session, { ...team, coordinatesRevealedAt: "invalid" }), null);
+  assert.equal(reverseTraceElapsedMs(session, { ...team, coordinatesRevealedAt: "2026-10-23T23:59:59.000Z" }), null);
+  assert.equal(reverseTraceElapsedMs(session, { ...team, coordinatesRevealed: false }), null);
 });
 
 test("step rescue requires an active unlocked INTERFERENCE team and a connected AR", async () => {

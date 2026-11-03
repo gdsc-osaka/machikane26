@@ -68,6 +68,9 @@ export function toNovaTeamSnapshot(team: StaffTeamStateWithOptionalObservation):
   return {
     teamId: team.teamId,
     observationStatus,
+    achievementFlagsKnown: typeof team.finalPuzzleUnlocked === "boolean" && typeof team.coordinatesRevealed === "boolean",
+    reverseTraceElapsedMs: Number.isSafeInteger(team.reverseTraceElapsedMs) && (team.reverseTraceElapsedMs ?? -1) >= 0
+      ? team.reverseTraceElapsedMs : null,
     interferenceCleared: Boolean(team.interferenceCleared),
     finalPuzzleUnlocked: Boolean(team.finalPuzzleUnlocked),
     coordinatesRevealed: Boolean(team.coordinatesRevealed),

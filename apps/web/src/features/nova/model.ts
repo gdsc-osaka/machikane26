@@ -81,6 +81,10 @@ export type NovaObservationStatus = "UNKNOWN" | "UNSUBMITTED" | "INCORRECT" | "C
 export type NovaTeamSnapshot = {
   teamId: TeamId;
   observationStatus: NovaObservationStatus;
+  /** Whether the source actually contained both achievement flags. */
+  achievementFlagsKnown?: boolean;
+  /** Server-measured time from interference start to reverse-trace acceptance. */
+  reverseTraceElapsedMs?: number | null;
   interferenceCleared: boolean;
   finalPuzzleUnlocked: boolean;
   coordinatesRevealed: boolean;

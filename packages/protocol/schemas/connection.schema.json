@@ -804,6 +804,12 @@
         "coordinatesRevealed": {
           "type": "boolean"
         },
+        "reverseTraceElapsedMs": {
+          "description": "干渉開始から逆探知完了をServerが受理するまでの経過ミリ秒。旧記録や時刻不明はnull。Staff救済を含む。",
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
         "ready": {
           "type": "boolean"
         },

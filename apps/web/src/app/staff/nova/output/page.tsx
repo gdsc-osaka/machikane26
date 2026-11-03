@@ -52,6 +52,16 @@ import {
 } from "@/features/nova/window-channel";
 import { useNovaTargetSession } from "@/features/nova/use-nova-target-session";
 import { NovaStopWaveProjection } from "@/features/nova/stop-wave-projection";
+import { NovaAchievementResultsProjection } from "@/features/nova/achievement-results-projection";
+import { isFreshAchievementSnapshot, resolveNovaTeamAchievements } from "@/features/nova/achievement-results";
+import {
+  checkShouldLatchAchievement,
+  clearOtherAchievementSession,
+  loadAchievementLatch,
+  saveAchievementLatch,
+  sanitizeAchievementResolution,
+  type SanitizedAchievementPresentation,
+} from "@/features/nova/achievement-hold";
 import { novaServerNow } from "@/features/nova/stop-wave";
 import { evaluateStopWaveSync } from "@/features/nova/conditions";
 import {
@@ -119,8 +129,19 @@ export default function NovaOutputPage() {
   const [inspectionReport, setInspectionReport] =
     useState<NovaAssetInspectionReport | null>(null);
   const [peerConnected, setPeerConnected] = useState(false);
+  const peerConnectedRef = useRef(false);
   const [statusNote, setStatusNote] = useState<string | null>(null);
   const [stopWaveDismissSignal, setStopWaveDismissSignal] = useState(0);
+  const [achievementFresh, setAchievementFresh] = useState(false);
+  const achievementFreshRef = useRef(false);
+  const [achievementLatched, setAchievementLatched] = useState(false);
+  const [achievementSessionId, setAchievementSessionId] = useState<string | null>(null);
+  const achievementLatchedRef = useRef(false);
+  const [achievementSanitized, setAchievementSanitized] = useState<SanitizedAchievementPresentation | null>(null);
+  const achievementSanitizedRef = useRef<SanitizedAchievementPresentation | null>(null);
+  const achievementSessionRef = useRef<string | null>(null);
+  const confirmedAchievementSessionRef = useRef<string | null>(null);
+  const invalidatedAchievementSnapshot = useRef<{ sessionId: string; connectionEpoch: string; receivedSeq: number } | null>(null);
   // 検証用の倍速再生。リロードすると 1 倍に戻る（本番で倍速のまま残さないため保存しない）。
   const [playbackRate, setPlaybackRate] = useState(1);
   const [playbackRateInput, setPlaybackRateInput] = useState("1");
@@ -310,6 +331,29 @@ export default function NovaOutputPage() {
 
   useEffect(() => {
     const current = engineStateRef.current;
+    if (selectedSessionId && confirmedAchievementSessionRef.current !== selectedSessionId) {
+      confirmedAchievementSessionRef.current = selectedSessionId;
+      achievementLatchedRef.current = false;
+      achievementSessionRef.current = null;
+      achievementSanitizedRef.current = null;
+      setAchievementLatched(false);
+      setAchievementSessionId(null);
+      setAchievementSanitized(null);
+      if (!clearOtherAchievementSession(selectedSessionId).ok) {
+        // The warning reflects failure to synchronize the external session record.
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setStatusNote("記録を保存できません。画面を再読み込みすると表示が消える場合があります。");
+      }
+      const saved = loadAchievementLatch(selectedSessionId);
+      if (saved) {
+        achievementLatchedRef.current = true;
+        achievementSessionRef.current = selectedSessionId;
+        setAchievementSessionId(selectedSessionId);
+        achievementSanitizedRef.current = saved.presentation;
+        setAchievementLatched(true);
+        setAchievementSanitized(saved.presentation);
+      }
+    }
     const next = applyHoldReason(
       current,
       "SESSION_SWITCH_PENDING",
@@ -976,6 +1020,38 @@ export default function NovaOutputPage() {
           }
         }
 
+        // Auto-latch achievement display when real 3D Q06_ENDING reaches 16.684 sec
+        if (
+          !achievementLatchedRef.current &&
+          selectedSessionRef.current &&
+          liveEngine.run.sessionId === selectedSessionRef.current &&
+          liveEngine.activeCueId === activePlan.cueId &&
+          liveEngine.activePlaybackId === activePlan.playbackId &&
+          liveEngine.playerEpoch === activePlan.playerEpoch &&
+          checkShouldLatchAchievement({
+            cueId: activePlan.cueId,
+            playbackTimeSec: activePlan.elapsedSec,
+            isLive3d: true,
+          })
+        ) {
+          achievementLatchedRef.current = true;
+          achievementSessionRef.current = selectedSessionRef.current;
+          setAchievementSessionId(selectedSessionRef.current);
+          setAchievementLatched(true);
+          const usable = achievementFreshRef.current && peerConnectedRef.current &&
+            !liveEngine.autoHoldReasons.some(reason => ["DISCONNECTED", "SYNC_TIMEOUT", "AUTH_EXPIRED", "CONTROLLER_MISSING", "SESSION_SWITCH_PENDING"].includes(reason));
+          const res = resolveNovaTeamAchievements({
+            snapshot: usable ? liveEngine.snapshot : null,
+            sessionId: selectedSessionRef.current,
+          });
+          const sanitized = sanitizeAchievementResolution(res);
+          achievementSanitizedRef.current = sanitized;
+          setAchievementSanitized(sanitized);
+          if (!saveAchievementLatch(selectedSessionRef.current, sanitized).ok) {
+            setStatusNote("記録を保存できません。画面を再読み込みすると表示が消える場合があります。");
+          }
+        }
+
         if (now - lastProgressDispatch > 220) {
           lastProgressDispatch = now;
           dispatchMediaEvent({
@@ -1128,8 +1204,12 @@ export default function NovaOutputPage() {
         role: "PLAYER",
         senderId: senderIdRef.current,
         onPeerPresenceChange: (connected) => {
+          peerConnectedRef.current = connected;
           setPeerConnected(connected);
           if (!connected) {
+            invalidatedAchievementSnapshot.current = engineStateRef.current.snapshot;
+            achievementFreshRef.current = false;
+            setAchievementFresh(false);
             const next = updateHoldReason(
               engineStateRef.current,
               "CONTROLLER_MISSING",
@@ -1180,6 +1260,31 @@ export default function NovaOutputPage() {
             const snapRes = applyServerSnapshot(current, msg.snapshot, {
               nowMs: Date.now(),
             });
+            const invalidated = invalidatedAchievementSnapshot.current;
+            const newlyReceived = isFreshAchievementSnapshot(invalidated, msg.snapshot);
+            if (!snapRes.sessionMismatchDetected && newlyReceived) {
+              achievementFreshRef.current = true;
+              setAchievementFresh(true);
+              invalidatedAchievementSnapshot.current = null;
+              if (achievementLatchedRef.current && achievementSessionRef.current === selectedSessionRef.current &&
+                peerConnectedRef.current && !snapRes.state.autoHoldReasons.some(reason =>
+                  ["DISCONNECTED", "SYNC_TIMEOUT", "AUTH_EXPIRED", "CONTROLLER_MISSING", "SESSION_SWITCH_PENDING"].includes(reason))) {
+                const res = resolveNovaTeamAchievements({
+                  snapshot: msg.snapshot,
+                  sessionId: selectedSessionRef.current,
+                });
+                const sanitized = sanitizeAchievementResolution(res);
+                const retainPrevious = sanitized.status === "UNAVAILABLE" && achievementSanitizedRef.current &&
+                  achievementSanitizedRef.current.status !== "UNAVAILABLE";
+                if (!retainPrevious && JSON.stringify(sanitized) !== JSON.stringify(achievementSanitizedRef.current)) {
+                  achievementSanitizedRef.current = sanitized;
+                  setAchievementSanitized(sanitized);
+                  if (!saveAchievementLatch(selectedSessionRef.current, sanitized).ok) {
+                    setStatusNote("記録を保存できません。画面を再読み込みすると表示が消える場合があります。");
+                  }
+                }
+              }
+            }
             engineStateRef.current = snapRes.state;
             setEngineState(snapRes.state);
             executeEffectsRef.current(snapRes.effects, snapRes.state);
@@ -1188,6 +1293,11 @@ export default function NovaOutputPage() {
           }
 
           if (msg.type === "SERVER_HOLD_UPDATE") {
+            if (msg.active && ["DISCONNECTED", "SYNC_TIMEOUT", "AUTH_EXPIRED", "CONTROLLER_MISSING", "SESSION_SWITCH_PENDING"].includes(msg.reason)) {
+              invalidatedAchievementSnapshot.current = current.snapshot;
+              achievementFreshRef.current = false;
+              setAchievementFresh(false);
+            }
             const held = applyHoldReason(
               current,
               msg.reason,
@@ -1617,8 +1727,39 @@ export default function NovaOutputPage() {
       {/* The shared landscape film sits above both VRM and local MP4, below staff controls. */}
       <div className="pointer-events-none absolute left-1/2 top-1/2 z-20"
         style={{ width: 1920, height: 1080, transform: `translate(-50%, -50%) scale(${stageScale})` }}>
+        <NovaAchievementResultsProjection
+          snapshot={selectedSessionId === achievementSessionId && achievementFresh && peerConnected && !engineState.autoHoldReasons.some((reason) =>
+            ["DISCONNECTED", "SYNC_TIMEOUT", "AUTH_EXPIRED", "CONTROLLER_MISSING", "SESSION_SWITCH_PENDING"].includes(reason)
+          ) ? engineState.snapshot : null}
+          sessionId={achievementSessionId && engineState.run.sessionId === achievementSessionId &&
+            (!selectedSessionId || selectedSessionId === achievementSessionId) ? achievementSessionId : null}
+
+          latched={
+            achievementLatched &&
+            engineState.run.sessionId === achievementSessionId &&
+            (!selectedSessionId || selectedSessionId === achievementSessionId)
+          }
+          isStale={
+            !selectedSessionId || !achievementFresh ||
+            !peerConnected ||
+            engineState.autoHoldReasons.some((reason) =>
+              [
+                "DISCONNECTED",
+                "SYNC_TIMEOUT",
+                "AUTH_EXPIRED",
+                "CONTROLLER_MISSING",
+                "SESSION_SWITCH_PENDING",
+              ].includes(reason)
+            )
+          }
+          cachedPresentation={achievementSanitized}
+        />
         <NovaStopWaveProjection key={selectedSessionId ?? "none"} snapshot={engineState.snapshot}
-          sessionId={engineState.run.sessionId === selectedSessionId ? selectedSessionId : null} dismissSignal={stopWaveDismissSignal} />
+          sessionId={
+            engineState.run.sessionId === selectedSessionId ? selectedSessionId : null
+          }
+
+          dismissSignal={stopWaveDismissSignal} />
       </div>
 
       {/* Discrete staff controls stay accessible during the film. */}
