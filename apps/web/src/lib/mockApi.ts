@@ -20,6 +20,8 @@ import {
   teamProgress,
   canStartStopWaveEffect,
   canStartInterference,
+  canRewindAnalysis,
+  canRewindFinalTransmission,
   readyTeamIds,
 } from "@machikane/core";
 import {
@@ -67,6 +69,7 @@ let globalState: GlobalState = {
   sharedObservations: mkInitialObservations(),
   interferenceStartedAt: null,
   interferenceEndsAt: null,
+  stopWaveEffectStartedAt: null,
 };
 
 let teams: Record<TeamId, Team> = {
@@ -372,6 +375,28 @@ export async function requestFinalTransmission(): Promise<void> {
 }
 
 /**
+ * 押し間違えた段階を1つ前へ戻す。Server と同じく、今の段階が fromPhase のときだけ戻る。
+ * 最終送信から戻すときは、制限時間の残りを1分以上にする。モックは自動の最終送信を持たない。
+ */
+export async function rewindPhase(fromPhase: "ANALYSIS" | "FINAL_TRANSMISSION"): Promise<void> {
+  const current = snapshot();
+  if (fromPhase === "ANALYSIS" ? !canRewindAnalysis(current) : !canRewindFinalTransmission(current)) {
+    throw new ProtocolRejection("この段階からは戻せません", false);
+  }
+  if (fromPhase === "ANALYSIS") {
+    globalState = { ...globalState, phase: "OBSERVATION" };
+  } else {
+    const endsAt = globalState.interferenceEndsAt === null ? Date.now() : Date.parse(globalState.interferenceEndsAt);
+    globalState = {
+      ...globalState,
+      phase: "INTERFERENCE",
+      interferenceEndsAt: new Date(Math.max(endsAt, Date.now() + 60_000)).toISOString(),
+    };
+  }
+  emitChange();
+}
+
+/**
  * 停止波の全体演出を始める。
  *
  * 本物のGame Serverでは開始と終了の時刻を決めて全端末へ配り、終了時刻に
@@ -410,6 +435,7 @@ export async function resetSession(): Promise<void> {
     sharedObservations: [],
     interferenceStartedAt: null,
     interferenceEndsAt: null,
+    stopWaveEffectStartedAt: null,
   };
   teams = {
     A: mkTeam("A", teams.A.teamName),
@@ -569,6 +595,7 @@ export const mockGameApi: GameApi = {
   adjustInterferenceDeadline,
   requestFinalTransmission,
   startStopWaveEffect,
+  rewindPhase,
   forceClearInterference,
   setFinalPuzzleStep,
   markTeamReady,

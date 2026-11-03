@@ -534,6 +534,17 @@ export type AnalysisStartResultPayload = {
   phase: "ANALYSIS";
 };
 
+/** Staffの押し間違いを1段階だけ戻す。fromPhaseは今の段階で、Serverの段階がこれと一致するときだけ戻す（古い画面からの送信や二重送信で2段階戻らないように）。ANALYSISはOBSERVATIONへ戻す。FINAL_TRANSMISSIONはINTERFERENCEへ戻し、停止波の予約後とゲームクリア後は拒否する。未知信号（INTERFERENCE）は音・LED・ARがもう動いているので戻せない。Envelopeのteam idはnullにする。 */
+export type PhaseRewindPayload = {
+  fromPhase: "ANALYSIS" | "FINAL_TRANSMISSION";
+};
+
+/** 戻したあとの段階。受理したServerは、続けて同じsessionのParticipant Web・Staff Web・ARへSTATE_SYNCを送る。 */
+export type PhaseRewindResultPayload = {
+  ok: true;
+  phase: "OBSERVATION" | "INTERFERENCE";
+};
+
 /** 対象teamの進捗（フラグ・観測）を消す。sessionのphaseは変えない。Envelopeのteam idはnullにする。 */
 export type TeamResetPayload = {
   teamId: TeamId;
@@ -615,6 +626,8 @@ export const MESSAGE_TYPES = [
   "GAME_START_REQUESTED_RESULT",
   "ANALYSIS_START_REQUESTED",
   "ANALYSIS_START_REQUESTED_RESULT",
+  "PHASE_REWIND_REQUESTED",
+  "PHASE_REWIND_REQUESTED_RESULT",
   "TEAM_RESET_REQUESTED",
   "TEAM_RESET_REQUESTED_RESULT",
   "TEAM_RESET",
@@ -684,6 +697,8 @@ export interface PayloadByType {
   GAME_START_REQUESTED_RESULT: GameStartResultPayload;
   ANALYSIS_START_REQUESTED: AnalysisStartPayload;
   ANALYSIS_START_REQUESTED_RESULT: AnalysisStartResultPayload;
+  PHASE_REWIND_REQUESTED: PhaseRewindPayload;
+  PHASE_REWIND_REQUESTED_RESULT: PhaseRewindResultPayload;
   TEAM_RESET_REQUESTED: TeamResetPayload;
   TEAM_RESET_REQUESTED_RESULT: TeamResetResultPayload;
   TEAM_RESET: TeamResetEventPayload;

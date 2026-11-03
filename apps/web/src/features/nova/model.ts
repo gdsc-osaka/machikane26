@@ -146,7 +146,9 @@ export type NovaEntryStatus =
   | "COMPLETED"
   | "SKIPPED"
   | "INTERRUPTED"
-  | "FAILED";
+  | "FAILED"
+  // Staff が Server の段階を戻したので未再生に戻した。中断（INTERRUPTED）と違い、次にその段階へ進めば自動でまた流す
+  | "REWOUND";
 
 export type NovaPlayCause = "MANUAL" | "AUTO" | "REPLAY";
 
@@ -161,6 +163,13 @@ export type NovaRunEntry = {
   note?: string;
 };
 
+/** Staff が Server の段階を1つ戻したことを、NOVA が段階の変化から読み取った記録 */
+export type NovaServerRewind = {
+  fromPhase: Phase;
+  toPhase: Phase;
+  at: number;
+};
+
 export type NovaRun = {
   formatVersion: 1;
   runId: string;
@@ -170,6 +179,10 @@ export type NovaRun = {
   selectedCueId: NovaCueId | null;
   localShowStartedAt: number | null;
   entries: NovaRunEntry[];
+  /** ゲーム中（ACTIVE）に最後に見た Server の段階。段階が戻ったことに再読み込み後も気づくために保存する */
+  lastServerPhase?: Phase;
+  /** Server の段階が戻された記録（古い順）。戻した段階より先の台詞は未再生に戻してある */
+  serverRewinds?: NovaServerRewind[];
 };
 
 export type NovaCueManifestItem = {

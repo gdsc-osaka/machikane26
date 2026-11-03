@@ -152,6 +152,11 @@ export interface GlobalState {
    */
   interferenceStartedAt: string | null;
   interferenceEndsAt: string | null;
+  /**
+   * 停止波の開始時刻（ISO）。予約した時点で決まる。予約前や、旧Serverで分からないときは null。
+   * 予約したあとは最終送信を干渉中へ戻せない（音・LED・ARの演出が決まっているため）。
+   */
+  stopWaveEffectStartedAt: string | null;
 }
 
 /** 何が起きたかを全部記録する追記専用ログ */

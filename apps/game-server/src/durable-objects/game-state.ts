@@ -349,7 +349,9 @@ export class GameState extends DurableObject<RuntimeEnv> {
 		if (started !== undefined) await this.fixInterferenceDeadline(started.occurredAt);
 		// Re-arm the Alarm for the moved limit now; a shortening into the past times out right here.
 		// A team marked ready may have been the last one, which shows the stop-wave button right here.
-		if (execution.changed && (action.kind === "adjustInterferenceDeadline" || action.kind === "markTeamReady")) {
+		// A rewind to INTERFERENCE brings the time limit back, so its Alarm is armed again here.
+		if (execution.changed && (action.kind === "adjustInterferenceDeadline" || action.kind === "markTeamReady"
+			|| action.kind === "rewindPhase")) {
 			await this.recoverGameDeadlines();
 		}
 		if (mayEnqueueHardwareEvent) {
@@ -401,6 +403,17 @@ export class GameState extends DurableObject<RuntimeEnv> {
 			await this.ctx.storage.delete(START_GAME_INTENT_KEY);
 		}
 		await hardwareRelay;
+		// A rewind sends no event of its own: every screen, AR included, follows the earlier phase from a
+		// fresh STATE_SYNC. Retried like the analysis start, in case a previous publish failed.
+		if (execution.response.ok && action.kind === "rewindPhase") {
+			for (const socket of this.ctx.getWebSockets()) {
+				const attachment = getAttachment(socket);
+				if (socket.readyState !== 1 || attachment === null) continue;
+				if (receivesSessionEvent(attachment, action.sessionId, ["PARTICIPANT_WEB", "STAFF_WEB", "AR"])) {
+					await this.sendStateSync(socket, attachment);
+				}
+			}
+		}
 		// The moved limit reaches every Participant and Staff screen (NOVA included) as a fresh STATE_SYNC.
 		if (execution.changed && action.kind === "adjustInterferenceDeadline") {
 			for (const socket of this.ctx.getWebSockets()) {
@@ -612,6 +625,7 @@ export class GameState extends DurableObject<RuntimeEnv> {
 				return await this.withLifecycleLock(() => this.handleStaffTeamReset(socket, attachment, message));
 			}
 			if (message.type === "GAME_START_REQUESTED" || message.type === "ANALYSIS_START_REQUESTED" || message.type === "INTERFERENCE_START_REQUESTED" || message.type === "FINAL_TRANSMISSION_REQUESTED"
+				|| message.type === "PHASE_REWIND_REQUESTED"
 				|| message.type === "STOP_WAVE_EFFECT_REQUESTED"
 				|| message.type === "INTERFERENCE_CLEAR_OVERRIDE_REQUESTED"
 				|| message.type === "TEAM_READY_OVERRIDE_REQUESTED"

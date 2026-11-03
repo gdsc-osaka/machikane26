@@ -21,17 +21,23 @@ const CONFIRM_MS = 6000;
  *  - 送信結果が返ってから成功表示を出す。押しただけで成功と言わない
  *  - 確認状態に入った時点の役割を送る。待っている間に次の合図へ入れ替わっても
  *    別のものが飛ばない
+ *
+ * compact は NOVA操作の進行表に並べる小さい形。押し方と表示の順番は同じ。
  */
 export function CueButton({
   label,
   detail,
   disabled,
   onFire,
+  compact = false,
+  testId,
 }: {
   label: string;
   detail: string;
   disabled: boolean;
   onFire: () => Promise<void>;
+  compact?: boolean;
+  testId?: string;
 }) {
   const [armed, setArmed] = useState<{ label: string; fire: () => Promise<void> } | null>(null);
   const [sending, setSending] = useState(false);
@@ -94,15 +100,19 @@ export function CueButton({
 
   return (
     <button
+      type="button"
+      data-testid={testId}
       onClick={handleClick}
       onBlur={() => setArmed(null)}
       disabled={disabled || sending}
-      className={`w-full select-none rounded-2xl border-2 px-6 py-10 text-center transition disabled:opacity-100 ${tone}`}
+      className={`w-full select-none border-2 text-center transition disabled:opacity-100 ${
+        compact ? "min-h-11 rounded-lg px-3 py-2" : "rounded-2xl px-6 py-10"
+      } ${tone}`}
     >
-      <span className="block text-2xl font-bold tracking-tight">
+      <span className={`block font-bold tracking-tight ${compact ? "text-sm" : "text-2xl"}`}>
         {sending ? "送信中" : armed ? "もう一度押すと実行" : result ? result.label : label}
       </span>
-      <span className="mt-2 block text-[13px] leading-relaxed opacity-90">
+      <span className={`block leading-relaxed opacity-90 ${compact ? "mt-0.5 text-[11px]" : "mt-2 text-[13px]"}`}>
         {sending
           ? "応答を待っています"
           : armed

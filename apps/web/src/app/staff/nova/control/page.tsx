@@ -55,13 +55,63 @@ import {
   timeLimitRemainingSec,
 } from "@/features/staff/time-limit";
 import { novaServerNow } from "@/features/nova/stop-wave";
-import { pendingAutoServerAction } from "@/features/nova/auto-progression";
+import { pendingAutoServerAction, upcomingAutoServerAction } from "@/features/nova/auto-progression";
+import { useGameState } from "@/features/staff/hooks/useGameState";
+import { useStaffSession } from "@/features/staff/session-management/StaffSessionProvider";
+import { CueButton } from "@/features/staff/components/cue/CueButton";
+import {
+  PROGRESSION,
+  cuesUnavailable,
+  rewindCues,
+  serverCues,
+  type ProgressionStep,
+  type ServerCue,
+} from "@/features/staff/progression";
 
 const LOCAL_GATE_LABELS: Partial<Record<NovaLocalGateKey, string>> = {
   q05TimeLimitRescueConfirmed:
     "【Q05_SOURCE時間救済】制限時間による救済進行としてスタッフが確認済み",
   q05ManualSuccessWithoutServerConfirmed:
     "【通信断時のみ】Serverの gameClearedAt 未確認だが現場判断で Q05_SUCCESS を手動再生する",
+};
+
+/** 自動で「未知信号」を送らないと決めた Q02 の鍵。開き直しても送らないよう、このタブに残す */
+const AUTO_SERVER_CANCELLED_KEY = "machikane26:nova:auto-server-cancelled:v1";
+
+function readCancelledAutoKeys(): string[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const parsed: unknown = JSON.parse(window.sessionStorage.getItem(AUTO_SERVER_CANCELLED_KEY) ?? "[]");
+    return Array.isArray(parsed) ? parsed.filter((key): key is string => typeof key === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeCancelledAutoKeys(keys: readonly string[]): void {
+  try {
+    window.sessionStorage.setItem(AUTO_SERVER_CANCELLED_KEY, JSON.stringify(keys));
+  } catch {
+    // 保存できなくても、開いている間は取りやめが効く
+  }
+}
+
+type StepState = "done" | "playing" | "next" | "waiting" | "expired";
+
+const STEP_STATE_LABELS: Record<StepState, string> = {
+  done: "済",
+  playing: "再生中",
+  next: "次",
+  waiting: "待ち",
+  expired: "期限切れ",
+};
+
+const STEP_STATE_TONES: Record<StepState, string> = {
+  done: "bg-slate-800 text-slate-400",
+  playing: "bg-cyan-500 text-black",
+  next: "bg-emerald-900/80 text-emerald-200",
+  waiting: "bg-slate-900 text-slate-400 border border-slate-700",
+  expired: "bg-red-950 text-red-300",
 };
 
 function formatSeconds(sec: number): string {
@@ -73,6 +123,9 @@ function formatSeconds(sec: number): string {
 
 export default function NovaControlPage() {
   const { sessionId: selectedSessionId, holding: selectedSessionHolding } = useNovaTargetSession();
+  // 進行表の Server の合図は、進行（/staff/cue）と同じ Staff 接続と判定で押す
+  const { session: gameSession, stale: gameStale } = useGameState();
+  const { management, fresh: managementFresh, busy: managementBusy } = useStaffSession();
   const [lockDenied, setLockDenied] = useState(false);
   const [playerConnected, setPlayerConnected] = useState(false);
   const [socketStatus, setSocketStatus] =
@@ -376,7 +429,7 @@ export default function NovaControlPage() {
     && timeLimitAdjustable(phase ?? "", interferenceEndsAt, timeLimitNow);
 
   // Q02 の開始で「解析開始」、終了で「未知信号」を Server へ送る（auto-progression.ts）。
-  // 同じ再生について送るのは1回だけ。失敗したら表示して、進行タブからの手動に任せる
+  // 同じ再生について送るのは1回だけ。失敗したら表示して、進行表からの手動に任せる
   const autoServerAction = useMemo(
     () => pendingAutoServerAction(playerSummary, selectedSessionId),
     [playerSummary, selectedSessionId]
@@ -384,8 +437,22 @@ export default function NovaControlPage() {
   const sentAutoServerActionsRef = useRef<Set<string>>(new Set());
   const [autoServerDispatch, setAutoServerDispatch] =
     useState<{ label: string; at: string; error: string | null } | null>(null);
+  // 「未知信号」は取り消せないので、Q02 を流している間に予告し、送らないことを選べるようにする
+  const upcomingAutoAction = useMemo(
+    () => upcomingAutoServerAction(playerSummary, selectedSessionId),
+    [playerSummary, selectedSessionId]
+  );
+  const [cancelledAutoKeys, setCancelledAutoKeys] = useState<string[]>(readCancelledAutoKeys);
+  const setAutoKeyCancelled = useCallback((key: string, cancelled: boolean) => {
+    setCancelledAutoKeys((current) => {
+      const next = cancelled ? [...current.filter((k) => k !== key), key].slice(-20) : current.filter((k) => k !== key);
+      writeCancelledAutoKeys(next);
+      return next;
+    });
+  }, []);
   useEffect(() => {
-    if (!autoServerAction || sentAutoServerActionsRef.current.has(autoServerAction.key)) return;
+    if (!autoServerAction || sentAutoServerActionsRef.current.has(autoServerAction.key)
+      || cancelledAutoKeys.includes(autoServerAction.key)) return;
     sentAutoServerActionsRef.current.add(autoServerAction.key);
     const { kind, label } = autoServerAction;
     const send = kind === "startAnalysis" ? api.startAnalysis : api.startInterference;
@@ -396,7 +463,16 @@ export default function NovaControlPage() {
         label, at: at(), error: error instanceof Error ? error.message : String(error),
       })
     );
-  }, [autoServerAction]);
+  }, [autoServerAction, cancelledAutoKeys]);
+  // 予告中のもの、または流し終えて送るはずだったもののうち、送らないと決めたもの
+  const autoNoticeKey = upcomingAutoAction?.key ?? autoServerAction?.key ?? null;
+  const autoNoticeCancelled = autoNoticeKey !== null && cancelledAutoKeys.includes(autoNoticeKey);
+
+  const progressionUnavailable = cuesUnavailable({
+    stale: gameStale, management, fresh: managementFresh, busy: managementBusy,
+  }) || (gameSession !== null && gameSession.global.sessionId !== selectedSessionId);
+  const progressionServerCues = gameSession ? serverCues(gameSession, management ?? null, managementFresh) : [];
+  const progressionRewinds = gameSession ? rewindCues(gameSession) : [];
   useEffect(() => {
     const shouldPoll = shouldPollForQ04Unlock({
       socketOpen: socketStatus === "open",
@@ -611,7 +687,7 @@ export default function NovaControlPage() {
               </Link>
             </div>
           </div>
-          <p className="mt-3 text-xs text-slate-300">この操作画面は上映中ずっと開いてください。上映画面と進行は別タブで開きます。上映画面との接続には同じPC・origin・ブラウザプロファイルが必要です。</p>
+          <p className="mt-3 text-xs text-slate-300">この操作画面は上映中ずっと開いてください。進行の合図もこの画面の進行表から押せます。上映画面は別窓で開きます。上映画面との接続には同じPC・origin・ブラウザプロファイルが必要です。</p>
           <p className="mt-2 text-xs text-slate-300">Staff Webの対象セッション: <strong data-testid="selected-staff-session">{selectedSessionId ?? "確認中・対象なし"}</strong>{selectedSessionHolding && <span data-testid="selected-staff-session-holding">（再確認中。直前に確認した回を維持）</span>}。NOVA RunとServer通信が同じ回になるまで操作を保留します。</p>
           {switchProblem?.key === `${playerSummary.run.runId}:${selectedSessionId}` && <div role="alert" className="mt-2 rounded border border-amber-500 bg-amber-950 p-3 text-xs text-amber-100">{switchProblem.message}<button type="button" className="ml-3 rounded bg-amber-500 px-2 py-1 font-bold text-black" onClick={() => { switchRequestRef.current = null; setSwitchProblem(null); }}>切替を再試行</button></div>}
 
@@ -727,6 +803,163 @@ export default function NovaControlPage() {
             </div>
           )}
         </header>
+
+        {/* ============================================================
+            進行表: Server の合図と NOVA の台詞を、起きる順に1列で（features/staff/progression.ts）
+           ============================================================ */}
+        <section
+          className="rounded-xl border border-cyan-800/60 bg-slate-900/90 p-4"
+          data-testid="progression-panel"
+        >
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="text-xs font-bold tracking-wider text-slate-400 uppercase">
+              進行表（Serverの合図とNOVAの台詞を1列に）
+            </h2>
+            <span className="text-xs text-slate-400">
+              手動は「ゲーム開始」「Q01の観測案内×3」「停止波演出」だけ。ほかは自動で進み、進まないときだけ押します。
+            </span>
+          </div>
+
+          {gameSession === null ? (
+            <p className="mt-2 rounded border border-slate-700 bg-slate-950 p-2 text-xs text-slate-300" data-testid="progression-waiting">
+              Serverの状態を待っています。Serverの合図はまだ押せません（台詞の再生はできます）。
+            </p>
+          ) : progressionUnavailable ? (
+            <p className="mt-2 rounded border border-amber-500/50 bg-amber-950/60 p-2 text-xs text-amber-200" data-testid="progression-unavailable">
+              接続と現在のセッションを確認できるまで、Serverの合図は押せません。
+            </p>
+          ) : null}
+
+          {autoNoticeKey !== null && (
+            <div
+              className={`mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border p-2.5 text-xs ${
+                autoNoticeCancelled
+                  ? "border-slate-600 bg-slate-950 text-slate-200"
+                  : "border-amber-400 bg-amber-950/70 text-amber-100"
+              }`}
+              data-testid="auto-server-notice"
+            >
+              <span>
+                {autoNoticeCancelled
+                  ? "「未知信号」は自動で送りません。準備ができたら下の「未知信号」を押してください。"
+                  : `Q02の終わり${upcomingAutoAction?.remainingSec != null ? `（あと${Math.ceil(upcomingAutoAction.remainingSec)}秒）` : ""}で「未知信号」を送ります。音・LED・ARが動き、取り消せません。`}
+              </span>
+              <button
+                type="button"
+                data-testid={autoNoticeCancelled ? "auto-server-resume-btn" : "auto-server-cancel-btn"}
+                onClick={() => setAutoKeyCancelled(autoNoticeKey, !autoNoticeCancelled)}
+                className={`rounded px-3 py-1.5 font-bold ${
+                  autoNoticeCancelled
+                    ? "border border-slate-600 bg-slate-800 text-slate-200 hover:bg-slate-700"
+                    : "bg-amber-400 text-slate-950 hover:bg-amber-300"
+                }`}
+              >
+                {autoNoticeCancelled ? "自動で送るに戻す" : "自動で送らない"}
+              </button>
+            </div>
+          )}
+
+          <ol className="mt-3 space-y-1.5">
+            {(() => {
+              const visible = PROGRESSION.filter((step) =>
+                !(step.kind === "nova" && step.cueId === "Q03_REPAIR" && DEFAULT_NOVA_MANIFEST.combinedQ03WarningAndRepair));
+              const stateOf = (step: ProgressionStep): StepState => {
+                if (step.kind === "server") {
+                  const cue = progressionServerCues.find((c) => c.id === step.id);
+                  return cue?.done ? "done" : cue?.ready ? "next" : "waiting";
+                }
+                const ev = playerSummary.evaluations[step.cueId];
+                if (playerSummary.activeCueId === step.cueId) return "playing";
+                if (ev?.candidateStatus === "CONSUMED") return "done";
+                if (ev?.candidateStatus === "EXPIRED") return "expired";
+                return playerSummary.nextCandidateCueId === step.cueId ? "next" : "waiting";
+              };
+              const states = visible.map(stateOf);
+              const current = states.findIndex((state) => state !== "done" && state !== "expired");
+              return visible.map((step, index) => {
+                const state = states[index];
+                const key = step.kind === "server" ? step.id : step.cueId;
+                const serverCue: ServerCue | undefined = step.kind === "server"
+                  ? progressionServerCues.find((c) => c.id === step.id) : undefined;
+                const cueItem = step.kind === "nova" ? findCueManifestItem(DEFAULT_NOVA_MANIFEST, step.cueId) : null;
+                return (
+                  <li
+                    key={key}
+                    data-testid={`progression-step-${key}`}
+                    data-state={state}
+                    className={`grid grid-cols-1 items-center gap-2 rounded-lg border px-3 py-2 sm:grid-cols-[1fr_14rem] ${
+                      index === current ? "border-cyan-500/70 bg-cyan-950/30" : "border-slate-800 bg-slate-950/60"
+                    }`}
+                  >
+                    <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                      <span className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-bold ${STEP_STATE_TONES[state]}`}>
+                        {STEP_STATE_LABELS[state]}
+                      </span>
+                      <span className={`text-[10px] font-bold ${step.kind === "server" ? "text-amber-300" : "text-cyan-300"}`}>
+                        {step.kind === "server" ? "Server" : "NOVA"}
+                      </span>
+                      <span className="text-sm font-semibold text-white">
+                        {serverCue?.label ?? (cueItem ? `${cueItem.cueId} ${cueItem.title}` : key)}
+                      </span>
+                      <span className={`text-[11px] ${step.manual ? "font-semibold text-amber-200" : "text-slate-400"}`}>
+                        {step.trigger}
+                      </span>
+                    </div>
+                    <div>
+                      {serverCue && !serverCue.done && (
+                        <CueButton
+                          compact
+                          testId={`progression-fire-${serverCue.id}`}
+                          label={serverCue.label}
+                          detail={serverCue.ready ? (step.manual ? "2回押すと実行" : "自動で進まないときに2回押す") : serverCue.waiting}
+                          disabled={!serverCue.ready || progressionUnavailable}
+                          onFire={serverCue.fire}
+                        />
+                      )}
+                      {step.kind === "nova" && step.manual && state !== "done" && (
+                        <button
+                          type="button"
+                          data-testid={`progression-play-${step.cueId}`}
+                          disabled={!playerSummary.assetsReady || playerSummary.mediaState === "PLAYING"
+                            || playerSummary.mediaState === "PREPARING"}
+                          onClick={() => sendIntent({ kind: "PLAY", cueId: step.cueId })}
+                          className="min-h-11 w-full rounded-lg bg-cyan-500 px-3 py-2 text-sm font-bold text-slate-950 hover:bg-cyan-400 disabled:cursor-not-allowed disabled:bg-slate-800 disabled:text-slate-500"
+                        >
+                          ▶ 再生
+                        </button>
+                      )}
+                    </div>
+                  </li>
+                );
+              });
+            })()}
+          </ol>
+
+          {/* 押し間違えたときだけ出る。戻せる段階のときだけ（Server と同じ条件） */}
+          {progressionRewinds.length > 0 && (
+            <div className="mt-3 rounded-lg border border-slate-700 bg-slate-950/70 p-3" data-testid="progression-rewinds">
+              <p className="text-[11px] font-bold tracking-wider text-slate-400 uppercase">押し間違えたとき</p>
+              <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                {progressionRewinds.map((cue) => (
+                  <div key={cue.id}>
+                    <CueButton
+                      compact
+                      testId={`progression-rewind-${cue.id}`}
+                      label={cue.label}
+                      detail="2回押すと戻す"
+                      disabled={progressionUnavailable}
+                      onFire={cue.fire}
+                    />
+                    <p className="mt-1 text-[11px] leading-relaxed text-slate-400">{cue.detail}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          <p className="mt-2 text-[11px] text-slate-400">
+            「未知信号」と「停止波演出」は取り消せません（音・LED・ARが動くため）。台詞だけを流し直すときは、下の「復旧・緊急操作」から再演します。
+          </p>
+        </section>
 
         {/* ============================================================
             Sections 2, 3, 4: Playback Status + Primary Play Button + Immediate Stop/Auto Bar
@@ -1065,7 +1298,7 @@ export default function NovaControlPage() {
                   data-testid="auto-server-dispatch"
                 >
                   {autoServerDispatch.error
-                    ? `自動進行: 「${autoServerDispatch.label}」を送れませんでした（${autoServerDispatch.error}）。進行タブから押してください（${autoServerDispatch.at}）`
+                    ? `自動進行: 「${autoServerDispatch.label}」を送れませんでした（${autoServerDispatch.error}）。進行表から押してください（${autoServerDispatch.at}）`
                     : `自動進行: 「${autoServerDispatch.label}」を送りました（${autoServerDispatch.at}）`}
                 </p>
               )}

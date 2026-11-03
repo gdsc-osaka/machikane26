@@ -184,7 +184,7 @@ Staff Web向け:
 
 `participatingTeamIds` はQRから入場したチーム。完了判定や演出の自動進行を、参加していないチームに引きずられないようにするために使う。
 
-`finalTransmissionReason` は最終送信へ移行した理由。`STAFF` はスタッフ・運営操作、`TIMEOUT` はServerの制限時間切れ、`ALL_READY` は参加チーム（QRで入場したチーム。誰も入場していなければA〜D）が全て座標を入力し終えたことによるServerの自動遷移で、未遷移・旧保存データは `null`。旧Serverとの互換性のため省略可能。Staff/NOVA向けにのみ送り、AR・Hardwareのpayloadは変更しない。時間切れの移行後にスタッフが同じ操作を再送しても、理由は `TIMEOUT` のまま維持する。NOVAはこれを使い、大謎やQ04の完了を待たずQ05へ進める。
+`finalTransmissionReason` は最終送信へ移行した理由。`STAFF` はスタッフ・運営操作、`TIMEOUT` はServerの制限時間切れ、`ALL_READY` は参加チーム（QRで入場したチーム。誰も入場していなければA〜D）が全て座標を入力し終えたことによるServerの自動遷移で、未遷移・旧保存データとStaffが干渉中へ戻したあと（8.2）は `null`。旧Serverとの互換性のため省略可能。Staff/NOVA向けにのみ送り、AR・Hardwareのpayloadは変更しない。時間切れの移行後にスタッフが同じ操作を再送しても、理由は `TIMEOUT` のまま維持する。NOVAはこれを使い、大謎やQ04の完了を待たずQ05へ進める。
 
 割り当て済みAR向け:
 
@@ -1294,6 +1294,52 @@ Server → 対象teamのParticipant Web / 割り当て済みAR / Staff Web:
 }
 ```
 
+### 8.2 PHASE_REWIND_REQUESTED / PHASE_REWIND_REQUESTED_RESULT
+
+Staffの押し間違いを、session全体で1段階だけ戻します。戻せるのは次の2つだけです。
+
+| `fromPhase` | 戻した先 | 受け付ける条件 |
+|---|---|---|
+| `ANALYSIS` | `OBSERVATION` | `ACTIVE / ANALYSIS` |
+| `FINAL_TRANSMISSION` | `INTERFERENCE` | `ACTIVE / FINAL_TRANSMISSION` で、停止波をまだ予約していない（`stopWaveEffectStartedAt` が無い） |
+
+未知信号（`INTERFERENCE`）と停止波の予約は戻せません。警告音・LED・ARの演出がもう動いているためです。その場合はsessionのやり直しで対応します。
+
+`fromPhase` はStaffが画面で見ていた段階です。Serverの段階がこれと一致するときだけ戻すので、古い画面から送ったり二重に押したりしても2段階戻ることはありません。一致しなければ `INVALID_STATE` を返します。同じrequestIdの再送には保存済みRESULTを返します。
+
+teamの進捗（フラグ・回答・READY）は変えません。
+
+`FINAL_TRANSMISSION` から戻すときは、次の3つも同じ更新で行います。
+
+- 制限時間（`interferenceEndsAt`）の残りが1分を切っていれば、戻した時刻の1分後まで延ばします。時間切れで最終送信へ移ったあとに戻しても、すぐまた時間切れにならないようにするためです。さらに延ばすときは `INTERFERENCE_DEADLINE_ADJUST_REQUESTED`（4.7）を使います。
+- `finalTransmissionReason` を消します（`STATE_SYNC` では `null`）。
+- 戻したあとは、参加チームが全てREADYでも自動では最終送信へ進みません。READYだったチームはREADYのままなので、自動のままだとすぐに進み直してしまうためです。最終送信へはStaffの `FINAL_TRANSMISSION_REQUESTED` か制限時間切れで進みます。
+
+Staff Web → Server:
+
+```json
+{
+  "type": "PHASE_REWIND_REQUESTED",
+  "payload": {
+    "fromPhase": "FINAL_TRANSMISSION"
+  }
+}
+```
+
+Server → 送信元Staff Web:
+
+```json
+{
+  "type": "PHASE_REWIND_REQUESTED_RESULT",
+  "payload": {
+    "ok": true,
+    "phase": "INTERFERENCE"
+  }
+}
+```
+
+巻き戻し専用のeventはありません。保存後、Serverは対象sessionのParticipant Web・Staff Web・ARへ完全な `STATE_SYNC` を送り、各clientはその段階の画面へ戻ります。Hardwareには何も送りません。NOVAはStaffの `STATE_SYNC` で段階が戻ったことを知り、戻した段階より先の台詞（解析・送信案内）を未再生に戻します。
+
 ## 9. 未確定のため本カタログへ未収録の信号
 
 未収録の信号は [open-decisions.md](./open-decisions.md) で管理します。名前・payload・配信先を確定してから、本カタログとJSON Schemaへ同時に追加します。
@@ -1332,7 +1378,7 @@ Server → 送信元Staff Web:
 
 ### 10.2 ANALYSIS_START_REQUESTED / ANALYSIS_START_REQUESTED_RESULT
 
-Staff Webが観測フェーズから解析フェーズへ進めると判断したときに送ります。自動開始は行わず、チームの正解数をStaff Webで確認してから操作します。Serverは回答値を書き換えず、`ACTIVE / OBSERVATION`から`ACTIVE / ANALYSIS`へphaseを進めます。4チームすべての正解は必須条件にしません。
+Staff Webが観測フェーズから解析フェーズへ進めると判断したときに送ります。Serverが自分で解析へ進めることはありません。送るのはStaff Webで、NOVA操作画面がQ02の再生に合わせて自動で送る場合も含みます。押し間違えたときは `PHASE_REWIND_REQUESTED`（8.2）で観測へ戻せます。Serverは回答値を書き換えず、`ACTIVE / OBSERVATION`から`ACTIVE / ANALYSIS`へphaseを進めます。4チームすべての正解は必須条件にしません。
 
 同じrequestIdの再送には保存済みRESULTを返します。すでに`ANALYSIS`の場合は状態を再更新せず成功扱いにします。それ以外のphaseや`WAITING`では`INVALID_STATE`を返します。
 

@@ -102,7 +102,7 @@ INTEGER NOT NULL DEFAULT 0 CHECK (value IN (0, 1))
 
 現在の実装はkey-value保存で、`game_session_state`キーのGameSessionStateに`stopWaveEffectStartedAt`・`stopWaveEffectEndsAt`・`gameClearedAt`を保持する。開始フラグはstartedAtの有無から導出する。本節のcolumn名は保存項目の対応を表し、停止波のためにDOへSQLテーブルを追加しない。
 
-`finalTransmissionReason` には最終送信への移行理由（`STAFF` / `TIMEOUT` / `ALL_READY`）を移行と同じ更新で保存する。`ALL_READY` は参加チームが全て座標を入力し終えたときのServerの自動遷移。未遷移・旧保存データには存在しない。時間切れで参加者画面を切り替えた際、NOVAも大謎の完了を待たずQ05へ進めるために使う。後から届くスタッフの同一操作では上書きしない。DOの既存key内の項目追加なので、D1 migrationは不要。
+`finalTransmissionReason` には最終送信への移行理由（`STAFF` / `TIMEOUT` / `ALL_READY`）を移行と同じ更新で保存する。`ALL_READY` は参加チームが全て座標を入力し終えたときのServerの自動遷移。未遷移・旧保存データには存在しない。時間切れで参加者画面を切り替えた際、NOVAも大謎の完了を待たずQ05へ進めるために使う。後から届くスタッフの同一操作では上書きしない。DOの既存key内の項目追加なので、D1 migrationは不要。Staffが最終送信から干渉中へ戻したとき（`PHASE_REWIND_REQUESTED`）は、`finalTransmissionReason` を消して `finalTransmissionRewoundAt` に戻した時刻を保存する。これがある間は、参加チームが全てREADYでも自動で最終送信へ進めない（READYのチームはREADYのままなので、すぐ進み直さないように）。これも既存key内の項目追加。
 
 ```sql
 CHECK (phase IN (

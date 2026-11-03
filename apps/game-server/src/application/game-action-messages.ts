@@ -2,6 +2,7 @@ import type { ClientRole } from "../auth/identity";
 import { SYNCED_EFFECT_START_DELAY_MS } from "../config/game-timing";
 import type { GameAction, GameActionEvent, GameActionResponse } from "../domain/game-actions";
 import type { TeamId } from "../domain/ids";
+import { REWIND_TARGET_PHASE } from "../domain/phase-rewind";
 import { createEnvelope } from "../protocol/envelope";
 import type { WebSocketMessage } from "../protocol/transport";
 
@@ -32,6 +33,11 @@ export function createGameActionResultMessage(
 			return createEnvelope("ANALYSIS_START_REQUESTED_RESULT", {
 				requestId: action.requestId, sessionId: action.sessionId, teamId: null,
 				stateVersion: response.stateVersion, payload: { ok: true, phase: "ANALYSIS" },
+			}, timestamp);
+		case "rewindPhase":
+			return createEnvelope("PHASE_REWIND_REQUESTED_RESULT", {
+				requestId: action.requestId, sessionId: action.sessionId, teamId: null,
+				stateVersion: response.stateVersion, payload: { ok: true, phase: REWIND_TARGET_PHASE[action.fromPhase] },
 			}, timestamp);
 		case "startStopWaveEffect":
 			if (response.stopWave === undefined) return null;

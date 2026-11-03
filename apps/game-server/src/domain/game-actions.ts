@@ -2,6 +2,7 @@ import { TEAM_IDS, type TeamId } from "./ids";
 import { createInitialTeamState, type GameSessionState, type StopWaveSchedule, type TeamState } from "./game-state";
 import { planStopWaveStart, type StopWaveTiming } from "./stop-wave";
 import { planFinalTransmissionStart, planInterferenceDeadlineAdjust } from "./final-transmission";
+import { planPhaseRewind, type RewindablePhase } from "./phase-rewind";
 
 export type GameActionActor = {
 	kind: "staff" | "operator" | "ar";
@@ -43,6 +44,8 @@ export type GameAction =
 	| (GameActionBase & { kind: "startInterference" })
 	| (GameActionBase & { kind: "startFinalTransmission" })
 	| (GameActionBase & { kind: "startStopWaveEffect" })
+	// Staffの押し間違いを1段階だけ戻す（domain/phase-rewind.ts）。fromPhase は Staff が見ていた段階。
+	| (GameActionBase & { kind: "rewindPhase"; fromPhase: RewindablePhase })
 	| (GameActionBase & { kind: "confirmInterferenceCleared"; teamId: TeamId })
 	| (GameActionBase & { kind: "forceClearInterference"; teamId: TeamId })
 	| (GameActionBase & { kind: "interferenceRemovalPresented"; teamId: TeamId })
@@ -154,6 +157,7 @@ function actionAllowed(action: GameAction): boolean {
 	// 座標の正解扱い（TEAM_READY_OVERRIDE_REQUESTED）。Staffだけが送り、対象teamはactionのteamId。
 	if (action.kind === "markTeamReady") return action.actor.kind === "staff" && action.actor.teamId === null;
 	if (action.kind === "adjustInterferenceDeadline") return action.actor.kind === "staff" && action.actor.teamId === null;
+	if (action.kind === "rewindPhase") return action.actor.kind === "staff" && action.actor.teamId === null;
 	// The operator HTTP gateway limits these actions to the configured integration session.
 	if (action.kind === "startFinalTransmission" || action.kind === "startStopWaveEffect") return (action.actor.kind === "staff" || action.actor.kind === "operator") && action.actor.teamId === null;
 	return action.actor.kind === "ar" && action.actor.teamId === action.teamId;
@@ -200,6 +204,7 @@ export function planGameAction(
 		return accepted({ ...session, phase: "ANALYSIS", stateVersion: session.stateVersion + 1, updatedAt: timestamp }, teams, [], true);
 	}
 	if (action.kind === "startStopWaveEffect") return planStopWaveStart(session, teams, timestamp, stopWaveTiming);
+	if (action.kind === "rewindPhase") return planPhaseRewind(session, teams, action.fromPhase, timestamp);
 	if (session.gameClearedAt !== undefined) return rejected(session, teams);
 
 	const mutableTeams = teams.map((team) => ({ ...team }));

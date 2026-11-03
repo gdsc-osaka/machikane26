@@ -1,4 +1,8 @@
-import { NOVA_CUE_IDS, type NovaCueId, type NovaRun, type NovaRunEntry } from "./model.ts";
+import type { Phase } from "@machikane26/ts-contracts";
+import { NOVA_CUE_IDS, type NovaCueId, type NovaRun, type NovaRunEntry, type NovaServerRewind } from "./model.ts";
+
+const PHASES: readonly Phase[] = ["OBSERVATION", "ANALYSIS", "INTERFERENCE", "FINAL_TRANSMISSION", "FINISHED"];
+const isPhase = (value: unknown): value is Phase => PHASES.includes(value as Phase);
 
 const STORAGE_KEY_PREFIX = "machikane26:nova:run:v1:";
 const ACTIVE_SESSION_KEY = "machikane26:nova:active-session:v1";
@@ -62,6 +66,8 @@ export function saveNovaRun(
         ...(typeof e.lastPositionSec === "number" ? { lastPositionSec: Math.round(e.lastPositionSec * 10) / 10 } : {}),
         ...(typeof e.note === "string" ? { note: e.note } : {}),
       })),
+      ...(run.lastServerPhase ? { lastServerPhase: run.lastServerPhase } : {}),
+      ...(run.serverRewinds?.length ? { serverRewinds: run.serverRewinds } : {}),
     };
     storage.setItem(`${STORAGE_KEY_PREFIX}${run.sessionId}`, JSON.stringify(sanitized));
     storage.setItem(ACTIVE_SESSION_KEY, run.sessionId);
@@ -114,6 +120,11 @@ export function loadNovaRunForSession(
           : null,
       localShowStartedAt: typeof parsed.localShowStartedAt === "number" ? parsed.localShowStartedAt : null,
       entries: validEntries,
+      ...(isPhase(parsed.lastServerPhase) ? { lastServerPhase: parsed.lastServerPhase } : {}),
+      ...(Array.isArray(parsed.serverRewinds) ? {
+        serverRewinds: parsed.serverRewinds.filter((r): r is NovaServerRewind =>
+          Boolean(r) && isPhase(r.fromPhase) && isPhase(r.toPhase) && typeof r.at === "number"),
+      } : {}),
     };
   } catch {
     return null;

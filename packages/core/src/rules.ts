@@ -112,6 +112,23 @@ export function canStartStopWaveEffect(s: GameSession): boolean {
   return s.global.phase === "FINAL_TRANSMISSION";
 }
 
+/**
+ * 押し間違えた段階を1つ前へ戻せるか。Server の PHASE_REWIND_REQUESTED と同じ条件。
+ *
+ * - 解析 → 観測：まだ音もLEDも鳴っていない
+ * - 最終送信 → 干渉中：停止波を予約する前だけ。予約後は音・LED・ARの演出が決まっている
+ *
+ * 未知信号（干渉中）は戻せない。警告音・LED・ARがもう動いているので、セッションのやり直しで扱う。
+ */
+export function canRewindAnalysis(s: GameSession): boolean {
+  return s.global.sessionStatus === "ACTIVE" && s.global.phase === "ANALYSIS";
+}
+
+export function canRewindFinalTransmission(s: GameSession): boolean {
+  return s.global.sessionStatus === "ACTIVE" && s.global.phase === "FINAL_TRANSMISSION"
+    && s.global.stopWaveEffectStartedAt === null;
+}
+
 /** 観測データの登録状況。観測が分からないときは null */
 export function observationProgress(
   s: GameSession

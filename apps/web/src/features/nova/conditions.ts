@@ -20,7 +20,7 @@ import { novaServerNow } from "./stop-wave.ts";
 
 const CANONICAL_TEAMS: readonly TeamId[] = ["A", "B", "C", "D"] as const;
 
-const PHASE_ORDER: Record<Phase, number> = {
+export const PHASE_ORDER: Record<Phase, number> = {
   OBSERVATION: 1,
   ANALYSIS: 2,
   INTERFERENCE: 3,
@@ -376,6 +376,11 @@ export function evaluateAllCues(params: {
         condition = "TRUE";
         reason = "phase=ANALYSIS（解析開始）を検出";
         waitingDetail = "条件成立（再生可能）";
+      } else if (run.serverRewinds?.some((rewind) => rewind.toPhase === "OBSERVATION")) {
+        // 戻したときに全チーム正解のままなら、自動ではすぐまた解析へ進んでしまう。ここからは進行の判断に任せる
+        condition = "FALSE";
+        reason = "解析開始を取り消したため、全チーム正解でも自動では流しません";
+        waitingDetail = "進行の「解析開始」待ち（取り消し後）";
       } else if (obsSummary.state === "UNKNOWN") {
         condition = "UNKNOWN";
         reason = obsSummary.detail;
