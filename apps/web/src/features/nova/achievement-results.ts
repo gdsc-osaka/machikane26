@@ -1,30 +1,10 @@
 import type { TeamId } from "@machikane26/ts-contracts";
-import type { NovaCueId, NovaObservationStatus, NovaSnapshot } from "./model.ts";
+import type { NovaObservationStatus, NovaSnapshot } from "./model.ts";
 
 /**
- * Q06_ending の chunk 3（研究記録への登録報告・発話セグメント）の時間範囲（秒）。
- * public/nova/scenes_manifest.json の Q06_ending 定義に準拠:
- * - chunk 3 start: 16.684
- * - chunk 3 speech_onset: 16.739
- * - chunk 3 speech_end: 25.055
- * - chunk 3 end: 25.505
+ * Q06_endingの研究記録登録報告が始まる位置（scenes_manifest.json）。
  */
 export const NOVA_Q06_ACHIEVEMENT_START_SEC = 16.684;
-export const NOVA_Q06_ACHIEVEMENT_END_SEC = 25.505;
-
-/**
- * 実績オーバーレイの表示判定。
- * Q06_ENDING 再生中の実際の発話セグメント時間（16.684秒〜25.505秒）のみ表示する。
- */
-export function isNovaEndingAchievementVisible(params: {
-  cueId: NovaCueId | null;
-  playbackTimeSec: number;
-}): boolean {
-  if (params.cueId !== "Q06_ENDING") return false;
-  const t = params.playbackTimeSec;
-  return t >= NOVA_Q06_ACHIEVEMENT_START_SEC && t < NOVA_Q06_ACHIEVEMENT_END_SEC;
-}
-
 export type AchievementState = "COMPLETED" | "UNCOMPLETED" | "UNKNOWN";
 
 export type ObservationAchievement = {

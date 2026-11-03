@@ -1,19 +1,23 @@
 "use client";
 
 import React from "react";
-import type { NovaCueId, NovaSnapshot } from "./model";
+import type { NovaSnapshot } from "./model";
 import {
-  isNovaEndingAchievementVisible,
   resolveNovaTeamAchievements,
   type AchievementState,
   type TeamAchievement,
 } from "./achievement-results";
+import type {
+  SanitizedAchievementPresentation,
+  SanitizedTeamAchievement,
+} from "./achievement-hold";
 
 export type NovaAchievementResultsProjectionProps = {
-  cueId: NovaCueId | null;
-  playbackTimeSec: number;
   snapshot: NovaSnapshot | null | undefined;
   sessionId: string | null | undefined;
+  latched?: boolean;
+  isStale?: boolean;
+  cachedPresentation?: SanitizedAchievementPresentation | null;
 };
 
 /**
@@ -72,7 +76,13 @@ function AchievementRow({
  * 単一チームの成果カード。
  * 3つの達成ラベルが垂直に整列して表示される。
  */
-function TeamCard({ team, teamCount }: { team: TeamAchievement; teamCount: number }) {
+function TeamCard({
+  team,
+  teamCount,
+}: {
+  team: TeamAchievement | SanitizedTeamAchievement;
+  teamCount: number;
+}) {
   // チーム数に応じた幅とレイアウトの最適化（1〜4チーム対応、1行配置）
   const cardWidthClass =
     teamCount === 1
@@ -121,30 +131,59 @@ function TeamCard({ team, teamCount }: { team: TeamAchievement; teamCount: numbe
 }
 
 /**
- * Q06エンディング 研究記録登録発話セグメント中のチーム成果投影オーバーレイ。
+ * Q06エンディング 研究記録登録発話セグメント中およびセッション終了までのチーム成果投影オーバーレイ。
  *
  * 仕様:
  * - 左モニター位置（x: 72px, y: 132px, w: 1100px, h: 610px）に厳密に配置。
  * - 画面下部の字幕ボックス（y >= 778px）および右側のNova 3Dアバター（x >= 1230px）を絶対に覆わない。
- * - 3D VRM ライブモードの音声に合わせて表示する。
+ * - 3D VRM ライブモードの実時間16.684秒到達でラッチされ、新セッション切替まで継続表示。
+ * - 一時切断時は過去に検証済みの安全なサニタイズ済みデータを保持しつつ「更新停止」を目視表示。
  * - 1〜4チームの参加チームを1行で表示（重複排除、0点や偽スコアの非表示、セッション不一致・未接続の安全保護）。
  */
 export function NovaAchievementResultsProjection({
-  cueId,
-  playbackTimeSec,
   snapshot,
   sessionId,
+  latched = false,
+  isStale = false,
+  cachedPresentation = null,
 }: NovaAchievementResultsProjectionProps) {
-  const visible = isNovaEndingAchievementVisible({ cueId, playbackTimeSec });
-  if (!visible) return null;
+  if (!sessionId) return null;
 
-  const resolution = resolveNovaTeamAchievements({ snapshot, sessionId });
+  if (!latched) return null;
+
+  // データ解決:
+  // 1. snapshot が有効な場合は現在の最新スナップショットから解決
+  // 2. 切断・stale 等で snapshot がない場合、かつ過去の安全なキャッシュがあればそれを採用
+  // 3. 過去データもなければ UNAVAILABLE
+  let resolution: SanitizedAchievementPresentation;
+  let showingPrevious = false;
+  if (snapshot && snapshot.sessionId === sessionId) {
+    resolution = resolveNovaTeamAchievements({ snapshot, sessionId });
+    if (resolution.status === "UNAVAILABLE" && cachedPresentation && cachedPresentation.status !== "UNAVAILABLE") {
+      resolution = cachedPresentation;
+      showingPrevious = true;
+    }
+  } else if (cachedPresentation && cachedPresentation.status !== "UNAVAILABLE") {
+    resolution = cachedPresentation;
+  } else {
+    resolution = {
+      status: "UNAVAILABLE",
+      reason: "セッションが未選択またはスナップショットが利用できません",
+      teams: [],
+    };
+  }
+
+  const displayStale = isStale || showingPrevious;
+  const borderClass = displayStale
+    ? "border-amber-500/70 shadow-[0_0_35px_rgba(245,158,11,0.25)]"
+    : "border-cyan-400/80 shadow-[0_0_35px_rgba(6,182,212,0.35)]";
 
   return (
     <section
       aria-label="研究記録 チーム別観測実績"
       data-testid="nova-achievement-results-projection"
-      className="pointer-events-none absolute left-[72px] top-[132px] z-20 flex h-[610px] w-[1100px] flex-col overflow-hidden rounded-[16px] border-2 border-cyan-400/80 bg-[#051122]/95 p-5 shadow-[0_0_35px_rgba(6,182,212,0.35)] backdrop-blur-md"
+      data-stale={displayStale ? "true" : "false"}
+      className={`pointer-events-none absolute left-[72px] top-[132px] z-20 flex h-[610px] w-[1100px] flex-col overflow-hidden rounded-[16px] border-2 bg-[#051122]/95 p-5 backdrop-blur-md ${borderClass}`}
     >
       {/* Sci-Fi モニターヘッダー */}
       <header className="mb-4 flex items-center justify-between border-b border-cyan-500/40 pb-2.5">
@@ -157,10 +196,21 @@ export function NovaAchievementResultsProjection({
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <span className="inline-block h-2.5 w-2.5 animate-ping rounded-full bg-cyan-400" />
-          <span className="rounded bg-cyan-900/60 px-2.5 py-1 font-mono text-[12px] font-bold text-cyan-200 border border-cyan-500/50">
-            LOGGED TO ARCHIVE
-          </span>
+          {displayStale ? (
+            <div data-testid="achievement-stale-badge" className="flex items-center gap-2">
+              <span className="inline-block h-2.5 w-2.5 rounded-full bg-amber-400" />
+              <span className="rounded border border-amber-500/60 bg-amber-950/80 px-2.5 py-1 font-mono text-[12px] font-bold text-amber-200">
+                更新停止
+              </span>
+            </div>
+          ) : (
+            <div data-testid="achievement-fresh-badge" className="flex items-center gap-2">
+              <span className="inline-block h-2.5 w-2.5 animate-ping rounded-full bg-cyan-400" />
+              <span className="rounded border border-cyan-500/50 bg-cyan-900/60 px-2.5 py-1 font-mono text-[12px] font-bold text-cyan-200">
+                LOGGED TO ARCHIVE
+              </span>
+            </div>
+          )}
         </div>
       </header>
 
@@ -209,6 +259,11 @@ export function NovaAchievementResultsProjection({
       {/* モニターフッター */}
       <footer className="mt-3 flex items-center justify-between border-t border-cyan-500/20 pt-2 font-mono text-[12px] text-slate-400">
         <span>ASTERIA LAB // RESEARCH RECORD</span>
+        {displayStale && (
+          <span className="font-sans text-[11px] font-semibold text-amber-300">
+            ※最新の記録を確認できないため、直前の受信記録を表示中
+          </span>
+        )}
       </footer>
     </section>
   );

@@ -34,18 +34,29 @@ try {
   await output.getByTestId('output-audio-unlock-btn').click();
   const rate=output.getByTestId('output-playback-rate-input');await rate.fill('1');await rate.press('Tab');
   await output.getByRole('button',{name:'閉じる (Shift+S)'}).click();
+
+  // 1. Threshold check: before 16.684 sec, projection must NOT be visible
   await control.evaluate(()=>{const f=window.fixture;f.send({type:'INTENT',envelope:{commandId:crypto.randomUUID(),expectedRevision:f.summary.run.revision,intent:{kind:'PLAY',cueId:'Q06_ENDING'}}});});
+  await control.waitForFunction(()=>window.fixture.summary?.activeCueId==='Q06_ENDING',{timeout:5000});
+  assert.equal(await output.getByTestId('nova-achievement-results-projection').count(), 0);
+
+  // Wait until threshold (16.684s) reached and projection appears
   await output.getByTestId('nova-achievement-results-projection').waitFor({timeout:50000}).catch(async e=>{console.log('DEBUG',JSON.stringify(await control.evaluate(()=>window.fixture)));throw e;});
+
+  // 2. Pause check: pause playback, projection remains visible and values held
   await control.evaluate(()=>{const f=window.fixture;f.send({type:'INTENT',envelope:{commandId:crypto.randomUUID(),expectedRevision:f.summary.run.revision,intent:{kind:'PAUSE'}}});});
   await control.waitForFunction(()=>window.fixture.summary?.mediaState==='PAUSED',{timeout:5000});
   const pausedAt=await control.evaluate(()=>window.fixture.summary.currentTimeSec);
   await output.waitForTimeout(800);
   assert.equal(await control.evaluate(()=>window.fixture.summary.currentTimeSec),pausedAt);
+  assert.ok(await output.getByTestId('nova-achievement-results-projection').isVisible());
   const teams=await output.locator('[data-testid^="achievement-team-"]').allInnerTexts();
   assert.equal(teams.length,4);
   assert.match(await output.getByTestId('achievement-clear-time-A').innerText(),/4:35/);
   assert.match(await output.getByTestId('achievement-clear-time-B').innerText(),/記録なし/);
   assert.equal(await output.getByTestId('achievement-clear-time-C').count(),0);
+
+  // 3. Layout check
   if (evidenceDir) await mkdir(evidenceDir,{recursive:true});
   const layouts=[]; const layoutFailures=[];
   for (const count of [1,2,3,4]) {
@@ -67,13 +78,25 @@ try {
     if (evidenceDir) await output.screenshot({path:resolve(evidenceDir,`q06-${count}-teams.png`)});
     layouts.push({count,...layout});
   }
-  const info=await output.evaluate(()=>({vrmReady:window.vrmReady,canvas:!!document.querySelector('#out')}));
+
+  // 4. Temporary disconnect check: retains last safely sanitized record visibly marked "更新停止"
   await control.evaluate(()=>{const f=window.fixture;f.suspended=true;f.send({type:'SERVER_HOLD_UPDATE',reason:'DISCONNECTED',active:true});});
-  await output.getByTestId('achievement-unavailable-notice').waitFor({timeout:5000});
+  await output.getByTestId('achievement-stale-badge').waitFor({timeout:5000});
+  assert.equal(await output.locator('[data-testid^="achievement-team-"]').count(), 4);
   if (evidenceDir) await output.screenshot({path:resolve(evidenceDir,'q06-disconnected.png')});
-  await control.evaluate(()=>{const f=window.fixture;f.suspended=false;f.snapshot.receivedSeq++;f.publish();f.send({type:'INTENT',envelope:{commandId:crypto.randomUUID(),expectedRevision:f.summary.run.revision,intent:{kind:'RESUME'}}});});
-  await output.getByTestId('nova-achievement-results-projection').waitFor({state:'hidden',timeout:15000});
+
+  // 5. Fresh snapshot update: reconnect and verify stale indicator clears back to fresh
+  await control.evaluate(()=>{const f=window.fixture;f.suspended=false;f.snapshot.receivedSeq++;f.publish();f.send({type:'SERVER_HOLD_UPDATE',reason:'DISCONNECTED',active:false});});
+  await output.getByTestId('achievement-fresh-badge').waitFor({timeout:5000});
+
+  // 6. Resume to Q06 completion and idle: stays continuously visible (does NOT disappear at 25.505 sec)
+  await control.evaluate(()=>{const f=window.fixture;f.send({type:'INTENT',envelope:{commandId:crypto.randomUUID(),expectedRevision:f.summary.run.revision,intent:{kind:'RESUME'}}});});
+  await control.waitForFunction(()=>window.fixture.summary?.activeCueId===null||window.fixture.summary?.activeCueId===undefined,{timeout:35000});
+  assert.ok(await output.getByTestId('nova-achievement-results-projection').isVisible());
+  assert.equal(await output.locator('[data-testid^="achievement-team-"]').count(), 4);
+
+  const info=await output.evaluate(()=>({vrmReady:window.vrmReady,canvas:!!document.querySelector('#out')}));
   assert.deepEqual(errors,[]);
-  console.log(JSON.stringify({result:layoutFailures.length?'FAIL layout':'PASS',teams,layouts,layoutFailures,info,disconnect:'unavailable shown',pause:'held',outside:'hidden after resume',errors}));
+  console.log(JSON.stringify({result:layoutFailures.length?'FAIL layout':'PASS',teams,layouts,layoutFailures,info,disconnect:'stale marked',endAndIdle:'held continuously',errors}));
   assert.deepEqual(layoutFailures,[]);
 } finally {await browser.close();}

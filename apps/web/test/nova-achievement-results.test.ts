@@ -3,13 +3,10 @@ import { test } from "node:test";
 import type { NovaSnapshot, NovaTeamSnapshot } from "../src/features/nova/model.ts";
 import { toNovaTeamSnapshot, type StaffTeamStateWithOptionalObservation } from "../src/features/nova/server-adapter.ts";
 import {
-  isNovaEndingAchievementVisible,
   isFreshAchievementSnapshot,
   formatReverseTraceTime,
   mapBooleanAchievement,
   mapObservationStatus,
-  NOVA_Q06_ACHIEVEMENT_END_SEC,
-  NOVA_Q06_ACHIEVEMENT_START_SEC,
   resolveNovaTeamAchievements,
 } from "../src/features/nova/achievement-results.ts";
 
@@ -67,29 +64,6 @@ function createMockSnapshot(overrides?: Partial<NovaSnapshot>): NovaSnapshot {
     ...overrides,
   };
 }
-
-test("isNovaEndingAchievementVisible accurately isolates the Q06 ending research record speech segment", () => {
-  // Other cues or null must never show achievement
-  assert.equal(isNovaEndingAchievementVisible({ cueId: null, playbackTimeSec: 20.0 }), false);
-  assert.equal(isNovaEndingAchievementVisible({ cueId: "Q01_INTRO", playbackTimeSec: 20.0 }), false);
-  assert.equal(isNovaEndingAchievementVisible({ cueId: "Q05_SUCCESS", playbackTimeSec: 20.0 }), false);
-
-  // Q06_ENDING timing boundaries based on public/nova/scenes_manifest.json chunk 3 (16.684s - 25.505s)
-  assert.equal(isNovaEndingAchievementVisible({ cueId: "Q06_ENDING", playbackTimeSec: 0 }), false);
-  assert.equal(isNovaEndingAchievementVisible({ cueId: "Q06_ENDING", playbackTimeSec: 16.683 }), false);
-  assert.equal(
-    isNovaEndingAchievementVisible({ cueId: "Q06_ENDING", playbackTimeSec: NOVA_Q06_ACHIEVEMENT_START_SEC }),
-    true
-  );
-  assert.equal(isNovaEndingAchievementVisible({ cueId: "Q06_ENDING", playbackTimeSec: 20.0 }), true);
-  assert.equal(isNovaEndingAchievementVisible({ cueId: "Q06_ENDING", playbackTimeSec: 25.055 }), true);
-  assert.equal(isNovaEndingAchievementVisible({ cueId: "Q06_ENDING", playbackTimeSec: 25.504 }), true);
-  assert.equal(
-    isNovaEndingAchievementVisible({ cueId: "Q06_ENDING", playbackTimeSec: NOVA_Q06_ACHIEVEMENT_END_SEC }),
-    false
-  );
-  assert.equal(isNovaEndingAchievementVisible({ cueId: "Q06_ENDING", playbackTimeSec: 35.0 }), false);
-});
 
 test("mapObservationStatus maps CORRECT and INCORRECT both to submitted without revealing answers", () => {
   // observationStatus CORRECT or INCORRECT means input, UNSUBMITTED means not yet, UNKNOWN unknown
@@ -301,4 +275,62 @@ test("resolveNovaTeamAchievements handles missing teams gracefully as UNKNOWN wi
   assert.equal(teamB.interferenceRemoval.label, "不明");
   assert.equal(teamB.reverseTracing.state, "UNKNOWN");
   assert.equal(teamB.reverseTracing.label, "不明");
+});
+
+test("freshness safeguards reject late snapshots with older receivedSeq or unchanged clock", () => {
+  const previous = {
+    sessionId: "session-1",
+    connectionEpoch: "epoch-1",
+    receivedSeq: 10,
+  };
+
+  // Same seq and same epoch: not fresh
+  assert.equal(
+    isFreshAchievementSnapshot(previous, {
+      sessionId: "session-1",
+      connectionEpoch: "epoch-1",
+      receivedSeq: 10,
+    }),
+    false
+  );
+
+  // Older seq: not fresh (reject late message)
+  assert.equal(
+    isFreshAchievementSnapshot(previous, {
+      sessionId: "session-1",
+      connectionEpoch: "epoch-1",
+      receivedSeq: 9,
+    }),
+    false
+  );
+
+  // Newer seq: fresh
+  assert.equal(
+    isFreshAchievementSnapshot(previous, {
+      sessionId: "session-1",
+      connectionEpoch: "epoch-1",
+      receivedSeq: 11,
+    }),
+    true
+  );
+
+  // New connection epoch: fresh
+  assert.equal(
+    isFreshAchievementSnapshot(previous, {
+      sessionId: "session-1",
+      connectionEpoch: "epoch-2",
+      receivedSeq: 1,
+    }),
+    true
+  );
+
+  // Different session: fresh for the new session context
+  assert.equal(
+    isFreshAchievementSnapshot(previous, {
+      sessionId: "session-2",
+      connectionEpoch: "epoch-1",
+      receivedSeq: 1,
+    }),
+    true
+  );
 });
